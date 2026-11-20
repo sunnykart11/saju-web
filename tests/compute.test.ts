@@ -26,8 +26,8 @@ function gz(stem: string, branch: string): string {
 }
 
 describe("fixtures 틀", () => {
-  it("20개이고 일광절약·절입·자시·윤달을 포함한다", () => {
-    assert.equal(fixtures.cases.length, 20);
+  it("22개이고 일광절약·절입·자시·윤달을 포함한다", () => {
+    assert.equal(fixtures.cases.length, 22);
     const covers = new Set(fixtures.cases.map((c) => c.covers));
     for (const name of REQUIRED) assert.ok(covers.has(name), name);
   });

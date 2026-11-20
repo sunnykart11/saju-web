@@ -542,6 +542,62 @@
         ],
         "daewoonStartAge": 9
       }
+    },
+    {
+      "id": "qingming-2016-before",
+      "covers": "절입",
+      "note": "청명 2016-04-04 17:27 한국표준시(중국표준시 16:27)보다 앞. expected는 직접 채운다.",
+      "input": {
+        "name": "테스트",
+        "gender": "F",
+        "calendar": "solar",
+        "year": 2016,
+        "month": 4,
+        "day": 4,
+        "hour": 16,
+        "minute": 0,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "丙申",
+          "辛卯",
+          "丙辰",
+          "丙申"
+        ],
+        "daewoonStartAge": 10
+      }
+    },
+    {
+      "id": "qingming-2016-after",
+      "covers": "절입",
+      "note": "청명 2016-04-04 17:27 한국표준시(중국표준시 16:27)보다 뒤. expected는 직접 채운다.",
+      "input": {
+        "name": "테스트",
+        "gender": "F",
+        "calendar": "solar",
+        "year": 2016,
+        "month": 4,
+        "day": 4,
+        "hour": 19,
+        "minute": 0,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "丙申",
+          "壬辰",
+          "丙辰",
+          "丁酉"
+        ],
+        "daewoonStartAge": 1
+      }
     }
   ]
 }
