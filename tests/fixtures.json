@@ -1,0 +1,547 @@
+{
+  "note": "expected는 외부 만세력에서 직접 넣는다. 코드가 계산한 값을 정답으로 쓰지 않는다. pillars는 [년, 월, 일, 시] 간지 두 글자. 시주를 모르면 시만 null. daewoonStartAge는 첫 대운 시작 나이(세는나이).",
+  "cases": [
+    {
+      "id": "solar-1995-m",
+      "covers": "일반",
+      "input": {
+        "name": "테스트",
+        "gender": "M",
+        "calendar": "solar",
+        "year": 1995,
+        "month": 8,
+        "day": 12,
+        "hour": 10,
+        "minute": 0,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "乙亥",
+          "甲申",
+          "乙亥",
+          "辛巳"
+        ],
+        "daewoonStartAge": 1
+      }
+    },
+    {
+      "id": "longitude-1990-ja",
+      "covers": "경도",
+      "input": {
+        "name": "테스트",
+        "gender": "M",
+        "calendar": "solar",
+        "year": 1990,
+        "month": 5,
+        "day": 31,
+        "hour": 1,
+        "minute": 10,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "庚午",
+          "辛巳",
+          "丙申",
+          "戊子"
+        ],
+        "daewoonStartAge": 2
+      }
+    },
+    {
+      "id": "dst-1988",
+      "covers": "일광절약",
+      "input": {
+        "name": "테스트",
+        "gender": "M",
+        "calendar": "solar",
+        "year": 1988,
+        "month": 7,
+        "day": 15,
+        "hour": 10,
+        "minute": 10,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "戊辰",
+          "己未",
+          "辛未",
+          "壬辰"
+        ],
+        "daewoonStartAge": 8
+      }
+    },
+    {
+      "id": "dst-1987",
+      "covers": "일광절약",
+      "input": {
+        "name": "테스트",
+        "gender": "F",
+        "calendar": "solar",
+        "year": 1987,
+        "month": 6,
+        "day": 1,
+        "hour": 14,
+        "minute": 0,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "丁卯",
+          "乙巳",
+          "辛巳",
+          "甲午"
+        ],
+        "daewoonStartAge": 2
+      }
+    },
+    {
+      "id": "dst-1949",
+      "covers": "일광절약",
+      "input": {
+        "name": "테스트",
+        "gender": "F",
+        "calendar": "solar",
+        "year": 1949,
+        "month": 7,
+        "day": 1,
+        "hour": 9,
+        "minute": 40,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "己丑",
+          "庚午",
+          "壬辰",
+          "甲辰"
+        ],
+        "daewoonStartAge": 2
+      }
+    },
+    {
+      "id": "dst-utc830-1957",
+      "covers": "일광절약",
+      "input": {
+        "name": "테스트",
+        "gender": "F",
+        "calendar": "solar",
+        "year": 1957,
+        "month": 7,
+        "day": 20,
+        "hour": 10,
+        "minute": 10,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "丁酉",
+          "丁未",
+          "癸巳",
+          "丁巳"
+        ],
+        "daewoonStartAge": 6
+      }
+    },
+    {
+      "id": "utc830-1958",
+      "covers": "표준시",
+      "input": {
+        "name": "테스트",
+        "gender": "M",
+        "calendar": "solar",
+        "year": 1958,
+        "month": 1,
+        "day": 20,
+        "hour": 1,
+        "minute": 20,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "丁酉",
+          "癸丑",
+          "丁酉",
+          "辛丑"
+        ],
+        "daewoonStartAge": 5
+      }
+    },
+    {
+      "id": "utc830-1961-08-09",
+      "covers": "표준시",
+      "input": {
+        "name": "테스트",
+        "gender": "M",
+        "calendar": "solar",
+        "year": 1961,
+        "month": 8,
+        "day": 9,
+        "hour": 15,
+        "minute": 20,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "辛丑",
+          "丙申",
+          "甲戌",
+          "壬申"
+        ],
+        "daewoonStartAge": 1
+      }
+    },
+    {
+      "id": "utc9-1961-08-10",
+      "covers": "표준시",
+      "input": {
+        "name": "테스트",
+        "gender": "M",
+        "calendar": "solar",
+        "year": 1961,
+        "month": 8,
+        "day": 10,
+        "hour": 15,
+        "minute": 20,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "辛丑",
+          "丙申",
+          "乙亥",
+          "癸未"
+        ],
+        "daewoonStartAge": 1
+      }
+    },
+    {
+      "id": "ja-00-20",
+      "covers": "자시",
+      "input": {
+        "name": "테스트",
+        "gender": "M",
+        "calendar": "solar",
+        "year": 2001,
+        "month": 3,
+        "day": 5,
+        "hour": 0,
+        "minute": 20,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "辛巳",
+          "庚寅",
+          "丁卯",
+          "庚子"
+        ],
+        "daewoonStartAge": 10
+      }
+    },
+    {
+      "id": "ja-23-50",
+      "covers": "자시",
+      "input": {
+        "name": "테스트",
+        "gender": "F",
+        "calendar": "solar",
+        "year": 2001,
+        "month": 3,
+        "day": 5,
+        "hour": 23,
+        "minute": 50,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "辛巳",
+          "辛卯",
+          "戊辰",
+          "壬子"
+        ],
+        "daewoonStartAge": 10
+      }
+    },
+    {
+      "id": "hae-23-10",
+      "covers": "자시",
+      "input": {
+        "name": "테스트",
+        "gender": "M",
+        "calendar": "solar",
+        "year": 2001,
+        "month": 3,
+        "day": 5,
+        "hour": 23,
+        "minute": 10,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "辛巳",
+          "辛卯",
+          "丁卯",
+          "辛亥"
+        ],
+        "daewoonStartAge": 1
+      }
+    },
+    {
+      "id": "unknown-time-1992",
+      "covers": "시간미상",
+      "input": {
+        "name": "테스트",
+        "gender": "M",
+        "calendar": "solar",
+        "year": 1992,
+        "month": 11,
+        "day": 3,
+        "hour": null,
+        "minute": null,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "壬申",
+          "庚戌",
+          "癸未",
+          null
+        ],
+        "daewoonStartAge": 1
+      }
+    },
+    {
+      "id": "before-lichun-1990",
+      "covers": "절입",
+      "input": {
+        "name": "테스트",
+        "gender": "F",
+        "calendar": "solar",
+        "year": 1990,
+        "month": 1,
+        "day": 20,
+        "hour": 15,
+        "minute": 0,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "己巳",
+          "丁丑",
+          "乙酉",
+          "癸未"
+        ],
+        "daewoonStartAge": 5
+      }
+    },
+    {
+      "id": "after-lichun-1990",
+      "covers": "절입",
+      "input": {
+        "name": "테스트",
+        "gender": "F",
+        "calendar": "solar",
+        "year": 1990,
+        "month": 2,
+        "day": 10,
+        "hour": 15,
+        "minute": 0,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "庚午",
+          "戊寅",
+          "丙午",
+          "乙未"
+        ],
+        "daewoonStartAge": 2
+      }
+    },
+    {
+      "id": "lichun-day-2000",
+      "covers": "절입",
+      "input": {
+        "name": "테스트",
+        "gender": "M",
+        "calendar": "solar",
+        "year": 2000,
+        "month": 2,
+        "day": 4,
+        "hour": 16,
+        "minute": 0,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "己卯",
+          "丁丑",
+          "壬辰",
+          "戊申"
+        ],
+        "daewoonStartAge": 10
+      }
+    },
+    {
+      "id": "qingming-2015",
+      "covers": "절입",
+      "input": {
+        "name": "테스트",
+        "gender": "F",
+        "calendar": "solar",
+        "year": 2015,
+        "month": 4,
+        "day": 5,
+        "hour": 5,
+        "minute": 0,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "乙未",
+          "己卯",
+          "辛亥",
+          "庚寅"
+        ],
+        "daewoonStartAge": 1
+      }
+    },
+    {
+      "id": "lunar-1991",
+      "covers": "음력",
+      "input": {
+        "name": "테스트",
+        "gender": "M",
+        "calendar": "lunar",
+        "year": 1991,
+        "month": 1,
+        "day": 15,
+        "isLeapMonth": false,
+        "hour": 8,
+        "minute": 0,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "辛未",
+          "庚寅",
+          "庚午",
+          "庚辰"
+        ],
+        "daewoonStartAge": 8
+      }
+    },
+    {
+      "id": "leap-2020-04",
+      "covers": "윤달",
+      "input": {
+        "name": "테스트",
+        "gender": "F",
+        "calendar": "lunar",
+        "year": 2020,
+        "month": 4,
+        "day": 1,
+        "isLeapMonth": true,
+        "hour": 11,
+        "minute": 0,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "庚子",
+          "辛巳",
+          "丙寅",
+          "癸巳"
+        ],
+        "daewoonStartAge": 6
+      }
+    },
+    {
+      "id": "solar-1995-f",
+      "covers": "일반",
+      "input": {
+        "name": "테스트",
+        "gender": "F",
+        "calendar": "solar",
+        "year": 1995,
+        "month": 8,
+        "day": 12,
+        "hour": 10,
+        "minute": 0,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "乙亥",
+          "甲申",
+          "乙亥",
+          "辛巳"
+        ],
+        "daewoonStartAge": 9
+      }
+    }
+  ]
+}
