@@ -2,7 +2,7 @@
 
 import type { Character } from "@/config/characters";
 import type { Product } from "@/config/products";
-import { CharacterPortrait } from "./CharacterPortrait";
+import { HyeanAvatar } from "./HyeanAvatar";
 
 const EMPATHY = [
   "열심히 사는데 왜 제자리 같을까",
@@ -45,7 +45,7 @@ export function Landing({ product, character, productTitle, mainYear, onStart }:
       <header className="px-5 pt-5 text-center text-[11px] tracking-wide text-white/55">{productTitle}</header>
 
       <section className="flex flex-1 flex-col items-center px-5 pt-6 text-center">
-        <CharacterPortrait src={character.images.focus} alt={character.name} size={180} />
+        <HyeanAvatar pose="focus" size={180} alt={character.name} />
         <h1 className="mt-6 font-serif text-[22px] leading-snug font-semibold tracking-tight">
           {product.landing.hook}
         </h1>

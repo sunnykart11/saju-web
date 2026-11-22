@@ -56,3 +56,27 @@ describe("computeChart", () => {
     });
   }
 });
+
+describe("벽시계 시·분 그대로", () => {
+  const base: Omit<ComputeInput, "hour" | "minute"> = {
+    name: "테스트",
+    gender: "M",
+    calendar: "solar",
+    year: 1990,
+    month: 5,
+    day: 31,
+    concern: "일",
+    question: null,
+    maritalStatus: "unknown",
+    asOf: "2026-11-18T12:00:00+09:00",
+  };
+
+  it("같은 날 01:10과 01:40의 시주가 각각 다르다", () => {
+    const at0110 = computeChart({ ...base, hour: 1, minute: 10 });
+    const at0140 = computeChart({ ...base, hour: 1, minute: 40 });
+    assert.ok(at0110.pillars.hour);
+    assert.ok(at0140.pillars.hour);
+    assert.equal(gz(at0110.pillars.hour.stem, at0110.pillars.hour.branch), "戊子");
+    assert.equal(gz(at0140.pillars.hour.stem, at0140.pillars.hour.branch), "己丑");
+  });
+});

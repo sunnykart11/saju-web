@@ -4,13 +4,13 @@ import { useMemo, useState, type FormEvent } from "react";
 import type { Character } from "@/config/characters";
 import type { Product } from "@/config/products";
 import {
-  BIRTH_HOURS,
   CONCERNS,
+  HOUR_OPTIONS,
+  MINUTE_OPTIONS,
   type BirthFormValues,
-  type BirthHourCode,
   type Concern,
 } from "@/lib/birth";
-import { CharacterPortrait } from "./CharacterPortrait";
+import { HyeanAvatar } from "./HyeanAvatar";
 
 type Props = {
   product: Product;
@@ -34,7 +34,9 @@ const defaultValues: BirthFormValues = {
   month: 1,
   day: 1,
   isLeapMonth: false,
-  birthHour: null,
+  hour: 12,
+  minute: 0,
+  timeUnknown: true,
   maritalStatus: "unknown",
   concern: "방향",
   question: "",
@@ -100,7 +102,7 @@ export function BirthForm({ product, character, productTitle, initial, onSubmit,
       </header>
 
       <div className="mt-5 flex items-start gap-3">
-        <CharacterPortrait src={character.images.default} alt={character.name} size={56} />
+        <HyeanAvatar pose="default" size={56} alt={character.name} />
         <p
           className="rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-[14px] leading-relaxed"
           style={{ background: "rgba(255,255,255,0.08)" }}
@@ -224,27 +226,50 @@ export function BirthForm({ product, character, productTitle, initial, onSubmit,
         </div>
 
         <div>
-          <label className={labelClass} htmlFor="birthHour">
-            태어난 시간
-          </label>
-          <select
-            id="birthHour"
-            className={fieldClass}
-            value={values.birthHour ?? "unknown"}
-            onChange={(e) => {
-              const v = e.target.value;
-              patch("birthHour", v === "unknown" ? null : (v as BirthHourCode));
-            }}
-          >
-            <option value="unknown" className="text-black">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <p className={labelClass + " mb-0"}>태어난 시간</p>
+            <label className="flex items-center gap-1.5 text-[12px] text-white/70">
+              <input
+                type="checkbox"
+                checked={values.timeUnknown}
+                onChange={(e) => patch("timeUnknown", e.target.checked)}
+              />
               모름
-            </option>
-            {BIRTH_HOURS.map((h) => (
-              <option key={h.code} value={h.code} className="text-black">
-                {h.label}
-              </option>
-            ))}
-          </select>
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <select
+              id="birthHour"
+              className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-40`}
+              value={values.hour}
+              disabled={values.timeUnknown}
+              onChange={(e) => patch("hour", Number(e.target.value))}
+              aria-label="시"
+            >
+              {HOUR_OPTIONS.map((h) => (
+                <option key={h} value={h} className="text-black">
+                  {String(h).padStart(2, "0")}시
+                </option>
+              ))}
+            </select>
+            <select
+              id="birthMinute"
+              className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-40`}
+              value={values.minute}
+              disabled={values.timeUnknown}
+              onChange={(e) => patch("minute", Number(e.target.value))}
+              aria-label="분"
+            >
+              {MINUTE_OPTIONS.map((m) => (
+                <option key={m} value={m} className="text-black">
+                  {String(m).padStart(2, "0")}분
+                </option>
+              ))}
+            </select>
+          </div>
+          <p className="mt-2 text-[11px] leading-relaxed text-white/45">
+            정확한 시간을 모르면 &apos;모름&apos;을 눌러. 시간 없이도 볼 수 있어.
+          </p>
         </div>
 
         <div>

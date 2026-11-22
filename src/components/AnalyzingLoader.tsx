@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Character } from "@/config/characters";
 import type { Product } from "@/config/products";
-import { CharacterPortrait } from "./CharacterPortrait";
+import { HyeanAvatar } from "./HyeanAvatar";
 
 const LINES = [
   "자, 눈 떠봐…",
@@ -100,7 +100,7 @@ export function AnalyzingLoader({
       <p className="absolute top-5 left-0 right-0 text-[11px] tracking-wide text-white/55">
         {productTitle}
       </p>
-      <CharacterPortrait src={character.images.focus} alt={character.name} size={160} />
+      <HyeanAvatar pose="focus" size={160} alt={character.name} />
       <p
         className="mt-8 min-h-[3rem] font-serif text-[18px] leading-relaxed"
         style={{ color: theme.accent }}

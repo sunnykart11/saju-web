@@ -33,3 +33,24 @@ textarea {
 summary::-webkit-details-marker {
   display: none;
 }
+
+@keyframes hyean-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.025);
+  }
+}
+
+.hyean-breathe {
+  animation: hyean-breathe 4.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hyean-breathe {
+    animation: none;
+  }
+}

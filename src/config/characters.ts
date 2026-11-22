@@ -1,8 +1,14 @@
-export type CharacterImages = {
-  default: string;
-  focus: string;
-  hand: string;
+export type CharacterPose = "default" | "focus" | "hand";
+
+export type CharacterImages = Record<CharacterPose, string>;
+
+/** 파일 경로만 채우면 HyeanAvatar가 정적 PNG 대신 쓴다. 지금은 null. */
+export type CharacterMotionSlot = {
+  blink: string | null;
+  loop: string | null;
 };
+
+export type CharacterMotion = Record<CharacterPose, CharacterMotionSlot>;
 
 export type Character = {
   id: string;
@@ -15,6 +21,13 @@ export type Character = {
     ending: string;
   };
   images: CharacterImages;
+  motion: CharacterMotion;
+};
+
+const EMPTY_MOTION: CharacterMotion = {
+  default: { blink: null, loop: null },
+  focus: { blink: null, loop: null },
+  hand: { blink: null, loop: null },
 };
 
 export const CHARACTERS = {
@@ -33,6 +46,7 @@ export const CHARACTERS = {
       focus: "/characters/hyean/focus.png",
       hand: "/characters/hyean/hand.png",
     },
+    motion: EMPTY_MOTION,
   },
   wolha: {
     id: "wolha",
@@ -49,6 +63,7 @@ export const CHARACTERS = {
       focus: "/characters/wolha/focus.png",
       hand: "/characters/wolha/hand.png",
     },
+    motion: EMPTY_MOTION,
   },
 } as const satisfies Record<string, Character>;
 
