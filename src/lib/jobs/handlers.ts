@@ -10,12 +10,14 @@ import { enqueueAllSections, enqueueSend } from "../queue";
 import { computeChart } from "../saju/compute";
 import { getIljuProfile } from "../saju/ilju";
 import {
+  appendUsageLedger,
   getJob,
   getOrder,
   getRedis,
   getReport,
   initReport,
   markOrderFailed,
+  markSectionProgress,
   markSectionsPublished,
   markSent,
   recordExhaustedJob,
@@ -46,39 +48,50 @@ export async function handleCore(
 
   const chart = computeChart(job.input);
   const ilju = getIljuProfile(chart.ilju);
-  const { core, durationMs, inputTokens, outputTokens, stopReason } = await generateCore({
-    chart,
-    ilju,
-    previewText: job.previewText,
-  });
 
-  const completedAt = new Date().toISOString();
-  await setReportCore(orderId, core, chart, {
-    publishedAt: publishedAt ?? null,
-    startedAt,
-    completedAt,
-    durationMs,
-    inputTokens,
-    outputTokens,
-    stopReason,
-  });
-  await updateOrderStatus(orderId, { status: "generating" });
+  try {
+    const { core, durationMs, inputTokens, outputTokens, stopReason, calls } = await generateCore({
+      chart,
+      ilju,
+      previewText: job.previewText,
+    });
 
-  // Free Max Parallelism 10 대비: 긴 장부터 발행
-  const jobIds = sectionJobsLongestFirst().map((j) => j.jobId);
-  const sectionsPublishedAt = await enqueueAllSections(orderId, jobIds);
-  await markSectionsPublished(orderId, sectionsPublishedAt);
-  console.log(
-    "job core done",
-    orderId,
-    "durationMs",
-    durationMs,
-    "completedAt",
-    completedAt,
-    "sectionsBatchAt",
-    sectionsPublishedAt,
-  );
-  return { ok: true };
+    await appendUsageLedger(orderId, "core", 1, calls);
+
+    const completedAt = new Date().toISOString();
+    await setReportCore(orderId, core, chart, {
+      publishedAt: publishedAt ?? null,
+      startedAt,
+      completedAt,
+      durationMs,
+      inputTokens,
+      outputTokens,
+      stopReason,
+    });
+    await updateOrderStatus(orderId, { status: "generating" });
+
+    const jobIds = sectionJobsLongestFirst().map((j) => j.jobId);
+    const sectionsPublishedAt = await enqueueAllSections(orderId, jobIds);
+    await markSectionsPublished(orderId, sectionsPublishedAt);
+    console.log(
+      "job core done",
+      orderId,
+      "durationMs",
+      durationMs,
+      "completedAt",
+      completedAt,
+      "sectionsBatchAt",
+      sectionsPublishedAt,
+    );
+    return { ok: true };
+  } catch (err) {
+    const calls =
+      err && typeof err === "object" && "usageCalls" in err
+        ? (err as { usageCalls: Parameters<typeof appendUsageLedger>[3] }).usageCalls
+        : [];
+    if (calls.length) await appendUsageLedger(orderId, "core", 1, calls);
+    throw err;
+  }
 }
 
 export async function handleSection(
@@ -106,6 +119,12 @@ export async function handleSection(
     return { ok: true, skipped: true };
   }
 
+  const progress = await markSectionProgress(orderId, jobId, {
+    bumpAttempt: true,
+    startedAt,
+    status: "running",
+  });
+
   const job = await getJob(orderId);
   if (!job) throw new Error("job missing");
 
@@ -116,6 +135,11 @@ export async function handleSection(
     const seen = await r.get<string>(flagKey);
     if (!seen) {
       await r.set(flagKey, "1", { ex: 3600 });
+      await markSectionProgress(orderId, jobId, {
+        status: "retrying",
+        lastReason: "intentional_fail_once",
+        startedAt,
+      });
       console.log("job section intentional_fail_once", orderId, jobId, "startedAt", startedAt);
       throw new Error("intentional_fail_once");
     }
@@ -125,55 +149,102 @@ export async function handleSection(
   if (!report.core || !report.chart) throw new Error("core not ready");
 
   const ilju = getIljuProfile(report.chart.ilju);
-  const { markdown, durationMs, inputTokens, outputTokens, stopReason, styleIssues } =
-    await generateSection({
-      chart: report.chart,
-      core: report.core,
-      ilju,
-      previewText: job.previewText,
-      job: sectionJob,
+  try {
+    const { markdown, durationMs, inputTokens, outputTokens, stopReason, styleIssues, calls, continued } =
+      await generateSection({
+        chart: report.chart,
+        core: report.core,
+        ilju,
+        previewText: job.previewText,
+        job: sectionJob,
+      });
+
+    await appendUsageLedger(orderId, jobId, progress.attempts, calls);
+
+    const completedAt = new Date().toISOString();
+    const { report: next, inserted } = await setReportSection(
+      orderId,
+      storageKey,
+      {
+        markdown,
+        durationMs,
+        jobId,
+        publishedAt: publishedAt ?? report.sectionsPublishedAt ?? startedAt,
+        startedAt,
+        completedAt,
+        inputTokens,
+        outputTokens,
+        stopReason,
+        styleIssues,
+        charCount: markdown.length,
+        attempts: progress.attempts,
+        continued,
+      },
+      SECTION_JOB_COUNT,
+      ALL_SECTION_KEYS,
+    );
+
+    await markSectionProgress(orderId, jobId, {
+      status: "done",
+      lastReason: continued ? "continued_after_max_tokens" : stopReason,
+      startedAt,
     });
 
-  const completedAt = new Date().toISOString();
-  const { report: next, inserted } = await setReportSection(
-    orderId,
-    storageKey,
-    {
-      markdown,
-      durationMs,
+    const waitMs =
+      publishedAt != null ? Math.max(0, Date.parse(startedAt) - Date.parse(publishedAt)) : null;
+    console.log(
+      "job section done",
+      orderId,
       jobId,
-      publishedAt: publishedAt ?? report.sectionsPublishedAt ?? startedAt,
-      startedAt,
+      "inserted",
+      inserted,
+      "waitMs",
+      waitMs,
+      "durationMs",
+      durationMs,
+      "completedAt",
       completedAt,
-      inputTokens,
-      outputTokens,
-      stopReason,
-      styleIssues,
-    },
-    SECTION_JOB_COUNT,
-    ALL_SECTION_KEYS,
-  );
+      "attempts",
+      progress.attempts,
+      "continued",
+      continued,
+    );
 
-  const waitMs =
-    publishedAt != null ? Math.max(0, Date.parse(startedAt) - Date.parse(publishedAt)) : null;
-  console.log(
-    "job section done",
-    orderId,
-    jobId,
-    "inserted",
-    inserted,
-    "waitMs",
-    waitMs,
-    "durationMs",
-    durationMs,
-    "completedAt",
-    completedAt,
-  );
+    if (next.completedJobs >= SECTION_JOB_COUNT) {
+      await enqueueSend(orderId);
+    }
+    return { ok: true };
+  } catch (err) {
+    const calls =
+      err && typeof err === "object" && "usageCalls" in err
+        ? (err as { usageCalls: Parameters<typeof appendUsageLedger>[3] }).usageCalls
+        : [];
+    if (calls.length) await appendUsageLedger(orderId, jobId, progress.attempts, calls);
 
-  if (next.completedJobs >= SECTION_JOB_COUNT) {
-    await enqueueSend(orderId);
+    const reason = err instanceof Error ? err.message : "unknown";
+    await markSectionProgress(orderId, jobId, {
+      status: "retrying",
+      lastReason: reason.slice(0, 200),
+      startedAt,
+    });
+    throw err;
   }
-  return { ok: true };
+}
+
+/** 이어쓰기 실패 등 — 그 장만 실패, 주문은 유지 */
+export async function failSectionOnly(
+  orderId: string,
+  jobId: string,
+  reason: string,
+): Promise<void> {
+  await markSectionProgress(orderId, jobId, {
+    status: "failed",
+    lastReason: reason.slice(0, 200),
+  });
+  await recordExhaustedJob(orderId, jobId);
+  await updateOrderStatus(orderId, {
+    failReason: `section failed: ${jobId} — ${reason}`.slice(0, 500),
+  });
 }
 
 export async function handleSend(
@@ -228,6 +299,10 @@ export async function handleFailed(body: {
           console.log("job failed ignore (section already done)", orderId, jobId);
           return { ok: true };
         }
+        await markSectionProgress(orderId, jobId, {
+          status: "failed",
+          lastReason: "qstash retries exhausted",
+        });
         if (report?.watchdogAttempted) {
           await markOrderFailed(orderId, `watchdog section failed: ${jobId}`);
           return { ok: true };
@@ -235,7 +310,6 @@ export async function handleFailed(body: {
         await recordExhaustedJob(orderId, jobId);
       }
     }
-    // 다른 장은 계속. 주문은 generating 유지. /dev용 사유만 기록.
     await updateOrderStatus(orderId, {
       failReason: `section exhausted (awaiting watchdog): ${jobId ?? "unknown"}`,
     });
@@ -254,7 +328,6 @@ export async function handleFailed(body: {
     return { ok: true };
   }
 
-  // core 또는 알 수 없는 step → 주문 실패
   await markOrderFailed(orderId, `step=${step}${jobId ? ` job=${jobId}` : ""}`);
   return { ok: true };
 }

@@ -1,7 +1,13 @@
 import { verifySignatureAppRouter } from "@upstash/qstash/nextjs";
 import { NextResponse } from "next/server";
 import { isNonRetryableJobError, isRetryableJobError } from "@/lib/ai/errors";
-import { handleCore, handleFailed, handleSection, handleSend } from "@/lib/jobs/handlers";
+import {
+  failSectionOnly,
+  handleCore,
+  handleFailed,
+  handleSection,
+  handleSend,
+} from "@/lib/jobs/handlers";
 import { extractJobPayloadFromFailureCallback } from "@/lib/qstash-callback";
 import { isQstashDev } from "@/lib/queue";
 import { markOrderFailed } from "@/lib/store";
@@ -70,9 +76,11 @@ async function handler(request: Request) {
     const msg = err instanceof Error ? err.message : "unknown";
     console.error("job handler error", step, orderId, msg);
 
-    // 400·401 등: QStash 재시도 금지 + 주문 failed
+    // 400·401·이어쓰기 실패: QStash 재시도 금지
     if (isNonRetryableJobError(err)) {
-      if (orderId) {
+      if (orderId && err.sectionOnly && jobId && step === "section") {
+        await failSectionOnly(orderId, jobId, err.userMessage);
+      } else if (orderId) {
         await markOrderFailed(orderId, err.userMessage.slice(0, 500));
       }
       return NextResponse.json(

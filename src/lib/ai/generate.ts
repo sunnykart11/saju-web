@@ -9,9 +9,14 @@ import {
 import { NonRetryableJobError, RetryableJobError } from "./errors";
 import { isMockAi, mockCoreInsight, mockSectionMarkdown } from "./mock";
 import { postprocessSection } from "./postprocess";
-import { buildCoreUserPrompt, buildSectionUserPrompt, SYSTEM_PROMPT } from "./prompts";
+import {
+  buildCoreUserPrompt,
+  buildSectionContinuePrompt,
+  buildSectionUserPrompt,
+  SYSTEM_PROMPT,
+} from "./prompts";
 import type { SectionJob } from "./sections";
-import { sectionMaxTokens } from "./sections";
+import { SECTION_CONTINUE_MAX_TOKENS, sectionMaxTokens } from "./sections";
 import { HAIKU_MODEL, SONNET_MODEL, type CoreInsight } from "./types";
 
 const CALL_TIMEOUT_MS = 150_000;
@@ -184,11 +189,21 @@ function coreSystemPrompt(): string {
   ].join("\n");
 }
 
+export type UsageCallMeta = {
+  phase: "primary" | "continue" | "repair";
+  inputTokens: number | null;
+  outputTokens: number | null;
+  stopReason: string | null;
+};
+
 export type GenerateMeta = {
   durationMs: number;
   inputTokens: number | null;
   outputTokens: number | null;
   stopReason: string | null;
+  /** 실패·잘림·이어쓰기 포함 모든 API 호출 */
+  calls: UsageCallMeta[];
+  continued: boolean;
 };
 
 export async function generateCore(args: {
@@ -205,6 +220,8 @@ export async function generateCore(args: {
       inputTokens: null,
       outputTokens: null,
       stopReason: "end_turn",
+      calls: [],
+      continued: false,
     };
   }
 
@@ -231,12 +248,18 @@ export async function generateCore(args: {
     raw_prefix: redactForLog(first.rawPrefix, secrets),
   });
 
-  if (first.stopReason === "max_tokens") {
-    logCoreDebug({ phase: "first", issue: "truncated_by_max_tokens" });
-  }
+  const coreCalls: UsageCallMeta[] = [
+    {
+      phase: "primary",
+      inputTokens: first.usage.inputTokens,
+      outputTokens: first.usage.outputTokens,
+      stopReason: first.stopReason,
+    },
+  ];
 
   if (first.stopReason === "max_tokens") {
-    throw new RetryableJobError("anthropic core truncated by max_tokens", 500);
+    logCoreDebug({ phase: "first", issue: "truncated_by_max_tokens" });
+    throw new RetryableJobError("anthropic core truncated by max_tokens", 500, coreCalls);
   }
 
   let validated = parseAndValidateCore(first.text);
@@ -247,6 +270,8 @@ export async function generateCore(args: {
       inputTokens: first.usage.inputTokens,
       outputTokens: first.usage.outputTokens,
       stopReason: first.stopReason,
+      calls: coreCalls,
+      continued: false,
     };
   }
 
@@ -291,18 +316,28 @@ export async function generateCore(args: {
     raw_prefix: redactForLog(second.rawPrefix, secrets),
   });
 
+  coreCalls.push({
+    phase: "repair",
+    inputTokens: second.usage.inputTokens,
+    outputTokens: second.usage.outputTokens,
+    stopReason: second.stopReason,
+  });
+
   if (second.stopReason === "max_tokens") {
-    throw new RetryableJobError("anthropic core repair truncated by max_tokens", 500);
+    throw new RetryableJobError("anthropic core repair truncated by max_tokens", 500, coreCalls);
   }
 
   validated = parseAndValidateCore(second.text);
   if (validated.ok) {
+    const totals = sumTokens(coreCalls);
     return {
       core: validated.value,
       durationMs: Date.now() - started,
-      inputTokens: second.usage.inputTokens,
-      outputTokens: second.usage.outputTokens,
+      inputTokens: totals.inputTokens,
+      outputTokens: totals.outputTokens,
       stopReason: second.stopReason,
+      calls: coreCalls,
+      continued: false,
     };
   }
 
@@ -315,10 +350,31 @@ export async function generateCore(args: {
 
   const detail = formatValidationIssues(validated.issues);
   // 검증 실패 → QStash 재시도 대상 (489 아님)
-  throw new RetryableJobError(
-    `invalid CoreInsight after repair: ${detail}`,
-    500,
-  );
+  throw new RetryableJobError(`invalid CoreInsight after repair: ${detail}`, 500, coreCalls);
+}
+
+function sumTokens(calls: UsageCallMeta[]): {
+  inputTokens: number | null;
+  outputTokens: number | null;
+} {
+  let inSum = 0;
+  let outSum = 0;
+  let anyIn = false;
+  let anyOut = false;
+  for (const c of calls) {
+    if (c.inputTokens != null) {
+      inSum += c.inputTokens;
+      anyIn = true;
+    }
+    if (c.outputTokens != null) {
+      outSum += c.outputTokens;
+      anyOut = true;
+    }
+  }
+  return {
+    inputTokens: anyIn ? inSum : null,
+    outputTokens: anyOut ? outSum : null,
+  };
 }
 
 export async function generateSection(args: {
@@ -331,10 +387,11 @@ export async function generateSection(args: {
   { markdown: string; styleIssues: { kind: string; match: string; line: number }[] } & GenerateMeta
 > {
   const started = Date.now();
+  const calls: UsageCallMeta[] = [];
   let markdown: string;
-  let inputTokens: number | null = null;
-  let outputTokens: number | null = null;
   let stopReason: string | null = "end_turn";
+  let continued = false;
+
   if (isMockAi()) {
     markdown = await mockSectionMarkdown(args.chart, args.job);
   } else {
@@ -345,31 +402,67 @@ export async function generateSection(args: {
       messages: [{ role: "user", content: user }],
       maxTokens: sectionMaxTokens(args.job),
     });
+    calls.push({
+      phase: "primary",
+      inputTokens: result.usage.inputTokens,
+      outputTokens: result.usage.outputTokens,
+      stopReason: result.stopReason,
+    });
     markdown = result.text;
-    inputTokens = result.usage.inputTokens;
-    outputTokens = result.usage.outputTokens;
     stopReason = result.stopReason;
-    if (result.stopReason === "max_tokens") {
-      // 잘린 본문은 저장하지 않고 재시도
-      throw new RetryableJobError("anthropic section truncated by max_tokens", 500);
-    }
-    if (!markdown.trim()) {
+
+    if (!markdown.trim() && result.stopReason !== "max_tokens") {
       logSectionEmpty({
         jobId: args.job.jobId,
         stop_reason: result.stopReason,
         output_tokens: result.usage.outputTokens,
         content_block_types: result.contentBlockTypes,
       });
-      throw new RetryableJobError("anthropic empty section", 500);
+      throw new RetryableJobError("anthropic empty section", 500, calls);
+    }
+
+    if (result.stopReason === "max_tokens") {
+      // 처음부터 재시도하지 않고, 잘린 본문을 이어 받아 1회만 마무리
+      const cont = await anthropicMessages({
+        model: SONNET_MODEL,
+        system: SYSTEM_PROMPT,
+        messages: [
+          { role: "user", content: user },
+          { role: "assistant", content: markdown || "(잘림)" },
+          { role: "user", content: buildSectionContinuePrompt() },
+        ],
+        maxTokens: SECTION_CONTINUE_MAX_TOKENS,
+      });
+      calls.push({
+        phase: "continue",
+        inputTokens: cont.usage.inputTokens,
+        outputTokens: cont.usage.outputTokens,
+        stopReason: cont.stopReason,
+      });
+      continued = true;
+
+      if (cont.stopReason === "max_tokens" || !cont.text.trim()) {
+        throw new NonRetryableJobError(
+          "anthropic section truncated after continue",
+          `장 이어쓰기 실패: ${args.job.jobId}`,
+          { usageCalls: calls, sectionOnly: true },
+        );
+      }
+      markdown = `${markdown.trimEnd()}\n\n${cont.text.trim()}`;
+      stopReason = cont.stopReason;
     }
   }
+
+  const totals = sumTokens(calls);
   const processed = postprocessSection(markdown, args.chart.age, { jobId: args.job.jobId });
   return {
     markdown: processed.markdown,
     styleIssues: processed.styleIssues,
     durationMs: Date.now() - started,
-    inputTokens,
-    outputTokens,
+    inputTokens: totals.inputTokens,
+    outputTokens: totals.outputTokens,
     stopReason,
+    calls,
+    continued,
   };
 }

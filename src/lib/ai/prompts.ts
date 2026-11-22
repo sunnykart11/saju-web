@@ -1,6 +1,7 @@
 import type { ChartFacts } from "../saju/compute";
 import type { IljuProfile } from "../saju/ilju";
 import { findLowestEnergyMonth, sectionTitle } from "../saju/preview";
+import { formatOutlineForPrompt } from "./section-outlines";
 import type { SectionJob } from "./sections";
 import type { CoreInsight } from "./types";
 
@@ -28,6 +29,7 @@ export const SYSTEM_PROMPT = `[역할]
 10. 출생시가 없으면 시주를 언급하지 않는다.
 11. 같은 단락에서 같은 표현(“이런”, “~수 있어” 등)을 반복하지 않는다. 어미·지시어를 바꿔 쓴다.
 12. CORE.oneLine과 CORE가 가리키는 시기 판단과 모순되는 조언을 쓰지 않는다. 월별 조언도 그 흐름 안에서만 쓴다.
+13. 분량은 고정 구조(소제목·글자 범위)로만 맞춘다. 길게 늘이지 마.
 
 [금지]
 - ‘반드시 일어난다’, ‘100%’ 같은 확정 예언. ‘~할 가능성이 크다’, ‘~하기 좋은 때다’로 말한다.
@@ -40,7 +42,7 @@ export const SYSTEM_PROMPT = `[역할]
 - CORE 결론과 어긋나는 타이밍 조언.
 
 [출력]
-마크다운. 장은 “## 제목”으로 시작. 표·이모지 남발 금지(📜, ✅만 허용). 지정 분량 ±10%. 반드시 분량 안에서 끝내라(잘림 금지).`;
+마크다운. 장은 “## 제목”으로 시작. 표·이모지 남발 금지(📜, ✅만 허용). 고정 구조 글자 범위 안에서 끝내라.`;
 
 function coreConclusionBlock(core: CoreInsight, chart: ChartFacts): string {
   const peak = core.peakMoneyYm;
@@ -78,6 +80,14 @@ export function buildCoreUserPrompt(chart: ChartFacts, ilju: IljuProfile, previe
   ].join("\n");
 }
 
+const INTRO_FUTURE_RULE = `[미래 단정 금지 — 이 장에서 특히]
+금지: “~하는 달이야”, “~할 거야”, “~돼”, “터지는 달이야”, “바뀌는 달이야”.
+바꿔 쓰기:
+- “기회가 열리는 달이야” → “기회가 열리기 쉬운 달이야” / “기회 흐름이 강해”
+- “이직하는 달이야” → “이직을 고르기 좋은 달이야” / “이직 흐름이 강해”
+- “첫 단추는 여기서 끼워져” → “첫 단추를 끼우기 좋은 달이야”
+- “돈이 들어올 거야” → “돈이 들어오기 쉬워”`;
+
 export function buildSectionUserPrompt(args: {
   chart: ChartFacts;
   core: CoreInsight;
@@ -91,13 +101,16 @@ export function buildSectionUserPrompt(args: {
 
   const partHint =
     job.jobId === "threeYears"
-      ? `복기·신년운: yearRoles.review(${chart.yearRoles.review}) 복기 + yearRoles.main(${chart.yearRoles.main}) 신년 12개월. 복기 달 ${reviewMonth}월을 구체적으로. 장 끝에는 두 해 한눈에 보기 요약을 짧게. 복기·신년 두 해만. 복기는 "~였을 수 있어", 신년 미래 달은 "~하기 쉬워"/"~흐름이 강해".`
+      ? `복기·신년운: yearRoles.review(${chart.yearRoles.review}) 복기 + yearRoles.main(${chart.yearRoles.main}) 신년 12개월. 복기 달 ${reviewMonth}월을 구체적으로. 장 끝에는 두 해 한눈에 보기 요약을 짧게. 복기·신년 두 해만. 복기는 "~였을 수 있어", 신년 미래 달은 "~하기 쉬워"/"~흐름이 강해". 월별은 글자 상한을 절대 넘기지 마.`
       : null;
 
   const extra: string[] = [];
+  if (job.jobId === "intro_letter") {
+    extra.push(INTRO_FUTURE_RULE);
+  }
   if (job.sectionIds.includes("answer")) {
     extra.push(
-      "answer: 질문을 그대로 인용한 뒤 ① 직답 한 문장 ② 명식 근거 ③ 시기(월 단위) ④ 지금 당장 할 한 가지. 질문이 비었으면 concern 기준으로 \"네가 진짜 묻고 싶었던 건 이거지?\"로 시작. 직답·시기는 CORE 결론과 모순 금지.",
+      "answer: 질문을 그대로 인용한 뒤 ① 직답 한 문장 ② 명식 근거 ③ 시기(월 단위) ④ 지금 당장 할 한 가지. 질문이 비었으면 concern 기준으로 \"네가 진짜 묻고 싶었던 건 이거지?\"로 시작. 직답·시기는 CORE 결론과 모순 금지. 시기도 \"~하는 달이야\" 금지 → \"~하기 좋은 달이야\".",
     );
   }
   if (job.sectionIds.includes("futureLetters")) {
@@ -109,7 +122,7 @@ export function buildSectionUserPrompt(args: {
   return [
     "2단계 본문. 담당 장만 쓰고 다른 장 내용 반복 금지. PREVIEW와 모순 금지.",
     `SECTIONS: ${titles.join(" · ")}`,
-    `목표 분량: 약 ${job.targetChars}자 (±10%, 출력 목표 약 ${job.targetTokens}토큰). 이보다 길게 쓰지 마. 반드시 분량 안에서 끝내라(잘림 금지).`,
+    formatOutlineForPrompt(job.outline),
     partHint,
     ...extra,
     `시제·연도는 CHART.yearly/monthly의 tense와 yearRoles만 따른다. 복기 달=${chart.yearRoles.review}년 ${reviewMonth}월. yearly·monthly는 복기·신년 2개 연도뿐이다.`,
@@ -130,4 +143,14 @@ export function buildSectionUserPrompt(args: {
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+export function buildSectionContinuePrompt(): string {
+  return [
+    "위 본문이 max_tokens로 잘렸다.",
+    "이어서 500자 안에서 자연스럽게 마무리해.",
+    "새 ## 제목을 만들지 마. 새 소제목을 추가하지 마.",
+    "문장을 매끄럽게 끝낸 뒤 “✅ 아씨의 한마디:” 1~2줄로 닫아라.",
+    "이미 쓴 내용을 반복하지 마.",
+  ].join("\n");
 }

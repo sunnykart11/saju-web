@@ -40,8 +40,9 @@ const ALL_KEYS = SECTION_JOBS.map((j) => sectionStorageKey(j));
 
 function secResult(jobId: string, key: string): SectionResult {
   const now = new Date().toISOString();
+  const markdown = `## ${key}`;
   return {
-    markdown: `## ${key}`,
+    markdown,
     durationMs: 10,
     jobId,
     publishedAt: now,
@@ -51,6 +52,9 @@ function secResult(jobId: string, key: string): SectionResult {
     outputTokens: null,
     stopReason: "end_turn",
     styleIssues: [],
+    charCount: markdown.length,
+    attempts: 1,
+    continued: false,
   };
 }
 
@@ -100,22 +104,24 @@ describe("report pipeline constants", () => {
     assert.equal(ordered.length, 11);
     for (let i = 1; i < ordered.length; i++) {
       assert.ok(
-        ordered[i - 1].targetTokens >= ordered[i].targetTokens,
+        ordered[i - 1].targetTokensMax >= ordered[i].targetTokensMax,
         `${ordered[i - 1].jobId} >= ${ordered[i].jobId}`,
       );
     }
   });
 
-  it("장별 max_tokens·목표 토큰 한도", () => {
+  it("장별 max_tokens는 안전선 12k · 목표는 구조 범위", () => {
     for (const job of SECTION_JOBS) {
+      assert.equal(job.maxTokens, 12_000);
+      assert.ok(job.outline.items.length >= 4);
       if (
         ["intro_letter", "myeongsik", "daewoon", "threeYears"].includes(job.jobId)
       ) {
-        assert.equal(job.maxTokens, 7000);
-        assert.equal(job.targetTokens, 5000);
+        assert.equal(job.targetTokensMin, 5000);
+        assert.equal(job.targetTokensMax, 6000);
       } else {
-        assert.equal(job.maxTokens, 6000);
-        assert.equal(job.targetTokens, 4500);
+        assert.equal(job.targetTokensMin, 4000);
+        assert.equal(job.targetTokensMax, 5000);
       }
     }
   });
@@ -186,6 +192,10 @@ describe("prompts PREVIEW · 복기 달", () => {
     assert.ok(sectionPrompt.includes(preview.previewText));
     assert.ok(sectionPrompt.includes("모순 금지"));
     assert.ok(sectionPrompt.includes(`${month}월`));
+    assert.ok(sectionPrompt.includes("고정 구조"));
+    assert.match(sectionPrompt, /미래 단정 금지/);
+    assert.match(sectionPrompt, /하는 달이야/);
+    assert.match(sectionPrompt, /열리기 쉬운 달이야|끼우기 좋은 달이야/);
   });
 });
 

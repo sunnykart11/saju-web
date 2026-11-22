@@ -166,6 +166,8 @@ describe("watchdog · retries", () => {
       sectionsPublishedAt: createdAt,
       exhaustedJobIds: ["love"],
       watchdogAttempted: false,
+      usageLedger: [],
+      sectionProgress: {},
       createdAt: report.createdAt,
       updatedAt: createdAt,
     });
@@ -185,6 +187,9 @@ describe("watchdog · retries", () => {
         outputTokens: null,
         stopReason: "end_turn",
         styleIssues: [],
+        charCount: 4,
+        attempts: 1,
+        continued: false,
       };
       await setReportSection(orderId, key, result, SECTION_JOBS.length, ALL_KEYS);
     }

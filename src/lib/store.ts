@@ -55,6 +55,31 @@ export type SectionResult = {
   stopReason: string | null;
   /** 개발용 문장 규칙 경고 (자동 수정 없음) */
   styleIssues: { kind: string; match: string; line: number }[];
+  /** 본문 글자 수 */
+  charCount: number;
+  /** 이 장 핸들러 시도 횟수(QStash 재시도 포함) */
+  attempts: number;
+  /** max_tokens 이어쓰기 1회를 했는지 */
+  continued: boolean;
+};
+
+export type UsageLedgerEntry = {
+  jobId: string;
+  attempt: number;
+  phase: "primary" | "continue" | "repair";
+  inputTokens: number | null;
+  outputTokens: number | null;
+  stopReason: string | null;
+  at: string;
+};
+
+export type SectionProgress = {
+  jobId: string;
+  attempts: number;
+  status: "running" | "retrying" | "done" | "failed";
+  lastReason: string | null;
+  startedAt: string | null;
+  updatedAt: string;
 };
 
 export type CoreTiming = {
@@ -83,6 +108,10 @@ export type ReportRecord = {
   exhaustedJobIds: string[];
   /** watchdog가 한 번이라도 재발행했는지 */
   watchdogAttempted: boolean;
+  /** 실패·잘림·이어쓰기 포함 모든 API 호출 */
+  usageLedger: UsageLedgerEntry[];
+  /** 장별 진행(재시도 UI) */
+  sectionProgress: Record<string, SectionProgress>;
   createdAt: string;
   updatedAt: string;
 };
@@ -207,6 +236,8 @@ function normalizeMeta(meta: ReportMeta): ReportMeta {
     sectionsPublishedAt: meta.sectionsPublishedAt ?? null,
     exhaustedJobIds: meta.exhaustedJobIds ?? [],
     watchdogAttempted: meta.watchdogAttempted ?? false,
+    usageLedger: meta.usageLedger ?? [],
+    sectionProgress: meta.sectionProgress ?? {},
   };
 }
 
@@ -276,6 +307,8 @@ export async function initReport(orderId: string): Promise<ReportRecord> {
     sectionsPublishedAt: null,
     exhaustedJobIds: [],
     watchdogAttempted: false,
+    usageLedger: [],
+    sectionProgress: {},
     createdAt: now,
     updatedAt: now,
   };
@@ -299,9 +332,72 @@ function metaFromReport(
         : report.sectionsPublishedAt,
     exhaustedJobIds: patch.exhaustedJobIds ?? report.exhaustedJobIds ?? [],
     watchdogAttempted: patch.watchdogAttempted ?? report.watchdogAttempted ?? false,
+    usageLedger: patch.usageLedger ?? report.usageLedger ?? [],
+    sectionProgress: patch.sectionProgress ?? report.sectionProgress ?? {},
     createdAt: report.createdAt,
     updatedAt: new Date().toISOString(),
   });
+}
+
+/** API 호출 비용을 ledger에 누적 (실패·잘림 포함) */
+export async function appendUsageLedger(
+  orderId: string,
+  jobId: string,
+  attempt: number,
+  calls: {
+    phase: "primary" | "continue" | "repair";
+    inputTokens: number | null;
+    outputTokens: number | null;
+    stopReason: string | null;
+  }[],
+): Promise<void> {
+  if (calls.length === 0) return;
+  const report = (await getReport(orderId)) ?? (await initReport(orderId));
+  const at = new Date().toISOString();
+  const entries: UsageLedgerEntry[] = calls.map((c) => ({
+    jobId,
+    attempt,
+    phase: c.phase,
+    inputTokens: c.inputTokens,
+    outputTokens: c.outputTokens,
+    stopReason: c.stopReason,
+    at,
+  }));
+  const meta = metaFromReport(report, {
+    usageLedger: [...(report.usageLedger ?? []), ...entries],
+  });
+  await saveReportMeta(meta);
+}
+
+/** 장 시작/재시도/실패 진행 상태 */
+export async function markSectionProgress(
+  orderId: string,
+  jobId: string,
+  patch: Partial<Pick<SectionProgress, "status" | "lastReason" | "startedAt">> & {
+    bumpAttempt?: boolean;
+  },
+): Promise<SectionProgress> {
+  const report = (await getReport(orderId)) ?? (await initReport(orderId));
+  const prev = report.sectionProgress[jobId];
+  const attempts = (prev?.attempts ?? 0) + (patch.bumpAttempt ? 1 : 0);
+  let status: SectionProgress["status"] =
+    patch.status ?? prev?.status ?? "running";
+  if (patch.bumpAttempt && patch.status !== "done" && patch.status !== "failed") {
+    status = attempts > 1 ? "retrying" : "running";
+  }
+  const next: SectionProgress = {
+    jobId,
+    attempts: Math.max(attempts, prev?.attempts ?? 0, patch.bumpAttempt ? 1 : 0),
+    status,
+    lastReason: patch.lastReason !== undefined ? patch.lastReason : (prev?.lastReason ?? null),
+    startedAt: patch.startedAt !== undefined ? patch.startedAt : (prev?.startedAt ?? null),
+    updatedAt: new Date().toISOString(),
+  };
+  const meta = metaFromReport(report, {
+    sectionProgress: { ...report.sectionProgress, [jobId]: next },
+  });
+  await saveReportMeta(meta);
+  return next;
 }
 
 export async function setReportCore(

@@ -24,6 +24,12 @@ export type TimingRow = {
   outputTokens: number | null;
   stopReason: string | null;
   styleIssues: { kind: string; match: string; line: number }[];
+  attempts?: number;
+  charCount?: number | null;
+  continued?: boolean;
+  progressStatus?: "pending" | "running" | "retrying" | "done" | "failed";
+  lastReason?: string | null;
+  overLength?: boolean;
 };
 
 export type ReportPollResponse = {
@@ -59,6 +65,7 @@ export type ReportPollResponse = {
     totalInputTokens: number;
     totalOutputTokens: number;
     estimatedUsd: number;
+    callCount?: number;
   };
   createdAt: string;
   sentAt: string | null;
@@ -89,6 +96,20 @@ function formatClock(iso: string | null | undefined): string {
     minute: "2-digit",
     second: "2-digit",
   });
+}
+
+function timingStatusLabel(t: TimingRow): string {
+  if (t.done) return `실행 ${formatMs(t.runMs)}`;
+  if (t.progressStatus === "failed") {
+    return `실패${t.lastReason ? ` · ${t.lastReason}` : ""}`;
+  }
+  if (t.progressStatus === "retrying" || (t.attempts != null && t.attempts > 1 && !t.done)) {
+    const n = t.attempts ?? 1;
+    const reason = t.lastReason ? ` · ${t.lastReason}` : "";
+    return `재시도 ${n}회${reason}`;
+  }
+  if (t.progressStatus === "running" || t.startedAt) return "실행 중";
+  return "대기";
 }
 
 function saveLocal(orderId: string, data: ReportPollResponse) {
@@ -306,8 +327,8 @@ export function ReportView({
                 <li key={t.id} className="rounded bg-white/5 px-2 py-2">
                   <div className="flex justify-between gap-2">
                     <span className={t.done ? "text-white/90" : "text-white/40"}>{t.label}</span>
-                    <span className="tabular-nums text-white/60">
-                      {t.done ? `실행 ${formatMs(t.runMs)}` : "대기"}
+                    <span className="max-w-[55%] text-right tabular-nums text-white/60">
+                      {timingStatusLabel(t)}
                     </span>
                   </div>
                   <div className="mt-1 grid grid-cols-2 gap-x-2 gap-y-0.5 text-white/45">
@@ -317,17 +338,26 @@ export function ReportView({
                     <span>화면 {formatClock(reflected)}</span>
                     <span>대기 {formatMs(t.waitMs)}</span>
                     <span>화면지연 {formatMs(reflectLag)}</span>
-                    <span>
-                      stop {t.stopReason ?? "—"}
-                    </span>
+                    <span>stop {t.stopReason ?? "—"}</span>
                     <span>
                       out{" "}
                       {t.outputTokens != null ? t.outputTokens.toLocaleString("ko-KR") : "—"}
                     </span>
-                    <span className="col-span-2">
+                    <span>
                       in {t.inputTokens != null ? t.inputTokens.toLocaleString("ko-KR") : "—"}
                     </span>
+                    <span>
+                      시도 {t.attempts != null && t.attempts > 0 ? t.attempts : "—"}회
+                      {t.continued ? " · 이어씀" : ""}
+                    </span>
+                    <span className="col-span-2">
+                      글자{" "}
+                      {t.charCount != null ? t.charCount.toLocaleString("ko-KR") : "—"}
+                    </span>
                   </div>
+                  {showDevDiagnostics && t.overLength && (
+                    <p className="mt-1 text-[10px] text-orange-300/90">분량 초과</p>
+                  )}
                   {showDevDiagnostics && t.styleIssues && t.styleIssues.length > 0 && (
                     <p className="mt-1 text-[10px] text-amber-200/80">
                       문장 경고 {t.styleIssues.length}:{" "}
@@ -358,9 +388,10 @@ export function ReportView({
           </p>
           {data.usage && (
             <p className="mt-1 text-[10px] text-white/40">
-              총 토큰 in {data.usage.totalInputTokens.toLocaleString("ko-KR")} · out{" "}
+              총 토큰(실패·잘림 포함) in {data.usage.totalInputTokens.toLocaleString("ko-KR")} · out{" "}
               {data.usage.totalOutputTokens.toLocaleString("ko-KR")} · 예상 $
               {data.usage.estimatedUsd.toFixed(4)}
+              {data.usage.callCount != null ? ` · API ${data.usage.callCount}회` : ""}
               {" · "}
               폴링 {REPORT_POLL_MS / 1000}s
               {terminal ? " · 폴링 종료" : ""}

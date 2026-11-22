@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { HAIKU_MODEL, SONNET_MODEL } from "@/lib/ai/types";
+import { isOverLengthBudget } from "@/lib/ai/section-outlines";
 import { estimateUsd } from "@/lib/ai/pricing";
 import { SECTION_JOB_COUNT, SECTION_JOBS, sectionStorageKey } from "@/lib/ai/sections";
+import { HAIKU_MODEL, SONNET_MODEL } from "@/lib/ai/types";
 import { SECTION_ORDER, sectionTitle } from "@/lib/saju/preview";
 import { getOrder, getReport } from "@/lib/store";
 
@@ -23,6 +24,12 @@ export type TimingRow = {
   outputTokens: number | null;
   stopReason: string | null;
   styleIssues: { kind: string; match: string; line: number }[];
+  attempts: number;
+  charCount: number | null;
+  continued: boolean;
+  progressStatus: "pending" | "running" | "retrying" | "done" | "failed";
+  lastReason: string | null;
+  overLength: boolean;
 };
 
 function msBetween(a: string | null | undefined, b: string | null | undefined): number | null {
@@ -52,18 +59,23 @@ export async function GET(request: Request, ctx: RouteCtx) {
   let estimatedUsd = 0;
 
   if (report) {
-    const ct = report.coreTiming;
-    const coreIn = ct.inputTokens ?? 0;
-    const coreOut = ct.outputTokens ?? 0;
-    totalInput += coreIn;
-    totalOutput += coreOut;
-    if (ct.inputTokens != null || ct.outputTokens != null) {
-      estimatedUsd += estimateUsd({
-        model: HAIKU_MODEL,
-        inputTokens: coreIn,
-        outputTokens: coreOut,
-      });
+    // 실패·잘림·이어쓰기 포함 ledger 기준 집계
+    for (const e of report.usageLedger ?? []) {
+      const inTok = e.inputTokens ?? 0;
+      const outTok = e.outputTokens ?? 0;
+      totalInput += inTok;
+      totalOutput += outTok;
+      if (e.inputTokens != null || e.outputTokens != null) {
+        estimatedUsd += estimateUsd({
+          model: e.jobId === "core" ? HAIKU_MODEL : SONNET_MODEL,
+          inputTokens: inTok,
+          outputTokens: outTok,
+        });
+      }
     }
+
+    const ct = report.coreTiming;
+    const coreProg = report.sectionProgress["core"];
     timings.push({
       id: "core",
       label: "핵심 해석 (Haiku)",
@@ -78,38 +90,66 @@ export async function GET(request: Request, ctx: RouteCtx) {
       outputTokens: ct.outputTokens ?? null,
       stopReason: ct.stopReason ?? null,
       styleIssues: [],
+      attempts: Math.max(
+        1,
+        (report.usageLedger ?? []).filter((e) => e.jobId === "core" && e.phase === "primary").length ||
+          (report.core ? 1 : 0),
+      ),
+      charCount: null,
+      continued: false,
+      progressStatus: report.core ? "done" : (coreProg?.status ?? "pending"),
+      lastReason: coreProg?.lastReason ?? null,
+      overLength: false,
     });
+
     for (const job of SECTION_JOBS) {
       const key = sectionStorageKey(job);
       const sec = report.sections[key];
+      const prog = report.sectionProgress[job.jobId];
       const publishedAt = sec?.publishedAt ?? report.sectionsPublishedAt;
-      const inTok = sec?.inputTokens ?? 0;
-      const outTok = sec?.outputTokens ?? 0;
-      if (sec) {
-        totalInput += inTok;
-        totalOutput += outTok;
-        if (sec.inputTokens != null || sec.outputTokens != null) {
-          estimatedUsd += estimateUsd({
-            model: SONNET_MODEL,
-            inputTokens: inTok,
+      const charCount = sec?.charCount ?? (sec?.markdown ? sec.markdown.length : null);
+      const outTok = sec?.outputTokens ?? null;
+      const overLength = sec
+        ? isOverLengthBudget({
+            outline: job.outline,
             outputTokens: outTok,
-          });
-        }
-      }
+            charCount: charCount ?? 0,
+          })
+        : false;
+
+      let progressStatus: TimingRow["progressStatus"] = "pending";
+      if (sec) progressStatus = "done";
+      else if (prog?.status === "failed") progressStatus = "failed";
+      else if (prog?.status === "retrying" || (prog?.attempts ?? 0) > 1) progressStatus = "retrying";
+      else if (prog?.status === "running" || prog?.startedAt) progressStatus = "running";
+
+      const attemptCount = Math.max(
+        sec?.attempts ?? 0,
+        prog?.attempts ?? 0,
+        (report.usageLedger ?? []).filter((e) => e.jobId === job.jobId && e.phase === "primary")
+          .length,
+      );
+
       timings.push({
         id: key,
         label: job.title,
         durationMs: sec?.durationMs ?? null,
         done: Boolean(sec),
         publishedAt: publishedAt ?? null,
-        startedAt: sec?.startedAt ?? null,
+        startedAt: sec?.startedAt ?? prog?.startedAt ?? null,
         completedAt: sec?.completedAt ?? null,
-        waitMs: msBetween(publishedAt, sec?.startedAt),
+        waitMs: msBetween(publishedAt, sec?.startedAt ?? prog?.startedAt),
         runMs: sec?.durationMs ?? msBetween(sec?.startedAt, sec?.completedAt),
         inputTokens: sec?.inputTokens ?? null,
         outputTokens: sec?.outputTokens ?? null,
         stopReason: sec?.stopReason ?? null,
         styleIssues: sec?.styleIssues ?? [],
+        attempts: attemptCount,
+        charCount,
+        continued: sec?.continued ?? false,
+        progressStatus,
+        lastReason: prog?.lastReason ?? null,
+        overLength,
       });
     }
   }
@@ -168,6 +208,7 @@ export async function GET(request: Request, ctx: RouteCtx) {
       totalInputTokens: totalInput,
       totalOutputTokens: totalOutput,
       estimatedUsd,
+      callCount: report?.usageLedger?.length ?? 0,
     },
     createdAt: order.createdAt,
     sentAt: order.sentAt ?? null,

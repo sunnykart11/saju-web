@@ -135,15 +135,15 @@ Korean webtoon style portrait of a young female fortune teller in a dark plum ha
 
 **Sonnet 호출 11회 · 출력 한도**
 
-| 호출 | 장 | max_tokens | 목표 토큰(프롬프트 글자 수) |
-| --- | --- | --- | --- |
-| intro_letter | 첫마디 + 마지막 말 | 7,000 | ~5,000토큰 / 약 3,500자 |
-| myeongsik | 사주명식풀이 | 7,000 | ~5,000 / 약 3,500자 |
-| daewoon | 평생 대운 흐름 | 7,000 | ~5,000 / 약 3,500자 |
-| threeYears | 복기·신년운(+두 해 요약) | 7,000 | ~5,000 / 약 3,500자 |
-| money · career · love · marriage · health · people_gaewoon · answer_futureLetters | 각 분야 | 6,000 | ~4,500 / 약 3,000자 |
+| 호출 | 장 | max_tokens(안전선) | 목표 토큰 | 분량 조절 |
+| --- | --- | --- | --- | --- |
+| intro_letter | 첫마디 + 마지막 말 | 12,000 | 5,000~6,000 | 고정 구조·소제목별 글자 범위 |
+| myeongsik | 사주명식풀이 | 12,000 | 5,000~6,000 | 동일 |
+| daewoon | 평생 대운 흐름 | 12,000 | 5,000~6,000 | 동일 |
+| threeYears | 복기·신년운(+두 해 요약) | 12,000 | 5,000~6,000 | 동일 |
+| money · career · love · marriage · health · people_gaewoon · answer_futureLetters | 각 분야 | 12,000 | 4,000~5,000 | 동일 |
 
-화면 목차 제목: intro, myeongsik, daewoon, **복기·신년운**, money, career, love, marriage, health, people, gaewoon, answer, futureLetters, letter. `stop_reason`은 `end_turn`이어야 하며 `max_tokens`로 잘리면 저장하지 않고 재시도한다.
+화면 목차 제목: intro, myeongsik, daewoon, **복기·신년운**, money, career, love, marriage, health, people, gaewoon, answer, futureLetters, letter. `max_tokens`는 분량 조절용이 아니라 안전선이다. 잘리면 처음부터 재시도하지 않고 **이어쓰기 1회**(500자 안 마무리)만 하며, 그래도 실패하면 그 장만 실패 처리한다.
 
 **장마다 지킬 서술 형식**
 
@@ -260,7 +260,7 @@ Korean webtoon style portrait of a young female fortune teller in a dark plum ha
 1. **입력 → 미리보기**: 브라우저가 POST /api/preview에 입력값을 보낸다. 서버는 만세력 계산 + data/ilju.json 조회만 하고 미리보기 JSON을 돌려준다. AI 호출·저장 없음. 입력값은 sessionStorage에만 둔다.
 2. **결제**: 브라우저가 orderId(UUID)를 만들고 토스 결제창을 띄운다. 성공 시 /pay/success?paymentKey&orderId&amount로 돌아온다.
 3. **승인 + 주문 저장 (2\~3초)**: /pay/success가 입력값과 함께 POST /api/confirm을 호출한다. 서버는 ① 금액 검증 ② 토스 승인 API ③ 토스 승인 응답의 approvedAt으로 getReportYears()(7-7)를 계산해 order:{orderId}에 yearRoles와 함께 저장(status=paid, viewToken 생성). 재시도·재발송 때도 저장된 yearRoles를 쓴다 ④ 입력값을 암호화해 job:{orderId}에 저장(TTL 72시간) ⑤ QStash로 core 작업 발행 ⑥ {orderId, viewToken} 응답. 같은 orderId가 다시 오면 ③에서 걸러 중복 생성이 없다.
-4. **작업 처리 (QStash가 우리 API를 호출, 실패하면 자동 재시도)**: core(Haiku 1회) → 끝나면 section **11개** 동시 발행 → 각 장이 완성되면 report:{orderId}에 저장하고 완료 개수 +1 → 11개가 다 되면 send 발행. `stop_reason`이 `max_tokens`면 해당 장은 저장하지 않고 재시도. 모든 작업은 멱등: 시작할 때 결과가 이미 있으면 바로 성공 처리해, 재시도돼도 AI 비용과 메일이 중복되지 않는다. 작업 라우트는 QStash 서명 검증 필수, maxDuration = 300.
+4. **작업 처리 (QStash가 우리 API를 호출, 실패하면 자동 재시도)**: core(Haiku 1회) → 끝나면 section **11개** 동시 발행 → 각 장이 완성되면 report:{orderId}에 저장하고 완료 개수 +1 → 11개가 다 되면 send 발행. `max_tokens`로 잘리면 **이어쓰기 1회** 후 저장(그래도 실패면 그 장만 실패). 모든 작업은 멱등. 작업 라우트는 QStash 서명 검증 필수, maxDuration = 300. 토큰·비용은 실패·잘림 시도까지 ledger에 합산한다.
 5. **웹 화면 표시 (폴링)**: 브라우저는 2초마다 GET /api/report/{orderId}?t={viewToken}으로 상태와 완성된 장을 받아 목차 자리에 채운다(6장 S6). 새로고침하거나 창을 다시 열어도 같은 주소로 이어 본다. 다 받으면 localStorage에 7일 보관 + "PDF로 저장" 버튼(window.print).
 6. **메일 발송**: send 작업이 보내기 전에 status를 확인해 같은 주문에 두 번 보내지 않는다. 성공하면 status=sent와 발송 시각을 기록한다.
 7. **삭제**: 발송 성공 즉시 job:{orderId}(사주 입력값)를 지우고, report:{orderId}(리포트 본문)는 1시간 뒤 자동 만료(열려 있는 화면이 마저 받도록). 발송이 끝내 안 돼도 두 키는 72시간 TTL로 자동 삭제된다.
@@ -301,7 +301,7 @@ type ChartFacts = {
 
 1. **0초 — 코드로 그리는 부분 즉시 표시**: 사주표·오행 막대·대운 그래프는 AI가 아니라 코드가 그리므로 결제 직후 바로 보여준다(숫자가 틀릴 일도 없음).
 2. **1단계 — 핵심 해석 JSON (`claude-haiku-5-5` 1회, 목표 10초)**: `ChartFacts`를 넣고 아래 JSON만 돌려받는다. 모든 장이 이 JSON을 공유해야 내용이 서로 어긋나지 않는다. 끝나면 3년 월별 달력을 화면에 먼저 그린다.
-3. **2단계 — 본문 (`claude-sonnet-5-5` 11회 병렬, `QStash 작업 11개 동시 발행`)**: 짧은 장은 묶고(intro+letter, answer+futureLetters, people+gaewoon). **복기·신년운은 1회**(끝에 두 해 요약). 호출당 max_tokens 6,000 또는 7,000(4장 표). 각 호출에 `ChartFacts` + 1단계 JSON + `PREVIEW` + 담당 장 + "다른 장 내용 반복 금지" + CORE 결론 모순 금지를 넣는다. 출력은 마크다운, ` ##  ` 제목으로 시작. `stop_reason`이 `max_tokens`면 저장하지 않고 재시도. 끝나는 순서대로 report:{orderId}에 저장하고 브라우저는 폴링(7-2).
+3. **2단계 — 본문 (`claude-sonnet-5-5` 11회 병렬, `QStash 작업 11개 동시 발행`)**: 짧은 장은 묶고(intro+letter, answer+futureLetters, people+gaewoon). **복기·신년운은 1회**(끝에 두 해 요약). 호출당 max_tokens **12,000(안전선)**. 분량은 장별 고정 구조(소제목·글자 범위)로 맞춘다. 각 호출에 `ChartFacts` + 1단계 JSON + `PREVIEW` + 담당 장 + CORE 결론 모순 금지를 넣는다. `max_tokens` 잘림 시 이어쓰기 1회. 끝나는 순서대로 report:{orderId}에 저장하고 브라우저는 폴링(7-2).
 4. **시간 예산**: 목표는 전체 2분 안팎. 각 호출 150초 타임아웃. 실패한 장은 QStash가 자동 재시도하고(7-2), 11개 장이 모두 끝나야 발송한다.
 5. **프롬프트 캐싱**: 시스템 프롬프트 + CHART + CORE + ILJU + PREVIEW를 모든 호출의 공통 앞부분으로 두고 `cache_control`을 건다. 장별 지시는 맨 뒤에. 첫 호출이 캐시를 쓰고 나머지는 읽기 가격만 낸다.
 6. **동시 접속 한도**: 결제 1건 = API 13회. 동시에 여러 명이 결제하면 Anthropic 분당 출력 토큰 한도에 걸릴 수 있다. 에러 429는 잠시 후 재시도하고, 광고 집행 전 콘솔에서 사용 등급을 올려둔다.
