@@ -1,7 +1,9 @@
 import { verifySignatureAppRouter } from "@upstash/qstash/nextjs";
 import { NextResponse } from "next/server";
+import { isNonRetryableJobError, isRetryableJobError } from "@/lib/ai/errors";
 import { handleCore, handleFailed, handleSection, handleSend } from "@/lib/jobs/handlers";
 import { isQstashDev } from "@/lib/queue";
+import { updateOrderStatus, getReport, saveReportMeta } from "@/lib/store";
 
 export const maxDuration = 300;
 
@@ -69,6 +71,42 @@ async function handler(request: Request) {
   } catch (err) {
     const msg = err instanceof Error ? err.message : "unknown";
     console.error("job handler error", step, orderId, msg);
+
+    // 검증 실패 등: QStash 재시도 금지 + 주문 failed
+    if (isNonRetryableJobError(err)) {
+      if (orderId) {
+        await updateOrderStatus(orderId, {
+          status: "failed",
+          failReason: err.userMessage.slice(0, 500),
+        });
+        const report = await getReport(orderId);
+        if (report) {
+          await saveReportMeta({
+            orderId: report.orderId,
+            status: "failed",
+            core: report.core,
+            coreTiming: report.coreTiming,
+            chart: report.chart,
+            sectionsPublishedAt: report.sectionsPublishedAt,
+            createdAt: report.createdAt,
+            updatedAt: new Date().toISOString(),
+          });
+        }
+      }
+      return NextResponse.json(
+        { error: err.userMessage, code: "non_retryable" },
+        {
+          status: 489,
+          headers: { "Upstash-NonRetryable-Error": "true" },
+        },
+      );
+    }
+
+    // 429·5xx만 QStash 재시도 (500)
+    if (isRetryableJobError(err)) {
+      return NextResponse.json({ error: msg, code: "retryable" }, { status: 500 });
+    }
+
     return NextResponse.json({ error: msg }, { status: 500 });
   }
 }

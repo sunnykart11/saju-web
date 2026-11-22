@@ -53,6 +53,7 @@ export type ReportPollResponse = {
   timings: TimingRow[];
   createdAt: string;
   sentAt: string | null;
+  failReason?: string | null;
 };
 
 type Props = {
@@ -226,9 +227,12 @@ export function ReportView({ orderId, viewToken, showTimings = false }: Props) {
       {error && <p className="px-4 py-2 text-sm text-red-300">{error}</p>}
 
       {failed && (
-        <p className="border-b border-white/10 px-4 py-3 text-sm text-red-200/90">
-          리포트 생성이 끝내지 못했어. 문의가 필요하면 주문 번호를 알려 줘.
-        </p>
+        <div className="border-b border-white/10 px-4 py-3 text-sm text-red-200/90">
+          <p>리포트 생성이 끝내지 못했어. 문의가 필요하면 주문 번호를 알려 줘.</p>
+          {data?.failReason && (
+            <p className="mt-2 break-words text-xs text-red-200/70">원인: {data.failReason}</p>
+          )}
+        </div>
       )}
 
       {data?.chart && (

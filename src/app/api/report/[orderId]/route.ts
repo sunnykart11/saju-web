@@ -130,6 +130,7 @@ export async function GET(request: Request, ctx: RouteCtx) {
     timings,
     createdAt: order.createdAt,
     sentAt: order.sentAt ?? null,
+    failReason: order.failReason ?? null,
   });
 }
 

@@ -40,7 +40,8 @@ export const SYSTEM_PROMPT = `[역할]
 export function buildCoreUserPrompt(chart: ChartFacts, ilju: IljuProfile, previewText: string): string {
   const reviewMonth = findLowestEnergyMonth(chart);
   return [
-    "1단계: 아래 CHART·ILJU·PREVIEW만 보고 CoreInsight JSON만 출력해. 설명 문장·코드펜스 금지.",
+    "1단계: 아래 CHART·ILJU·PREVIEW만 보고 CoreInsight를 채워라 (structured JSON).",
+    "months는 정확히 36개. 각 line은 40자 이내. yearThemes 3개, keywords 3개.",
     `복기 달(findLowestEnergyMonth): ${chart.yearRoles.review}년 ${reviewMonth}월 — months 점수·주의 달과 모순되지 않게.`,
     "PREVIEW와 모순 금지.",
     "",
