@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { getCharacter } from "@/config/characters";
 import { formatProductTitle, getProduct, type ProductId } from "@/config/products";
 import {
@@ -9,17 +9,42 @@ import {
   toPreviewPayload,
   type BirthFormValues,
 } from "@/lib/birth";
+import type { PreviewResult } from "@/lib/saju/preview";
 import type { ReportYears } from "@/lib/years";
 import { AnalyzingLoader } from "./AnalyzingLoader";
 import { BirthForm } from "./BirthForm";
+import { Checkout } from "./Checkout";
 import { Landing } from "./Landing";
+import { Preview } from "./Preview";
 
-type Step = "landing" | "form" | "analyzing" | "ready";
+type Step = "landing" | "form" | "analyzing" | "preview" | "checkout";
 
 type Props = {
   productId: ProductId;
   years: ReportYears;
 };
+
+function scrollToTop() {
+  window.scrollTo(0, 0);
+  document.documentElement.scrollTop = 0;
+  document.body.scrollTop = 0;
+}
+
+function isPreviewResult(data: unknown): data is PreviewResult {
+  if (!data || typeof data !== "object") return false;
+  const d = data as Record<string, unknown>;
+  return (
+    typeof d.previewText === "string" &&
+    d.chart != null &&
+    typeof d.chart === "object" &&
+    d.open != null &&
+    typeof d.open === "object" &&
+    d.locks != null &&
+    typeof d.locks === "object" &&
+    d.payment != null &&
+    typeof d.payment === "object"
+  );
+}
 
 export function ProductFlow({ productId, years }: Props) {
   const product = getProduct(productId);
@@ -29,7 +54,12 @@ export function ProductFlow({ productId, years }: Props) {
   const [step, setStep] = useState<Step>("landing");
   const [formValues, setFormValues] = useState<BirthFormValues | null>(null);
   const [previewBody, setPreviewBody] = useState<unknown>(null);
+  const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    scrollToTop();
+  }, [step]);
 
   if (!product || !product.enabled || !character) {
     return (
@@ -58,12 +88,18 @@ export function ProductFlow({ productId, years }: Props) {
   }
 
   function handlePreviewDone(data: unknown) {
+    if (!isPreviewResult(data)) {
+      setError("팔자를 읽는 중 문제가 생겼어. 다시 한번 해볼래?");
+      setStep("form");
+      return;
+    }
     try {
       sessionStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(data));
     } catch {
       /* ignore */
     }
-    setStep("ready");
+    setPreview(data);
+    setStep("preview");
   }
 
   function handlePreviewError(message: string) {
@@ -113,19 +149,25 @@ export function ProductFlow({ productId, years }: Props) {
           />
         ) : null}
 
-        {step === "ready" && (
-          <div
-            className="flex min-h-dvh flex-col items-center justify-center px-5 text-center"
-            style={{ color: "#F5F0E8" }}
-          >
-            <p className="absolute top-5 left-0 right-0 text-[11px] tracking-wide text-white/55">
-              {productTitle}
-            </p>
-            <p className="font-serif text-[18px]" style={{ color: product.theme.accent }}>
-              흠… 이거 재밌는 팔자네.
-            </p>
-          </div>
-        )}
+        {step === "preview" && preview ? (
+          <Preview
+            product={product}
+            character={character}
+            productTitle={productTitle}
+            preview={preview}
+            onContinue={() => setStep("checkout")}
+          />
+        ) : null}
+
+        {step === "checkout" && preview ? (
+          <Checkout
+            product={product}
+            character={character}
+            productTitle={productTitle}
+            preview={preview}
+            onBack={() => setStep("preview")}
+          />
+        ) : null}
       </div>
     </div>
   );
