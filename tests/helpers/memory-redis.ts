@@ -4,7 +4,16 @@ type Entry = { value: unknown; expiresAt: number | null };
 export class MemoryRedis {
   private map = new Map<string, Entry>();
 
-  async set(key: string, value: unknown, opts?: { ex?: number }): Promise<"OK"> {
+  async set(
+    key: string,
+    value: unknown,
+    opts?: { ex?: number; nx?: boolean },
+  ): Promise<"OK" | null> {
+    const existing = this.map.get(key);
+    if (existing && existing.expiresAt != null && Date.now() >= existing.expiresAt) {
+      this.map.delete(key);
+    }
+    if (opts?.nx && this.map.has(key)) return null;
     const expiresAt = opts?.ex != null ? Date.now() + opts.ex * 1000 : null;
     this.map.set(key, { value, expiresAt });
     return "OK";
@@ -18,6 +27,30 @@ export class MemoryRedis {
       return null;
     }
     return e.value as T;
+  }
+
+  async mget<T = unknown>(...keys: string[]): Promise<(T | null)[]> {
+    return Promise.all(keys.map((k) => this.get<T>(k)));
+  }
+
+  async incr(key: string): Promise<number> {
+    // await 없이 동기 읽기·쓰기 — 병렬 Promise.all에서도 카운터가 덮이지 않게
+    const e = this.map.get(key);
+    if (e && e.expiresAt != null && Date.now() >= e.expiresAt) {
+      this.map.delete(key);
+    }
+    const cur = Number(this.map.get(key)?.value ?? 0);
+    const next = cur + 1;
+    const expiresAt = this.map.get(key)?.expiresAt ?? null;
+    this.map.set(key, { value: next, expiresAt });
+    return next;
+  }
+
+  async expire(key: string, seconds: number): Promise<number> {
+    const e = this.map.get(key);
+    if (!e) return 0;
+    e.expiresAt = Date.now() + seconds * 1000;
+    return 1;
   }
 
   async del(...keys: string[]): Promise<number> {
@@ -38,12 +71,6 @@ export class MemoryRedis {
       return -2;
     }
     return left;
-  }
-
-  /** 테스트에서 만료를 앞당김 */
-  expireNow(key: string) {
-    const e = this.map.get(key);
-    if (e) e.expiresAt = Date.now() - 1;
   }
 
   clear() {

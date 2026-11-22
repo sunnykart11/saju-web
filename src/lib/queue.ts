@@ -2,6 +2,15 @@ import { Client } from "@upstash/qstash";
 
 export type JobStep = "core" | "section" | "send" | "failed";
 
+/**
+ * QStash 재시도 간격 (ms 식).
+ * 기본값(e^(2.5n))은 1차 12초·2차 ~2.5분이라 MOCK/로컬이 분 단위로 늘어남.
+ * pow(2,retried)*2000 → 2s, 4s, 8s — 첫 재시도 10초 이내, 운영에서도 안전한 짧은 백오프.
+ * @see https://upstash.com/docs/qstash/features/retry
+ */
+export const QSTASH_RETRY_DELAY = "pow(2, retried) * 2000";
+export const QSTASH_RETRIES = 3;
+
 let clientSingleton: Client | null = null;
 
 export function isQstashDev(): boolean {
@@ -29,35 +38,54 @@ export function siteUrl(): string {
   return base.replace(/\/$/, "");
 }
 
-export type CoreJobBody = { orderId: string };
-export type SectionJobBody = { orderId: string; jobId: string };
-export type SendJobBody = { orderId: string };
+export type CoreJobBody = { orderId: string; publishedAt: string };
+export type SectionJobBody = { orderId: string; jobId: string; publishedAt: string };
+export type SendJobBody = { orderId: string; publishedAt: string };
 export type FailedJobBody = { orderId: string; step: string; jobId?: string };
 
-async function publish(step: JobStep, body: object): Promise<void> {
+async function publish(step: JobStep, body: object): Promise<string> {
   const q = getQstash();
   const url = `${siteUrl()}/api/jobs/${step}`;
+  const publishedAt =
+    typeof (body as { publishedAt?: string }).publishedAt === "string"
+      ? (body as { publishedAt: string }).publishedAt
+      : new Date().toISOString();
   await q.publishJSON({
     url,
-    body,
-    retries: 3,
+    body: { ...body, publishedAt },
+    retries: QSTASH_RETRIES,
+    retryDelay: QSTASH_RETRY_DELAY,
     failureCallback: `${siteUrl()}/api/jobs/failed`,
   });
-  console.log("qstash publish", step, "orderId" in body ? (body as { orderId: string }).orderId : "");
+  const orderId = "orderId" in body ? String((body as { orderId: string }).orderId) : "";
+  const jobId = "jobId" in body ? String((body as { jobId?: string }).jobId ?? "") : "";
+  console.log("qstash publish", step, orderId, jobId, "publishedAt", publishedAt);
+  return publishedAt;
 }
 
-export async function enqueueCore(orderId: string): Promise<void> {
-  await publish("core", { orderId } satisfies CoreJobBody);
+export async function enqueueCore(orderId: string): Promise<string> {
+  const publishedAt = new Date().toISOString();
+  await publish("core", { orderId, publishedAt } satisfies CoreJobBody);
+  return publishedAt;
 }
 
-export async function enqueueSection(orderId: string, jobId: string): Promise<void> {
-  await publish("section", { orderId, jobId } satisfies SectionJobBody);
+export async function enqueueSection(
+  orderId: string,
+  jobId: string,
+  publishedAt: string,
+): Promise<void> {
+  await publish("section", { orderId, jobId, publishedAt } satisfies SectionJobBody);
 }
 
-export async function enqueueAllSections(orderId: string, jobIds: string[]): Promise<void> {
-  await Promise.all(jobIds.map((jobId) => enqueueSection(orderId, jobId)));
+/** core 직후 section 12개를 같은 publishedAt으로 한 번에(batch) 발행 */
+export async function enqueueAllSections(orderId: string, jobIds: string[]): Promise<string> {
+  const publishedAt = new Date().toISOString();
+  console.log("qstash batch publish sections", orderId, "count", jobIds.length, "publishedAt", publishedAt);
+  await Promise.all(jobIds.map((jobId) => enqueueSection(orderId, jobId, publishedAt)));
+  return publishedAt;
 }
 
 export async function enqueueSend(orderId: string): Promise<void> {
-  await publish("send", { orderId } satisfies SendJobBody);
+  const publishedAt = new Date().toISOString();
+  await publish("send", { orderId, publishedAt } satisfies SendJobBody);
 }

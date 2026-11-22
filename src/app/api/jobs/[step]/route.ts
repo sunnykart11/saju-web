@@ -39,21 +39,22 @@ async function handler(request: Request) {
   const body = await parseBody(request);
   const orderId = typeof body.orderId === "string" ? body.orderId : "";
   const jobId = typeof body.jobId === "string" ? body.jobId : undefined;
+  const publishedAt = typeof body.publishedAt === "string" ? body.publishedAt : undefined;
 
   try {
     if (step === "core") {
       if (!orderId) return NextResponse.json({ error: "orderId required" }, { status: 400 });
-      return NextResponse.json(await handleCore(orderId));
+      return NextResponse.json(await handleCore(orderId, publishedAt));
     }
     if (step === "section") {
       if (!orderId || !jobId) {
         return NextResponse.json({ error: "orderId/jobId required" }, { status: 400 });
       }
-      return NextResponse.json(await handleSection(orderId, jobId));
+      return NextResponse.json(await handleSection(orderId, jobId, publishedAt));
     }
     if (step === "send") {
       if (!orderId) return NextResponse.json({ error: "orderId required" }, { status: 400 });
-      return NextResponse.json(await handleSend(orderId));
+      return NextResponse.json(await handleSend(orderId, publishedAt));
     }
     if (step === "failed") {
       return NextResponse.json(

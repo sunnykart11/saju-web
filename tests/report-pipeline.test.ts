@@ -25,9 +25,25 @@ import {
   setReportSection,
   type JobPayload,
   type OrderRecord,
+  type SectionResult,
 } from "../src/lib/store.ts";
 import { handleSection } from "../src/lib/jobs/handlers.ts";
+import { QSTASH_RETRY_DELAY } from "../src/lib/queue.ts";
 import { MemoryRedis } from "./helpers/memory-redis.ts";
+
+const ALL_KEYS = SECTION_JOBS.map((j) => sectionStorageKey(j));
+
+function secResult(jobId: string, key: string): SectionResult {
+  const now = new Date().toISOString();
+  return {
+    markdown: `## ${key}`,
+    durationMs: 10,
+    jobId,
+    publishedAt: now,
+    startedAt: now,
+    completedAt: now,
+  };
+}
 
 const SECRET = "test-payload-encryption-key-32b!!";
 
@@ -62,6 +78,10 @@ describe("report pipeline constants", () => {
   it("TTL 상수는 job 72h · report 발송 후 1h", () => {
     assert.equal(JOB_TTL_SECONDS, 72 * 3600);
     assert.equal(REPORT_SENT_TTL_SECONDS, 3600);
+  });
+
+  it("QStash 재시도 간격은 첫 재시도 10초 이내 식", () => {
+    assert.equal(QSTASH_RETRY_DELAY, "pow(2, retried) * 2000");
   });
 });
 
@@ -193,6 +213,7 @@ describe("store TTL · 재시도", () => {
     });
     await initReport(orderId);
     const chart = computeChart(sampleInput());
+    const now = new Date().toISOString();
     await setReportCore(
       orderId,
       {
@@ -209,30 +230,45 @@ describe("store TTL · 재시도", () => {
         luckyDirection: "북",
       },
       chart,
-      100,
+      { publishedAt: now, startedAt: now, completedAt: now, durationMs: 100 },
     );
     for (const job of SECTION_JOBS) {
       await setReportSection(
         orderId,
         sectionStorageKey(job),
-        {
-          markdown: "## x",
-          durationMs: 10,
-          completedAt: new Date().toISOString(),
-          jobId: job.jobId,
-        },
+        secResult(job.jobId, sectionStorageKey(job)),
         SECTION_JOB_COUNT,
+        ALL_KEYS,
       );
     }
-    await markSent(orderId);
+    await markSent(orderId, ALL_KEYS);
     assert.equal(await getJob(orderId), null);
     const reportTtl = await getReportTtl(orderId);
     assert.ok(
       reportTtl > REPORT_SENT_TTL_SECONDS - 5 && reportTtl <= REPORT_SENT_TTL_SECONDS,
       `reportTtl=${reportTtl}`,
     );
-    const report = await getReport(orderId);
+    const report = await getReport(orderId, ALL_KEYS);
     assert.equal(report?.status, "sent");
+  });
+
+  it("병렬 setReportSection이 장을 덮어쓰지 않는다", async () => {
+    const orderId = "race-1";
+    await initReport(orderId);
+    await Promise.all(
+      SECTION_JOBS.map((job) =>
+        setReportSection(
+          orderId,
+          sectionStorageKey(job),
+          secResult(job.jobId, sectionStorageKey(job)),
+          SECTION_JOB_COUNT,
+          ALL_KEYS,
+        ),
+      ),
+    );
+    const report = await getReport(orderId, ALL_KEYS);
+    assert.equal(report?.completedJobs, SECTION_JOB_COUNT);
+    assert.equal(Object.keys(report?.sections ?? {}).length, SECTION_JOB_COUNT);
   });
 
   it("failOnceJobId면 첫 호출 실패·두 번째 성공", async () => {
@@ -240,6 +276,7 @@ describe("store TTL · 재시도", () => {
     const chart = computeChart(sampleInput());
     const ilju = getIljuProfile(chart.ilju);
     const preview = buildPreview(chart, ilju);
+    const now = new Date().toISOString();
 
     await saveOrder({
       orderId,
@@ -260,13 +297,17 @@ describe("store TTL · 재시도", () => {
       failOnceJobId: "money",
     });
     await initReport(orderId);
-    await setReportCore(orderId, await mockCoreInsight(chart), chart, 50);
+    await setReportCore(orderId, await mockCoreInsight(chart), chart, {
+      publishedAt: now,
+      startedAt: now,
+      completedAt: now,
+      durationMs: 50,
+    });
 
-    // 다른 장은 채우지 않아 send enqueue(QStash)가 발동하지 않게 한다
-    await assert.rejects(() => handleSection(orderId, "money"), /intentional_fail_once/);
-    const second = await handleSection(orderId, "money");
+    await assert.rejects(() => handleSection(orderId, "money", now), /intentional_fail_once/);
+    const second = await handleSection(orderId, "money", now);
     assert.equal(second.ok, true);
-    const report = await getReport(orderId);
+    const report = await getReport(orderId, ALL_KEYS);
     assert.ok(report?.sections.money);
   });
 });

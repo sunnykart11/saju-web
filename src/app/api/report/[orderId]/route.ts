@@ -5,6 +5,26 @@ import { getOrder, getReport } from "@/lib/store";
 
 type RouteCtx = { params: Promise<{ orderId: string }> };
 
+const ALL_SECTION_KEYS = SECTION_JOBS.map((j) => sectionStorageKey(j));
+
+export type TimingRow = {
+  id: string;
+  label: string;
+  durationMs: number | null;
+  done: boolean;
+  publishedAt: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  waitMs: number | null;
+  runMs: number | null;
+};
+
+function msBetween(a: string | null | undefined, b: string | null | undefined): number | null {
+  if (!a || !b) return null;
+  const d = Date.parse(b) - Date.parse(a);
+  return Number.isFinite(d) ? Math.max(0, d) : null;
+}
+
 export async function GET(request: Request, ctx: RouteCtx) {
   const { orderId } = await ctx.params;
   const token = new URL(request.url).searchParams.get("t");
@@ -17,32 +37,43 @@ export async function GET(request: Request, ctx: RouteCtx) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 
-  const report = await getReport(orderId);
+  const report = await getReport(orderId, ALL_SECTION_KEYS);
   const years = order.yearRoles;
 
-  const timings: { id: string; label: string; durationMs: number | null; done: boolean }[] = [];
+  const timings: TimingRow[] = [];
   if (report) {
+    const ct = report.coreTiming;
     timings.push({
       id: "core",
       label: "핵심 해석 (Haiku)",
-      durationMs: report.coreDurationMs,
+      durationMs: ct.durationMs,
       done: Boolean(report.core),
+      publishedAt: ct.publishedAt,
+      startedAt: ct.startedAt,
+      completedAt: ct.completedAt,
+      waitMs: msBetween(ct.publishedAt, ct.startedAt),
+      runMs: ct.durationMs ?? msBetween(ct.startedAt, ct.completedAt),
     });
     for (const job of SECTION_JOBS) {
       const key = sectionStorageKey(job);
       const sec = report.sections[key];
+      const publishedAt = sec?.publishedAt ?? report.sectionsPublishedAt;
       timings.push({
         id: key,
         label: job.title,
         durationMs: sec?.durationMs ?? null,
         done: Boolean(sec),
+        publishedAt: publishedAt ?? null,
+        startedAt: sec?.startedAt ?? null,
+        completedAt: sec?.completedAt ?? null,
+        waitMs: msBetween(publishedAt, sec?.startedAt),
+        runMs: sec?.durationMs ?? msBetween(sec?.startedAt, sec?.completedAt),
       });
     }
   }
 
   const sections: Record<string, string> = {};
   if (report) {
-    // threeYears: a+b 합치기
     const a = report.sections.threeYears_a?.markdown;
     const b = report.sections.threeYears_b?.markdown;
     if (a || b) {
@@ -56,7 +87,6 @@ export async function GET(request: Request, ctx: RouteCtx) {
       if (job.sectionIds.length === 1) {
         sections[job.sectionIds[0]] = md;
       } else {
-        // 묶음 장은 ## 제목으로 분리 시도, 실패 시 job 통째로 첫 장에
         for (const sid of job.sectionIds) {
           const title = sectionTitle(sid, years.main);
           const re = new RegExp(`^##\\s+${escapeReg(title)}[\\s\\S]*?(?=^##\\s+|$)`, "m");
@@ -83,6 +113,7 @@ export async function GET(request: Request, ctx: RouteCtx) {
     yearRoles: years,
     completedJobs: report?.completedJobs ?? 0,
     totalJobs: SECTION_JOB_COUNT,
+    sectionsPublishedAt: report?.sectionsPublishedAt ?? null,
     core: report?.core ?? null,
     chart: report?.chart
       ? {

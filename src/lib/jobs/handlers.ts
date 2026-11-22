@@ -9,8 +9,9 @@ import {
   getRedis,
   getReport,
   initReport,
+  markSectionsPublished,
   markSent,
-  saveReport,
+  saveReportMeta,
   setReportCore,
   setReportSection,
   updateOrderStatus,
@@ -19,8 +20,14 @@ import {
 /** 개발용: 첫 시도만 실패시키기 위한 Redis 키 prefix */
 const FAIL_ONCE_PREFIX = "failonce:";
 
-export async function handleCore(orderId: string): Promise<{ ok: true; skipped?: boolean }> {
-  console.log("job core start", orderId);
+const ALL_SECTION_KEYS = SECTION_JOBS.map((j) => sectionStorageKey(j));
+
+export async function handleCore(
+  orderId: string,
+  publishedAt?: string,
+): Promise<{ ok: true; skipped?: boolean }> {
+  const startedAt = new Date().toISOString();
+  console.log("job core start", orderId, "publishedAt", publishedAt ?? "", "startedAt", startedAt);
   const report = await initReport(orderId);
   if (report.core) {
     console.log("job core skip (idempotent)", orderId);
@@ -38,25 +45,51 @@ export async function handleCore(orderId: string): Promise<{ ok: true; skipped?:
     previewText: job.previewText,
   });
 
-  await setReportCore(orderId, core, chart, durationMs);
+  const completedAt = new Date().toISOString();
+  await setReportCore(orderId, core, chart, {
+    publishedAt: publishedAt ?? null,
+    startedAt,
+    completedAt,
+    durationMs,
+  });
   await updateOrderStatus(orderId, { status: "generating" });
 
   const jobIds = SECTION_JOBS.map((j) => j.jobId);
-  await enqueueAllSections(orderId, jobIds);
-  console.log("job core done", orderId, "durationMs", durationMs);
+  const sectionsPublishedAt = await enqueueAllSections(orderId, jobIds);
+  await markSectionsPublished(orderId, sectionsPublishedAt);
+  console.log(
+    "job core done",
+    orderId,
+    "durationMs",
+    durationMs,
+    "completedAt",
+    completedAt,
+    "sectionsBatchAt",
+    sectionsPublishedAt,
+  );
   return { ok: true };
 }
 
 export async function handleSection(
   orderId: string,
   jobId: string,
+  publishedAt?: string,
 ): Promise<{ ok: true; skipped?: boolean }> {
-  console.log("job section start", orderId, jobId);
+  const startedAt = new Date().toISOString();
+  console.log(
+    "job section start",
+    orderId,
+    jobId,
+    "publishedAt",
+    publishedAt ?? "",
+    "startedAt",
+    startedAt,
+  );
   const sectionJob = getSectionJob(jobId);
   if (!sectionJob) throw new Error(`unknown section job: ${jobId}`);
 
   const storageKey = sectionStorageKey(sectionJob);
-  const existing = await getReport(orderId);
+  const existing = await getReport(orderId, ALL_SECTION_KEYS);
   if (existing?.sections[storageKey]) {
     console.log("job section skip (idempotent)", orderId, jobId);
     return { ok: true, skipped: true };
@@ -72,6 +105,7 @@ export async function handleSection(
     const seen = await r.get<string>(flagKey);
     if (!seen) {
       await r.set(flagKey, "1", { ex: 3600 });
+      console.log("job section intentional_fail_once", orderId, jobId, "startedAt", startedAt);
       throw new Error("intentional_fail_once");
     }
   }
@@ -88,41 +122,63 @@ export async function handleSection(
     job: sectionJob,
   });
 
-  const next = await setReportSection(
+  const completedAt = new Date().toISOString();
+  const { report: next, inserted } = await setReportSection(
     orderId,
     storageKey,
     {
       markdown,
       durationMs,
-      completedAt: new Date().toISOString(),
       jobId,
+      publishedAt: publishedAt ?? report.sectionsPublishedAt ?? startedAt,
+      startedAt,
+      completedAt,
     },
     SECTION_JOB_COUNT,
+    ALL_SECTION_KEYS,
+  );
+
+  const waitMs =
+    publishedAt != null ? Math.max(0, Date.parse(startedAt) - Date.parse(publishedAt)) : null;
+  console.log(
+    "job section done",
+    orderId,
+    jobId,
+    "inserted",
+    inserted,
+    "waitMs",
+    waitMs,
+    "durationMs",
+    durationMs,
+    "completedAt",
+    completedAt,
   );
 
   if (next.completedJobs >= SECTION_JOB_COUNT) {
     await enqueueSend(orderId);
   }
-  console.log("job section done", orderId, jobId, "durationMs", durationMs);
   return { ok: true };
 }
 
-export async function handleSend(orderId: string): Promise<{ ok: true; skipped?: boolean }> {
-  console.log("job send start", orderId);
+export async function handleSend(
+  orderId: string,
+  publishedAt?: string,
+): Promise<{ ok: true; skipped?: boolean }> {
+  const startedAt = new Date().toISOString();
+  console.log("job send start", orderId, "publishedAt", publishedAt ?? "", "startedAt", startedAt);
   const order = await getOrder(orderId);
   if (order?.status === "sent") {
     console.log("job send skip (idempotent)", orderId);
     return { ok: true, skipped: true };
   }
 
-  const report = await getReport(orderId);
+  const report = await getReport(orderId, ALL_SECTION_KEYS);
   if (!report || report.completedJobs < SECTION_JOB_COUNT) {
     throw new Error("sections incomplete");
   }
 
-  // 자리표시: 메일은 보내지 않고 status만 sent + TTL 적용
-  await markSent(orderId);
-  console.log("job send done (placeholder)", orderId);
+  await markSent(orderId, ALL_SECTION_KEYS);
+  console.log("job send done (placeholder)", orderId, "completedAt", new Date().toISOString());
   return { ok: true };
 }
 
@@ -141,9 +197,18 @@ export async function handleFailed(body: {
     status: "failed",
     failReason: `step=${body.step ?? "unknown"}`,
   });
-  const report = await getReport(orderId);
+  const report = await getReport(orderId, ALL_SECTION_KEYS);
   if (report) {
-    await saveReport({ ...report, status: "failed", updatedAt: new Date().toISOString() });
+    await saveReportMeta({
+      orderId: report.orderId,
+      status: "failed",
+      core: report.core,
+      coreTiming: report.coreTiming,
+      chart: report.chart,
+      sectionsPublishedAt: report.sectionsPublishedAt,
+      createdAt: report.createdAt,
+      updatedAt: new Date().toISOString(),
+    });
   }
   return { ok: true };
 }

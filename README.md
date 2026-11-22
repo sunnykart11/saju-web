@@ -45,6 +45,8 @@ PAYLOAD_ENCRYPTION_KEY=임의의긴비밀문자열
 
 `QSTASH_DEV=true`이면 `@upstash/qstash`가 첫 publish 때 로컬 서버(기본 `http://127.0.0.1:8080`)를 받아 띄운다. 토큰·서명키는 개발 서버 값을 쓴다.
 
+재시도 간격은 `retryDelay: pow(2, retried) * 2000`(2s→4s→8s)으로 둔다. QStash 기본값(1차 ~12s, 2차 ~2.5분)은 MOCK 병렬 테스트에 너무 길다. 공식 문서: https://upstash.com/docs/qstash/features/retry
+
 ```bash
 npm run dev
 # 다른 터미널에서 브라우저: http://127.0.0.1:3000/dev/report

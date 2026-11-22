@@ -4,6 +4,20 @@ import { useEffect, useRef, useState } from "react";
 
 const STORAGE_PREFIX = "saju-web:report:";
 const STORAGE_DAYS = 7;
+/** PRD 7-2: 2초 폴링 */
+const POLL_MS = 2000;
+
+export type TimingRow = {
+  id: string;
+  label: string;
+  durationMs: number | null;
+  done: boolean;
+  publishedAt: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  waitMs: number | null;
+  runMs: number | null;
+};
 
 export type ReportPollResponse = {
   orderId: string;
@@ -12,6 +26,7 @@ export type ReportPollResponse = {
   yearRoles: { review: number; main: number; next: number };
   completedJobs: number;
   totalJobs: number;
+  sectionsPublishedAt: string | null;
   core: {
     oneLine: string;
     keywords: string[];
@@ -32,7 +47,7 @@ export type ReportPollResponse = {
   } | null;
   sections: Record<string, string>;
   toc: { id: string; title: string; ready: boolean }[];
-  timings: { id: string; label: string; durationMs: number | null; done: boolean }[];
+  timings: TimingRow[];
   createdAt: string;
   sentAt: string | null;
 };
@@ -43,17 +58,23 @@ type Props = {
   showTimings?: boolean;
 };
 
-function formatMs(ms: number | null): string {
+function formatMs(ms: number | null | undefined): string {
   if (ms == null) return "—";
   if (ms < 1000) return `${ms}ms`;
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
+function formatClock(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleTimeString("ko-KR", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
 function saveLocal(orderId: string, data: ReportPollResponse) {
   try {
-    const key = `${STORAGE_PREFIX}${orderId}`;
     localStorage.setItem(
-      key,
+      `${STORAGE_PREFIX}${orderId}`,
       JSON.stringify({ savedAt: Date.now(), data }),
     );
   } catch {
@@ -77,6 +98,8 @@ export function ReportView({ orderId, viewToken, showTimings = false }: Props) {
   const [data, setData] = useState<ReportPollResponse | null>(() => loadLocal(orderId));
   const [error, setError] = useState<string | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
+  /** id → 화면에 처음 반영된 시각 */
+  const [reflectedAt, setReflectedAt] = useState<Record<string, string>>({});
   const started = useRef(0);
 
   useEffect(() => {
@@ -93,6 +116,32 @@ export function ReportView({ orderId, viewToken, showTimings = false }: Props) {
         }
         const json = (await res.json()) as ReportPollResponse;
         if (cancelled) return;
+
+        const nowIso = new Date().toISOString();
+        setReflectedAt((prev) => {
+          const next = { ...prev };
+          let changed = false;
+          for (const t of json.timings ?? []) {
+            if (t.done && !next[t.id]) {
+              next[t.id] = nowIso;
+              changed = true;
+              console.log(
+                "report reflected",
+                t.id,
+                "publishedAt",
+                t.publishedAt,
+                "startedAt",
+                t.startedAt,
+                "completedAt",
+                t.completedAt,
+                "reflectedAt",
+                nowIso,
+              );
+            }
+          }
+          return changed ? next : prev;
+        });
+
         setData(json);
         setError(null);
         if (json.status === "sent" || json.reportStatus === "sent" || json.status === "failed") {
@@ -102,7 +151,7 @@ export function ReportView({ orderId, viewToken, showTimings = false }: Props) {
       } catch {
         if (!cancelled) setError("네트워크 오류");
       }
-      if (!cancelled) timer = setTimeout(tick, 2000);
+      if (!cancelled) timer = setTimeout(tick, POLL_MS);
     };
 
     void tick();
@@ -163,9 +212,7 @@ export function ReportView({ orderId, viewToken, showTimings = false }: Props) {
             ).map(([label, p]) => (
               <div key={label} className="rounded bg-white/5 py-2">
                 <p className="text-[10px] text-white/40">{label}</p>
-                <p className="font-serif text-lg">
-                  {p ? `${p.stem}${p.branch}` : data.chart?.birthTimeKnown === false ? "—" : "—"}
-                </p>
+                <p className="font-serif text-lg">{p ? `${p.stem}${p.branch}` : "—"}</p>
               </div>
             ))}
           </div>
@@ -184,26 +231,47 @@ export function ReportView({ orderId, viewToken, showTimings = false }: Props) {
               </div>
             ))}
           </div>
-          <p className="mt-2 text-[10px] text-white/40">신년 12개월 미리보기 (전체는 본문)</p>
         </section>
       )}
 
       {showTimings && data?.timings && (
         <section className="border-b border-white/10 px-4 py-4">
-          <p className="text-xs font-medium text-[#C9A35B]">장별 소요 시간</p>
-          <ul className="mt-2 space-y-1 text-xs">
-            {data.timings.map((t) => (
-              <li key={t.id} className="flex justify-between gap-2 text-white/70">
-                <span className={t.done ? "text-white/90" : "text-white/40"}>{t.label}</span>
-                <span className="tabular-nums">{t.done ? formatMs(t.durationMs) : "대기"}</span>
-              </li>
-            ))}
+          <p className="text-xs font-medium text-[#C9A35B]">장별 대기·실행 시간</p>
+          {data.sectionsPublishedAt && (
+            <p className="mt-1 text-[10px] text-white/40">
+              section batch 발행 {formatClock(data.sectionsPublishedAt)}
+            </p>
+          )}
+          <ul className="mt-2 space-y-3 text-[11px]">
+            {data.timings.map((t) => {
+              const reflected = reflectedAt[t.id] ?? null;
+              const reflectLag = (() => {
+                if (!t.completedAt || !reflected) return null;
+                return Math.max(0, Date.parse(reflected) - Date.parse(t.completedAt));
+              })();
+              return (
+                <li key={t.id} className="rounded bg-white/5 px-2 py-2">
+                  <div className="flex justify-between gap-2">
+                    <span className={t.done ? "text-white/90" : "text-white/40"}>{t.label}</span>
+                    <span className="tabular-nums text-white/60">
+                      {t.done ? `실행 ${formatMs(t.runMs)}` : "대기"}
+                    </span>
+                  </div>
+                  <div className="mt-1 grid grid-cols-2 gap-x-2 gap-y-0.5 text-white/45">
+                    <span>발행 {formatClock(t.publishedAt)}</span>
+                    <span>시작 {formatClock(t.startedAt)}</span>
+                    <span>완료 {formatClock(t.completedAt)}</span>
+                    <span>화면 {formatClock(reflected)}</span>
+                    <span>대기 {formatMs(t.waitMs)}</span>
+                    <span>화면지연 {formatMs(reflectLag)}</span>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
           <p className="mt-2 text-[10px] text-white/40">
-            합계{" "}
-            {formatMs(
-              data.timings.reduce((s, t) => s + (t.durationMs ?? 0), 0) || null,
-            )}
+            실행 합계{" "}
+            {formatMs(data.timings.reduce((s, t) => s + (t.runMs ?? 0), 0) || null)} · 폴링 {POLL_MS / 1000}s
           </p>
         </section>
       )}
@@ -253,7 +321,6 @@ export function ReportView({ orderId, viewToken, showTimings = false }: Props) {
           >
             PDF로 저장
           </button>
-          <p className="mt-2 text-[10px] text-white/40">이 기기에선 7일간 다시 볼 수 있어.</p>
         </footer>
       )}
     </div>
