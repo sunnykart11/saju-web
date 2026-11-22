@@ -55,8 +55,12 @@ export type SectionResult = {
   stopReason: string | null;
   /** 개발용 문장 규칙 경고 (자동 수정 없음) */
   styleIssues: { kind: string; match: string; line: number }[];
-  /** 본문 글자 수 */
+  /** 저장 본문 글자 수(후처리 후, 공백·마크다운 포함) */
   charCount: number;
+  /** 모델 text 블록 합 글자 수(후처리 전) */
+  rawCharCount: number;
+  /** content 블록 type별 개수 (thinking/text 등) */
+  contentBlockCounts: Record<string, number>;
   /** 이 장 핸들러 시도 횟수(QStash 재시도 포함) */
   attempts: number;
   /** max_tokens 이어쓰기 1회를 했는지 */

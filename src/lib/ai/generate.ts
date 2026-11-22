@@ -40,7 +40,12 @@ type AnthropicUsage = {
   output_tokens?: number;
 };
 
-type AnthropicContentBlock = { type: string; text?: string };
+type AnthropicContentBlock = {
+  type: string;
+  text?: string;
+  thinking?: string;
+  signature?: string;
+};
 
 type AnthropicMessageResponse = {
   content?: AnthropicContentBlock[];
@@ -53,6 +58,10 @@ export type AnthropicCallResult = {
   stopReason: string | null;
   usage: { inputTokens: number | null; outputTokens: number | null };
   contentBlockTypes: string[];
+  /** type별 블록 수 (thinking/text 등) */
+  contentBlockCounts: Record<string, number>;
+  /** text 블록만 이어 붙인 글자 수(공백·마크다운 포함) */
+  rawTextChars: number;
   rawPrefix: string;
 };
 
@@ -140,7 +149,12 @@ async function anthropicMessages(args: {
 
     const data = (await res.json()) as AnthropicMessageResponse;
     const blocks = data.content ?? [];
-    const text = blocks.find((c) => c.type === "text")?.text ?? "";
+    const textParts = blocks.filter((c) => c.type === "text").map((c) => c.text ?? "");
+    const text = textParts.join("\n");
+    const contentBlockCounts: Record<string, number> = {};
+    for (const b of blocks) {
+      contentBlockCounts[b.type] = (contentBlockCounts[b.type] ?? 0) + 1;
+    }
     return {
       text,
       stopReason: data.stop_reason ?? null,
@@ -149,6 +163,8 @@ async function anthropicMessages(args: {
         outputTokens: data.usage?.output_tokens ?? null,
       },
       contentBlockTypes: blocks.map((c) => c.type),
+      contentBlockCounts,
+      rawTextChars: text.length,
       rawPrefix: text.slice(0, 400),
     };
   } finally {
@@ -204,6 +220,9 @@ export type GenerateMeta = {
   /** 실패·잘림·이어쓰기 포함 모든 API 호출 */
   calls: UsageCallMeta[];
   continued: boolean;
+  /** 모델 text 블록 합(후처리 전) */
+  rawCharCount: number;
+  contentBlockCounts: Record<string, number>;
 };
 
 export async function generateCore(args: {
@@ -222,6 +241,8 @@ export async function generateCore(args: {
       stopReason: "end_turn",
       calls: [],
       continued: false,
+      rawCharCount: 0,
+      contentBlockCounts: {},
     };
   }
 
@@ -272,6 +293,8 @@ export async function generateCore(args: {
       stopReason: first.stopReason,
       calls: coreCalls,
       continued: false,
+      rawCharCount: first.rawTextChars,
+      contentBlockCounts: first.contentBlockCounts,
     };
   }
 
@@ -338,6 +361,16 @@ export async function generateCore(args: {
       stopReason: second.stopReason,
       calls: coreCalls,
       continued: false,
+      rawCharCount: second.rawTextChars,
+      contentBlockCounts: {
+        ...first.contentBlockCounts,
+        ...Object.fromEntries(
+          Object.entries(second.contentBlockCounts).map(([k, v]) => [
+            k,
+            (first.contentBlockCounts[k] ?? 0) + v,
+          ]),
+        ),
+      },
     };
   }
 
@@ -391,9 +424,12 @@ export async function generateSection(args: {
   let markdown: string;
   let stopReason: string | null = "end_turn";
   let continued = false;
+  let rawCharCount = 0;
+  let contentBlockCounts: Record<string, number> = {};
 
   if (isMockAi()) {
     markdown = await mockSectionMarkdown(args.chart, args.job);
+    rawCharCount = markdown.length;
   } else {
     const user = buildSectionUserPrompt(args);
     const result = await anthropicMessages({
@@ -410,6 +446,19 @@ export async function generateSection(args: {
     });
     markdown = result.text;
     stopReason = result.stopReason;
+    rawCharCount = result.rawTextChars;
+    contentBlockCounts = { ...result.contentBlockCounts };
+    if (isDevLog()) {
+      console.log("section response blocks", {
+        jobId: args.job.jobId,
+        phase: "primary",
+        content_block_types: result.contentBlockTypes,
+        content_block_counts: result.contentBlockCounts,
+        raw_text_chars: result.rawTextChars,
+        output_tokens: result.usage.outputTokens,
+        stop_reason: result.stopReason,
+      });
+    }
 
     if (!markdown.trim() && result.stopReason !== "max_tokens") {
       logSectionEmpty({
@@ -440,6 +489,21 @@ export async function generateSection(args: {
         stopReason: cont.stopReason,
       });
       continued = true;
+      rawCharCount += cont.rawTextChars;
+      for (const [k, v] of Object.entries(cont.contentBlockCounts)) {
+        contentBlockCounts[k] = (contentBlockCounts[k] ?? 0) + v;
+      }
+      if (isDevLog()) {
+        console.log("section response blocks", {
+          jobId: args.job.jobId,
+          phase: "continue",
+          content_block_types: cont.contentBlockTypes,
+          content_block_counts: cont.contentBlockCounts,
+          raw_text_chars: cont.rawTextChars,
+          output_tokens: cont.usage.outputTokens,
+          stop_reason: cont.stopReason,
+        });
+      }
 
       if (cont.stopReason === "max_tokens" || !cont.text.trim()) {
         throw new NonRetryableJobError(
@@ -464,5 +528,7 @@ export async function generateSection(args: {
     stopReason,
     calls,
     continued,
+    rawCharCount,
+    contentBlockCounts,
   };
 }

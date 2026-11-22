@@ -150,14 +150,24 @@ export async function handleSection(
 
   const ilju = getIljuProfile(report.chart.ilju);
   try {
-    const { markdown, durationMs, inputTokens, outputTokens, stopReason, styleIssues, calls, continued } =
-      await generateSection({
-        chart: report.chart,
-        core: report.core,
-        ilju,
-        previewText: job.previewText,
-        job: sectionJob,
-      });
+    const {
+      markdown,
+      durationMs,
+      inputTokens,
+      outputTokens,
+      stopReason,
+      styleIssues,
+      calls,
+      continued,
+      rawCharCount,
+      contentBlockCounts,
+    } = await generateSection({
+      chart: report.chart,
+      core: report.core,
+      ilju,
+      previewText: job.previewText,
+      job: sectionJob,
+    });
 
     await appendUsageLedger(orderId, jobId, progress.attempts, calls);
 
@@ -177,6 +187,8 @@ export async function handleSection(
         stopReason,
         styleIssues,
         charCount: markdown.length,
+        rawCharCount,
+        contentBlockCounts,
         attempts: progress.attempts,
         continued,
       },

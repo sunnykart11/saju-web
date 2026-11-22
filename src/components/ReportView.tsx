@@ -26,6 +26,9 @@ export type TimingRow = {
   styleIssues: { kind: string; match: string; line: number }[];
   attempts?: number;
   charCount?: number | null;
+  rawCharCount?: number | null;
+  tokensPerChar?: number | null;
+  contentBlockCounts?: Record<string, number>;
   continued?: boolean;
   progressStatus?: "pending" | "running" | "retrying" | "done" | "failed";
   lastReason?: string | null;
@@ -351,9 +354,25 @@ export function ReportView({
                       {t.continued ? " · 이어씀" : ""}
                     </span>
                     <span className="col-span-2">
-                      글자{" "}
-                      {t.charCount != null ? t.charCount.toLocaleString("ko-KR") : "—"}
+                      원문 {t.rawCharCount != null ? t.rawCharCount.toLocaleString("ko-KR") : "—"}자
+                      {" / "}
+                      저장 {t.charCount != null ? t.charCount.toLocaleString("ko-KR") : "—"}자
+                      {" / "}
+                      out {t.outputTokens != null ? t.outputTokens.toLocaleString("ko-KR") : "—"}
+                      {" / "}
+                      글자당{" "}
+                      {t.tokensPerChar != null ? `${t.tokensPerChar}` : "—"}토큰
                     </span>
+                    {showDevDiagnostics &&
+                      t.contentBlockCounts &&
+                      Object.keys(t.contentBlockCounts).length > 0 && (
+                        <span className="col-span-2 text-white/35">
+                          blocks{" "}
+                          {Object.entries(t.contentBlockCounts)
+                            .map(([k, v]) => `${k}×${v}`)
+                            .join(" · ")}
+                        </span>
+                      )}
                   </div>
                   {showDevDiagnostics && t.overLength && (
                     <p className="mt-1 text-[10px] text-orange-300/90">분량 초과</p>

@@ -53,6 +53,8 @@ function secResult(jobId: string, key: string): SectionResult {
     stopReason: "end_turn",
     styleIssues: [],
     charCount: markdown.length,
+    rawCharCount: markdown.length,
+    contentBlockCounts: { text: 1 },
     attempts: 1,
     continued: false,
   };

@@ -26,6 +26,9 @@ export type TimingRow = {
   styleIssues: { kind: string; match: string; line: number }[];
   attempts: number;
   charCount: number | null;
+  rawCharCount: number | null;
+  tokensPerChar: number | null;
+  contentBlockCounts: Record<string, number>;
   continued: boolean;
   progressStatus: "pending" | "running" | "retrying" | "done" | "failed";
   lastReason: string | null;
@@ -96,6 +99,9 @@ export async function GET(request: Request, ctx: RouteCtx) {
           (report.core ? 1 : 0),
       ),
       charCount: null,
+      rawCharCount: null,
+      tokensPerChar: null,
+      contentBlockCounts: {},
       continued: false,
       progressStatus: report.core ? "done" : (coreProg?.status ?? "pending"),
       lastReason: coreProg?.lastReason ?? null,
@@ -108,7 +114,12 @@ export async function GET(request: Request, ctx: RouteCtx) {
       const prog = report.sectionProgress[job.jobId];
       const publishedAt = sec?.publishedAt ?? report.sectionsPublishedAt;
       const charCount = sec?.charCount ?? (sec?.markdown ? sec.markdown.length : null);
+      const rawCharCount = sec?.rawCharCount ?? null;
       const outTok = sec?.outputTokens ?? null;
+      const tokensPerChar =
+        outTok != null && charCount != null && charCount > 0
+          ? Math.round((outTok / charCount) * 100) / 100
+          : null;
       const overLength = sec
         ? isOverLengthBudget({
             outline: job.outline,
@@ -146,6 +157,9 @@ export async function GET(request: Request, ctx: RouteCtx) {
         styleIssues: sec?.styleIssues ?? [],
         attempts: attemptCount,
         charCount,
+        rawCharCount,
+        tokensPerChar,
+        contentBlockCounts: sec?.contentBlockCounts ?? {},
         continued: sec?.continued ?? false,
         progressStatus,
         lastReason: prog?.lastReason ?? null,
