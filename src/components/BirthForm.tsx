@@ -1,0 +1,352 @@
+"use client";
+
+import { useMemo, useState, type FormEvent } from "react";
+import type { Character } from "@/config/characters";
+import type { Product } from "@/config/products";
+import {
+  BIRTH_HOURS,
+  CONCERNS,
+  type BirthFormValues,
+  type BirthHourCode,
+  type Concern,
+} from "@/lib/birth";
+import { CharacterPortrait } from "./CharacterPortrait";
+
+type Props = {
+  product: Product;
+  character: Character;
+  productTitle: string;
+  initial?: Partial<BirthFormValues>;
+  onSubmit: (values: BirthFormValues) => void;
+  onBack: () => void;
+};
+
+/** 출생 연도 선택 범위(상품 연도와 무관). */
+const BIRTH_YEARS = Array.from({ length: 2100 - 1920 + 1 }, (_, i) => 2100 - i);
+const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
+const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
+
+const defaultValues: BirthFormValues = {
+  name: "",
+  gender: "F",
+  calendar: "solar",
+  year: 1995,
+  month: 1,
+  day: 1,
+  isLeapMonth: false,
+  birthHour: null,
+  maritalStatus: "unknown",
+  concern: "방향",
+  question: "",
+  agreeAge: false,
+  agreePrivacy: false,
+};
+
+export function BirthForm({ product, character, productTitle, initial, onSubmit, onBack }: Props) {
+  const [values, setValues] = useState<BirthFormValues>({ ...defaultValues, ...initial });
+  const [error, setError] = useState<string | null>(null);
+  const { theme } = product;
+
+  const canSubmit = useMemo(() => {
+    return (
+      values.name.trim().length > 0 &&
+      Boolean(values.concern) &&
+      values.agreeAge &&
+      values.agreePrivacy
+    );
+  }, [values]);
+
+  function patch<K extends keyof BirthFormValues>(key: K, value: BirthFormValues[K]) {
+    setValues((prev) => ({ ...prev, [key]: value }));
+  }
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!values.name.trim()) {
+      setError("이름을 알려줘.");
+      return;
+    }
+    if (!values.agreeAge || !values.agreePrivacy) {
+      setError("동의가 필요해.");
+      return;
+    }
+    setError(null);
+    onSubmit({
+      ...values,
+      name: values.name.trim(),
+      question: values.question.trim().slice(0, 100),
+    });
+  }
+
+  const fieldClass =
+    "w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 text-[14px] text-white outline-none placeholder:text-white/35 focus:border-[var(--accent)]";
+  const labelClass = "mb-1.5 block text-[12px] text-white/60";
+  const chipBase =
+    "rounded-full border px-3 py-1.5 text-[13px] transition active:scale-[0.98]";
+
+  return (
+    <div className="flex min-h-dvh flex-col px-5 pt-5 pb-10" style={{ color: "#F5F0E8" }}>
+      <header className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onBack}
+          className="text-[13px] text-white/55"
+          aria-label="뒤로"
+        >
+          ←
+        </button>
+        <p className="flex-1 text-center text-[11px] tracking-wide text-white/55">{productTitle}</p>
+        <span className="w-4" />
+      </header>
+
+      <div className="mt-5 flex items-start gap-3">
+        <CharacterPortrait src={character.images.default} alt={character.name} size={56} />
+        <p
+          className="rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-[14px] leading-relaxed"
+          style={{ background: "rgba(255,255,255,0.08)" }}
+        >
+          이름이랑 태어난 날만 알려줘. 나머지는 내가 볼게.
+        </p>
+      </div>
+
+      <form className="mt-6 space-y-5" onSubmit={handleSubmit}>
+        <div>
+          <label className={labelClass} htmlFor="name">
+            이름 (닉네임 가능)
+          </label>
+          <input
+            id="name"
+            className={fieldClass}
+            value={values.name}
+            onChange={(e) => patch("name", e.target.value)}
+            maxLength={20}
+            autoComplete="nickname"
+            required
+          />
+        </div>
+
+        <div>
+          <p className={labelClass}>성별</p>
+          <div className="flex gap-2">
+            {(
+              [
+                ["F", "여"],
+                ["M", "남"],
+              ] as const
+            ).map(([code, label]) => (
+              <button
+                key={code}
+                type="button"
+                className={`${chipBase} flex-1 ${
+                  values.gender === code ? "border-transparent text-[#2B1E3F]" : "border-white/20 text-white/80"
+                }`}
+                style={values.gender === code ? { background: theme.accent } : undefined}
+                onClick={() => patch("gender", code)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <div className="mb-1.5 flex items-center justify-between">
+            <p className={labelClass + " mb-0"}>생년월일</p>
+            <div className="flex gap-1 text-[12px]">
+              {(
+                [
+                  ["solar", "양력"],
+                  ["lunar", "음력"],
+                ] as const
+              ).map(([code, label]) => (
+                <button
+                  key={code}
+                  type="button"
+                  className={`rounded-full px-2.5 py-1 ${
+                    values.calendar === code ? "text-[#2B1E3F]" : "text-white/55"
+                  }`}
+                  style={values.calendar === code ? { background: theme.accent } : undefined}
+                  onClick={() => patch("calendar", code)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <select
+              className={fieldClass}
+              value={values.year}
+              onChange={(e) => patch("year", Number(e.target.value))}
+              aria-label="출생 연도"
+            >
+              {BIRTH_YEARS.map((y) => (
+                <option key={y} value={y} className="text-black">
+                  {y}년
+                </option>
+              ))}
+            </select>
+            <select
+              className={fieldClass}
+              value={values.month}
+              onChange={(e) => patch("month", Number(e.target.value))}
+              aria-label="출생 월"
+            >
+              {MONTHS.map((m) => (
+                <option key={m} value={m} className="text-black">
+                  {m}월
+                </option>
+              ))}
+            </select>
+            <select
+              className={fieldClass}
+              value={values.day}
+              onChange={(e) => patch("day", Number(e.target.value))}
+              aria-label="출생 일"
+            >
+              {DAYS.map((d) => (
+                <option key={d} value={d} className="text-black">
+                  {d}일
+                </option>
+              ))}
+            </select>
+          </div>
+          {values.calendar === "lunar" && (
+            <label className="mt-2 flex items-center gap-2 text-[13px] text-white/70">
+              <input
+                type="checkbox"
+                checked={values.isLeapMonth}
+                onChange={(e) => patch("isLeapMonth", e.target.checked)}
+              />
+              윤달
+            </label>
+          )}
+        </div>
+
+        <div>
+          <label className={labelClass} htmlFor="birthHour">
+            태어난 시간
+          </label>
+          <select
+            id="birthHour"
+            className={fieldClass}
+            value={values.birthHour ?? "unknown"}
+            onChange={(e) => {
+              const v = e.target.value;
+              patch("birthHour", v === "unknown" ? null : (v as BirthHourCode));
+            }}
+          >
+            <option value="unknown" className="text-black">
+              모름
+            </option>
+            {BIRTH_HOURS.map((h) => (
+              <option key={h.code} value={h.code} className="text-black">
+                {h.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <p className={labelClass}>현재 상태 (선택)</p>
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                ["single", "솔로"],
+                ["dating", "연애 중"],
+                ["married", "기혼"],
+              ] as const
+            ).map(([code, label]) => (
+              <button
+                key={code}
+                type="button"
+                className={`${chipBase} ${
+                  values.maritalStatus === code
+                    ? "border-transparent text-[#2B1E3F]"
+                    : "border-white/20 text-white/80"
+                }`}
+                style={values.maritalStatus === code ? { background: theme.accent } : undefined}
+                onClick={() =>
+                  patch("maritalStatus", values.maritalStatus === code ? "unknown" : code)
+                }
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <p className={labelClass}>요즘 가장 큰 고민</p>
+          <div className="flex flex-wrap gap-2">
+            {CONCERNS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className={`${chipBase} ${
+                  values.concern === c
+                    ? "border-transparent text-[#2B1E3F]"
+                    : "border-white/20 text-white/80"
+                }`}
+                style={values.concern === c ? { background: theme.accent } : undefined}
+                onClick={() => patch("concern", c as Concern)}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <label className={labelClass} htmlFor="question">
+            아씨에게 묻고 싶은 한 가지 (선택)
+          </label>
+          <textarea
+            id="question"
+            className={`${fieldClass} min-h-[88px] resize-none`}
+            value={values.question}
+            onChange={(e) => patch("question", e.target.value.slice(0, 100))}
+            maxLength={100}
+            placeholder="예: 지금 회사 계속 다녀도 될까?"
+          />
+          <p className="mt-1 text-right text-[11px] text-white/40">{values.question.length}/100</p>
+        </div>
+
+        <div className="space-y-2.5 rounded-2xl bg-white/5 px-3.5 py-3">
+          <label className="flex items-start gap-2.5 text-[13px] leading-snug text-white/75">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={values.agreeAge}
+              onChange={(e) => patch("agreeAge", e.target.checked)}
+            />
+            <span>만 14세 이상입니다 (필수)</span>
+          </label>
+          <label className="flex items-start gap-2.5 text-[13px] leading-snug text-white/75">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={values.agreePrivacy}
+              onChange={(e) => patch("agreePrivacy", e.target.checked)}
+            />
+            <span>
+              개인정보 수집·이용 및 국외 이전에 동의합니다 (필수)
+              {/* 약관 링크는 추후 연결 */}
+            </span>
+          </label>
+        </div>
+
+        {error && <p className="text-center text-[13px] text-red-300">{error}</p>}
+
+        <button
+          type="submit"
+          disabled={!canSubmit}
+          className="w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F] transition enabled:active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
+          style={{ background: theme.accent }}
+        >
+          아씨, 내 팔자 좀 봐줘
+        </button>
+      </form>
+    </div>
+  );
+}
