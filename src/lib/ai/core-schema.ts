@@ -61,7 +61,7 @@ export const CORE_INSIGHT_JSON_SCHEMA = {
           score: { type: "integer", enum: [1, 2, 3, 4, 5] },
           tag: {
             type: "string",
-            enum: ["기회", "귀인", "재물", "연애", "주의", "휴식", "평이"],
+            enum: ["기회", "귀인", "재물", "연애", "주의", "휴식", "다지기"],
           },
         },
       },
@@ -80,7 +80,7 @@ export const CORE_INSIGHT_JSON_SCHEMA = {
 
 export type CoreValidationIssue = { path: string; reason: string };
 
-const TAGS = new Set(["기회", "귀인", "재물", "연애", "주의", "휴식", "평이"]);
+const TAGS = new Set(["기회", "귀인", "재물", "연애", "주의", "휴식", "다지기"]);
 const STRENGTHS = new Set(["strong", "weak", "balanced"]);
 
 function isScore(n: unknown): n is 1 | 2 | 3 | 4 | 5 {

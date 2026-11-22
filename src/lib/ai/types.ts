@@ -8,7 +8,7 @@ export type CoreInsight = {
   months: {
     ym: string;
     score: 1 | 2 | 3 | 4 | 5;
-    tag: "기회" | "귀인" | "재물" | "연애" | "주의" | "휴식" | "평이";
+    tag: "기회" | "귀인" | "재물" | "연애" | "주의" | "휴식" | "다지기";
   }[];
   peakMoneyYm: string;
   cautionYms: string[];

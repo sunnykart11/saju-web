@@ -158,6 +158,7 @@ describe("watchdog · retries", () => {
         startedAt: createdAt,
         completedAt: createdAt,
         durationMs: 1,
+        outputTokens: null,
       },
       chart: null,
       sectionsPublishedAt: createdAt,
@@ -178,6 +179,7 @@ describe("watchdog · retries", () => {
         publishedAt: now,
         startedAt: now,
         completedAt: now,
+        outputTokens: null,
       };
       await setReportSection(orderId, key, result, SECTION_JOBS.length, ALL_KEYS);
     }

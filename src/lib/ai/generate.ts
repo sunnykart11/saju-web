@@ -11,12 +11,12 @@ import { isMockAi, mockCoreInsight, mockSectionMarkdown } from "./mock";
 import { postprocessSection } from "./postprocess";
 import { buildCoreUserPrompt, buildSectionUserPrompt, SYSTEM_PROMPT } from "./prompts";
 import type { SectionJob } from "./sections";
+import { sectionMaxTokens } from "./sections";
 import { HAIKU_MODEL, SONNET_MODEL, type CoreInsight } from "./types";
 
 const CALL_TIMEOUT_MS = 150_000;
 /** months에 line 없음 → 출력 목표 ~2k 토큰. 여유만 둠 */
 const CORE_MAX_TOKENS = 4096;
-const SECTION_MAX_TOKENS = 8000;
 
 /** 방식: Anthropic structured outputs (`output_config.format` json_schema) */
 export const CORE_OUTPUT_MODE = "structured_outputs_json_schema" as const;
@@ -188,11 +188,11 @@ export async function generateCore(args: {
   chart: ChartFacts;
   ilju: IljuProfile;
   previewText: string;
-}): Promise<{ core: CoreInsight; durationMs: number }> {
+}): Promise<{ core: CoreInsight; durationMs: number; outputTokens: number | null }> {
   const started = Date.now();
   if (isMockAi()) {
     const core = await mockCoreInsight(args.chart);
-    return { core, durationMs: Date.now() - started };
+    return { core, durationMs: Date.now() - started, outputTokens: null };
   }
 
   const secrets = [args.chart.name].filter(Boolean);
@@ -224,7 +224,11 @@ export async function generateCore(args: {
 
   let validated = parseAndValidateCore(first.text);
   if (validated.ok) {
-    return { core: validated.value, durationMs: Date.now() - started };
+    return {
+      core: validated.value,
+      durationMs: Date.now() - started,
+      outputTokens: first.usage.outputTokens,
+    };
   }
 
   logCoreDebug({
@@ -270,7 +274,11 @@ export async function generateCore(args: {
 
   validated = parseAndValidateCore(second.text);
   if (validated.ok) {
-    return { core: validated.value, durationMs: Date.now() - started };
+    return {
+      core: validated.value,
+      durationMs: Date.now() - started,
+      outputTokens: second.usage.outputTokens,
+    };
   }
 
   logCoreDebug({
@@ -294,9 +302,10 @@ export async function generateSection(args: {
   ilju: IljuProfile;
   previewText: string;
   job: SectionJob;
-}): Promise<{ markdown: string; durationMs: number }> {
+}): Promise<{ markdown: string; durationMs: number; outputTokens: number | null }> {
   const started = Date.now();
   let markdown: string;
+  let outputTokens: number | null = null;
   if (isMockAi()) {
     markdown = await mockSectionMarkdown(args.chart, args.job);
   } else {
@@ -305,9 +314,10 @@ export async function generateSection(args: {
       model: SONNET_MODEL,
       system: SYSTEM_PROMPT,
       messages: [{ role: "user", content: user }],
-      maxTokens: SECTION_MAX_TOKENS,
+      maxTokens: sectionMaxTokens(args.job),
     });
     markdown = result.text;
+    outputTokens = result.usage.outputTokens;
     if (!markdown.trim()) {
       logSectionEmpty({
         jobId: args.job.jobId,
@@ -320,5 +330,5 @@ export async function generateSection(args: {
     }
   }
   markdown = postprocessSection(markdown, args.chart.age);
-  return { markdown, durationMs: Date.now() - started };
+  return { markdown, durationMs: Date.now() - started, outputTokens };
 }

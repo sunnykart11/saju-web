@@ -18,7 +18,7 @@ export function mockDelayMs(seed: string): number {
 function scoreToTag(score: number): CoreInsight["months"][number]["tag"] {
   if (score >= 12) return "기회";
   if (score >= 10) return "재물";
-  if (score >= 8) return "평이";
+  if (score >= 8) return "다지기";
   if (score >= 6) return "휴식";
   return "주의";
 }

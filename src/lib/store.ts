@@ -50,6 +50,8 @@ export type SectionResult = {
   startedAt: string;
   /** 핸들러 완료·저장 시각 */
   completedAt: string;
+  /** Anthropic 출력 토큰 (없으면 null) */
+  outputTokens: number | null;
 };
 
 export type CoreTiming = {
@@ -57,6 +59,7 @@ export type CoreTiming = {
   startedAt: string | null;
   completedAt: string | null;
   durationMs: number | null;
+  outputTokens: number | null;
 };
 
 export type ReportRecord = {
@@ -174,13 +177,24 @@ export async function getJobTtl(orderId: string): Promise<number> {
 type ReportMeta = Omit<ReportRecord, "sections" | "completedJobs">;
 
 function emptyCoreTiming(): CoreTiming {
-  return { publishedAt: null, startedAt: null, completedAt: null, durationMs: null };
+  return {
+    publishedAt: null,
+    startedAt: null,
+    completedAt: null,
+    durationMs: null,
+    outputTokens: null,
+  };
 }
 
 function normalizeMeta(meta: ReportMeta): ReportMeta {
+  const ct = meta.coreTiming ?? emptyCoreTiming();
   return {
     ...meta,
-    coreTiming: meta.coreTiming ?? emptyCoreTiming(),
+    coreTiming: {
+      ...emptyCoreTiming(),
+      ...ct,
+      outputTokens: ct.outputTokens ?? null,
+    },
     sectionsPublishedAt: meta.sectionsPublishedAt ?? null,
     exhaustedJobIds: meta.exhaustedJobIds ?? [],
     watchdogAttempted: meta.watchdogAttempted ?? false,

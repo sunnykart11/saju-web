@@ -37,7 +37,7 @@ export const CORE_TRUNCATED_JSON = `{
     {"year": 2028, "keyword": "확장", "score": 3}
   ],
   "months": [
-    {"ym": "2026-01", "score": 3, "tag": "평이", "line": "기운이 잔잔해"}
+    {"ym": "2026-01", "score": 3, "tag": "다지기", "line": "기운이 잔잔해"}
 `.trim();
 
 export const CORE_MISSING_FIELDS = JSON.stringify({
@@ -55,7 +55,7 @@ function buildValidMonths(): object[] {
       out.push({
         ym: `${y}-${String(m).padStart(2, "0")}`,
         score: ((m % 5) + 1) as 1 | 2 | 3 | 4 | 5,
-        tag: m % 2 === 0 ? "평이" : "기회",
+        tag: m % 2 === 0 ? "다지기" : "기회",
       });
     }
   }

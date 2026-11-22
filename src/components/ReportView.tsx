@@ -20,6 +20,7 @@ export type TimingRow = {
   completedAt: string | null;
   waitMs: number | null;
   runMs: number | null;
+  outputTokens: number | null;
 };
 
 export type ReportPollResponse = {
@@ -308,15 +309,27 @@ export function ReportView({
                     <span>화면 {formatClock(reflected)}</span>
                     <span>대기 {formatMs(t.waitMs)}</span>
                     <span>화면지연 {formatMs(reflectLag)}</span>
+                    <span className="col-span-2">
+                      출력 토큰 {t.outputTokens != null ? t.outputTokens.toLocaleString("ko-KR") : "—"}
+                    </span>
                   </div>
                 </li>
               );
             })}
           </ul>
           <p className="mt-2 text-[10px] text-white/40">
-            실행 합계{" "}
-            {formatMs(data.timings.reduce((s, t) => s + (t.runMs ?? 0), 0) || null)} · 폴링{" "}
-            {REPORT_POLL_MS / 1000}s
+            전체 소요:{" "}
+            {(() => {
+              const corePub = data.timings.find((t) => t.id === "core")?.publishedAt;
+              const lastReflect = Object.values(reflectedAt).reduce<string | null>((acc, iso) => {
+                if (!iso) return acc;
+                if (!acc || Date.parse(iso) > Date.parse(acc)) return iso;
+                return acc;
+              }, null);
+              if (!corePub || !lastReflect) return "—";
+              return formatMs(Math.max(0, Date.parse(lastReflect) - Date.parse(corePub)));
+            })()}{" "}
+            (core 발행 → 마지막 장 화면) · 폴링 {REPORT_POLL_MS / 1000}s
             {terminal ? " · 폴링 종료" : ""}
           </p>
         </section>

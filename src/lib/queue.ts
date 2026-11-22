@@ -78,11 +78,26 @@ export async function enqueueSection(
   await publish("section", { orderId, jobId, publishedAt } satisfies SectionJobBody);
 }
 
-/** core 직후 section 12개를 같은 publishedAt으로 한 번에(batch) 발행 */
+/**
+ * core 직후 section 12개를 같은 publishedAt으로 한 번에 발행.
+ * jobIds 순서가 곧 발행·대기열 우선순위(긴 장 먼저 넣는 쪽을 호출자가 정렬).
+ */
 export async function enqueueAllSections(orderId: string, jobIds: string[]): Promise<string> {
   const publishedAt = new Date().toISOString();
-  console.log("qstash batch publish sections", orderId, "count", jobIds.length, "publishedAt", publishedAt);
-  await Promise.all(jobIds.map((jobId) => enqueueSection(orderId, jobId, publishedAt)));
+  console.log(
+    "qstash batch publish sections",
+    orderId,
+    "count",
+    jobIds.length,
+    "order",
+    jobIds.join(","),
+    "publishedAt",
+    publishedAt,
+  );
+  // 순차 publish → QStash 대기열에 긴 장이 앞에 쌓임. 배달은 병렬.
+  for (const jobId of jobIds) {
+    await enqueueSection(orderId, jobId, publishedAt);
+  }
   return publishedAt;
 }
 

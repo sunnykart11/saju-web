@@ -17,6 +17,7 @@ export type TimingRow = {
   completedAt: string | null;
   waitMs: number | null;
   runMs: number | null;
+  outputTokens: number | null;
 };
 
 function msBetween(a: string | null | undefined, b: string | null | undefined): number | null {
@@ -53,6 +54,7 @@ export async function GET(request: Request, ctx: RouteCtx) {
       completedAt: ct.completedAt,
       waitMs: msBetween(ct.publishedAt, ct.startedAt),
       runMs: ct.durationMs ?? msBetween(ct.startedAt, ct.completedAt),
+      outputTokens: ct.outputTokens ?? null,
     });
     for (const job of SECTION_JOBS) {
       const key = sectionStorageKey(job);
@@ -68,6 +70,7 @@ export async function GET(request: Request, ctx: RouteCtx) {
         completedAt: sec?.completedAt ?? null,
         waitMs: msBetween(publishedAt, sec?.startedAt),
         runMs: sec?.durationMs ?? msBetween(sec?.startedAt, sec?.completedAt),
+        outputTokens: sec?.outputTokens ?? null,
       });
     }
   }

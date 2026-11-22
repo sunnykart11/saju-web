@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { SECTION_JOB_COUNT, SECTION_JOBS, sectionStorageKey } from "../src/lib/ai/sections.ts";
+import {
+  SECTION_JOB_COUNT,
+  SECTION_JOBS,
+  sectionJobsLongestFirst,
+  sectionStorageKey,
+} from "../src/lib/ai/sections.ts";
 import { isMockAi, mockCoreInsight, mockDelayMs, mockSectionMarkdown } from "../src/lib/ai/mock.ts";
 import { HAIKU_MODEL, SONNET_MODEL } from "../src/lib/ai/types.ts";
 import { buildCoreUserPrompt, buildSectionUserPrompt, SYSTEM_PROMPT } from "../src/lib/ai/prompts.ts";
@@ -42,6 +47,7 @@ function secResult(jobId: string, key: string): SectionResult {
     publishedAt: now,
     startedAt: now,
     completedAt: now,
+    outputTokens: null,
   };
 }
 
@@ -84,6 +90,40 @@ describe("report pipeline constants", () => {
     assert.equal(QSTASH_RETRY_DELAY, "pow(2, retried) * 2000");
     assert.equal(QSTASH_RETRIES, 2);
   });
+
+  it("section 발행 순서는 긴 장 먼저 (Free Max Parallelism 대비)", () => {
+    const ordered = sectionJobsLongestFirst();
+    assert.equal(ordered.length, 12);
+    for (let i = 1; i < ordered.length; i++) {
+      assert.ok(
+        ordered[i - 1].targetChars >= ordered[i].targetChars,
+        `${ordered[i - 1].jobId} >= ${ordered[i].jobId}`,
+      );
+    }
+  });
+
+  it("목표 분량은 PRD 4장 배분을 넘지 않는다", () => {
+    const caps: Record<string, number> = {
+      intro_letter: 2000,
+      myeongsik: 7000,
+      daewoon: 5000,
+      threeYears_review_main: 8000,
+      threeYears_next: 6000,
+      money: 4500,
+      career: 4500,
+      love: 4500,
+      marriage: 3500,
+      health: 3000,
+      people_gaewoon: 6000,
+      answer_futureLetters: 4000,
+    };
+    for (const job of SECTION_JOBS) {
+      assert.ok(
+        job.targetChars <= caps[job.jobId],
+        `${job.jobId}: ${job.targetChars} > ${caps[job.jobId]}`,
+      );
+    }
+  });
 });
 
 describe("mock core months without line", () => {
@@ -106,10 +146,13 @@ describe("mock core months without line", () => {
 });
 
 describe("prompts PREVIEW · 복기 달", () => {
-  it("시스템 프롬프트에 PREVIEW·tense 규칙 포함", () => {
+  it("시스템 프롬프트에 PREVIEW·tense·CORE 모순 금지·미래 단정 금지 포함", () => {
     assert.match(SYSTEM_PROMPT, /PREVIEW/);
     assert.match(SYSTEM_PROMPT, /모순/);
     assert.match(SYSTEM_PROMPT, /tense/);
+    assert.match(SYSTEM_PROMPT, /점수/);
+    assert.match(SYSTEM_PROMPT, /하기 쉬워/);
+    assert.match(SYSTEM_PROMPT, /전문용어/);
   });
 
   it("코어·섹션 프롬프트에 previewText와 findLowestEnergyMonth 결과", () => {
@@ -250,7 +293,13 @@ describe("store TTL · 재시도", () => {
         luckyDirection: "북",
       },
       chart,
-      { publishedAt: now, startedAt: now, completedAt: now, durationMs: 100 },
+      {
+        publishedAt: now,
+        startedAt: now,
+        completedAt: now,
+        durationMs: 100,
+        outputTokens: null,
+      },
     );
     for (const job of SECTION_JOBS) {
       await setReportSection(
@@ -322,6 +371,7 @@ describe("store TTL · 재시도", () => {
       startedAt: now,
       completedAt: now,
       durationMs: 50,
+      outputTokens: null,
     });
 
     await assert.rejects(() => handleSection(orderId, "money", now), /intentional_fail_once/);

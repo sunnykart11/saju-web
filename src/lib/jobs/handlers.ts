@@ -1,5 +1,11 @@
 import { generateCore, generateSection } from "../ai/generate";
-import { getSectionJob, SECTION_JOB_COUNT, SECTION_JOBS, sectionStorageKey } from "../ai/sections";
+import {
+  getSectionJob,
+  SECTION_JOB_COUNT,
+  SECTION_JOBS,
+  sectionJobsLongestFirst,
+  sectionStorageKey,
+} from "../ai/sections";
 import { enqueueAllSections, enqueueSend } from "../queue";
 import { computeChart } from "../saju/compute";
 import { getIljuProfile } from "../saju/ilju";
@@ -40,7 +46,7 @@ export async function handleCore(
 
   const chart = computeChart(job.input);
   const ilju = getIljuProfile(chart.ilju);
-  const { core, durationMs } = await generateCore({
+  const { core, durationMs, outputTokens } = await generateCore({
     chart,
     ilju,
     previewText: job.previewText,
@@ -52,10 +58,12 @@ export async function handleCore(
     startedAt,
     completedAt,
     durationMs,
+    outputTokens,
   });
   await updateOrderStatus(orderId, { status: "generating" });
 
-  const jobIds = SECTION_JOBS.map((j) => j.jobId);
+  // Free Max Parallelism 10 대비: 긴 장부터 발행
+  const jobIds = sectionJobsLongestFirst().map((j) => j.jobId);
   const sectionsPublishedAt = await enqueueAllSections(orderId, jobIds);
   await markSectionsPublished(orderId, sectionsPublishedAt);
   console.log(
@@ -115,7 +123,7 @@ export async function handleSection(
   if (!report.core || !report.chart) throw new Error("core not ready");
 
   const ilju = getIljuProfile(report.chart.ilju);
-  const { markdown, durationMs } = await generateSection({
+  const { markdown, durationMs, outputTokens } = await generateSection({
     chart: report.chart,
     core: report.core,
     ilju,
@@ -134,6 +142,7 @@ export async function handleSection(
       publishedAt: publishedAt ?? report.sectionsPublishedAt ?? startedAt,
       startedAt,
       completedAt,
+      outputTokens,
     },
     SECTION_JOB_COUNT,
     ALL_SECTION_KEYS,
