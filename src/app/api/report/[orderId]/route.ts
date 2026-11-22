@@ -24,6 +24,7 @@ export type TimingRow = {
   outputTokens: number | null;
   stopReason: string | null;
   styleIssues: { kind: string; match: string; line: number }[];
+  styleRewrites: { before: string; after: string }[];
   attempts: number;
   charCount: number | null;
   rawCharCount: number | null;
@@ -34,6 +35,14 @@ export type TimingRow = {
   lastReason: string | null;
   lengthStatus: "ok" | "over" | "under" | null;
 };
+
+function ledgerModel(
+  e: { jobId: string; phase: string; model?: string },
+): typeof HAIKU_MODEL | typeof SONNET_MODEL {
+  if (e.model === HAIKU_MODEL || e.model === SONNET_MODEL) return e.model;
+  if (e.jobId === "core" || e.phase === "rewrite") return HAIKU_MODEL;
+  return SONNET_MODEL;
+}
 
 function msBetween(a: string | null | undefined, b: string | null | undefined): number | null {
   if (!a || !b) return null;
@@ -70,7 +79,7 @@ export async function GET(request: Request, ctx: RouteCtx) {
       totalOutput += outTok;
       if (e.inputTokens != null || e.outputTokens != null) {
         estimatedUsd += estimateUsd({
-          model: e.jobId === "core" ? HAIKU_MODEL : SONNET_MODEL,
+          model: ledgerModel(e),
           inputTokens: inTok,
           outputTokens: outTok,
         });
@@ -93,6 +102,7 @@ export async function GET(request: Request, ctx: RouteCtx) {
       outputTokens: ct.outputTokens ?? null,
       stopReason: ct.stopReason ?? null,
       styleIssues: [],
+      styleRewrites: [],
       attempts: Math.max(
         1,
         (report.usageLedger ?? []).filter((e) => e.jobId === "core" && e.phase === "primary").length ||
@@ -152,6 +162,7 @@ export async function GET(request: Request, ctx: RouteCtx) {
         outputTokens: sec?.outputTokens ?? null,
         stopReason: sec?.stopReason ?? null,
         styleIssues: sec?.styleIssues ?? [],
+        styleRewrites: sec?.styleRewrites ?? [],
         attempts: attemptCount,
         charCount,
         rawCharCount,

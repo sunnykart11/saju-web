@@ -24,6 +24,7 @@ export type TimingRow = {
   outputTokens: number | null;
   stopReason: string | null;
   styleIssues: { kind: string; match: string; line: number }[];
+  styleRewrites?: { before: string; after: string }[];
   attempts?: number;
   charCount?: number | null;
   rawCharCount?: number | null;
@@ -379,6 +380,21 @@ export function ReportView({
                   )}
                   {showDevDiagnostics && t.lengthStatus === "under" && (
                     <p className="mt-1 text-[10px] text-sky-300/90">분량 부족</p>
+                  )}
+                  {showDevDiagnostics && t.styleRewrites && t.styleRewrites.length > 0 && (
+                    <div className="mt-1 space-y-1 text-[10px] text-emerald-200/85">
+                      <p>교정 {t.styleRewrites.length}문장</p>
+                      {t.styleRewrites.slice(0, 6).map((r, i) => (
+                        <p key={i} className="text-white/45">
+                          <span className="text-rose-200/70">전</span> {r.before}
+                          <br />
+                          <span className="text-emerald-200/80">후</span> {r.after}
+                        </p>
+                      ))}
+                      {t.styleRewrites.length > 6 ? (
+                        <p className="text-white/35">…외 {t.styleRewrites.length - 6}문장</p>
+                      ) : null}
+                    </div>
                   )}
                   {showDevDiagnostics && t.styleIssues && t.styleIssues.length > 0 && (
                     <p className="mt-1 text-[10px] text-amber-200/80">

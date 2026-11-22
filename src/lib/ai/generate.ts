@@ -23,7 +23,19 @@ import {
 } from "./prompts";
 import type { SectionJob } from "./sections";
 import { SECTION_CONTINUE_MAX_TOKENS, sectionMaxTokens } from "./sections";
+import {
+  applySentenceRewrites,
+  buildStyleRewriteUserPrompt,
+  collectCorrectableSentences,
+  hasCorrectableIssues,
+  parseStyleRewriteResponse,
+  type StyleRewrite,
+} from "./style-rewrite";
 import { HAIKU_MODEL, SONNET_MODEL, type CoreInsight } from "./types";
+
+const STYLE_REWRITE_MAX_TOKENS = 2048;
+const STYLE_REWRITE_SYSTEM =
+  "문장 규칙 교정만 한다. JSON만 응답한다. 근거 줄·제목은 건드리지 않는다.";
 
 const CALL_TIMEOUT_MS = 150_000;
 /** months에 line 없음 → 출력 목표 ~2k 토큰. 여유만 둠 */
@@ -218,7 +230,9 @@ function coreSystemPrompt(): string {
 }
 
 export type UsageCallMeta = {
-  phase: "primary" | "continue" | "repair";
+  phase: "primary" | "continue" | "repair" | "rewrite";
+  /** 비용 집계용. 없으면 jobId/phase로 추론 */
+  model?: typeof HAIKU_MODEL | typeof SONNET_MODEL;
   inputTokens: number | null;
   outputTokens: number | null;
   stopReason: string | null;
@@ -285,6 +299,7 @@ export async function generateCore(args: {
   const coreCalls: UsageCallMeta[] = [
     {
       phase: "primary",
+      model: HAIKU_MODEL,
       inputTokens: first.usage.inputTokens,
       outputTokens: first.usage.outputTokens,
       stopReason: first.stopReason,
@@ -355,6 +370,7 @@ export async function generateCore(args: {
 
   coreCalls.push({
     phase: "repair",
+    model: HAIKU_MODEL,
     inputTokens: second.usage.inputTokens,
     outputTokens: second.usage.outputTokens,
     stopReason: second.stopReason,
@@ -431,7 +447,11 @@ export async function generateSection(args: {
   previewText: string;
   job: SectionJob;
 }): Promise<
-  { markdown: string; styleIssues: { kind: string; match: string; line: number }[] } & GenerateMeta
+  {
+    markdown: string;
+    styleIssues: { kind: string; match: string; line: number }[];
+    styleRewrites: StyleRewrite[];
+  } & GenerateMeta
 > {
   const started = Date.now();
   const calls: UsageCallMeta[] = [];
@@ -455,6 +475,7 @@ export async function generateSection(args: {
     });
     calls.push({
       phase: "primary",
+      model: SONNET_MODEL,
       inputTokens: result.usage.inputTokens,
       outputTokens: result.usage.outputTokens,
       stopReason: result.stopReason,
@@ -500,6 +521,7 @@ export async function generateSection(args: {
       });
       calls.push({
         phase: "continue",
+        model: SONNET_MODEL,
         inputTokens: cont.usage.inputTokens,
         outputTokens: cont.usage.outputTokens,
         stopReason: cont.stopReason,
@@ -533,11 +555,58 @@ export async function generateSection(args: {
     }
   }
 
-  const totals = sumTokens(calls);
   const processed = postprocessSection(markdown, args.chart.age, { jobId: args.job.jobId });
+  let finalMarkdown = processed.markdown;
+  let styleIssues = processed.styleIssues;
+  let styleRewrites: StyleRewrite[] = [];
+
+  if (!isMockAi() && hasCorrectableIssues(styleIssues)) {
+    const sentences = collectCorrectableSentences(finalMarkdown);
+    if (sentences.length > 0) {
+      try {
+        const rewrite = await anthropicMessages({
+          model: HAIKU_MODEL,
+          system: STYLE_REWRITE_SYSTEM,
+          messages: [{ role: "user", content: buildStyleRewriteUserPrompt(sentences) }],
+          maxTokens: STYLE_REWRITE_MAX_TOKENS,
+          role: "core",
+        });
+        calls.push({
+          phase: "rewrite",
+          model: HAIKU_MODEL,
+          inputTokens: rewrite.usage.inputTokens,
+          outputTokens: rewrite.usage.outputTokens,
+          stopReason: rewrite.stopReason,
+        });
+        const fixes = parseStyleRewriteResponse(
+          rewrite.text,
+          sentences.map((s) => s.id),
+        );
+        if (fixes.size > 0) {
+          const applied = applySentenceRewrites(finalMarkdown, sentences, fixes);
+          finalMarkdown = applied.markdown;
+          styleRewrites = applied.rewrites;
+          styleIssues = postprocessSection(finalMarkdown, args.chart.age, {
+            jobId: args.job.jobId,
+          }).styleIssues;
+        }
+      } catch (err) {
+        if (isDevLog()) {
+          console.warn(
+            "section style rewrite failed",
+            args.job.jobId,
+            err instanceof Error ? err.message : String(err),
+          );
+        }
+      }
+    }
+  }
+
+  const totals = sumTokens(calls);
   return {
-    markdown: processed.markdown,
-    styleIssues: processed.styleIssues,
+    markdown: finalMarkdown,
+    styleIssues,
+    styleRewrites,
     durationMs: Date.now() - started,
     inputTokens: totals.inputTokens,
     outputTokens: totals.outputTokens,

@@ -24,7 +24,7 @@ export function splitEvidenceLines(markdown: string): { body: string; evidence: 
   return { body: bodyLines.join("\n"), evidence };
 }
 
-/** 본문만 검사 (근거 줄 제외). 자동 수정 없음. */
+/** 본문만 검사 (근거 줄 제외). */
 export function inspectSectionIssues(markdown: string): StyleIssue[] {
   const { body } = splitEvidenceLines(markdown);
   const issues: StyleIssue[] = [];
@@ -79,7 +79,7 @@ function logStyleWarnings(jobId: string | undefined, issues: StyleIssue[]) {
 
 /**
  * 나이대 치환·기존 금지어만 고친다.
- * 문장 규칙(용어·점수·단정)은 검사·경고만 — 자동 수정 없음.
+ * 문장 규칙(용어·단정) 교정은 generateSection에서 Haiku 1회 후 재검사.
  */
 export function postprocessSection(
   markdown: string,

@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { inspectSectionIssues } from "../src/lib/ai/postprocess.ts";
+import {
+  applySentenceRewrites,
+  buildStyleRewriteUserPrompt,
+  collectCorrectableSentences,
+  parseStyleRewriteResponse,
+  sentenceHasCorrectableIssue,
+} from "../src/lib/ai/style-rewrite.ts";
+
+describe("style-rewrite", () => {
+  it("근거 줄·제목은 교정 후보에서 빼고 본문 위반 문장만 고른다", () => {
+    const md = [
+      "## 재물운",
+      "작년에 상관이 세게 들어왔을 거야.",
+      "지금은 흐름이 잔잔해.",
+      "",
+      "📜 근거: 월지 子水 정관, 巳火",
+    ].join("\n");
+    const sentences = collectCorrectableSentences(md);
+    assert.equal(sentences.length, 1);
+    assert.match(sentences[0].text, /상관/);
+    assert.equal(sentences[0].next, "지금은 흐름이 잔잔해.");
+    assert.ok(!sentences.some((s) => s.text.includes("巳火") && s.text.includes("근거")));
+  });
+
+  it("프롬프트에 규칙·앞뒤 문맥이 들어간다", () => {
+    const sentences = collectCorrectableSentences(
+      "작년은 달궈지는 한 해였을 거야. 지금은 잔잔해.",
+    );
+    assert.equal(sentences.length, 1);
+    const prompt = buildStyleRewriteUserPrompt(sentences);
+    assert.match(prompt, /였을 수 있어/);
+    assert.match(prompt, /하기 좋은 달이야/);
+    assert.match(prompt, /앞:/);
+    assert.match(prompt, /뒤:/);
+    assert.match(prompt, /대상:/);
+    assert.match(prompt, /지금은 잔잔해/);
+  });
+
+  it("JSON 응답을 적용하고 재검사하면 경고가 줄어든다", () => {
+    const md = "작년은 달궈지는 한 해였을 거야.\n3월에 이직할 거야.";
+    const sentences = collectCorrectableSentences(md);
+    assert.equal(sentences.length, 2);
+    const raw = JSON.stringify({
+      fixes: [
+        { id: 0, text: "작년은 달궈지는 한 해였을 수 있어." },
+        { id: 1, text: "3월에 이직하기 좋은 흐름이 강해." },
+      ],
+    });
+    const fixes = parseStyleRewriteResponse(
+      raw,
+      sentences.map((s) => s.id),
+    );
+    const { markdown, rewrites } = applySentenceRewrites(md, sentences, fixes);
+    assert.equal(rewrites.length, 2);
+    assert.equal(inspectSectionIssues(markdown).length, 0);
+    assert.ok(!sentenceHasCorrectableIssue(markdown.split("\n")[0]));
+  });
+
+  it("코드펜스·잡문이 있어도 JSON을 파싱한다", () => {
+    const map = parseStyleRewriteResponse(
+      '여기 JSON:\n```json\n{"fixes":[{"id":1,"text":"고친 문장이야."}]}\n```\n끝',
+      [1],
+    );
+    assert.equal(map.get(1), "고친 문장이야.");
+  });
+});

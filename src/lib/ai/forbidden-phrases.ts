@@ -1,6 +1,7 @@
 /**
  * 본문(📜 근거 줄 제외) 검사용 금지·주의 표현 목록.
- * postprocess는 자동 수정하지 않고 경고만 남긴다.
+ * body_jargon·element_hanja·definitive_* 는 Haiku 1회 교정 후 재검사.
+ * score_leak 은 경고만.
  */
 
 /** 십신·용신 등 — 근거 줄에만 허용 */

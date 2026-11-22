@@ -187,6 +187,7 @@ describe("watchdog · retries", () => {
         outputTokens: null,
         stopReason: "end_turn",
         styleIssues: [],
+        styleRewrites: [],
         charCount: 4,
         rawCharCount: 4,
         contentBlockCounts: { text: 1 },

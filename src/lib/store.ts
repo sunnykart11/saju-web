@@ -53,8 +53,10 @@ export type SectionResult = {
   inputTokens: number | null;
   outputTokens: number | null;
   stopReason: string | null;
-  /** 개발용 문장 규칙 경고 (자동 수정 없음) */
+  /** 개발용 문장 규칙 경고 (교정 후 남은 것) */
   styleIssues: { kind: string; match: string; line: number }[];
+  /** Haiku 문장 교정 전후 */
+  styleRewrites: { before: string; after: string }[];
   /** 저장 본문 글자 수(후처리 후, 공백·마크다운 포함) */
   charCount: number;
   /** 모델 text 블록 합 글자 수(후처리 전) */
@@ -70,7 +72,9 @@ export type SectionResult = {
 export type UsageLedgerEntry = {
   jobId: string;
   attempt: number;
-  phase: "primary" | "continue" | "repair";
+  phase: "primary" | "continue" | "repair" | "rewrite";
+  /** 비용 집계. 없으면 jobId/phase로 추론 */
+  model?: "claude-haiku-5-5" | "claude-sonnet-5-5";
   inputTokens: number | null;
   outputTokens: number | null;
   stopReason: string | null;
@@ -349,7 +353,8 @@ export async function appendUsageLedger(
   jobId: string,
   attempt: number,
   calls: {
-    phase: "primary" | "continue" | "repair";
+    phase: "primary" | "continue" | "repair" | "rewrite";
+    model?: "claude-haiku-5-5" | "claude-sonnet-5-5";
     inputTokens: number | null;
     outputTokens: number | null;
     stopReason: string | null;
@@ -362,6 +367,7 @@ export async function appendUsageLedger(
     jobId,
     attempt,
     phase: c.phase,
+    model: c.model,
     inputTokens: c.inputTokens,
     outputTokens: c.outputTokens,
     stopReason: c.stopReason,

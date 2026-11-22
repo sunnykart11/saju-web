@@ -1,5 +1,6 @@
 export type ErrorUsageCall = {
-  phase: "primary" | "continue" | "repair";
+  phase: "primary" | "continue" | "repair" | "rewrite";
+  model?: "claude-haiku-5-5" | "claude-sonnet-5-5";
   inputTokens: number | null;
   outputTokens: number | null;
   stopReason: string | null;

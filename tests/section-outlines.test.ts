@@ -7,6 +7,7 @@ import {
   SECTION_THINKING,
 } from "../src/lib/ai/anthropic-thinking.ts";
 import {
+  formatOutlineForPrompt,
   lengthBudgetStatus,
   SECTION_OUTLINES,
 } from "../src/lib/ai/section-outlines.ts";
@@ -16,7 +17,7 @@ import {
 } from "../src/lib/ai/sections.ts";
 
 describe("section outlines · 글자 목표 · thinking", () => {
-  it("전체 목표 합 ≈ 5만 자 (7×4000 + 4×5000)", () => {
+  it("실제 목표 합 ≈ 5만 자 · 프롬프트는 30% 상향", () => {
     let sum = 0;
     for (const job of SECTION_JOBS) {
       sum += job.targetChars;
@@ -24,6 +25,11 @@ describe("section outlines · 글자 목표 · thinking", () => {
       assert.equal(job.targetChars, o.targetChars);
       assert.equal(o.targetCharsMin, o.items.reduce((s, i) => s + i.minChars, 0));
       assert.equal(o.targetCharsMax, o.items.reduce((s, i) => s + i.maxChars, 0));
+      if (job.targetChars === 5000) assert.equal(o.promptChars, 6500);
+      else assert.equal(o.promptChars, 5200);
+      const prompt = formatOutlineForPrompt(o);
+      assert.match(prompt, new RegExp(`약 ${o.promptChars}자`));
+      assert.doesNotMatch(prompt, new RegExp(`약 ${o.targetChars}자 \\(`));
     }
     assert.equal(sum, 7 * 4000 + 4 * 5000);
   });
@@ -36,7 +42,7 @@ describe("section outlines · 글자 목표 · thinking", () => {
     assert.equal(SECTION_CONTINUE_MAX_TOKENS, 800);
   });
 
-  it("분량 경고는 저장 글자 ±20%", () => {
+  it("분량 경고는 실제 목표 글자 ±20%", () => {
     assert.equal(lengthBudgetStatus(4000, 4000), "ok");
     assert.equal(lengthBudgetStatus(4800, 4000), "ok");
     assert.equal(lengthBudgetStatus(4801, 4000), "over");

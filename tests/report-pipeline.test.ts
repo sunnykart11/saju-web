@@ -52,6 +52,7 @@ function secResult(jobId: string, key: string): SectionResult {
     outputTokens: null,
     stopReason: "end_turn",
     styleIssues: [],
+    styleRewrites: [],
     charCount: markdown.length,
     rawCharCount: markdown.length,
     contentBlockCounts: { text: 1 },

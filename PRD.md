@@ -133,17 +133,17 @@ Korean webtoon style portrait of a young female fortune teller in a dark plum ha
 
 **상품 설명**: 타고난 사주팔자와 평생 대운을 분석하고, 지난 1년 복기와 신년운세를 월별로 상세히 풀이한다.
 
-**분량 기준**: 리포트 전체 **약 5만 자 = A4 약 50장** (S5 포함 내역 문구와 동일). 합계 = 분야 7장×4,000자 + 골격 4장×5,000자 = 48,000자.
+**분량 기준**: 리포트 전체 **약 5만 자 = A4 약 50장** (S5 포함 내역 문구와 동일). 합계 = 분야 7장×4,000자 + 골격 4장×5,000자 = 48,000자. 프롬프트에는 모델 미달분(~30%)을 반영해 5,200/6,500자로 넣는다.
 
 **Sonnet 호출 11회 · 출력 한도**
 
-| 호출 | 장 | max_tokens(안전선) | 목표 글자 | 분량 조절 |
+| 호출 | 장 | max_tokens(안전선) | 실제 목표 | 프롬프트 목표 |
 | --- | --- | --- | --- | --- |
-| intro_letter | 첫마디 + 마지막 말 | 8,000 | 약 5,000자 | 고정 구조·소제목별 글자 범위 |
-| myeongsik | 사주명식풀이 | 8,000 | 약 5,000자 | 동일 |
-| daewoon | 평생 대운 흐름 | 8,000 | 약 5,000자 | 동일 |
-| threeYears | 복기·신년운(+두 해 요약) | 8,000 | 약 5,000자 | 동일 |
-| money · career · love · marriage · health · people_gaewoon · answer_futureLetters | 각 분야 | 6,000 | 약 4,000자 | 동일 |
+| intro_letter | 첫마디 + 마지막 말 | 8,000 | 약 5,000자 | 약 6,500자 |
+| myeongsik | 사주명식풀이 | 8,000 | 약 5,000자 | 약 6,500자 |
+| daewoon | 평생 대운 흐름 | 8,000 | 약 5,000자 | 약 6,500자 |
+| threeYears | 복기·신년운(+두 해 요약) | 8,000 | 약 5,000자 | 약 6,500자 |
+| money · career · love · marriage · health · people_gaewoon · answer_futureLetters | 각 분야 | 6,000 | 약 4,000자 | 약 5,200자 |
 
 화면 목차 제목: intro, myeongsik, daewoon, **복기·신년운**, money, career, love, marriage, health, people, gaewoon, answer, futureLetters, letter. `max_tokens`는 분량 조절용이 아니라 안전선이다. 잘리면 처음부터 재시도하지 않고 **이어쓰기 1회**(500자 안 마무리)만 하며, 그래도 실패하면 그 장만 실패 처리한다.
 
@@ -444,11 +444,13 @@ export function getReportYears(at: Date): ReportYears {
 5. CORE 결론과 일치: oneLine·시기 판단을 넣고 모순 조언 금지.
 6. 반복 금지: 같은 단락에서 같은 표현 되풀이 금지.
 7. 월 태그: “평이” 대신 “다지기”.
-8. 검사: `forbidden-phrases.ts` 목록으로 본문(근거 줄 제외)을 검사. 개발 환경에서는 경고 로그·`/dev/report` 표시만, 자동 수정 없음.
+8. 검사: `forbidden-phrases.ts` 목록으로 본문(근거 줄 제외)을 검사. `body_jargon`·`element_hanja`·`definitive_review`·`definitive_future` 문장은 Haiku(`thinking: disabled`)로 1회 교정 후 재검사. 남으면 `/dev/report` 경고만. `score_leak`·📜 근거 줄은 교정 제외.
 
 **월 태그**: `기회`·`귀인`·`재물`·`연애`·`주의`·`휴식`·`다지기`(구 ‘평이’).
 
-**후처리 검사** (`postprocess.ts` + `forbidden-phrases.ts`): 본문(근거 줄 제외)의 금지 용어·오행 한자 표기·내부 점수·복기/미래 단정 표현을 찾아낸다. 개발 환경에서는 경고 로그와 `/dev/report` 표시만 하고 자동 수정하지 않는다.
+**후처리** (`postprocess.ts` + `style-rewrite.ts` + `forbidden-phrases.ts`): 나이·금지어 치환 후 본문(근거 줄 제외)을 검사한다. 교정 대상 경고가 있으면 해당 문장(+앞뒤 1문장 문맥)만 Haiku로 1번 고쳐 쓰고 다시 검사한다. 그래도 남거나 교정 실패면 경고만. 교정 전후·토큰·비용은 `/dev/report`·usage ledger에 포함한다.
+
+**프롬프트 분량**: 실제 목표 4,000/5,000자(경고 ±20%). 모델이 목표의 70~80%만 쓰는 경향이 있어 프롬프트에는 약 5,200/6,500자로 상향해 넣는다. `max_tokens` 안전선은 6,000/8,000 유지.
 
 **질문 장(answer) 추가 규칙**: 질문을 그대로 인용한 뒤 ① 직답 한 문장 ② 명식 근거 ③ 시기(월 단위) ④ 지금 당장 할 한 가지 순서로 답한다. 질문이 비었으면 concern 기준으로 "네가 진짜 묻고 싶었던 건 이거지?"로 시작한다.
 
