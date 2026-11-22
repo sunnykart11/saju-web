@@ -8,9 +8,12 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts"
+    "test": "tsx --test tests/*.test.ts",
+    "qstash:dev": "npx @upstash/qstash-cli dev"
   },
   "dependencies": {
+    "@upstash/qstash": "^2.12.2",
+    "@upstash/redis": "^1.41.0",
     "lunar-javascript": "^1.7.8",
     "next": "16.4.6",
     "react": "19.3.0",
@@ -21,6 +24,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@upstash/qstash-cli": "^2.44.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "4.3.3",

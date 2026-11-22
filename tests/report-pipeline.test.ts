@@ -1,0 +1,272 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { SECTION_JOB_COUNT, SECTION_JOBS, sectionStorageKey } from "../src/lib/ai/sections.ts";
+import { isMockAi, mockCoreInsight, mockDelayMs, mockSectionMarkdown } from "../src/lib/ai/mock.ts";
+import { HAIKU_MODEL, SONNET_MODEL } from "../src/lib/ai/types.ts";
+import { buildCoreUserPrompt, buildSectionUserPrompt, SYSTEM_PROMPT } from "../src/lib/ai/prompts.ts";
+import { decryptPayload, encryptPayload } from "../src/lib/crypto.ts";
+import { computeChart } from "../src/lib/saju/compute.ts";
+import { getIljuProfile } from "../src/lib/saju/ilju.ts";
+import { buildPreview, findLowestEnergyMonth } from "../src/lib/saju/preview.ts";
+import {
+  JOB_TTL_SECONDS,
+  REPORT_SENT_TTL_SECONDS,
+  createViewToken,
+  getJob,
+  getJobTtl,
+  getReport,
+  getReportTtl,
+  initReport,
+  markSent,
+  saveJob,
+  saveOrder,
+  setRedisForTest,
+  setReportCore,
+  setReportSection,
+  type JobPayload,
+  type OrderRecord,
+} from "../src/lib/store.ts";
+import { handleSection } from "../src/lib/jobs/handlers.ts";
+import { MemoryRedis } from "./helpers/memory-redis.ts";
+
+const SECRET = "test-payload-encryption-key-32b!!";
+
+function sampleInput(asOf = "2026-11-18T03:00:00.000Z") {
+  return {
+    name: "테스트",
+    gender: "M" as const,
+    calendar: "solar" as const,
+    year: 1990,
+    month: 5,
+    day: 15,
+    hour: 10,
+    minute: 30,
+    concern: "방향",
+    question: "이직?",
+    maritalStatus: "single" as const,
+    asOf,
+  };
+}
+
+describe("report pipeline constants", () => {
+  it("Sonnet 섹션 작업이 정확히 12개", () => {
+    assert.equal(SECTION_JOB_COUNT, 12);
+    assert.equal(SECTION_JOBS.length, 12);
+  });
+
+  it("모델 ID는 PRD 값 그대로", () => {
+    assert.equal(HAIKU_MODEL, "claude-haiku-5-5");
+    assert.equal(SONNET_MODEL, "claude-sonnet-5-5");
+  });
+
+  it("TTL 상수는 job 72h · report 발송 후 1h", () => {
+    assert.equal(JOB_TTL_SECONDS, 72 * 3600);
+    assert.equal(REPORT_SENT_TTL_SECONDS, 3600);
+  });
+});
+
+describe("prompts PREVIEW · 복기 달", () => {
+  it("시스템 프롬프트에 PREVIEW·tense 규칙 포함", () => {
+    assert.match(SYSTEM_PROMPT, /PREVIEW/);
+    assert.match(SYSTEM_PROMPT, /모순/);
+    assert.match(SYSTEM_PROMPT, /tense/);
+  });
+
+  it("코어·섹션 프롬프트에 previewText와 findLowestEnergyMonth 결과", () => {
+    const chart = computeChart(sampleInput());
+    const ilju = getIljuProfile(chart.ilju);
+    const preview = buildPreview(chart, ilju);
+    const month = findLowestEnergyMonth(chart);
+    const corePrompt = buildCoreUserPrompt(chart, ilju, preview.previewText);
+    assert.ok(corePrompt.includes(preview.previewText));
+    assert.ok(corePrompt.includes(`${chart.yearRoles.review}년 ${month}월`));
+    assert.ok(corePrompt.includes("PREVIEW"));
+
+    const job = SECTION_JOBS[0];
+    const sectionPrompt = buildSectionUserPrompt({
+      chart,
+      core: {
+        oneLine: "x",
+        keywords: ["a", "b", "c"],
+        strength: "balanced",
+        usefulElement: "토",
+        yearThemes: [],
+        months: [],
+        peakMoneyYm: "2027-03",
+        cautionYms: [],
+        luckyColor: "남색",
+        luckyNumber: 7,
+        luckyDirection: "북",
+      },
+      ilju,
+      previewText: preview.previewText,
+      job,
+    });
+    assert.ok(sectionPrompt.includes(preview.previewText));
+    assert.ok(sectionPrompt.includes("모순 금지"));
+    assert.ok(sectionPrompt.includes(`${month}월`));
+  });
+});
+
+describe("MOCK_AI", () => {
+  it("지연은 1~3초 범위", () => {
+    for (const seed of ["core:갑자", "section:money:병인", "x"]) {
+      const ms = mockDelayMs(seed);
+      assert.ok(ms >= 1000 && ms <= 3000, String(ms));
+    }
+  });
+
+  it("가짜 코어·본문 생성", async () => {
+    process.env.MOCK_AI = "1";
+    process.env.MOCK_AI_FAST = "1";
+    assert.equal(isMockAi(), true);
+    const chart = computeChart(sampleInput());
+    const core = await mockCoreInsight(chart);
+    assert.ok(core.oneLine.length > 0);
+    assert.equal(core.months.length, chart.monthly.length);
+    const md = await mockSectionMarkdown(chart, SECTION_JOBS[0]);
+    assert.match(md, /^## /m);
+    assert.match(md, /MOCK_AI/);
+    delete process.env.MOCK_AI_FAST;
+  });
+});
+
+describe("crypto", () => {
+  it("encrypt/decrypt roundtrip", () => {
+    const token = encryptPayload(JSON.stringify({ a: 1 }), SECRET);
+    assert.equal(decryptPayload(token, SECRET), '{"a":1}');
+  });
+});
+
+describe("store TTL · 재시도", () => {
+  let mem: MemoryRedis;
+
+  beforeEach(() => {
+    mem = new MemoryRedis();
+    setRedisForTest(mem as never);
+    process.env.PAYLOAD_ENCRYPTION_KEY = SECRET;
+    process.env.MOCK_AI = "1";
+    process.env.MOCK_AI_FAST = "1";
+  });
+
+  afterEach(() => {
+    setRedisForTest(null);
+    mem.clear();
+    delete process.env.MOCK_AI_FAST;
+  });
+
+  it("job 저장 시 TTL ≈ 72시간", async () => {
+    const orderId = "ttl-job-1";
+    const payload: JobPayload = {
+      orderId,
+      productId: "lifetime",
+      input: sampleInput(),
+      previewText: "preview",
+      email: "a@b.c",
+    };
+    await saveJob(payload);
+    const ttl = await getJobTtl(orderId);
+    assert.ok(ttl > JOB_TTL_SECONDS - 5 && ttl <= JOB_TTL_SECONDS, `ttl=${ttl}`);
+    const loaded = await getJob(orderId);
+    assert.equal(loaded?.orderId, orderId);
+  });
+
+  it("발송 후 report TTL ≈ 1시간, job 삭제", async () => {
+    const orderId = "ttl-sent-1";
+    const order: OrderRecord = {
+      orderId,
+      productId: "lifetime",
+      amount: 0,
+      email: "a@b.c",
+      status: "paid",
+      viewToken: createViewToken(),
+      yearRoles: { review: 2026, main: 2027, next: 2028 },
+      createdAt: new Date().toISOString(),
+    };
+    await saveOrder(order);
+    await saveJob({
+      orderId,
+      productId: "lifetime",
+      input: sampleInput(),
+      previewText: "p",
+      email: "a@b.c",
+    });
+    await initReport(orderId);
+    const chart = computeChart(sampleInput());
+    await setReportCore(
+      orderId,
+      {
+        oneLine: "x",
+        keywords: ["a", "b", "c"],
+        strength: "balanced",
+        usefulElement: "토",
+        yearThemes: [],
+        months: [],
+        peakMoneyYm: "2027-03",
+        cautionYms: [],
+        luckyColor: "남색",
+        luckyNumber: 7,
+        luckyDirection: "북",
+      },
+      chart,
+      100,
+    );
+    for (const job of SECTION_JOBS) {
+      await setReportSection(
+        orderId,
+        sectionStorageKey(job),
+        {
+          markdown: "## x",
+          durationMs: 10,
+          completedAt: new Date().toISOString(),
+          jobId: job.jobId,
+        },
+        SECTION_JOB_COUNT,
+      );
+    }
+    await markSent(orderId);
+    assert.equal(await getJob(orderId), null);
+    const reportTtl = await getReportTtl(orderId);
+    assert.ok(
+      reportTtl > REPORT_SENT_TTL_SECONDS - 5 && reportTtl <= REPORT_SENT_TTL_SECONDS,
+      `reportTtl=${reportTtl}`,
+    );
+    const report = await getReport(orderId);
+    assert.equal(report?.status, "sent");
+  });
+
+  it("failOnceJobId면 첫 호출 실패·두 번째 성공", async () => {
+    const orderId = "retry-1";
+    const chart = computeChart(sampleInput());
+    const ilju = getIljuProfile(chart.ilju);
+    const preview = buildPreview(chart, ilju);
+
+    await saveOrder({
+      orderId,
+      productId: "lifetime",
+      amount: 0,
+      email: "a@b.c",
+      status: "paid",
+      viewToken: createViewToken(),
+      yearRoles: chart.yearRoles,
+      createdAt: new Date().toISOString(),
+    });
+    await saveJob({
+      orderId,
+      productId: "lifetime",
+      input: sampleInput(),
+      previewText: preview.previewText,
+      email: "a@b.c",
+      failOnceJobId: "money",
+    });
+    await initReport(orderId);
+    await setReportCore(orderId, await mockCoreInsight(chart), chart, 50);
+
+    // 다른 장은 채우지 않아 send enqueue(QStash)가 발동하지 않게 한다
+    await assert.rejects(() => handleSection(orderId, "money"), /intentional_fail_once/);
+    const second = await handleSection(orderId, "money");
+    assert.equal(second.ok, true);
+    const report = await getReport(orderId);
+    assert.ok(report?.sections.money);
+  });
+});

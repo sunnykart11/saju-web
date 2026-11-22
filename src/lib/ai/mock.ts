@@ -1,0 +1,125 @@
+import type { ChartFacts } from "../saju/compute";
+import { findLowestEnergyMonth, scoreMonthFortune, sectionTitle } from "../saju/preview";
+import type { SectionJob } from "./sections";
+import type { CoreInsight } from "./types";
+
+function sleep(ms: number) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+/** 장별 1~3초 지연 (jobId 해시로 결정적). MOCK_AI_FAST=1 이면 즉시. */
+export function mockDelayMs(seed: string): number {
+  if (process.env.MOCK_AI_FAST === "1" || process.env.MOCK_AI_FAST === "true") return 0;
+  let h = 0;
+  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+  return 1000 + (h % 2001);
+}
+
+function scoreToTag(score: number): CoreInsight["months"][number]["tag"] {
+  if (score >= 12) return "기회";
+  if (score >= 10) return "재물";
+  if (score >= 8) return "평이";
+  if (score >= 6) return "휴식";
+  return "주의";
+}
+
+function clampScore(n: number): 1 | 2 | 3 | 4 | 5 {
+  return Math.max(1, Math.min(5, Math.round(n))) as 1 | 2 | 3 | 4 | 5;
+}
+
+export async function mockCoreInsight(chart: ChartFacts): Promise<CoreInsight> {
+  await sleep(mockDelayMs(`core:${chart.ilju}`));
+  const reviewMonth = findLowestEnergyMonth(chart);
+  const months = chart.monthly.map((m) => {
+    const raw = scoreMonthFortune(m.tenGod);
+    const score = clampScore(raw / 3);
+    return {
+      ym: m.ym,
+      score,
+      tag: scoreToTag(raw),
+      line: `${m.ym} — ${m.tenGod[0]}/${m.tenGod[1]} 기운.`,
+    };
+  });
+
+  const peak = [...months].sort((a, b) => b.score - a.score || a.ym.localeCompare(b.ym))[0];
+  const caution = months
+    .filter((m) => m.score <= 2)
+    .slice(0, 3)
+    .map((m) => m.ym);
+  const reviewYm = `${chart.yearRoles.review}-${String(reviewMonth).padStart(2, "0")}`;
+  if (!caution.includes(reviewYm)) caution.unshift(reviewYm);
+
+  return {
+    oneLine: `${chart.ilju} 일주의 너, ${chart.concern} 고민이 사주에 그대로 드러나.`,
+    keywords: [chart.ilju, chart.dayMaster.element, chart.concern],
+    strength: chart.missingElements.length >= 2 ? "weak" : chart.excessElements.length >= 2 ? "strong" : "balanced",
+    usefulElement: chart.missingElements[0] ?? "토",
+    yearThemes: chart.yearly.map((y, i) => ({
+      year: y.year,
+      keyword: y.tenGod[0],
+      score: clampScore(3 + (i % 3)),
+    })),
+    months,
+    peakMoneyYm: peak?.ym ?? months[0]?.ym ?? `${chart.yearRoles.main}-03`,
+    cautionYms: caution.slice(0, 4),
+    luckyColor: "남색",
+    luckyNumber: 7,
+    luckyDirection: "북쪽",
+  };
+}
+
+function fakeBody(title: string, chart: ChartFacts, lines: number): string {
+  const bits = [
+    `**${chart.name}, ${chart.concern} 얘기부터 할게.**`,
+    "",
+    `${chart.ilju} 일주, 일간 ${chart.dayMaster.stem}(${chart.dayMaster.element}). 겉으로는 담담해 보여도 속으로는 계산이 많은 편이야.`,
+    "",
+    `📜 근거: 일간 ${chart.dayMaster.stem}, 월주 ${chart.pillars.month.stem}${chart.pillars.month.branch}`,
+    "",
+    `시제는 CHART.tense만 따라. yearRoles는 복기 ${chart.yearRoles.review} / 신년 ${chart.yearRoles.main} / 다음 ${chart.yearRoles.next}.`,
+    "",
+  ];
+  for (let i = 0; i < lines; i++) {
+    bits.push(`${i + 1}. ${title} 가짜 본문 문단 — MOCK_AI 모드. 미리보기와 모순되지 않게 적어 둔 자리야.`);
+    bits.push("");
+  }
+  bits.push("✅ 아씨의 한마디: 조급해하지 말고, 네 템포로 한 가지만 골라 실행해라.");
+  return bits.join("\n");
+}
+
+export async function mockSectionMarkdown(
+  chart: ChartFacts,
+  job: SectionJob,
+): Promise<string> {
+  await sleep(mockDelayMs(`section:${job.jobId}:${chart.ilju}`));
+  const parts: string[] = [];
+
+  if (job.part === "review_main") {
+    const month = findLowestEnergyMonth(chart);
+    const title = sectionTitle("threeYears", chart.yearRoles.main);
+    parts.push(`## ${title}`);
+    parts.push("");
+    parts.push(`**${chart.yearRoles.review}년 복기 — ${month}월이 가장 기운이 낮았어.**`);
+    parts.push("");
+    parts.push(fakeBody(`${chart.yearRoles.review} 복기·${chart.yearRoles.main} 신년`, chart, 8));
+  } else if (job.part === "next_summary") {
+    const title = sectionTitle("threeYears", chart.yearRoles.main);
+    parts.push(`## ${title} (이어서)`);
+    parts.push("");
+    parts.push(fakeBody(`${chart.yearRoles.next}·3년 요약`, chart, 8));
+  } else {
+    for (const id of job.sectionIds) {
+      const title = sectionTitle(id, chart.yearRoles.main);
+      parts.push(`## ${title}`);
+      parts.push("");
+      parts.push(fakeBody(title, chart, 6));
+      parts.push("");
+    }
+  }
+
+  return parts.join("\n").trim();
+}
+
+export function isMockAi(): boolean {
+  return process.env.MOCK_AI === "1" || process.env.MOCK_AI === "true";
+}
