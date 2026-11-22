@@ -598,6 +598,62 @@
         ],
         "daewoonStartAge": 1
       }
+    },
+    {
+      "id": "hanlu-2018-before",
+      "covers": "절입",
+      "note": "한로 2018-10-08 17:14 한국표준시(중국표준시 16:14)보다 앞. expected는 직접 채운다.",
+      "input": {
+        "name": "테스트",
+        "gender": "F",
+        "calendar": "solar",
+        "year": 2018,
+        "month": 10,
+        "day": 8,
+        "hour": 16,
+        "minute": 0,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "戊戌",
+          "辛酉",
+          "癸酉",
+          "庚申"
+        ],
+        "daewoonStartAge": 10
+      }
+    },
+    {
+      "id": "hanlu-2018-after",
+      "covers": "절입",
+      "note": "한로 2018-10-08 17:14 한국표준시(중국표준시 16:14)보다 뒤. expected는 직접 채운다.",
+      "input": {
+        "name": "테스트",
+        "gender": "F",
+        "calendar": "solar",
+        "year": 2018,
+        "month": 10,
+        "day": 8,
+        "hour": 19,
+        "minute": 0,
+        "concern": "일",
+        "question": null,
+        "maritalStatus": "unknown",
+        "asOf": "2026-11-18T12:00:00+09:00"
+      },
+      "expected": {
+        "pillars": [
+          "戊戌",
+          "壬戌",
+          "癸酉",
+          "辛酉"
+        ],
+        "daewoonStartAge": 1
+      }
     }
   ]
 }
