@@ -6,7 +6,7 @@ import { ReportView } from "@/components/ReportView";
 type StartResult = {
   orderId: string;
   viewToken: string;
-  yearRoles: { review: number; main: number; next: number };
+  yearRoles: { review: number; main: number };
   mockAi: boolean;
 };
 
@@ -55,7 +55,7 @@ export default function DevReportPage() {
       <div>
         <div className="mx-auto max-w-[375px] border-b border-amber-500/30 bg-amber-950/40 px-3 py-2 text-[11px] text-amber-100/90">
           DEV · orderId={running.orderId.slice(0, 8)}… · MOCK_AI={String(running.mockAi)} ·{" "}
-          {running.yearRoles.review}/{running.yearRoles.main}/{running.yearRoles.next}
+          {running.yearRoles.review}/{running.yearRoles.main}
           {failOnce ? " · money 장 1회 실패→재시도" : ""}
         </div>
         <ReportView
@@ -73,7 +73,7 @@ export default function DevReportPage() {
       <p className="text-xs tracking-wide text-[#C9A35B]">개발 전용 /dev/report</p>
       <h1 className="font-serif text-2xl">결제 없이 리포트 파이프라인</h1>
       <p className="text-sm leading-relaxed text-white/70">
-        테스트 생일(1990-05-15 10:30)로 core → section 12 → send(자리표시)를 돌린다. MOCK_AI=1과
+        테스트 생일(1990-05-15 10:30)로 core → section 11 → send(자리표시)를 돌린다. MOCK_AI=1과
         QStash 로컬(QSTASH_DEV=true)을 권장한다.
       </p>
       <label className="flex items-center gap-2 text-sm text-white/80">

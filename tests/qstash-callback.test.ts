@@ -79,7 +79,7 @@ describe("handleFailed section / watchdog", () => {
       email: "a@b.c",
       status: "generating",
       viewToken: createViewToken(),
-      yearRoles: { review: 2026, main: 2027, next: 2028 },
+      yearRoles: { review: 2026, main: 2027 },
       createdAt: new Date().toISOString(),
     };
     await saveOrder(order);

@@ -31,7 +31,8 @@ describe("CoreInsight structured output", () => {
     const r = parseAndValidateCore(CORE_VALID);
     assert.equal(r.ok, true);
     if (r.ok) {
-      assert.equal(r.value.months.length, 36);
+      assert.equal(r.value.months.length, 24);
+      assert.equal(r.value.yearThemes.length, 2);
       assert.equal(r.value.keywords.length, 3);
       assert.equal("line" in r.value.months[0], false);
       assert.ok(r.value.months[0].ym && r.value.months[0].score && r.value.months[0].tag);

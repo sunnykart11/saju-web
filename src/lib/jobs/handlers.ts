@@ -46,7 +46,7 @@ export async function handleCore(
 
   const chart = computeChart(job.input);
   const ilju = getIljuProfile(chart.ilju);
-  const { core, durationMs, outputTokens } = await generateCore({
+  const { core, durationMs, inputTokens, outputTokens, stopReason } = await generateCore({
     chart,
     ilju,
     previewText: job.previewText,
@@ -58,7 +58,9 @@ export async function handleCore(
     startedAt,
     completedAt,
     durationMs,
+    inputTokens,
     outputTokens,
+    stopReason,
   });
   await updateOrderStatus(orderId, { status: "generating" });
 
@@ -123,13 +125,14 @@ export async function handleSection(
   if (!report.core || !report.chart) throw new Error("core not ready");
 
   const ilju = getIljuProfile(report.chart.ilju);
-  const { markdown, durationMs, outputTokens } = await generateSection({
-    chart: report.chart,
-    core: report.core,
-    ilju,
-    previewText: job.previewText,
-    job: sectionJob,
-  });
+  const { markdown, durationMs, inputTokens, outputTokens, stopReason, styleIssues } =
+    await generateSection({
+      chart: report.chart,
+      core: report.core,
+      ilju,
+      previewText: job.previewText,
+      job: sectionJob,
+    });
 
   const completedAt = new Date().toISOString();
   const { report: next, inserted } = await setReportSection(
@@ -142,7 +145,10 @@ export async function handleSection(
       publishedAt: publishedAt ?? report.sectionsPublishedAt ?? startedAt,
       startedAt,
       completedAt,
+      inputTokens,
       outputTokens,
+      stopReason,
+      styleIssues,
     },
     SECTION_JOB_COUNT,
     ALL_SECTION_KEYS,

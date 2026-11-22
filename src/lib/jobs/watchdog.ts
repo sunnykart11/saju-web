@@ -94,7 +94,7 @@ export async function runWatchdog(nowMs = Date.now()): Promise<WatchdogResult> {
       continue;
     }
 
-    // 12장 완료 · 미발송 → send 재발행 (이미 sent/failed는 위에서 제외)
+    // 11장 완료 · 미발송 → send 재발행 (이미 sent/failed는 위에서 제외)
     if (report.completedJobs >= SECTION_JOB_COUNT) {
       if (report.watchdogAttempted && order.failReason?.includes("send")) {
         const since = order.watchdogAt ? nowMs - Date.parse(order.watchdogAt) : age;

@@ -1,73 +1,91 @@
+import {
+  BODY_JARGON,
+  DEFINITIVE_FUTURE,
+  DEFINITIVE_REVIEW,
+  ELEMENT_HANJA,
+  SCORE_LEAK,
+  type StyleIssue,
+} from "./forbidden-phrases";
+
 const FORBIDDEN = [/반드시\s*일어난다/g, /100%/g, /무조건\s*된다/g];
 
-/** 내부 점수 노출 (근거 줄·본문) */
-const SCORE_LEAK = [
-  /점수\s*\d+/g,
-  /score\s*[:=]?\s*\d+/gi,
-  /\b[1-5]\s*점(?!\s*만점)/g,
-  /별점\s*[1-5]/g,
-];
+function isDevLog(): boolean {
+  return process.env.NODE_ENV !== "production";
+}
 
-/**
- * 미래 단정 표현 → 완화.
- * "~할 거야", "~하는 달이야" 등.
- */
-const DEFINITIVE_FUTURE: { re: RegExp; to: string }[] = [
-  { re: /할\s*거야/g, to: "하기 쉬워" },
-  { re: /될\s*거야/g, to: "되기 쉬워" },
-  { re: /오는\s*달이야/g, to: "오기 쉬운 달이야" },
-  { re: /하는\s*달이야/g, to: "하기 쉬운 달이야" },
-  { re: /터지는\s*달이야/g, to: "터지기 쉬운 달이야" },
-  { re: /바뀌는\s*달이야/g, to: "바뀌기 쉬운 달이야" },
-  { re: /맞는\s*달이야/g, to: "맞기 쉬운 달이야" },
-];
-
-export type PostprocessIssue = {
-  kind: "score_leak" | "definitive_future";
-  match: string;
-};
-
-/** 검사만 (치환 전). 테스트·로그용 */
-export function inspectSectionIssues(markdown: string): PostprocessIssue[] {
-  const issues: PostprocessIssue[] = [];
-  for (const re of SCORE_LEAK) {
-    re.lastIndex = 0;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(markdown)) !== null) {
-      issues.push({ kind: "score_leak", match: m[0] });
-    }
+/** 근거 줄은 검사에서 제외 */
+export function splitEvidenceLines(markdown: string): { body: string; evidence: string[] } {
+  const evidence: string[] = [];
+  const bodyLines: string[] = [];
+  for (const line of markdown.split("\n")) {
+    if (/^\s*📜\s*근거/.test(line)) evidence.push(line);
+    else bodyLines.push(line);
   }
-  for (const { re } of DEFINITIVE_FUTURE) {
-    re.lastIndex = 0;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(markdown)) !== null) {
-      issues.push({ kind: "definitive_future", match: m[0] });
+  return { body: bodyLines.join("\n"), evidence };
+}
+
+/** 본문만 검사 (근거 줄 제외). 자동 수정 없음. */
+export function inspectSectionIssues(markdown: string): StyleIssue[] {
+  const { body } = splitEvidenceLines(markdown);
+  const issues: StyleIssue[] = [];
+  const lines = body.split("\n");
+
+  lines.forEach((line, idx) => {
+    const lineNo = idx + 1;
+    for (const term of BODY_JARGON) {
+      if (line.includes(term)) {
+        issues.push({ kind: "body_jargon", match: term, line: lineNo });
+      }
     }
-  }
+    ELEMENT_HANJA.lastIndex = 0;
+    let em: RegExpExecArray | null;
+    while ((em = ELEMENT_HANJA.exec(line)) !== null) {
+      issues.push({ kind: "element_hanja", match: em[0], line: lineNo });
+    }
+    for (const re of SCORE_LEAK) {
+      re.lastIndex = 0;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(line)) !== null) {
+        issues.push({ kind: "score_leak", match: m[0], line: lineNo });
+      }
+    }
+    for (const re of DEFINITIVE_REVIEW) {
+      re.lastIndex = 0;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(line)) !== null) {
+        issues.push({ kind: "definitive_review", match: m[0], line: lineNo });
+      }
+    }
+    for (const re of DEFINITIVE_FUTURE) {
+      re.lastIndex = 0;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(line)) !== null) {
+        issues.push({ kind: "definitive_future", match: m[0], line: lineNo });
+      }
+    }
+  });
+
   return issues;
 }
 
-function stripScoreLeaks(text: string): string {
-  let out = text;
-  for (const re of SCORE_LEAK) {
-    out = out.replace(re, "");
-  }
-  // 근거 줄에 남은 이중 공백·빈 꼬리 정리
-  out = out.replace(/📜\s*근거:\s+/g, "📜 근거: ");
-  out = out.replace(/[ \t]{2,}/g, " ");
-  return out;
+function logStyleWarnings(jobId: string | undefined, issues: StyleIssue[]) {
+  if (!isDevLog() || issues.length === 0) return;
+  console.warn(
+    "section style warnings",
+    jobId ?? "",
+    issues.map((i) => `${i.kind}:${i.match}@L${i.line}`).join(", "),
+  );
 }
 
-function softenDefinitiveFuture(text: string): string {
-  let out = text;
-  for (const { re, to } of DEFINITIVE_FUTURE) {
-    out = out.replace(re, to);
-  }
-  return out;
-}
-
-/** 나이대 표현 치환 + 금지어·점수 노출·단정 표현 완화 (장 단위) */
-export function postprocessSection(markdown: string, age: number): string {
+/**
+ * 나이대 치환·기존 금지어만 고친다.
+ * 문장 규칙(용어·점수·단정)은 검사·경고만 — 자동 수정 없음.
+ */
+export function postprocessSection(
+  markdown: string,
+  age: number,
+  opts?: { jobId?: string },
+): { markdown: string; styleIssues: StyleIssue[] } {
   let text = markdown;
   if (age >= 40) {
     text = text.replaceAll("썸", "인연");
@@ -78,7 +96,8 @@ export function postprocessSection(markdown: string, age: number): string {
   for (const re of FORBIDDEN) {
     text = text.replace(re, "가능성이 크다");
   }
-  text = stripScoreLeaks(text);
-  text = softenDefinitiveFuture(text);
-  return text;
+
+  const styleIssues = inspectSectionIssues(text);
+  logStyleWarnings(opts?.jobId, styleIssues);
+  return { markdown: text, styleIssues };
 }

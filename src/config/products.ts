@@ -29,7 +29,7 @@ export const PRODUCTS = {
     enabled: true,
     title: "혜안아씨의 {main} 신년운세 · 평생사주 총운",
     description:
-      "타고난 사주팔자와 평생 대운을 분석하고, 신년운세를 중심으로 세 개 달력 연도의 운세를 상세히 풀이합니다.",
+      "타고난 사주팔자와 평생 대운을 분석하고, 지난 1년 복기와 신년운세를 월별로 상세히 풀이한다.",
     price: 29900,
     listPrice: null,
     brand: "혜안아씨",
@@ -85,10 +85,9 @@ export function getProduct(id: string): Product | undefined {
 
 export function formatProductTitle(
   title: string,
-  years: { review: number; main: number; next: number },
+  years: { review: number; main: number },
 ): string {
   return title
     .replaceAll("{review}", String(years.review))
-    .replaceAll("{main}", String(years.main))
-    .replaceAll("{next}", String(years.next));
+    .replaceAll("{main}", String(years.main));
 }

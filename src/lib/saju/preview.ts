@@ -245,7 +245,7 @@ export function buildPreview(chart: ChartFacts, ilju: IljuProfile): PreviewResul
     ? "네 질문, 읽었어. 답은 여기 적어두었다."
     : null;
 
-  const calendarTeaser = `${years.main}·${years.next} 월별 운세 달력`;
+  const calendarTeaser = `${years.main}년 월별 운세 달력`;
   const moneyLoveTeaser =
     "재물이 가장 크게 움직이는 시기, 그리고 인연이 들어오는 시기 — 둘 다 여기에 적어 뒀다.";
   const weaknessesTeaser = "폭발하는 약점 3가지";
@@ -315,7 +315,7 @@ export const SECTION_TITLES: Record<string, string> = {
   intro: "혜안아씨의 첫마디",
   myeongsik: "사주명식풀이",
   daewoon: "평생 대운 흐름",
-  threeYears: "신년운세 3년 풀이",
+  threeYears: "복기·신년운",
   money: "재물운",
   career: "직업·성취운",
   love: "연애운",

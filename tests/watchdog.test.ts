@@ -58,7 +58,7 @@ describe("watchdog · retries", () => {
       email: "a@b.c",
       status: "generating",
       viewToken: createViewToken(),
-      yearRoles: { review: 2026, main: 2027, next: 2028 },
+      yearRoles: { review: 2026, main: 2027 },
       createdAt,
     };
     await saveOrder(order);
@@ -86,7 +86,7 @@ describe("watchdog · retries", () => {
       email: "a@b.c",
       status: "generating",
       viewToken: createViewToken(),
-      yearRoles: { review: 2026, main: 2027, next: 2028 },
+      yearRoles: { review: 2026, main: 2027 },
       createdAt,
     });
     await initReport(orderId);
@@ -113,7 +113,7 @@ describe("watchdog · retries", () => {
       email: "a@b.c",
       status: "generating",
       viewToken: createViewToken(),
-      yearRoles: { review: 2026, main: 2027, next: 2028 },
+      yearRoles: { review: 2026, main: 2027 },
       createdAt: new Date().toISOString(),
     });
     await initReport(orderId);
@@ -133,7 +133,7 @@ describe("watchdog · retries", () => {
       email: "a@b.c",
       status: "generating",
       viewToken: createViewToken(),
-      yearRoles: { review: 2026, main: 2027, next: 2028 },
+      yearRoles: { review: 2026, main: 2027 },
       createdAt,
     });
     const report = await initReport(orderId);
@@ -158,7 +158,9 @@ describe("watchdog · retries", () => {
         startedAt: createdAt,
         completedAt: createdAt,
         durationMs: 1,
+        inputTokens: null,
         outputTokens: null,
+        stopReason: "end_turn",
       },
       chart: null,
       sectionsPublishedAt: createdAt,
@@ -179,7 +181,10 @@ describe("watchdog · retries", () => {
         publishedAt: now,
         startedAt: now,
         completedAt: now,
+        inputTokens: null,
         outputTokens: null,
+        stopReason: "end_turn",
+        styleIssues: [],
       };
       await setReportSection(orderId, key, result, SECTION_JOBS.length, ALL_KEYS);
     }

@@ -51,7 +51,12 @@ export async function mockCoreInsight(chart: ChartFacts): Promise<CoreInsight> {
   return {
     oneLine: `${chart.ilju} 일주의 너, ${chart.concern} 고민이 사주에 그대로 드러나.`,
     keywords: [chart.ilju, chart.dayMaster.element, chart.concern],
-    strength: chart.missingElements.length >= 2 ? "weak" : chart.excessElements.length >= 2 ? "strong" : "balanced",
+    strength:
+      chart.missingElements.length >= 2
+        ? "weak"
+        : chart.excessElements.length >= 2
+          ? "strong"
+          : "balanced",
     usefulElement: chart.missingElements[0] ?? "토",
     yearThemes: chart.yearly.map((y, i) => ({
       year: y.year,
@@ -75,7 +80,7 @@ function fakeBody(title: string, chart: ChartFacts, lines: number): string {
     "",
     `📜 근거: 일간 ${chart.dayMaster.stem}, 월주 ${chart.pillars.month.stem}${chart.pillars.month.branch}`,
     "",
-    `시제는 CHART.tense만 따라. yearRoles는 복기 ${chart.yearRoles.review} / 신년 ${chart.yearRoles.main} / 다음 ${chart.yearRoles.next}.`,
+    `시제는 CHART.tense만 따라. yearRoles는 복기 ${chart.yearRoles.review} / 신년 ${chart.yearRoles.main}.`,
     "",
   ];
   for (let i = 0; i < lines; i++) {
@@ -93,19 +98,20 @@ export async function mockSectionMarkdown(
   await sleep(mockDelayMs(`section:${job.jobId}:${chart.ilju}`));
   const parts: string[] = [];
 
-  if (job.part === "review_main") {
+  if (job.jobId === "threeYears") {
     const month = findLowestEnergyMonth(chart);
     const title = sectionTitle("threeYears", chart.yearRoles.main);
     parts.push(`## ${title}`);
     parts.push("");
-    parts.push(`**${chart.yearRoles.review}년 복기 — ${month}월이 가장 기운이 낮았어.**`);
+    parts.push(`**${chart.yearRoles.review}년 복기 — ${month}월이 가장 기운이 낮았을 수 있어.**`);
     parts.push("");
     parts.push(fakeBody(`${chart.yearRoles.review} 복기·${chart.yearRoles.main} 신년`, chart, 8));
-  } else if (job.part === "next_summary") {
-    const title = sectionTitle("threeYears", chart.yearRoles.main);
-    parts.push(`## ${title} (이어서)`);
     parts.push("");
-    parts.push(fakeBody(`${chart.yearRoles.next}·3년 요약`, chart, 8));
+    parts.push("### 두 해 한눈에");
+    parts.push("");
+    parts.push(
+      `${chart.yearRoles.review}는 정리·복기, ${chart.yearRoles.main}는 실행·신년 흐름이야. CORE 기회·주의 달을 기준으로 움직이면 돼.`,
+    );
   } else {
     for (const id of job.sectionIds) {
       const title = sectionTitle(id, chart.yearRoles.main);

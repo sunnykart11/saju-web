@@ -178,21 +178,34 @@ function coreSystemPrompt(): string {
     "",
     "[1단계 CoreInsight 전용]",
     "마크다운이 아니라 CoreInsight JSON만 스키마에 맞게 채워라.",
-    "months는 정확히 36개(복기·신년·다음 해 × 12개월). 각 항목은 ym·score·tag만 (line 금지).",
-    "yearThemes는 정확히 3개. keywords는 정확히 3개.",
+    "months는 정확히 24개(복기·신년 × 12개월). 각 항목은 ym·score·tag만 (line 금지).",
+    "yearThemes는 정확히 2개. keywords는 정확히 3개.",
     "설명 문장·코드펜스 금지.",
   ].join("\n");
 }
+
+export type GenerateMeta = {
+  durationMs: number;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  stopReason: string | null;
+};
 
 export async function generateCore(args: {
   chart: ChartFacts;
   ilju: IljuProfile;
   previewText: string;
-}): Promise<{ core: CoreInsight; durationMs: number; outputTokens: number | null }> {
+}): Promise<{ core: CoreInsight } & GenerateMeta> {
   const started = Date.now();
   if (isMockAi()) {
     const core = await mockCoreInsight(args.chart);
-    return { core, durationMs: Date.now() - started, outputTokens: null };
+    return {
+      core,
+      durationMs: Date.now() - started,
+      inputTokens: null,
+      outputTokens: null,
+      stopReason: "end_turn",
+    };
   }
 
   const secrets = [args.chart.name].filter(Boolean);
@@ -222,12 +235,18 @@ export async function generateCore(args: {
     logCoreDebug({ phase: "first", issue: "truncated_by_max_tokens" });
   }
 
+  if (first.stopReason === "max_tokens") {
+    throw new RetryableJobError("anthropic core truncated by max_tokens", 500);
+  }
+
   let validated = parseAndValidateCore(first.text);
   if (validated.ok) {
     return {
       core: validated.value,
       durationMs: Date.now() - started,
+      inputTokens: first.usage.inputTokens,
       outputTokens: first.usage.outputTokens,
+      stopReason: first.stopReason,
     };
   }
 
@@ -249,7 +268,7 @@ export async function generateCore(args: {
     "이전 출력(참고):",
     redactForLog(first.text.slice(0, 6000), secrets),
     "",
-    "규칙: months 36개(ym·score·tag만, line 금지), yearThemes 3, keywords 3.",
+    "규칙: months 24개(ym·score·tag만, line 금지), yearThemes 2, keywords 3.",
   ].join("\n");
 
   const second = await anthropicMessages({
@@ -272,12 +291,18 @@ export async function generateCore(args: {
     raw_prefix: redactForLog(second.rawPrefix, secrets),
   });
 
+  if (second.stopReason === "max_tokens") {
+    throw new RetryableJobError("anthropic core repair truncated by max_tokens", 500);
+  }
+
   validated = parseAndValidateCore(second.text);
   if (validated.ok) {
     return {
       core: validated.value,
       durationMs: Date.now() - started,
+      inputTokens: second.usage.inputTokens,
       outputTokens: second.usage.outputTokens,
+      stopReason: second.stopReason,
     };
   }
 
@@ -302,10 +327,14 @@ export async function generateSection(args: {
   ilju: IljuProfile;
   previewText: string;
   job: SectionJob;
-}): Promise<{ markdown: string; durationMs: number; outputTokens: number | null }> {
+}): Promise<
+  { markdown: string; styleIssues: { kind: string; match: string; line: number }[] } & GenerateMeta
+> {
   const started = Date.now();
   let markdown: string;
+  let inputTokens: number | null = null;
   let outputTokens: number | null = null;
+  let stopReason: string | null = "end_turn";
   if (isMockAi()) {
     markdown = await mockSectionMarkdown(args.chart, args.job);
   } else {
@@ -317,7 +346,13 @@ export async function generateSection(args: {
       maxTokens: sectionMaxTokens(args.job),
     });
     markdown = result.text;
+    inputTokens = result.usage.inputTokens;
     outputTokens = result.usage.outputTokens;
+    stopReason = result.stopReason;
+    if (result.stopReason === "max_tokens") {
+      // 잘린 본문은 저장하지 않고 재시도
+      throw new RetryableJobError("anthropic section truncated by max_tokens", 500);
+    }
     if (!markdown.trim()) {
       logSectionEmpty({
         jobId: args.job.jobId,
@@ -325,10 +360,16 @@ export async function generateSection(args: {
         output_tokens: result.usage.outputTokens,
         content_block_types: result.contentBlockTypes,
       });
-      // 빈 응답 → QStash 재시도 대상
       throw new RetryableJobError("anthropic empty section", 500);
     }
   }
-  markdown = postprocessSection(markdown, args.chart.age);
-  return { markdown, durationMs: Date.now() - started, outputTokens };
+  const processed = postprocessSection(markdown, args.chart.age, { jobId: args.job.jobId });
+  return {
+    markdown: processed.markdown,
+    styleIssues: processed.styleIssues,
+    durationMs: Date.now() - started,
+    inputTokens,
+    outputTokens,
+    stopReason,
+  };
 }

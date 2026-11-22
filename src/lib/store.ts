@@ -50,8 +50,11 @@ export type SectionResult = {
   startedAt: string;
   /** 핸들러 완료·저장 시각 */
   completedAt: string;
-  /** Anthropic 출력 토큰 (없으면 null) */
+  inputTokens: number | null;
   outputTokens: number | null;
+  stopReason: string | null;
+  /** 개발용 문장 규칙 경고 (자동 수정 없음) */
+  styleIssues: { kind: string; match: string; line: number }[];
 };
 
 export type CoreTiming = {
@@ -59,7 +62,9 @@ export type CoreTiming = {
   startedAt: string | null;
   completedAt: string | null;
   durationMs: number | null;
+  inputTokens: number | null;
   outputTokens: number | null;
+  stopReason: string | null;
 };
 
 export type ReportRecord = {
@@ -67,7 +72,7 @@ export type ReportRecord = {
   status: "pending" | "core_done" | "sections_done" | "sent" | "failed";
   core: CoreInsight | null;
   coreTiming: CoreTiming;
-  /** 저장 키 → 장 결과 (threeYears_a/b, intro_letter 등) — getReport가 sec 키에서 조립 */
+  /** 저장 키 → 장 결과 (threeYears, intro_letter 등) — getReport가 sec 키에서 조립 */
   sections: Record<string, SectionResult>;
   /** 완료된 section 작업 수 (최대 SECTION_JOB_COUNT) */
   completedJobs: number;
@@ -182,7 +187,9 @@ function emptyCoreTiming(): CoreTiming {
     startedAt: null,
     completedAt: null,
     durationMs: null,
+    inputTokens: null,
     outputTokens: null,
+    stopReason: null,
   };
 }
 
@@ -193,7 +200,9 @@ function normalizeMeta(meta: ReportMeta): ReportMeta {
     coreTiming: {
       ...emptyCoreTiming(),
       ...ct,
+      inputTokens: ct.inputTokens ?? null,
       outputTokens: ct.outputTokens ?? null,
+      stopReason: ct.stopReason ?? null,
     },
     sectionsPublishedAt: meta.sectionsPublishedAt ?? null,
     exhaustedJobIds: meta.exhaustedJobIds ?? [],

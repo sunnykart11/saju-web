@@ -20,14 +20,17 @@ export type TimingRow = {
   completedAt: string | null;
   waitMs: number | null;
   runMs: number | null;
+  inputTokens: number | null;
   outputTokens: number | null;
+  stopReason: string | null;
+  styleIssues: { kind: string; match: string; line: number }[];
 };
 
 export type ReportPollResponse = {
   orderId: string;
   status: string;
   reportStatus: string;
-  yearRoles: { review: number; main: number; next: number };
+  yearRoles: { review: number; main: number };
   completedJobs: number;
   totalJobs: number;
   sectionsPublishedAt: string | null;
@@ -52,6 +55,11 @@ export type ReportPollResponse = {
   sections: Record<string, string>;
   toc: { id: string; title: string; ready: boolean }[];
   timings: TimingRow[];
+  usage?: {
+    totalInputTokens: number;
+    totalOutputTokens: number;
+    estimatedUsd: number;
+  };
   createdAt: string;
   sentAt: string | null;
   failReason?: string | null;
@@ -309,10 +317,27 @@ export function ReportView({
                     <span>화면 {formatClock(reflected)}</span>
                     <span>대기 {formatMs(t.waitMs)}</span>
                     <span>화면지연 {formatMs(reflectLag)}</span>
+                    <span>
+                      stop {t.stopReason ?? "—"}
+                    </span>
+                    <span>
+                      out{" "}
+                      {t.outputTokens != null ? t.outputTokens.toLocaleString("ko-KR") : "—"}
+                    </span>
                     <span className="col-span-2">
-                      출력 토큰 {t.outputTokens != null ? t.outputTokens.toLocaleString("ko-KR") : "—"}
+                      in {t.inputTokens != null ? t.inputTokens.toLocaleString("ko-KR") : "—"}
                     </span>
                   </div>
+                  {showDevDiagnostics && t.styleIssues && t.styleIssues.length > 0 && (
+                    <p className="mt-1 text-[10px] text-amber-200/80">
+                      문장 경고 {t.styleIssues.length}:{" "}
+                      {t.styleIssues
+                        .slice(0, 4)
+                        .map((i) => `${i.kind}:${i.match}`)
+                        .join(", ")}
+                      {t.styleIssues.length > 4 ? "…" : ""}
+                    </p>
+                  )}
                 </li>
               );
             })}
@@ -329,9 +354,18 @@ export function ReportView({
               if (!corePub || !lastReflect) return "—";
               return formatMs(Math.max(0, Date.parse(lastReflect) - Date.parse(corePub)));
             })()}{" "}
-            (core 발행 → 마지막 장 화면) · 폴링 {REPORT_POLL_MS / 1000}s
-            {terminal ? " · 폴링 종료" : ""}
+            (core 발행 → 마지막 장 화면)
           </p>
+          {data.usage && (
+            <p className="mt-1 text-[10px] text-white/40">
+              총 토큰 in {data.usage.totalInputTokens.toLocaleString("ko-KR")} · out{" "}
+              {data.usage.totalOutputTokens.toLocaleString("ko-KR")} · 예상 $
+              {data.usage.estimatedUsd.toFixed(4)}
+              {" · "}
+              폴링 {REPORT_POLL_MS / 1000}s
+              {terminal ? " · 폴링 종료" : ""}
+            </p>
+          )}
         </section>
       )}
 

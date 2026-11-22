@@ -4,7 +4,7 @@ export type CoreInsight = {
   strength: "strong" | "weak" | "balanced";
   usefulElement: string;
   yearThemes: { year: number; keyword: string; score: 1 | 2 | 3 | 4 | 5 }[];
-  /** 월별 문장(line)은 section에서 씀. core는 점수·태그만 */
+  /** 복기·신년 × 12개월 = 24. ym·score·tag만 */
   months: {
     ym: string;
     score: 1 | 2 | 3 | 4 | 5;

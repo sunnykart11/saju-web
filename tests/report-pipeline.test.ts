@@ -47,7 +47,10 @@ function secResult(jobId: string, key: string): SectionResult {
     publishedAt: now,
     startedAt: now,
     completedAt: now,
+    inputTokens: null,
     outputTokens: null,
+    stopReason: "end_turn",
+    styleIssues: [],
   };
 }
 
@@ -71,9 +74,10 @@ function sampleInput(asOf = "2026-11-18T03:00:00.000Z") {
 }
 
 describe("report pipeline constants", () => {
-  it("Sonnet 섹션 작업이 정확히 12개", () => {
-    assert.equal(SECTION_JOB_COUNT, 12);
-    assert.equal(SECTION_JOBS.length, 12);
+  it("Sonnet 섹션 작업이 정확히 11개", () => {
+    assert.equal(SECTION_JOB_COUNT, 11);
+    assert.equal(SECTION_JOBS.length, 11);
+    assert.equal(SECTION_JOBS.some((j) => j.jobId === "threeYears_next"), false);
   });
 
   it("모델 ID는 PRD 값 그대로", () => {
@@ -93,35 +97,26 @@ describe("report pipeline constants", () => {
 
   it("section 발행 순서는 긴 장 먼저 (Free Max Parallelism 대비)", () => {
     const ordered = sectionJobsLongestFirst();
-    assert.equal(ordered.length, 12);
+    assert.equal(ordered.length, 11);
     for (let i = 1; i < ordered.length; i++) {
       assert.ok(
-        ordered[i - 1].targetChars >= ordered[i].targetChars,
+        ordered[i - 1].targetTokens >= ordered[i].targetTokens,
         `${ordered[i - 1].jobId} >= ${ordered[i].jobId}`,
       );
     }
   });
 
-  it("목표 분량은 PRD 4장 배분을 넘지 않는다", () => {
-    const caps: Record<string, number> = {
-      intro_letter: 2000,
-      myeongsik: 7000,
-      daewoon: 5000,
-      threeYears_review_main: 8000,
-      threeYears_next: 6000,
-      money: 4500,
-      career: 4500,
-      love: 4500,
-      marriage: 3500,
-      health: 3000,
-      people_gaewoon: 6000,
-      answer_futureLetters: 4000,
-    };
+  it("장별 max_tokens·목표 토큰 한도", () => {
     for (const job of SECTION_JOBS) {
-      assert.ok(
-        job.targetChars <= caps[job.jobId],
-        `${job.jobId}: ${job.targetChars} > ${caps[job.jobId]}`,
-      );
+      if (
+        ["intro_letter", "myeongsik", "daewoon", "threeYears"].includes(job.jobId)
+      ) {
+        assert.equal(job.maxTokens, 7000);
+        assert.equal(job.targetTokens, 5000);
+      } else {
+        assert.equal(job.maxTokens, 6000);
+        assert.equal(job.targetTokens, 4500);
+      }
     }
   });
 });
@@ -132,7 +127,10 @@ describe("mock core months without line", () => {
     process.env.MOCK_AI_FAST = "1";
     const chart = computeChart(sampleInput());
     const core = await mockCoreInsight(chart);
-    assert.equal(core.months.length, 36);
+    assert.equal(core.months.length, 24);
+    assert.equal(core.yearThemes.length, 2);
+    assert.equal(chart.yearly.length, 2);
+    assert.equal(chart.monthly.length, 24);
     for (const m of core.months) {
       assert.equal("line" in m, false);
       assert.ok(m.ym);
@@ -152,7 +150,7 @@ describe("prompts PREVIEW · 복기 달", () => {
     assert.match(SYSTEM_PROMPT, /tense/);
     assert.match(SYSTEM_PROMPT, /점수/);
     assert.match(SYSTEM_PROMPT, /하기 쉬워/);
-    assert.match(SYSTEM_PROMPT, /전문용어/);
+    assert.match(SYSTEM_PROMPT, /오행 한자/);
   });
 
   it("코어·섹션 프롬프트에 previewText와 findLowestEnergyMonth 결과", () => {
@@ -263,7 +261,7 @@ describe("store TTL · 재시도", () => {
       email: "a@b.c",
       status: "paid",
       viewToken: createViewToken(),
-      yearRoles: { review: 2026, main: 2027, next: 2028 },
+      yearRoles: { review: 2026, main: 2027 },
       createdAt: new Date().toISOString(),
     };
     await saveOrder(order);
@@ -298,7 +296,9 @@ describe("store TTL · 재시도", () => {
         startedAt: now,
         completedAt: now,
         durationMs: 100,
+        inputTokens: null,
         outputTokens: null,
+        stopReason: "end_turn",
       },
     );
     for (const job of SECTION_JOBS) {
@@ -371,7 +371,9 @@ describe("store TTL · 재시도", () => {
       startedAt: now,
       completedAt: now,
       durationMs: 50,
+      inputTokens: null,
       outputTokens: null,
+      stopReason: "end_turn",
     });
 
     await assert.rejects(() => handleSection(orderId, "money", now), /intentional_fail_once/);

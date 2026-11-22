@@ -37,7 +37,7 @@ export const CORE_INSIGHT_JSON_SCHEMA = {
     },
     yearThemes: {
       type: "array",
-      description: "복기·신년·다음 해 3개",
+      description: "복기·신년 2개",
       items: {
         type: "object",
         additionalProperties: false,
@@ -51,7 +51,7 @@ export const CORE_INSIGHT_JSON_SCHEMA = {
     },
     months: {
       type: "array",
-      description: "3년×12개월=36개. ym·score·tag만. line 금지.",
+      description: "2년×12개월=24개. ym·score·tag만. line 금지.",
       items: {
         type: "object",
         additionalProperties: false,
@@ -120,8 +120,8 @@ export function validateCoreInsight(raw: unknown): {
     issues.push({ path: "usefulElement", reason: "required string" });
   }
 
-  if (!Array.isArray(o.yearThemes) || o.yearThemes.length !== 3) {
-    issues.push({ path: "yearThemes", reason: "must be array of length 3" });
+  if (!Array.isArray(o.yearThemes) || o.yearThemes.length !== 2) {
+    issues.push({ path: "yearThemes", reason: "must be array of length 2" });
   } else {
     o.yearThemes.forEach((yt, i) => {
       if (!yt || typeof yt !== "object") {
@@ -141,10 +141,10 @@ export function validateCoreInsight(raw: unknown): {
     });
   }
 
-  if (!Array.isArray(o.months) || o.months.length !== 36) {
+  if (!Array.isArray(o.months) || o.months.length !== 24) {
     issues.push({
       path: "months",
-      reason: `must be array of length 36 (got ${Array.isArray(o.months) ? o.months.length : typeof o.months})`,
+      reason: `must be array of length 24 (got ${Array.isArray(o.months) ? o.months.length : typeof o.months})`,
     });
   } else {
     o.months.forEach((m, i) => {

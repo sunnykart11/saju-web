@@ -141,7 +141,7 @@ describe("복기 최저 월 — 절입 지난 달만", () => {
 
   it("2027-03-01이면 복기 2026 전체(1~12월)에서 고른다", () => {
     const chart = computeChart({ ...base, asOf: "2027-03-01T12:00:00+09:00" });
-    assert.deepEqual(chart.yearRoles, { review: 2026, main: 2027, next: 2028 });
+    assert.deepEqual(chart.yearRoles, { review: 2026, main: 2027 });
     const month = findLowestEnergyMonth(chart);
     assert.ok(month >= 1 && month <= 12, `month=${month}`);
 

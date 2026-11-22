@@ -47,7 +47,7 @@ PAYLOAD_ENCRYPTION_KEY=임의의긴비밀문자열
 
 재시도 간격은 `retryDelay: pow(2, retried) * 2000`(2s→4s→8s)으로 둔다. QStash 기본값(1차 ~12s, 2차 ~2.5분)은 MOCK 병렬 테스트에 너무 길다. 공식 문서: https://upstash.com/docs/qstash/features/retry
 
-**동시 실행(Max Parallelism)** — 앱은 12장을 한꺼번에 발행한다. QStash 요금제 한도([공식 가격표](https://upstash.com/pricing/qstash)): Free **10**, Pay as You Go **100**, Fixed 1M **200**, Fixed 10M **1000**. Free면 10개만 동시에 돌고 나머지는 대기하므로, 발행 순서를 긴 장 우선으로 둔다. 로컬 CLI 기본 쿼터는 `payg`(문서상 성능에는 영향 없다고 하나, 필요하면 `QSTASH_DEV_QUOTA=payg`).
+**동시 실행(Max Parallelism)** — 앱은 11장을 한꺼번에 발행한다. QStash 요금제 한도([공식 가격표](https://upstash.com/pricing/qstash)): Free **10**, Pay as You Go **100**, Fixed 1M **200**, Fixed 10M **1000**. Free면 10개만 동시에 돌고 나머지는 대기하므로, 발행 순서를 긴 장 우선으로 둔다. 로컬 CLI 기본 쿼터는 `payg`(문서상 성능에는 영향 없다고 하나, 필요하면 `QSTASH_DEV_QUOTA=payg`).
 
 ```bash
 npm run dev

@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { HAIKU_MODEL, SONNET_MODEL } from "@/lib/ai/types";
+import { estimateUsd } from "@/lib/ai/pricing";
 import { SECTION_JOB_COUNT, SECTION_JOBS, sectionStorageKey } from "@/lib/ai/sections";
 import { SECTION_ORDER, sectionTitle } from "@/lib/saju/preview";
 import { getOrder, getReport } from "@/lib/store";
@@ -17,7 +19,10 @@ export type TimingRow = {
   completedAt: string | null;
   waitMs: number | null;
   runMs: number | null;
+  inputTokens: number | null;
   outputTokens: number | null;
+  stopReason: string | null;
+  styleIssues: { kind: string; match: string; line: number }[];
 };
 
 function msBetween(a: string | null | undefined, b: string | null | undefined): number | null {
@@ -42,8 +47,23 @@ export async function GET(request: Request, ctx: RouteCtx) {
   const years = order.yearRoles;
 
   const timings: TimingRow[] = [];
+  let totalInput = 0;
+  let totalOutput = 0;
+  let estimatedUsd = 0;
+
   if (report) {
     const ct = report.coreTiming;
+    const coreIn = ct.inputTokens ?? 0;
+    const coreOut = ct.outputTokens ?? 0;
+    totalInput += coreIn;
+    totalOutput += coreOut;
+    if (ct.inputTokens != null || ct.outputTokens != null) {
+      estimatedUsd += estimateUsd({
+        model: HAIKU_MODEL,
+        inputTokens: coreIn,
+        outputTokens: coreOut,
+      });
+    }
     timings.push({
       id: "core",
       label: "핵심 해석 (Haiku)",
@@ -54,12 +74,28 @@ export async function GET(request: Request, ctx: RouteCtx) {
       completedAt: ct.completedAt,
       waitMs: msBetween(ct.publishedAt, ct.startedAt),
       runMs: ct.durationMs ?? msBetween(ct.startedAt, ct.completedAt),
+      inputTokens: ct.inputTokens ?? null,
       outputTokens: ct.outputTokens ?? null,
+      stopReason: ct.stopReason ?? null,
+      styleIssues: [],
     });
     for (const job of SECTION_JOBS) {
       const key = sectionStorageKey(job);
       const sec = report.sections[key];
       const publishedAt = sec?.publishedAt ?? report.sectionsPublishedAt;
+      const inTok = sec?.inputTokens ?? 0;
+      const outTok = sec?.outputTokens ?? 0;
+      if (sec) {
+        totalInput += inTok;
+        totalOutput += outTok;
+        if (sec.inputTokens != null || sec.outputTokens != null) {
+          estimatedUsd += estimateUsd({
+            model: SONNET_MODEL,
+            inputTokens: inTok,
+            outputTokens: outTok,
+          });
+        }
+      }
       timings.push({
         id: key,
         label: job.title,
@@ -70,20 +106,17 @@ export async function GET(request: Request, ctx: RouteCtx) {
         completedAt: sec?.completedAt ?? null,
         waitMs: msBetween(publishedAt, sec?.startedAt),
         runMs: sec?.durationMs ?? msBetween(sec?.startedAt, sec?.completedAt),
+        inputTokens: sec?.inputTokens ?? null,
         outputTokens: sec?.outputTokens ?? null,
+        stopReason: sec?.stopReason ?? null,
+        styleIssues: sec?.styleIssues ?? [],
       });
     }
   }
 
   const sections: Record<string, string> = {};
   if (report) {
-    const a = report.sections.threeYears_a?.markdown;
-    const b = report.sections.threeYears_b?.markdown;
-    if (a || b) {
-      sections.threeYears = [a, b].filter(Boolean).join("\n\n");
-    }
     for (const job of SECTION_JOBS) {
-      if (job.part) continue;
       const key = sectionStorageKey(job);
       const md = report.sections[key]?.markdown;
       if (!md) continue;
@@ -131,6 +164,11 @@ export async function GET(request: Request, ctx: RouteCtx) {
     sections,
     toc,
     timings,
+    usage: {
+      totalInputTokens: totalInput,
+      totalOutputTokens: totalOutput,
+      estimatedUsd,
+    },
     createdAt: order.createdAt,
     sentAt: order.sentAt ?? null,
     failReason: order.failReason ?? null,

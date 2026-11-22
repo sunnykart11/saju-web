@@ -11,8 +11,7 @@ export const CORE_WITH_PROSE = `
   "usefulElement": "토",
   "yearThemes": [
     {"year": 2026, "keyword": "정리", "score": 3},
-    {"year": 2027, "keyword": "전환", "score": 4},
-    {"year": 2028, "keyword": "확장", "score": 3}
+    {"year": 2027, "keyword": "전환", "score": 4}
   ],
   "months": [],
   "peakMoneyYm": "2027-03",
@@ -33,8 +32,7 @@ export const CORE_TRUNCATED_JSON = `{
   "usefulElement": "토",
   "yearThemes": [
     {"year": 2026, "keyword": "정리", "score": 3},
-    {"year": 2027, "keyword": "전환", "score": 4},
-    {"year": 2028, "keyword": "확장", "score": 3}
+    {"year": 2027, "keyword": "전환", "score": 4}
   ],
   "months": [
     {"ym": "2026-01", "score": 3, "tag": "다지기", "line": "기운이 잔잔해"}
@@ -50,7 +48,7 @@ export const CORE_MISSING_FIELDS = JSON.stringify({
 
 function buildValidMonths(): object[] {
   const out: object[] = [];
-  for (const y of [2026, 2027, 2028]) {
+  for (const y of [2026, 2027]) {
     for (let m = 1; m <= 12; m++) {
       out.push({
         ym: `${y}-${String(m).padStart(2, "0")}`,
@@ -70,7 +68,6 @@ export const CORE_VALID = JSON.stringify({
   yearThemes: [
     { year: 2026, keyword: "정리", score: 3 },
     { year: 2027, keyword: "전환", score: 4 },
-    { year: 2028, keyword: "확장", score: 3 },
   ],
   months: buildValidMonths(),
   peakMoneyYm: "2027-03",

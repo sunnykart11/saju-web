@@ -36,7 +36,7 @@ export type ChartFacts = {
     tenGod: [string, string];
     tense: "past" | "current" | "future";
   }[];
-  yearRoles: { review: number; main: number; next: number };
+  yearRoles: { review: number; main: number };
   concern: string;
   question: string | null;
   maritalStatus: "single" | "dating" | "married" | "unknown";
@@ -391,7 +391,7 @@ export function computeChart(input: ComputeInput): ChartFacts {
   const nextDaewoonDate = ymd(startWalls[currentDaewoonIndex + 1] ?? startWalls[0]);
 
   const yearRoles = getReportYears(asOfDate);
-  const years = [yearRoles.review, yearRoles.main, yearRoles.next];
+  const years = [yearRoles.review, yearRoles.main];
   const lichunKst = (year: number) => cstToKst(getTerm(year, "立春"));
   const yearly = years.map((year) => {
     const start = lichunKst(year);
