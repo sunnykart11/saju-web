@@ -9,7 +9,8 @@ export type JobStep = "core" | "section" | "send" | "failed";
  * @see https://upstash.com/docs/qstash/features/retry
  */
 export const QSTASH_RETRY_DELAY = "pow(2, retried) * 2000";
-export const QSTASH_RETRIES = 3;
+/** 최대 2번 더 시도 (첫 시도 + 재시도 2 = 총 3회). 첫 재시도는 2초 후(10초 이내). */
+export const QSTASH_RETRIES = 2;
 
 let clientSingleton: Client | null = null;
 

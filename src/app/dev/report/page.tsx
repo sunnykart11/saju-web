@@ -58,7 +58,12 @@ export default function DevReportPage() {
           {running.yearRoles.review}/{running.yearRoles.main}/{running.yearRoles.next}
           {failOnce ? " · money 장 1회 실패→재시도" : ""}
         </div>
-        <ReportView orderId={running.orderId} viewToken={running.viewToken} showTimings />
+        <ReportView
+          orderId={running.orderId}
+          viewToken={running.viewToken}
+          showTimings
+          showDevDiagnostics
+        />
       </div>
     );
   }

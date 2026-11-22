@@ -56,7 +56,6 @@ function buildValidMonths(): object[] {
         ym: `${y}-${String(m).padStart(2, "0")}`,
         score: ((m % 5) + 1) as 1 | 2 | 3 | 4 | 5,
         tag: m % 2 === 0 ? "평이" : "기회",
-        line: `${y}-${m} 짧은 한 줄`,
       });
     }
   }

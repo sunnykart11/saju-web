@@ -33,7 +33,7 @@ export type ReportPollResponse = {
   core: {
     oneLine: string;
     keywords: string[];
-    months: { ym: string; score: number; tag: string; line: string }[];
+    months: { ym: string; score: number; tag: string }[];
   } | null;
   chart: {
     pillars: {
@@ -60,6 +60,8 @@ type Props = {
   orderId: string;
   viewToken: string;
   showTimings?: boolean;
+  /** /dev/report 전용: failReason 등 기술 진단 표시 */
+  showDevDiagnostics?: boolean;
 };
 
 function formatMs(ms: number | null | undefined): string {
@@ -103,7 +105,12 @@ function loadLocal(orderId: string): ReportPollResponse | null {
   }
 }
 
-export function ReportView({ orderId, viewToken, showTimings = false }: Props) {
+export function ReportView({
+  orderId,
+  viewToken,
+  showTimings = false,
+  showDevDiagnostics = false,
+}: Props) {
   const [data, setData] = useState<ReportPollResponse | null>(() => loadLocal(orderId));
   const [error, setError] = useState<string | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -203,11 +210,11 @@ export function ReportView({ orderId, viewToken, showTimings = false }: Props) {
         <div className="mt-1 flex items-center justify-between gap-2">
           <p className="text-sm font-medium">
             {failed
-              ? "생성에 문제가 생겼어. 잠시 후 다시 확인해 줘."
+              ? "리포트 생성을 끝내지 못했어. 문의가 필요하면 주문 번호를 알려줘."
               : done
                 ? "완성됐어"
                 : late
-                  ? "조금 늦어지고 있어. 완성되면 바로 메일로 보낼게"
+                  ? "조금 늦어지고 있어. 완성되면 바로 메일로 보낼게."
                   : `아씨가 네 리포트를 쓰는 중 (${data?.completedJobs ?? 0}/${data?.totalJobs ?? 12}장)`}
           </p>
           <span className="shrink-0 text-xs text-white/50" aria-live="polite">
@@ -228,8 +235,8 @@ export function ReportView({ orderId, viewToken, showTimings = false }: Props) {
 
       {failed && (
         <div className="border-b border-white/10 px-4 py-3 text-sm text-red-200/90">
-          <p>리포트 생성이 끝내지 못했어. 문의가 필요하면 주문 번호를 알려 줘.</p>
-          {data?.failReason && (
+          <p>리포트 생성을 끝내지 못했어. 문의가 필요하면 주문 번호를 알려줘.</p>
+          {showDevDiagnostics && data?.failReason && (
             <p className="mt-2 break-words text-xs text-red-200/70">원인: {data.failReason}</p>
           )}
         </div>

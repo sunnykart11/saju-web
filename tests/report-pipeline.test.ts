@@ -28,7 +28,7 @@ import {
   type SectionResult,
 } from "../src/lib/store.ts";
 import { handleSection } from "../src/lib/jobs/handlers.ts";
-import { QSTASH_RETRY_DELAY } from "../src/lib/queue.ts";
+import { QSTASH_RETRIES, QSTASH_RETRY_DELAY } from "../src/lib/queue.ts";
 import { MemoryRedis } from "./helpers/memory-redis.ts";
 
 const ALL_KEYS = SECTION_JOBS.map((j) => sectionStorageKey(j));
@@ -80,8 +80,28 @@ describe("report pipeline constants", () => {
     assert.equal(REPORT_SENT_TTL_SECONDS, 3600);
   });
 
-  it("QStash 재시도 간격은 첫 재시도 10초 이내 식", () => {
+  it("QStash 재시도 간격은 첫 재시도 10초 이내 식 · 최대 2회 추가", () => {
     assert.equal(QSTASH_RETRY_DELAY, "pow(2, retried) * 2000");
+    assert.equal(QSTASH_RETRIES, 2);
+  });
+});
+
+describe("mock core months without line", () => {
+  it("mockCoreInsight months는 ym·score·tag만", async () => {
+    process.env.MOCK_AI = "1";
+    process.env.MOCK_AI_FAST = "1";
+    const chart = computeChart(sampleInput());
+    const core = await mockCoreInsight(chart);
+    assert.equal(core.months.length, 36);
+    for (const m of core.months) {
+      assert.equal("line" in m, false);
+      assert.ok(m.ym);
+      assert.ok(m.score >= 1 && m.score <= 5);
+      assert.ok(m.tag);
+    }
+    // 미리보기·복기 달 값은 chart 기반이라 그대로
+    assert.ok(findLowestEnergyMonth(chart) >= 1);
+    delete process.env.MOCK_AI_FAST;
   });
 });
 

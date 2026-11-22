@@ -9,9 +9,10 @@ import {
   getRedis,
   getReport,
   initReport,
+  markOrderFailed,
   markSectionsPublished,
   markSent,
-  saveReportMeta,
+  recordExhaustedJob,
   setReportCore,
   setReportSection,
   updateOrderStatus,
@@ -182,6 +183,11 @@ export async function handleSend(
   return { ok: true };
 }
 
+/**
+ * QStash failureCallback — 재시도 소진 후.
+ * section 1장 실패만으로 주문을 바로 failed로 두지 않는다.
+ * watchdog 재시도 후에도 실패하면 그때 failed.
+ */
 export async function handleFailed(body: {
   orderId?: string;
   step?: string;
@@ -192,23 +198,48 @@ export async function handleFailed(body: {
     console.log("job failed callback missing orderId");
     return { ok: true };
   }
-  console.log("job failed final", orderId, body.step ?? "", body.jobId ?? "");
-  await updateOrderStatus(orderId, {
-    status: "failed",
-    failReason: `step=${body.step ?? "unknown"}`,
-  });
-  const report = await getReport(orderId, ALL_SECTION_KEYS);
-  if (report) {
-    await saveReportMeta({
-      orderId: report.orderId,
-      status: "failed",
-      core: report.core,
-      coreTiming: report.coreTiming,
-      chart: report.chart,
-      sectionsPublishedAt: report.sectionsPublishedAt,
-      createdAt: report.createdAt,
-      updatedAt: new Date().toISOString(),
+
+  const step = body.step ?? "unknown";
+  const jobId = body.jobId;
+  console.log("job failed final", orderId, step, jobId ?? "");
+
+  if (step === "section") {
+    if (jobId) {
+      const sectionJob = getSectionJob(jobId);
+      if (sectionJob) {
+        const report = await getReport(orderId, ALL_SECTION_KEYS);
+        const key = sectionStorageKey(sectionJob);
+        if (report?.sections[key]) {
+          console.log("job failed ignore (section already done)", orderId, jobId);
+          return { ok: true };
+        }
+        if (report?.watchdogAttempted) {
+          await markOrderFailed(orderId, `watchdog section failed: ${jobId}`);
+          return { ok: true };
+        }
+        await recordExhaustedJob(orderId, jobId);
+      }
+    }
+    // 다른 장은 계속. 주문은 generating 유지. /dev용 사유만 기록.
+    await updateOrderStatus(orderId, {
+      failReason: `section exhausted (awaiting watchdog): ${jobId ?? "unknown"}`,
     });
+    return { ok: true };
   }
+
+  if (step === "send") {
+    const report = await getReport(orderId, ALL_SECTION_KEYS);
+    if (report?.watchdogAttempted) {
+      await markOrderFailed(orderId, "send failed after watchdog");
+      return { ok: true };
+    }
+    await updateOrderStatus(orderId, {
+      failReason: "send exhausted (awaiting watchdog)",
+    });
+    return { ok: true };
+  }
+
+  // core 또는 알 수 없는 step → 주문 실패
+  await markOrderFailed(orderId, `step=${step}${jobId ? ` job=${jobId}` : ""}`);
   return { ok: true };
 }

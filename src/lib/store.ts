@@ -9,6 +9,9 @@ export const JOB_TTL_SECONDS = 72 * 60 * 60;
 /** 발송 후 report 키 TTL (초) — 1시간 */
 export const REPORT_SENT_TTL_SECONDS = 60 * 60;
 
+/** watchdog: 생성 후 이 시간이 지난 미완 주문만 재처리 */
+export const WATCHDOG_AGE_MS = 10 * 60 * 1000;
+
 export type OrderStatus = "paid" | "generating" | "sent" | "failed";
 
 export type OrderRecord = {
@@ -23,6 +26,8 @@ export type OrderRecord = {
   sentAt?: string;
   paymentKey?: string;
   failReason?: string;
+  /** watchdog가 이 주문을 재발행한 시각 */
+  watchdogAt?: string;
 };
 
 export type JobPayload = {
@@ -66,6 +71,10 @@ export type ReportRecord = {
   chart: ChartFacts | null;
   /** section 일괄 발행 시각 (batch) */
   sectionsPublishedAt: string | null;
+  /** QStash 재시도 소진 후 watchdog 대기 중인 jobId */
+  exhaustedJobIds: string[];
+  /** watchdog가 한 번이라도 재발행했는지 */
+  watchdogAttempted: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -120,13 +129,22 @@ export async function getOrder(orderId: string): Promise<OrderRecord | null> {
 
 export async function updateOrderStatus(
   orderId: string,
-  patch: Partial<Pick<OrderRecord, "status" | "sentAt" | "failReason">>,
+  patch: Partial<Pick<OrderRecord, "status" | "sentAt" | "failReason" | "watchdogAt">>,
 ): Promise<OrderRecord | null> {
   const order = await getOrder(orderId);
   if (!order) return null;
   const next = { ...order, ...patch };
   await saveOrder(next);
   return next;
+}
+
+/** order:* 키에서 orderId 목록 (watchdog용). 새 키 prefix 없음. */
+export async function listOrderIds(): Promise<string[]> {
+  const redis = getRedis();
+  const keys = (await redis.keys(`${ORDER_PREFIX}*`)) as string[];
+  return keys
+    .filter((k) => /^order:[^:]+$/.test(k))
+    .map((k) => k.slice(ORDER_PREFIX.length));
 }
 
 export async function saveJob(payload: JobPayload, ttlSeconds = JOB_TTL_SECONDS): Promise<void> {
@@ -159,6 +177,16 @@ function emptyCoreTiming(): CoreTiming {
   return { publishedAt: null, startedAt: null, completedAt: null, durationMs: null };
 }
 
+function normalizeMeta(meta: ReportMeta): ReportMeta {
+  return {
+    ...meta,
+    coreTiming: meta.coreTiming ?? emptyCoreTiming(),
+    sectionsPublishedAt: meta.sectionsPublishedAt ?? null,
+    exhaustedJobIds: meta.exhaustedJobIds ?? [],
+    watchdogAttempted: meta.watchdogAttempted ?? false,
+  };
+}
+
 async function loadSections(orderId: string, storageKeys: string[]): Promise<Record<string, SectionResult>> {
   const redis = getRedis();
   if (storageKeys.length === 0) return {};
@@ -174,7 +202,7 @@ async function loadSections(orderId: string, storageKeys: string[]): Promise<Rec
 
 export async function saveReportMeta(meta: ReportMeta, ttlSeconds = JOB_TTL_SECONDS): Promise<void> {
   const redis = getRedis();
-  await redis.set(reportMetaKey(meta.orderId), meta, { ex: ttlSeconds });
+  await redis.set(reportMetaKey(meta.orderId), normalizeMeta(meta), { ex: ttlSeconds });
 }
 
 export async function getReport(
@@ -182,8 +210,9 @@ export async function getReport(
   sectionKeys: string[] = [],
 ): Promise<ReportRecord | null> {
   const redis = getRedis();
-  const meta = await redis.get<ReportMeta>(reportMetaKey(orderId));
-  if (!meta) return null;
+  const raw = await redis.get<ReportMeta>(reportMetaKey(orderId));
+  if (!raw) return null;
+  const meta = normalizeMeta(raw);
 
   const keys =
     sectionKeys.length > 0
@@ -201,8 +230,6 @@ export async function getReport(
 
   return {
     ...meta,
-    coreTiming: meta.coreTiming ?? emptyCoreTiming(),
-    sectionsPublishedAt: meta.sectionsPublishedAt ?? null,
     sections,
     completedJobs,
   };
@@ -224,11 +251,34 @@ export async function initReport(orderId: string): Promise<ReportRecord> {
     coreTiming: emptyCoreTiming(),
     chart: null,
     sectionsPublishedAt: null,
+    exhaustedJobIds: [],
+    watchdogAttempted: false,
     createdAt: now,
     updatedAt: now,
   };
   await saveReportMeta(meta);
   return { ...meta, sections: {}, completedJobs: 0 };
+}
+
+function metaFromReport(
+  report: ReportRecord,
+  patch: Partial<ReportMeta> = {},
+): ReportMeta {
+  return normalizeMeta({
+    orderId: report.orderId,
+    status: patch.status ?? report.status,
+    core: patch.core !== undefined ? patch.core : report.core,
+    coreTiming: patch.coreTiming ?? report.coreTiming,
+    chart: patch.chart !== undefined ? patch.chart : report.chart,
+    sectionsPublishedAt:
+      patch.sectionsPublishedAt !== undefined
+        ? patch.sectionsPublishedAt
+        : report.sectionsPublishedAt,
+    exhaustedJobIds: patch.exhaustedJobIds ?? report.exhaustedJobIds ?? [],
+    watchdogAttempted: patch.watchdogAttempted ?? report.watchdogAttempted ?? false,
+    createdAt: report.createdAt,
+    updatedAt: new Date().toISOString(),
+  });
 }
 
 export async function setReportCore(
@@ -239,16 +289,12 @@ export async function setReportCore(
 ): Promise<ReportRecord> {
   const report = (await getReport(orderId)) ?? (await initReport(orderId));
   if (report.core) return report;
-  const meta: ReportMeta = {
-    orderId: report.orderId,
+  const meta = metaFromReport(report, {
     status: "core_done",
     core,
     coreTiming: timing,
     chart,
-    sectionsPublishedAt: report.sectionsPublishedAt,
-    createdAt: report.createdAt,
-    updatedAt: new Date().toISOString(),
-  };
+  });
   await saveReportMeta(meta);
   return { ...meta, sections: report.sections, completedJobs: report.completedJobs };
 }
@@ -256,16 +302,36 @@ export async function setReportCore(
 export async function markSectionsPublished(orderId: string, publishedAt: string): Promise<void> {
   const report = (await getReport(orderId)) ?? (await initReport(orderId));
   if (report.sectionsPublishedAt) return;
-  const meta: ReportMeta = {
-    orderId: report.orderId,
-    status: report.status,
-    core: report.core,
-    coreTiming: report.coreTiming,
-    chart: report.chart,
-    sectionsPublishedAt: publishedAt,
-    createdAt: report.createdAt,
-    updatedAt: new Date().toISOString(),
-  };
+  const meta = metaFromReport(report, { sectionsPublishedAt: publishedAt });
+  await saveReportMeta(meta);
+}
+
+export async function recordExhaustedJob(orderId: string, jobId: string): Promise<void> {
+  const report = (await getReport(orderId)) ?? (await initReport(orderId));
+  if (report.exhaustedJobIds.includes(jobId)) return;
+  const meta = metaFromReport(report, {
+    exhaustedJobIds: [...report.exhaustedJobIds, jobId],
+  });
+  await saveReportMeta(meta);
+}
+
+export async function markWatchdogAttempted(orderId: string): Promise<void> {
+  const now = new Date().toISOString();
+  await updateOrderStatus(orderId, { watchdogAt: now });
+  const report = await getReport(orderId);
+  if (!report) return;
+  const meta = metaFromReport(report, { watchdogAttempted: true });
+  await saveReportMeta(meta);
+}
+
+export async function markOrderFailed(orderId: string, failReason: string): Promise<void> {
+  await updateOrderStatus(orderId, {
+    status: "failed",
+    failReason: failReason.slice(0, 500),
+  });
+  const report = await getReport(orderId);
+  if (!report) return;
+  const meta = metaFromReport(report, { status: "failed" });
   await saveReportMeta(meta);
 }
 
@@ -302,17 +368,14 @@ export async function setReportSection(
     if (again) sections[storageKey] = again;
   }
 
+  // 성공한 장은 exhausted 목록에서 제거
+  const exhaustedJobIds = report.exhaustedJobIds.filter((id) => id !== result.jobId);
+
   if (inserted && completedJobs >= totalJobs) {
-    const meta: ReportMeta = {
-      orderId: report.orderId,
+    const meta = metaFromReport(report, {
       status: "sections_done",
-      core: report.core,
-      coreTiming: report.coreTiming,
-      chart: report.chart,
-      sectionsPublishedAt: report.sectionsPublishedAt,
-      createdAt: report.createdAt,
-      updatedAt: new Date().toISOString(),
-    };
+      exhaustedJobIds,
+    });
     await saveReportMeta(meta);
     return {
       report: { ...meta, sections, completedJobs },
@@ -320,8 +383,12 @@ export async function setReportSection(
     };
   }
 
+  if (inserted && exhaustedJobIds.length !== report.exhaustedJobIds.length) {
+    await saveReportMeta(metaFromReport(report, { exhaustedJobIds }));
+  }
+
   return {
-    report: { ...report, sections, completedJobs },
+    report: { ...report, sections, completedJobs, exhaustedJobIds },
     inserted,
   };
 }
@@ -332,16 +399,7 @@ export async function markSent(orderId: string, knownSectionKeys: string[] = [])
   const redis = getRedis();
   const report = await getReport(orderId, knownSectionKeys);
   if (report) {
-    const meta: ReportMeta = {
-      orderId: report.orderId,
-      status: "sent",
-      core: report.core,
-      coreTiming: report.coreTiming,
-      chart: report.chart,
-      sectionsPublishedAt: report.sectionsPublishedAt,
-      createdAt: report.createdAt,
-      updatedAt: new Date().toISOString(),
-    };
+    const meta = metaFromReport(report, { status: "sent" });
     await saveReportMeta(meta, REPORT_SENT_TTL_SECONDS);
     for (const key of Object.keys(report.sections)) {
       await redis.expire(reportSecKey(orderId, key), REPORT_SENT_TTL_SECONDS);

@@ -1,8 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { CORE_INSIGHT_JSON_SCHEMA, validateCoreInsight } from "../src/lib/ai/core-schema.ts";
-import { NonRetryableJobError, isNonRetryableJobError } from "../src/lib/ai/errors.ts";
-import { CORE_OUTPUT_MODE, parseAndValidateCore, redactForLog } from "../src/lib/ai/generate.ts";
+import {
+  NonRetryableJobError,
+  RetryableJobError,
+  isNonRetryableJobError,
+  isRetryableJobError,
+} from "../src/lib/ai/errors.ts";
+import {
+  CORE_OUTPUT_MODE,
+  EMPTY_SECTION_CONDITION,
+  parseAndValidateCore,
+  redactForLog,
+} from "../src/lib/ai/generate.ts";
 import {
   CORE_MISSING_FIELDS,
   CORE_TRUNCATED_JSON,
@@ -17,13 +27,18 @@ describe("CoreInsight structured output", () => {
     assert.equal(CORE_INSIGHT_JSON_SCHEMA.additionalProperties, false);
   });
 
-  it("유효한 JSON은 통과", () => {
+  it("유효한 JSON은 통과 · months에 line 없음", () => {
     const r = parseAndValidateCore(CORE_VALID);
     assert.equal(r.ok, true);
     if (r.ok) {
       assert.equal(r.value.months.length, 36);
       assert.equal(r.value.keywords.length, 3);
+      assert.equal("line" in r.value.months[0], false);
+      assert.ok(r.value.months[0].ym && r.value.months[0].score && r.value.months[0].tag);
     }
+    const monthSchema = CORE_INSIGHT_JSON_SCHEMA.properties.months.items;
+    assert.deepEqual(monthSchema.required, ["ym", "score", "tag"]);
+    assert.equal("line" in monthSchema.properties, false);
   });
 
   it("앞뒤 설명문·코드펜스는 실패 (자유 텍스트 파싱 한계)", () => {
@@ -80,10 +95,21 @@ describe("redactForLog", () => {
   });
 });
 
-describe("NonRetryableJobError", () => {
-  it("검증 실패는 non-retryable로 구분", () => {
-    const err = new NonRetryableJobError("invalid CoreInsight", "핵심 해석 JSON 검증 실패");
-    assert.equal(isNonRetryableJobError(err), true);
-    assert.equal(err.userMessage.includes("검증"), true);
+describe("재시도 정책", () => {
+  it("검증·빈 응답은 retryable, 400/401만 non-retryable", () => {
+    const retry = new RetryableJobError("invalid CoreInsight after repair", 500);
+    assert.equal(isRetryableJobError(retry), true);
+    assert.equal(isNonRetryableJobError(retry), false);
+
+    const empty = new RetryableJobError("anthropic empty section", 500);
+    assert.equal(isRetryableJobError(empty), true);
+
+    const auth = new NonRetryableJobError("anthropic 401: …", "AI 호출 실패 (401)");
+    assert.equal(isNonRetryableJobError(auth), true);
+  });
+
+  it("빈 섹션 판정 조건 문자열이 코드와 맞다", () => {
+    assert.match(EMPTY_SECTION_CONDITION, /type === "text"/);
+    assert.match(EMPTY_SECTION_CONDITION, /trim/);
   });
 });

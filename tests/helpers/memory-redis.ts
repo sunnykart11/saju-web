@@ -73,7 +73,28 @@ export class MemoryRedis {
     return left;
   }
 
+  async keys(pattern: string): Promise<string[]> {
+    this.purgeExpired();
+    const re = globToRegExp(pattern);
+    return [...this.map.keys()].filter((k) => re.test(k));
+  }
+
+  private purgeExpired() {
+    const now = Date.now();
+    for (const [k, e] of this.map) {
+      if (e.expiresAt != null && now >= e.expiresAt) this.map.delete(k);
+    }
+  }
+
   clear() {
     this.map.clear();
   }
+}
+
+function globToRegExp(pattern: string): RegExp {
+  const escaped = pattern
+    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+    .replace(/\*/g, ".*")
+    .replace(/\?/g, ".");
+  return new RegExp(`^${escaped}$`);
 }

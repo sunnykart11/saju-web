@@ -1,6 +1,6 @@
 import type { CoreInsight } from "./types";
 
-/** Anthropic structured outputs용 JSON Schema (additionalProperties: false 필수) */
+/** Anthropic structured outputs용 JSON Schema — months에 line 없음(토큰 절약) */
 export const CORE_INSIGHT_JSON_SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -51,11 +51,11 @@ export const CORE_INSIGHT_JSON_SCHEMA = {
     },
     months: {
       type: "array",
-      description: "3년×12개월=36개. line은 40자 이내.",
+      description: "3년×12개월=36개. ym·score·tag만. line 금지.",
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["ym", "score", "tag", "line"],
+        required: ["ym", "score", "tag"],
         properties: {
           ym: { type: "string", description: "YYYY-MM" },
           score: { type: "integer", enum: [1, 2, 3, 4, 5] },
@@ -63,7 +63,6 @@ export const CORE_INSIGHT_JSON_SCHEMA = {
             type: "string",
             enum: ["기회", "귀인", "재물", "연애", "주의", "휴식", "평이"],
           },
-          line: { type: "string", description: "한 줄. 40자 이내." },
         },
       },
     },
@@ -88,7 +87,6 @@ function isScore(n: unknown): n is 1 | 2 | 3 | 4 | 5 {
   return n === 1 || n === 2 || n === 3 || n === 4 || n === 5;
 }
 
-/** CoreInsight 엄격 검증. 스키마가 못 잡는 길이·개수까지 검사 */
 export function validateCoreInsight(raw: unknown): {
   ok: true;
   value: CoreInsight;
@@ -164,11 +162,7 @@ export function validateCoreInsight(raw: unknown): {
       if (typeof mm.tag !== "string" || !TAGS.has(mm.tag)) {
         issues.push({ path: `months[${i}].tag`, reason: "invalid tag" });
       }
-      if (typeof mm.line !== "string" || !mm.line.trim()) {
-        issues.push({ path: `months[${i}].line`, reason: "required string" });
-      } else if (mm.line.length > 80) {
-        issues.push({ path: `months[${i}].line`, reason: "too long (>80)" });
-      }
+      // line이 와도 무시(토큰 절약 스키마). 검증 실패로 치지 않음.
     });
   }
 
@@ -207,7 +201,11 @@ export function validateCoreInsight(raw: unknown): {
       strength: o.strength as CoreInsight["strength"],
       usefulElement: o.usefulElement as string,
       yearThemes: o.yearThemes as CoreInsight["yearThemes"],
-      months: o.months as CoreInsight["months"],
+      months: (o.months as CoreInsight["months"]).map((m) => ({
+        ym: m.ym,
+        score: m.score,
+        tag: m.tag,
+      })),
       peakMoneyYm: o.peakMoneyYm as string,
       cautionYms: o.cautionYms as string[],
       luckyColor: o.luckyColor as string,

@@ -36,7 +36,6 @@ const defaultValues: BirthFormValues = {
   isLeapMonth: false,
   hour: 12,
   minute: 0,
-  timeUnknown: true,
   timeUnknown: false,
   maritalStatus: "unknown",
   concern: "방향",

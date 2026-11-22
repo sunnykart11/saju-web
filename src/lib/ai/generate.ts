@@ -14,20 +14,31 @@ import type { SectionJob } from "./sections";
 import { HAIKU_MODEL, SONNET_MODEL, type CoreInsight } from "./types";
 
 const CALL_TIMEOUT_MS = 150_000;
-/** CoreInsight(~36개월)용. 잘림 방지. structured output이라 여유만 둠 */
-const CORE_MAX_TOKENS = 8192;
+/** months에 line 없음 → 출력 목표 ~2k 토큰. 여유만 둠 */
+const CORE_MAX_TOKENS = 4096;
 const SECTION_MAX_TOKENS = 8000;
 
 /** 방식: Anthropic structured outputs (`output_config.format` json_schema) */
 export const CORE_OUTPUT_MODE = "structured_outputs_json_schema" as const;
+
+/**
+ * 빈 섹션 판정(코드 그대로):
+ * `content`에서 `type === "text"`인 첫 블록의 `text`를 취하고(`?? ""`),
+ * 그 문자열이 `trim()` 후 빈 문자열이면 빈 응답.
+ * text 블록이 없거나 text가 없거나 공백만이면 해당.
+ */
+export const EMPTY_SECTION_CONDITION =
+  'content.find(c => c.type === "text")?.text ?? "" 가 trim() 후 빈 문자열';
 
 type AnthropicUsage = {
   input_tokens?: number;
   output_tokens?: number;
 };
 
+type AnthropicContentBlock = { type: string; text?: string };
+
 type AnthropicMessageResponse = {
-  content?: { type: string; text?: string }[];
+  content?: AnthropicContentBlock[];
   stop_reason?: string | null;
   usage?: AnthropicUsage;
 };
@@ -36,6 +47,7 @@ export type AnthropicCallResult = {
   text: string;
   stopReason: string | null;
   usage: { inputTokens: number | null; outputTokens: number | null };
+  contentBlockTypes: string[];
   rawPrefix: string;
 };
 
@@ -58,6 +70,11 @@ export function redactForLog(text: string, secrets: string[] = []): string {
 function logCoreDebug(payload: Record<string, unknown>) {
   if (!isDevLog()) return;
   console.log("core insight debug", payload);
+}
+
+function logSectionEmpty(payload: Record<string, unknown>) {
+  if (!isDevLog()) return;
+  console.log("section empty response", payload);
 }
 
 async function anthropicMessages(args: {
@@ -109,14 +126,16 @@ async function anthropicMessages(args: {
       const errText = await res.text().catch(() => "");
       const status = res.status;
       const msg = `anthropic ${status}: ${errText.slice(0, 200)}`;
-      if (status === 429 || status >= 500) {
-        throw new RetryableJobError(msg, status);
+      // 400·401만 재시도 불가 (크레딧·인증 등)
+      if (status === 400 || status === 401) {
+        throw new NonRetryableJobError(msg, `AI 호출 실패 (${status})`);
       }
-      throw new NonRetryableJobError(msg, `AI 호출 실패 (${status})`);
+      throw new RetryableJobError(msg, status);
     }
 
     const data = (await res.json()) as AnthropicMessageResponse;
-    const text = data.content?.find((c) => c.type === "text")?.text ?? "";
+    const blocks = data.content ?? [];
+    const text = blocks.find((c) => c.type === "text")?.text ?? "";
     return {
       text,
       stopReason: data.stop_reason ?? null,
@@ -124,6 +143,7 @@ async function anthropicMessages(args: {
         inputTokens: data.usage?.input_tokens ?? null,
         outputTokens: data.usage?.output_tokens ?? null,
       },
+      contentBlockTypes: blocks.map((c) => c.type),
       rawPrefix: text.slice(0, 400),
     };
   } finally {
@@ -158,7 +178,7 @@ function coreSystemPrompt(): string {
     "",
     "[1단계 CoreInsight 전용]",
     "마크다운이 아니라 CoreInsight JSON만 스키마에 맞게 채워라.",
-    "months는 정확히 36개(복기·신년·다음 해 × 12개월). line은 40자 이내.",
+    "months는 정확히 36개(복기·신년·다음 해 × 12개월). 각 항목은 ym·score·tag만 (line 금지).",
     "yearThemes는 정확히 3개. keywords는 정확히 3개.",
     "설명 문장·코드펜스 금지.",
   ].join("\n");
@@ -179,7 +199,7 @@ export async function generateCore(args: {
   const user = [
     buildCoreUserPrompt(args.chart, args.ilju, args.previewText),
     "",
-    "months[].line·oneLine은 짧게. 출력은 structured JSON만.",
+    "months는 ym·score·tag만. line 넣지 마. oneLine은 짧게. 출력은 structured JSON만.",
   ].join("\n");
 
   const first = await anthropicMessages({
@@ -225,7 +245,7 @@ export async function generateCore(args: {
     "이전 출력(참고):",
     redactForLog(first.text.slice(0, 6000), secrets),
     "",
-    "원래 입력 요약 규칙: months 36개, yearThemes 3, keywords 3, line 짧게.",
+    "규칙: months 36개(ym·score·tag만, line 금지), yearThemes 3, keywords 3.",
   ].join("\n");
 
   const second = await anthropicMessages({
@@ -261,9 +281,10 @@ export async function generateCore(args: {
   });
 
   const detail = formatValidationIssues(validated.issues);
-  throw new NonRetryableJobError(
+  // 검증 실패 → QStash 재시도 대상 (489 아님)
+  throw new RetryableJobError(
     `invalid CoreInsight after repair: ${detail}`,
-    `핵심 해석 JSON 검증 실패: ${detail.slice(0, 200)}`,
+    500,
   );
 }
 
@@ -288,7 +309,14 @@ export async function generateSection(args: {
     });
     markdown = result.text;
     if (!markdown.trim()) {
-      throw new NonRetryableJobError("anthropic empty section", "본문 생성 결과가 비어 있어");
+      logSectionEmpty({
+        jobId: args.job.jobId,
+        stop_reason: result.stopReason,
+        output_tokens: result.usage.outputTokens,
+        content_block_types: result.contentBlockTypes,
+      });
+      // 빈 응답 → QStash 재시도 대상
+      throw new RetryableJobError("anthropic empty section", 500);
     }
   }
   markdown = postprocessSection(markdown, args.chart.age);

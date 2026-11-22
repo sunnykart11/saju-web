@@ -1,4 +1,4 @@
-/** QStash가 재시도하면 안 되는 오류 (검증 실패 등) */
+/** QStash가 재시도하면 안 되는 오류 (Anthropic 400·401 등) */
 export class NonRetryableJobError extends Error {
   readonly code = "non_retryable";
   readonly userMessage: string;
@@ -14,7 +14,7 @@ export function isNonRetryableJobError(err: unknown): err is NonRetryableJobErro
   return err instanceof NonRetryableJobError;
 }
 
-/** 429·5xx 등 일시 오류 → QStash 재시도 */
+/** 빈 응답·검증 실패·429·5xx 등 → QStash 재시도 */
 export class RetryableJobError extends Error {
   readonly code = "retryable";
   readonly httpStatus: number;

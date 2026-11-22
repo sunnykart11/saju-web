@@ -37,7 +37,6 @@ export async function mockCoreInsight(chart: ChartFacts): Promise<CoreInsight> {
       ym: m.ym,
       score,
       tag: scoreToTag(raw),
-      line: `${m.ym} — ${m.tenGod[0]}/${m.tenGod[1]} 기운.`,
     };
   });
 
