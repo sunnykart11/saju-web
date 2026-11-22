@@ -1,11 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import {
+  createReportPoller,
+  isReportTerminal,
+  REPORT_POLL_MS,
+} from "@/lib/report-poll";
 
 const STORAGE_PREFIX = "saju-web:report:";
 const STORAGE_DAYS = 7;
-/** PRD 7-2: 2초 폴링 */
-const POLL_MS = 2000;
 
 export type TimingRow = {
   id: string;
@@ -68,7 +71,12 @@ function formatClock(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleTimeString("ko-KR", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  return d.toLocaleTimeString("ko-KR", {
+    hour12: false,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
 }
 
 function saveLocal(orderId: string, data: ReportPollResponse) {
@@ -98,25 +106,36 @@ export function ReportView({ orderId, viewToken, showTimings = false }: Props) {
   const [data, setData] = useState<ReportPollResponse | null>(() => loadLocal(orderId));
   const [error, setError] = useState<string | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
-  /** id → 화면에 처음 반영된 시각 */
   const [reflectedAt, setReflectedAt] = useState<Record<string, string>>({});
   const started = useRef(0);
+  const clockRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
   useEffect(() => {
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let alive = true;
     started.current = Date.now();
 
-    const tick = async () => {
-      try {
-        const res = await fetch(`/api/report/${orderId}?t=${encodeURIComponent(viewToken)}`);
-        if (!res.ok) {
-          if (!cancelled) setError(`조회 실패 (${res.status})`);
-          return;
-        }
-        const json = (await res.json()) as ReportPollResponse;
-        if (cancelled) return;
+    const clearClock = () => {
+      if (clockRef.current !== undefined) {
+        clearInterval(clockRef.current);
+        clockRef.current = undefined;
+      }
+    };
 
+    clockRef.current = setInterval(() => {
+      if (!alive) return;
+      setElapsedSec(Math.floor((Date.now() - started.current) / 1000));
+    }, 1000);
+
+    const poller = createReportPoller({
+      pollMs: REPORT_POLL_MS,
+      fetchReport: async () => {
+        const res = await fetch(`/api/report/${orderId}?t=${encodeURIComponent(viewToken)}`);
+        if (!res.ok) throw new Error(`조회 실패 (${res.status})`);
+        return (await res.json()) as ReportPollResponse;
+      },
+      onUpdate: (raw) => {
+        if (!alive) return;
+        const json = raw as ReportPollResponse;
         const nowIso = new Date().toISOString();
         setReflectedAt((prev) => {
           const next = { ...prev };
@@ -141,34 +160,40 @@ export function ReportView({ orderId, viewToken, showTimings = false }: Props) {
           }
           return changed ? next : prev;
         });
-
         setData(json);
         setError(null);
-        if (json.status === "sent" || json.reportStatus === "sent" || json.status === "failed") {
+        if (isReportTerminal(json)) {
+          const finalSec = Math.floor((Date.now() - started.current) / 1000);
+          clearClock();
+          setElapsedSec(finalSec);
           saveLocal(orderId, json);
-          return;
         }
-      } catch {
-        if (!cancelled) setError("네트워크 오류");
-      }
-      if (!cancelled) timer = setTimeout(tick, POLL_MS);
-    };
+      },
+      onError: (message) => {
+        if (alive) setError(message);
+      },
+    });
 
-    void tick();
-    const clock = setInterval(() => {
-      setElapsedSec(Math.floor((Date.now() - started.current) / 1000));
-    }, 1000);
+    poller.start();
 
+    // 언마운트·다른 페이지 이동 시 폴링·타이머 정리
     return () => {
-      cancelled = true;
-      if (timer) clearTimeout(timer);
-      clearInterval(clock);
+      alive = false;
+      poller.stop();
+      clearClock();
     };
   }, [orderId, viewToken]);
 
-  const done = data?.status === "sent" || data?.reportStatus === "sent";
-  const failed = data?.status === "failed";
-  const late = elapsedSec >= 600;
+  const terminal = data ? isReportTerminal(data) : false;
+  const failed = data?.status === "failed" || data?.reportStatus === "failed";
+  const done =
+    data?.status === "sent" ||
+    data?.reportStatus === "sent" ||
+    (Boolean(data) &&
+      data!.totalJobs > 0 &&
+      data!.completedJobs >= data!.totalJobs &&
+      !failed);
+  const late = !terminal && elapsedSec >= 600;
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[375px] flex-col bg-[#1A1228] text-[#F5F0E8]">
@@ -177,14 +202,16 @@ export function ReportView({ orderId, viewToken, showTimings = false }: Props) {
         <div className="mt-1 flex items-center justify-between gap-2">
           <p className="text-sm font-medium">
             {failed
-              ? "생성에 문제가 생겼어"
+              ? "생성에 문제가 생겼어. 잠시 후 다시 확인해 줘."
               : done
                 ? "완성됐어"
                 : late
                   ? "조금 늦어지고 있어. 완성되면 바로 메일로 보낼게"
                   : `아씨가 네 리포트를 쓰는 중 (${data?.completedJobs ?? 0}/${data?.totalJobs ?? 12}장)`}
           </p>
-          <span className="shrink-0 text-xs text-white/50">{elapsedSec}s</span>
+          <span className="shrink-0 text-xs text-white/50" aria-live="polite">
+            {terminal ? `총 ${elapsedSec}s` : `${elapsedSec}s`}
+          </span>
         </div>
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
           <div
@@ -197,6 +224,12 @@ export function ReportView({ orderId, viewToken, showTimings = false }: Props) {
       </header>
 
       {error && <p className="px-4 py-2 text-sm text-red-300">{error}</p>}
+
+      {failed && (
+        <p className="border-b border-white/10 px-4 py-3 text-sm text-red-200/90">
+          리포트 생성이 끝내지 못했어. 문의가 필요하면 주문 번호를 알려 줘.
+        </p>
+      )}
 
       {data?.chart && (
         <section className="border-b border-white/10 px-4 py-4">
@@ -271,7 +304,9 @@ export function ReportView({ orderId, viewToken, showTimings = false }: Props) {
           </ul>
           <p className="mt-2 text-[10px] text-white/40">
             실행 합계{" "}
-            {formatMs(data.timings.reduce((s, t) => s + (t.runMs ?? 0), 0) || null)} · 폴링 {POLL_MS / 1000}s
+            {formatMs(data.timings.reduce((s, t) => s + (t.runMs ?? 0), 0) || null)} · 폴링{" "}
+            {REPORT_POLL_MS / 1000}s
+            {terminal ? " · 폴링 종료" : ""}
           </p>
         </section>
       )}
@@ -311,7 +346,7 @@ export function ReportView({ orderId, viewToken, showTimings = false }: Props) {
         })}
       </div>
 
-      {done && (
+      {done && !failed && (
         <footer className="border-t border-white/10 px-4 py-6 text-center text-sm text-white/70">
           <p>같은 내용을 메일로도 보낼 자리야. (지금은 발송 자리표시)</p>
           <button
