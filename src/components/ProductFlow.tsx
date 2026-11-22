@@ -102,11 +102,6 @@ export function ProductFlow({ productId, years }: Props) {
     setStep("preview");
   }
 
-  function handlePreviewError(message: string) {
-    setError(message);
-    setStep("form");
-  }
-
   return (
     <div className="flex min-h-dvh justify-center" style={{ background: "#1a1228" }}>
       <div className="relative w-full max-w-[375px] min-h-dvh shadow-2xl" style={shellStyle}>
@@ -145,7 +140,6 @@ export function ProductFlow({ productId, years }: Props) {
             productTitle={productTitle}
             requestBody={previewBody}
             onDone={handlePreviewDone}
-            onError={handlePreviewError}
           />
         ) : null}
 

@@ -84,9 +84,10 @@ export async function POST(request: Request) {
     const ilju = getIljuProfile(chart.ilju);
     const preview = buildPreview(chart, ilju);
     return NextResponse.json(preview);
-  } catch {
-    // 이름·생년월일·질문 등 PII는 로그에 남기지 않는다.
-    console.error("preview failed");
+  } catch (err) {
+    // 이름·생년월일·질문 등 PII는 로그에 남기지 않는다. 원인만 남긴다.
+    const cause = err instanceof Error ? err.message : "unknown";
+    console.error("preview failed", cause);
     return NextResponse.json({ error: "preview_failed" }, { status: 500 });
   }
 }

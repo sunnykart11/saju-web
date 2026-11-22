@@ -3,16 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 import type { Character } from "@/config/characters";
 import type { Product } from "@/config/products";
+import {
+  ANALYZING_ERROR_MESSAGE,
+  ANALYZING_LINE_MS,
+  ANALYZING_LINES,
+  ANALYZING_MIN_MS,
+  ANALYZING_RETRY_LABEL,
+  ANALYZING_TIMEOUT_MS,
+  canLeaveAnalyzing,
+  nextAnalyzingLineIndex,
+} from "@/lib/analyzing";
 import { HyeanAvatar } from "./HyeanAvatar";
-
-const LINES = [
-  "자, 눈 떠봐…",
-  "네가 태어난 날의 하늘을 읽는 중…",
-  "흠… 이거 재밌는 팔자네.",
-] as const;
-
-const MIN_MS = 3000;
-const LINE_MS = 1000;
 
 type Props = {
   product: Product;
@@ -20,8 +21,66 @@ type Props = {
   productTitle: string;
   requestBody: unknown;
   onDone: (data: unknown) => void;
-  onError: (message: string) => void;
 };
+
+export type AnalyzingPhase = "loading" | "error";
+
+/** 테스트·화면 공용 프레젠테이션. */
+export function AnalyzingView({
+  productTitle,
+  characterName,
+  accent,
+  phase,
+  line,
+  onRetry,
+}: {
+  productTitle: string;
+  characterName: string;
+  accent: string;
+  phase: AnalyzingPhase;
+  line: string;
+  onRetry?: () => void;
+}) {
+  return (
+    <div
+      className="flex min-h-dvh flex-col items-center justify-center px-5 text-center"
+      style={{ color: "#F5F0E8" }}
+      data-analyzing-phase={phase}
+    >
+      <p className="absolute top-5 left-0 right-0 text-[11px] tracking-wide text-white/55">
+        {productTitle}
+      </p>
+      <HyeanAvatar pose="focus" size={160} alt={characterName} />
+      {phase === "error" ? (
+        <>
+          <p
+            className="mt-8 max-w-[18rem] font-serif text-[17px] leading-relaxed"
+            style={{ color: accent }}
+            role="alert"
+          >
+            {ANALYZING_ERROR_MESSAGE}
+          </p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="mt-6 rounded-xl px-6 py-3 text-[14px] font-semibold text-[#2B1E3F]"
+            style={{ background: accent }}
+          >
+            {ANALYZING_RETRY_LABEL}
+          </button>
+        </>
+      ) : (
+        <p
+          className="mt-8 min-h-[3rem] font-serif text-[18px] leading-relaxed"
+          style={{ color: accent }}
+          aria-live="polite"
+        >
+          {line}
+        </p>
+      )}
+    </div>
+  );
+}
 
 export function AnalyzingLoader({
   product,
@@ -29,44 +88,71 @@ export function AnalyzingLoader({
   productTitle,
   requestBody,
   onDone,
-  onError,
 }: Props) {
+  const [phase, setPhase] = useState<AnalyzingPhase>("loading");
   const [lineIndex, setLineIndex] = useState(0);
-  const started = useRef(false);
+  const [attempt, setAttempt] = useState(0);
   const onDoneRef = useRef(onDone);
-  const onErrorRef = useRef(onError);
   const { theme } = product;
 
   useEffect(() => {
     onDoneRef.current = onDone;
-    onErrorRef.current = onError;
-  }, [onDone, onError]);
+  }, [onDone]);
 
+  // 문구 타이머 — Strict Mode remount에도 매번 새로 건다. started ref로 막지 않는다.
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
+    if (phase !== "loading") return;
+    const lineTimer = window.setInterval(() => {
+      setLineIndex((i) => nextAnalyzingLineIndex(i));
+    }, ANALYZING_LINE_MS);
+    return () => window.clearInterval(lineTimer);
+  }, [phase, attempt]);
+
+  // API + 최소 3초 + 10초 타임아웃
+  useEffect(() => {
+    if (phase !== "loading") return;
 
     const startedAt = Date.now();
     let cancelled = false;
     let preview: unknown = null;
-    let previewError: string | null = null;
+    let previewError = false;
     let previewSettled = false;
 
-    const lineTimer = window.setInterval(() => {
-      setLineIndex((i) => Math.min(i + 1, LINES.length - 1));
-    }, LINE_MS);
-
-    const finish = () => {
-      if (cancelled) return;
-      if (!previewSettled) return;
-      if (Date.now() - startedAt < MIN_MS) return;
-      window.clearInterval(lineTimer);
+    const clearWait = () => {
       window.clearInterval(pollTimer);
-      if (previewError) onErrorRef.current(previewError);
-      else onDoneRef.current(preview);
+      window.clearTimeout(timeoutTimer);
     };
 
-    const pollTimer = window.setInterval(finish, 100);
+    const finishIfReady = () => {
+      if (cancelled) return;
+      if (
+        !canLeaveAnalyzing({
+          previewSettled,
+          startedAt,
+          now: Date.now(),
+          minMs: ANALYZING_MIN_MS,
+        })
+      ) {
+        return;
+      }
+      clearWait();
+      if (previewError) {
+        setPhase("error");
+        return;
+      }
+      onDoneRef.current(preview);
+    };
+
+    const pollTimer = window.setInterval(finishIfReady, 100);
+
+    const timeoutTimer = window.setTimeout(() => {
+      if (cancelled || previewSettled) return;
+      previewSettled = true;
+      previewError = true;
+      console.error("preview client timeout");
+      clearWait();
+      setPhase("error");
+    }, ANALYZING_TIMEOUT_MS);
 
     (async () => {
       try {
@@ -75,39 +161,38 @@ export function AnalyzingLoader({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(requestBody),
         });
-        if (!res.ok) throw new Error("preview_failed");
+        if (!res.ok) throw new Error(`preview_http_${res.status}`);
         preview = await res.json();
-      } catch {
-        previewError = "팔자를 읽는 중 문제가 생겼어. 다시 한번 해볼래?";
+      } catch (err) {
+        previewError = true;
+        const message = err instanceof Error ? err.message : "preview_fetch_failed";
+        console.error("preview client failed", message);
       } finally {
         previewSettled = true;
-        finish();
+        finishIfReady();
       }
     })();
 
     return () => {
       cancelled = true;
-      window.clearInterval(lineTimer);
-      window.clearInterval(pollTimer);
+      clearWait();
     };
-  }, [requestBody]);
+  }, [requestBody, phase, attempt]);
+
+  function handleRetry() {
+    setLineIndex(0);
+    setPhase("loading");
+    setAttempt((n) => n + 1);
+  }
 
   return (
-    <div
-      className="flex min-h-dvh flex-col items-center justify-center px-5 text-center"
-      style={{ color: "#F5F0E8" }}
-    >
-      <p className="absolute top-5 left-0 right-0 text-[11px] tracking-wide text-white/55">
-        {productTitle}
-      </p>
-      <HyeanAvatar pose="focus" size={160} alt={character.name} />
-      <p
-        className="mt-8 min-h-[3rem] font-serif text-[18px] leading-relaxed"
-        style={{ color: theme.accent }}
-        aria-live="polite"
-      >
-        {LINES[lineIndex]}
-      </p>
-    </div>
+    <AnalyzingView
+      productTitle={productTitle}
+      characterName={character.name}
+      accent={theme.accent}
+      phase={phase}
+      line={ANALYZING_LINES[lineIndex]}
+      onRetry={handleRetry}
+    />
   );
 }
