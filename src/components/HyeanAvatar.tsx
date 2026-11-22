@@ -13,6 +13,7 @@ type Props = {
 };
 
 type MotionKind = "still" | "blink" | "loop";
+type LoadStatus = "loading" | "ok" | "fail";
 
 function subscribeReducedMotion(onChange: () => void) {
   const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -36,10 +37,29 @@ function resolveMotion(pose: HyeanPose, reduce: boolean): MotionKind {
   return "still";
 }
 
+function Placeholder({
+  alt,
+  boxClass,
+  boxStyle,
+}: {
+  alt: string;
+  boxClass: string;
+  boxStyle: { width: number; height: number };
+}) {
+  return (
+    <div
+      role="img"
+      aria-label={alt}
+      className={`${boxClass} bg-white/20 ring-1 ring-white/10`}
+      style={boxStyle}
+    />
+  );
+}
+
 /**
  * 혜안아씨 아바타.
- * 지금은 정적 PNG + 은은한 숨쉬기. motion.blink / motion.loop 경로만 채우면
- * 깜빡임 이미지·짧은 반복 영상으로 바뀐다. 동작 줄이기면 애니메이션 없음.
+ * 파일이 없으면 깨진 아이콘 대신 원형 자리표시.
+ * motion.blink / motion.loop 경로만 채우면 깜빡임·루프 영상으로 바뀐다.
  */
 export function HyeanAvatar({
   pose = "default",
@@ -49,36 +69,51 @@ export function HyeanAvatar({
 }: Props) {
   const stillSrc = CHARACTERS.hyean.images[pose];
   const slot = CHARACTERS.hyean.motion[pose];
-  const [failed, setFailed] = useState(false);
   const reduceMotion = usePrefersReducedMotion();
   const motion = resolveMotion(pose, reduceMotion);
-  const breathe = !reduceMotion && motion === "still";
+  const mediaKey =
+    motion === "loop" && slot.loop
+      ? slot.loop
+      : motion === "blink" && slot.blink
+        ? slot.blink
+        : stillSrc;
+
+  const [status, setStatus] = useState<LoadStatus>("loading");
+  const [seenKey, setSeenKey] = useState(mediaKey);
+  if (seenKey !== mediaKey) {
+    setSeenKey(mediaKey);
+    setStatus("loading");
+  }
+
+  const breathe = !reduceMotion && motion === "still" && status === "ok";
 
   const boxClass = `relative shrink-0 overflow-hidden rounded-full ${
     breathe ? "hyean-breathe" : ""
   } ${className}`;
   const boxStyle = { width: size, height: size };
 
-  if (failed) {
-    return (
-      <div role="img" aria-label={alt} className={`${boxClass} bg-white/20 ring-1 ring-white/10`} style={boxStyle} />
-    );
+  if (status === "fail") {
+    return <Placeholder alt={alt} boxClass={boxClass} boxStyle={boxStyle} />;
   }
 
   if (motion === "loop" && slot.loop) {
     return (
       <div className={boxClass} style={boxStyle}>
+        {status === "loading" ? (
+          <div className="absolute inset-0 bg-white/20 ring-1 ring-white/10" aria-hidden />
+        ) : null}
         <video
           src={slot.loop}
           width={size}
           height={size}
-          className="h-full w-full object-cover"
+          className={`h-full w-full object-cover ${status === "ok" ? "opacity-100" : "opacity-0"}`}
           autoPlay
           muted
           loop
           playsInline
           aria-label={alt}
-          onError={() => setFailed(true)}
+          onLoadedData={() => setStatus("ok")}
+          onError={() => setStatus("fail")}
         />
       </div>
     );
@@ -88,14 +123,18 @@ export function HyeanAvatar({
 
   return (
     <div className={boxClass} style={boxStyle}>
+      {status === "loading" ? (
+        <div className="absolute inset-0 bg-white/20 ring-1 ring-white/10" aria-hidden />
+      ) : null}
       {/* eslint-disable-next-line @next/next/no-img-element -- 자리표시 폴백을 위해 img 사용 */}
       <img
         src={src}
         alt={alt}
         width={size}
         height={size}
-        className="h-full w-full object-cover"
-        onError={() => setFailed(true)}
+        className={`h-full w-full object-cover ${status === "ok" ? "opacity-100" : "opacity-0"}`}
+        onLoad={() => setStatus("ok")}
+        onError={() => setStatus("fail")}
       />
     </div>
   );

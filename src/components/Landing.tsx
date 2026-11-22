@@ -2,6 +2,7 @@
 
 import type { Character } from "@/config/characters";
 import type { Product } from "@/config/products";
+import { BlurredMonthCalendar } from "./BlurredMonthCalendar";
 import { HyeanAvatar } from "./HyeanAvatar";
 
 const EMPATHY = [
@@ -69,29 +70,7 @@ export function Landing({ product, character, productTitle, mainYear, onStart }:
 
       <section className="mt-12 px-5">
         <h2 className="font-serif text-[17px] font-semibold">무엇을 알려주나</h2>
-        <div
-          className="relative mt-4 overflow-hidden rounded-2xl p-4"
-          style={{ background: "rgba(255,255,255,0.06)" }}
-          aria-hidden
-        >
-          <div className="pointer-events-none grid grid-cols-4 gap-1.5 blur-[2.5px] select-none">
-            {Array.from({ length: 12 }, (_, i) => (
-              <div
-                key={i}
-                className="flex h-10 items-center justify-center rounded-md text-[11px] text-white/50"
-                style={{ background: "rgba(255,255,255,0.08)" }}
-              >
-                {i + 1}월
-              </div>
-            ))}
-          </div>
-          <div
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background: `linear-gradient(to top, ${theme.main}e6, transparent 55%)`,
-            }}
-          />
-        </div>
+        <BlurredMonthCalendar year={mainYear} accent={theme.accent} mainColor={theme.main} />
         <p className="mt-3 text-[14px] leading-relaxed text-white/75">
           {mainYear}년 몇 월에 기회가 오는지까지. 올해 맞혔는지부터 확인해봐.
         </p>

@@ -9,6 +9,7 @@ import {
   type PreviewResult,
 } from "@/lib/saju/preview";
 import { HyeanAvatar } from "./HyeanAvatar";
+import { SampleReportPreview } from "./SampleReportPreview";
 
 const REFUND_NOTICE =
   "AI 리포트 생성이 시작되면 디지털 콘텐츠 특성상 청약철회가 제한되며, 미발송·오류는 전액 환불됩니다.";
@@ -77,6 +78,8 @@ export function Checkout({ product, character, productTitle, preview, onBack }: 
           {preview.payment.lockLine}
         </p>
       </section>
+
+      <SampleReportPreview accent={theme.accent} />
 
       <section className="mt-8 px-5">
         <h2 className="font-serif text-[16px] font-semibold">포함 내역</h2>

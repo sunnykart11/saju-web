@@ -18,8 +18,20 @@ const notoSerif = Noto_Serif_KR({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
   title: "혜안아씨",
   description: "신년운세 · 평생사주",
+  openGraph: {
+    title: "혜안아씨",
+    description: "신년운세 · 평생사주",
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: "혜안아씨" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "혜안아씨",
+    description: "신년운세 · 평생사주",
+    images: ["/og.png"],
+  },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
