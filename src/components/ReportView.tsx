@@ -32,7 +32,7 @@ export type TimingRow = {
   continued?: boolean;
   progressStatus?: "pending" | "running" | "retrying" | "done" | "failed";
   lastReason?: string | null;
-  overLength?: boolean;
+  lengthStatus?: "ok" | "over" | "under" | null;
 };
 
 export type ReportPollResponse = {
@@ -374,8 +374,11 @@ export function ReportView({
                         </span>
                       )}
                   </div>
-                  {showDevDiagnostics && t.overLength && (
+                  {showDevDiagnostics && t.lengthStatus === "over" && (
                     <p className="mt-1 text-[10px] text-orange-300/90">분량 초과</p>
+                  )}
+                  {showDevDiagnostics && t.lengthStatus === "under" && (
+                    <p className="mt-1 text-[10px] text-sky-300/90">분량 부족</p>
                   )}
                   {showDevDiagnostics && t.styleIssues && t.styleIssues.length > 0 && (
                     <p className="mt-1 text-[10px] text-amber-200/80">

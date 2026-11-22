@@ -106,24 +106,23 @@ describe("report pipeline constants", () => {
     assert.equal(ordered.length, 11);
     for (let i = 1; i < ordered.length; i++) {
       assert.ok(
-        ordered[i - 1].targetTokensMax >= ordered[i].targetTokensMax,
+        ordered[i - 1].targetChars >= ordered[i].targetChars,
         `${ordered[i - 1].jobId} >= ${ordered[i].jobId}`,
       );
     }
   });
 
-  it("장별 max_tokens는 안전선 12k · 목표는 구조 범위", () => {
+  it("장별 max_tokens·글자 목표 (4k→6k, 5k→8k)", () => {
     for (const job of SECTION_JOBS) {
-      assert.equal(job.maxTokens, 12_000);
       assert.ok(job.outline.items.length >= 4);
       if (
         ["intro_letter", "myeongsik", "daewoon", "threeYears"].includes(job.jobId)
       ) {
-        assert.equal(job.targetTokensMin, 5000);
-        assert.equal(job.targetTokensMax, 6000);
+        assert.equal(job.targetChars, 5000);
+        assert.equal(job.maxTokens, 8000);
       } else {
-        assert.equal(job.targetTokensMin, 4000);
-        assert.equal(job.targetTokensMax, 5000);
+        assert.equal(job.targetChars, 4000);
+        assert.equal(job.maxTokens, 6000);
       }
     }
   });

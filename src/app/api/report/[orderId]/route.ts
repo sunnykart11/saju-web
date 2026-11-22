@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isOverLengthBudget } from "@/lib/ai/section-outlines";
+import { lengthBudgetStatus } from "@/lib/ai/section-outlines";
 import { estimateUsd } from "@/lib/ai/pricing";
 import { SECTION_JOB_COUNT, SECTION_JOBS, sectionStorageKey } from "@/lib/ai/sections";
 import { HAIKU_MODEL, SONNET_MODEL } from "@/lib/ai/types";
@@ -32,7 +32,7 @@ export type TimingRow = {
   continued: boolean;
   progressStatus: "pending" | "running" | "retrying" | "done" | "failed";
   lastReason: string | null;
-  overLength: boolean;
+  lengthStatus: "ok" | "over" | "under" | null;
 };
 
 function msBetween(a: string | null | undefined, b: string | null | undefined): number | null {
@@ -105,7 +105,7 @@ export async function GET(request: Request, ctx: RouteCtx) {
       continued: false,
       progressStatus: report.core ? "done" : (coreProg?.status ?? "pending"),
       lastReason: coreProg?.lastReason ?? null,
-      overLength: false,
+      lengthStatus: null,
     });
 
     for (const job of SECTION_JOBS) {
@@ -120,13 +120,10 @@ export async function GET(request: Request, ctx: RouteCtx) {
         outTok != null && charCount != null && charCount > 0
           ? Math.round((outTok / charCount) * 100) / 100
           : null;
-      const overLength = sec
-        ? isOverLengthBudget({
-            outline: job.outline,
-            outputTokens: outTok,
-            charCount: charCount ?? 0,
-          })
-        : false;
+      const lengthStatus =
+        sec && charCount != null
+          ? lengthBudgetStatus(charCount, job.targetChars)
+          : null;
 
       let progressStatus: TimingRow["progressStatus"] = "pending";
       if (sec) progressStatus = "done";
@@ -163,7 +160,7 @@ export async function GET(request: Request, ctx: RouteCtx) {
         continued: sec?.continued ?? false,
         progressStatus,
         lastReason: prog?.lastReason ?? null,
-        overLength,
+        lengthStatus,
       });
     }
   }

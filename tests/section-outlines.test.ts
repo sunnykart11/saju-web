@@ -1,42 +1,53 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  isOverLengthBudget,
+  CORE_EFFORT,
+  CORE_THINKING,
+  SECTION_EFFORT,
+  SECTION_THINKING,
+} from "../src/lib/ai/anthropic-thinking.ts";
+import {
+  lengthBudgetStatus,
   SECTION_OUTLINES,
 } from "../src/lib/ai/section-outlines.ts";
-import { SECTION_CONTINUE_MAX_TOKENS, SECTION_JOBS, SECTION_MAX_TOKENS_CEILING } from "../src/lib/ai/sections.ts";
+import {
+  SECTION_CONTINUE_MAX_TOKENS,
+  SECTION_JOBS,
+} from "../src/lib/ai/sections.ts";
 
-describe("section outlines · max_tokens 안전선", () => {
-  it("모든 장 outline이 있고 글자 합이 min/max와 같다", () => {
+describe("section outlines · 글자 목표 · thinking", () => {
+  it("전체 목표 합 ≈ 5만 자 (7×4000 + 4×5000)", () => {
+    let sum = 0;
     for (const job of SECTION_JOBS) {
+      sum += job.targetChars;
       const o = SECTION_OUTLINES[job.jobId];
-      assert.ok(o, job.jobId);
-      const min = o.items.reduce((s, i) => s + i.minChars, 0);
-      const max = o.items.reduce((s, i) => s + i.maxChars, 0);
-      assert.equal(o.targetCharsMin, min);
-      assert.equal(o.targetCharsMax, max);
-      assert.equal(job.maxTokens, SECTION_MAX_TOKENS_CEILING);
+      assert.equal(job.targetChars, o.targetChars);
+      assert.equal(o.targetCharsMin, o.items.reduce((s, i) => s + i.minChars, 0));
+      assert.equal(o.targetCharsMax, o.items.reduce((s, i) => s + i.maxChars, 0));
     }
+    assert.equal(sum, 7 * 4000 + 4 * 5000);
   });
 
-  it("이어쓰기 max_tokens는 본문 안전선보다 훨씬 작다", () => {
+  it("max_tokens: 4천자 장 6k · 5천자 장 8k", () => {
+    for (const job of SECTION_JOBS) {
+      if (job.targetChars === 5000) assert.equal(job.maxTokens, 8000);
+      else assert.equal(job.maxTokens, 6000);
+    }
     assert.equal(SECTION_CONTINUE_MAX_TOKENS, 800);
-    assert.ok(SECTION_CONTINUE_MAX_TOKENS < SECTION_MAX_TOKENS_CEILING);
   });
 
-  it("목표 상한 1.2배 초과를 잡는다", () => {
-    const o = SECTION_OUTLINES.money;
-    assert.equal(
-      isOverLengthBudget({ outline: o, outputTokens: o.targetTokensMax, charCount: 0 }),
-      false,
-    );
-    assert.equal(
-      isOverLengthBudget({
-        outline: o,
-        outputTokens: Math.floor(o.targetTokensMax * 1.2) + 1,
-        charCount: 0,
-      }),
-      true,
-    );
+  it("분량 경고는 저장 글자 ±20%", () => {
+    assert.equal(lengthBudgetStatus(4000, 4000), "ok");
+    assert.equal(lengthBudgetStatus(4800, 4000), "ok");
+    assert.equal(lengthBudgetStatus(4801, 4000), "over");
+    assert.equal(lengthBudgetStatus(3200, 4000), "ok");
+    assert.equal(lengthBudgetStatus(3199, 4000), "under");
+  });
+
+  it("thinking 상수: Sonnet between_tools · Haiku disabled · effort ≤ high", () => {
+    assert.equal(SECTION_THINKING.type, "between_tools");
+    assert.equal(CORE_THINKING.type, "disabled");
+    assert.ok(["low", "medium", "high"].includes(SECTION_EFFORT));
+    assert.ok(["low", "medium", "high"].includes(CORE_EFFORT));
   });
 });

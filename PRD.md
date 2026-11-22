@@ -133,17 +133,21 @@ Korean webtoon style portrait of a young female fortune teller in a dark plum ha
 
 **상품 설명**: 타고난 사주팔자와 평생 대운을 분석하고, 지난 1년 복기와 신년운세를 월별로 상세히 풀이한다.
 
+**분량 기준**: 리포트 전체 **약 5만 자 = A4 약 50장** (S5 포함 내역 문구와 동일). 합계 = 분야 7장×4,000자 + 골격 4장×5,000자 = 48,000자.
+
 **Sonnet 호출 11회 · 출력 한도**
 
-| 호출 | 장 | max_tokens(안전선) | 목표 토큰 | 분량 조절 |
+| 호출 | 장 | max_tokens(안전선) | 목표 글자 | 분량 조절 |
 | --- | --- | --- | --- | --- |
-| intro_letter | 첫마디 + 마지막 말 | 12,000 | 5,000~6,000 | 고정 구조·소제목별 글자 범위 |
-| myeongsik | 사주명식풀이 | 12,000 | 5,000~6,000 | 동일 |
-| daewoon | 평생 대운 흐름 | 12,000 | 5,000~6,000 | 동일 |
-| threeYears | 복기·신년운(+두 해 요약) | 12,000 | 5,000~6,000 | 동일 |
-| money · career · love · marriage · health · people_gaewoon · answer_futureLetters | 각 분야 | 12,000 | 4,000~5,000 | 동일 |
+| intro_letter | 첫마디 + 마지막 말 | 8,000 | 약 5,000자 | 고정 구조·소제목별 글자 범위 |
+| myeongsik | 사주명식풀이 | 8,000 | 약 5,000자 | 동일 |
+| daewoon | 평생 대운 흐름 | 8,000 | 약 5,000자 | 동일 |
+| threeYears | 복기·신년운(+두 해 요약) | 8,000 | 약 5,000자 | 동일 |
+| money · career · love · marriage · health · people_gaewoon · answer_futureLetters | 각 분야 | 6,000 | 약 4,000자 | 동일 |
 
 화면 목차 제목: intro, myeongsik, daewoon, **복기·신년운**, money, career, love, marriage, health, people, gaewoon, answer, futureLetters, letter. `max_tokens`는 분량 조절용이 아니라 안전선이다. 잘리면 처음부터 재시도하지 않고 **이어쓰기 1회**(500자 안 마무리)만 하며, 그래도 실패하면 그 장만 실패 처리한다.
+
+**Thinking (Anthropic 5.5)**: Sonnet 본문은 `thinking: { type: "between_tools" }` + `output_config.effort` ≤ high. Haiku core는 `thinking: { type: "disabled" }` + effort ≤ high. 상수·출처는 `src/lib/ai/anthropic-thinking.ts`.
 
 **장마다 지킬 서술 형식**
 
@@ -301,7 +305,7 @@ type ChartFacts = {
 
 1. **0초 — 코드로 그리는 부분 즉시 표시**: 사주표·오행 막대·대운 그래프는 AI가 아니라 코드가 그리므로 결제 직후 바로 보여준다(숫자가 틀릴 일도 없음).
 2. **1단계 — 핵심 해석 JSON (`claude-haiku-5-5` 1회, 목표 10초)**: `ChartFacts`를 넣고 아래 JSON만 돌려받는다. 모든 장이 이 JSON을 공유해야 내용이 서로 어긋나지 않는다. 끝나면 3년 월별 달력을 화면에 먼저 그린다.
-3. **2단계 — 본문 (`claude-sonnet-5-5` 11회 병렬, `QStash 작업 11개 동시 발행`)**: 짧은 장은 묶고(intro+letter, answer+futureLetters, people+gaewoon). **복기·신년운은 1회**(끝에 두 해 요약). 호출당 max_tokens **12,000(안전선)**. 분량은 장별 고정 구조(소제목·글자 범위)로 맞춘다. 각 호출에 `ChartFacts` + 1단계 JSON + `PREVIEW` + 담당 장 + CORE 결론 모순 금지를 넣는다. `max_tokens` 잘림 시 이어쓰기 1회. 끝나는 순서대로 report:{orderId}에 저장하고 브라우저는 폴링(7-2).
+3. **2단계 — 본문 (`claude-sonnet-5-5` 11회 병렬, `QStash 작업 11개 동시 발행`)**: 짧은 장은 묶고(intro+letter, answer+futureLetters, people+gaewoon). **복기·신년운은 1회**(끝에 두 해 요약). 호출당 max_tokens **6,000 또는 8,000(안전선)**. 분량은 장별 고정 구조(목표 4,000/5,000자). thinking은 `between_tools`. `max_tokens` 잘림 시 이어쓰기 1회. 끝나는 순서대로 report:{orderId}에 저장하고 브라우저는 폴링(7-2).
 4. **시간 예산**: 목표는 전체 2분 안팎. 각 호출 150초 타임아웃. 실패한 장은 QStash가 자동 재시도하고(7-2), 11개 장이 모두 끝나야 발송한다.
 5. **프롬프트 캐싱**: 시스템 프롬프트 + CHART + CORE + ILJU + PREVIEW를 모든 호출의 공통 앞부분으로 두고 `cache_control`을 건다. 장별 지시는 맨 뒤에. 첫 호출이 캐시를 쓰고 나머지는 읽기 가격만 낸다.
 6. **동시 접속 한도**: 결제 1건 = API 13회. 동시에 여러 명이 결제하면 Anthropic 분당 출력 토큰 한도에 걸릴 수 있다. 에러 429는 잠시 후 재시도하고, 광고 집행 전 콘솔에서 사용 등급을 올려둔다.
@@ -428,7 +432,7 @@ export function getReportYears(at: Date): ReportYears {
 - CORE 결론과 어긋나는 타이밍 조언.
 
 [출력]
-마크다운. 장은 “## 제목”으로 시작. 표·이모지 남발 금지(📜, ✅만 허용). 지정 분량 ±10%. 반드시 분량 안에서 끝내라(잘림 금지).
+마크다운. 장은 “## 제목”으로 시작. 표·이모지 남발 금지(📜, ✅만 허용). 고정 구조 글자 범위 안에서 끝내라(잘림 금지). 화면 분량 경고는 목표 글자 ±20%.
 ```
 
 **문장 규칙 요약 (1~8)**

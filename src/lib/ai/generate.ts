@@ -6,6 +6,12 @@ import {
   validateCoreInsight,
   type CoreValidationIssue,
 } from "./core-schema";
+import {
+  CORE_EFFORT,
+  CORE_THINKING,
+  SECTION_EFFORT,
+  SECTION_THINKING,
+} from "./anthropic-thinking";
 import { NonRetryableJobError, RetryableJobError } from "./errors";
 import { isMockAi, mockCoreInsight, mockSectionMarkdown } from "./mock";
 import { postprocessSection } from "./postprocess";
@@ -96,6 +102,8 @@ async function anthropicMessages(args: {
   system: string;
   messages: { role: "user" | "assistant"; content: string }[];
   maxTokens: number;
+  /** core = Haiku disabled / section = Sonnet between_tools */
+  role: "core" | "section";
   structuredCore?: boolean;
 }): Promise<AnthropicCallResult> {
   const key = process.env.ANTHROPIC_API_KEY;
@@ -104,9 +112,21 @@ async function anthropicMessages(args: {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), CALL_TIMEOUT_MS);
   try {
+    const thinking = args.role === "core" ? CORE_THINKING : SECTION_THINKING;
+    const effort = args.role === "core" ? CORE_EFFORT : SECTION_EFFORT;
+    const outputConfig: Record<string, unknown> = { effort };
+    if (args.structuredCore) {
+      outputConfig.format = {
+        type: "json_schema",
+        schema: CORE_INSIGHT_JSON_SCHEMA,
+      };
+    }
+
     const body: Record<string, unknown> = {
       model: args.model,
       max_tokens: args.maxTokens,
+      thinking,
+      output_config: outputConfig,
       system: [
         {
           type: "text",
@@ -116,14 +136,6 @@ async function anthropicMessages(args: {
       ],
       messages: args.messages,
     };
-    if (args.structuredCore) {
-      body.output_config = {
-        format: {
-          type: "json_schema",
-          schema: CORE_INSIGHT_JSON_SCHEMA,
-        },
-      };
-    }
 
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
@@ -258,6 +270,7 @@ export async function generateCore(args: {
     system: coreSystemPrompt(),
     messages: [{ role: "user", content: user }],
     maxTokens: CORE_MAX_TOKENS,
+    role: "core",
     structuredCore: true,
   });
 
@@ -328,6 +341,7 @@ export async function generateCore(args: {
       { role: "user", content: repairUser },
     ],
     maxTokens: CORE_MAX_TOKENS,
+    role: "core",
     structuredCore: true,
   });
 
@@ -437,6 +451,7 @@ export async function generateSection(args: {
       system: SYSTEM_PROMPT,
       messages: [{ role: "user", content: user }],
       maxTokens: sectionMaxTokens(args.job),
+      role: "section",
     });
     calls.push({
       phase: "primary",
@@ -481,6 +496,7 @@ export async function generateSection(args: {
           { role: "user", content: buildSectionContinuePrompt() },
         ],
         maxTokens: SECTION_CONTINUE_MAX_TOKENS,
+        role: "section",
       });
       calls.push({
         phase: "continue",
