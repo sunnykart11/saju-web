@@ -4,9 +4,12 @@ import {
   DEFINITIVE_FUTURE,
   DEFINITIVE_REVIEW,
   ELEMENT_HANJA,
+  HONORIFIC_LEAK,
+  META_RULE_LEAK,
   SCORE_LEAK,
   type StyleIssue,
 } from "./forbidden-phrases";
+import { nameWithAYa } from "../saju/name";
 
 const FORBIDDEN = [/반드시\s*일어난다/g, /100%/g, /무조건\s*된다/g];
 
@@ -25,8 +28,23 @@ export function splitEvidenceLines(markdown: string): { body: string; evidence: 
   return { body: bodyLines.join("\n"), evidence };
 }
 
+function scanRes(line: string, lineNo: number, kind: StyleIssue["kind"], res: RegExp[]): StyleIssue[] {
+  const out: StyleIssue[] = [];
+  for (const re of res) {
+    re.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(line)) !== null) {
+      out.push({ kind, match: m[0], line: lineNo });
+    }
+  }
+  return out;
+}
+
 /** 본문만 검사 (근거 줄 제외). */
-export function inspectSectionIssues(markdown: string): StyleIssue[] {
+export function inspectSectionIssues(
+  markdown: string,
+  opts?: { name?: string },
+): StyleIssue[] {
   const { body } = splitEvidenceLines(markdown);
   const issues: StyleIssue[] = [];
   const lines = body.split("\n");
@@ -43,35 +61,34 @@ export function inspectSectionIssues(markdown: string): StyleIssue[] {
     while ((em = ELEMENT_HANJA.exec(line)) !== null) {
       issues.push({ kind: "element_hanja", match: em[0], line: lineNo });
     }
-    for (const re of SCORE_LEAK) {
-      re.lastIndex = 0;
-      let m: RegExpExecArray | null;
-      while ((m = re.exec(line)) !== null) {
-        issues.push({ kind: "score_leak", match: m[0], line: lineNo });
-      }
-    }
-    for (const re of D_DAY_LEAK) {
-      re.lastIndex = 0;
-      let m: RegExpExecArray | null;
-      while ((m = re.exec(line)) !== null) {
-        issues.push({ kind: "d_day", match: m[0], line: lineNo });
-      }
-    }
-    for (const re of DEFINITIVE_REVIEW) {
-      re.lastIndex = 0;
-      let m: RegExpExecArray | null;
-      while ((m = re.exec(line)) !== null) {
-        issues.push({ kind: "definitive_review", match: m[0], line: lineNo });
-      }
-    }
-    for (const re of DEFINITIVE_FUTURE) {
-      re.lastIndex = 0;
-      let m: RegExpExecArray | null;
-      while ((m = re.exec(line)) !== null) {
-        issues.push({ kind: "definitive_future", match: m[0], line: lineNo });
-      }
-    }
+    issues.push(...scanRes(line, lineNo, "score_leak", SCORE_LEAK));
+    issues.push(...scanRes(line, lineNo, "d_day", D_DAY_LEAK));
+    issues.push(...scanRes(line, lineNo, "definitive_review", DEFINITIVE_REVIEW));
+    issues.push(...scanRes(line, lineNo, "definitive_future", DEFINITIVE_FUTURE));
+    issues.push(...scanRes(line, lineNo, "honorific", HONORIFIC_LEAK));
+    issues.push(...scanRes(line, lineNo, "meta_rule", META_RULE_LEAK));
   });
+
+  if (opts?.name?.trim()) {
+    const vocative = nameWithAYa(opts.name.trim());
+    let count = 0;
+    for (const line of lines) {
+      let from = 0;
+      while (from < line.length) {
+        const i = line.indexOf(vocative, from);
+        if (i < 0) break;
+        count += 1;
+        from = i + vocative.length;
+      }
+    }
+    if (count > 2) {
+      issues.push({
+        kind: "name_overuse",
+        match: `${vocative}×${count}`,
+        line: 1,
+      });
+    }
+  }
 
   return issues;
 }
@@ -92,7 +109,7 @@ function logStyleWarnings(jobId: string | undefined, issues: StyleIssue[]) {
 export function postprocessSection(
   markdown: string,
   age: number,
-  opts?: { jobId?: string },
+  opts?: { jobId?: string; name?: string },
 ): { markdown: string; styleIssues: StyleIssue[] } {
   let text = markdown;
   if (age >= 40) {
@@ -105,7 +122,7 @@ export function postprocessSection(
     text = text.replace(re, "가능성이 크다");
   }
 
-  const styleIssues = inspectSectionIssues(text);
+  const styleIssues = inspectSectionIssues(text, { name: opts?.name });
   logStyleWarnings(opts?.jobId, styleIssues);
   return { markdown: text, styleIssues };
 }

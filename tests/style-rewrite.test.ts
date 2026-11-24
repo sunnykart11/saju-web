@@ -88,5 +88,41 @@ describe("style-rewrite", () => {
     );
     assert.equal(rewrites.length, 0);
   });
+
+  it("마크다운 서식을 깨거나 새 단정·금지 용어가 남으면 원문 유지", () => {
+    const bold = "**상관이 세게 들어왔어.**";
+    assert.equal(isAcceptableRewrite(bold, "상관이 세게 들어왔어.", ""), false);
+    assert.equal(
+      isAcceptableRewrite(bold, "**표현력이 세게 들어왔어.**", ""),
+      true,
+    );
+    assert.equal(
+      isAcceptableRewrite("3월 흐름이 잔잔해.", "3월이 가장 좋은 달이야.", ""),
+      false,
+    );
+    assert.equal(
+      isAcceptableRewrite("상관이 세게 들어왔어.", "식신이 세게 들어왔어.", ""),
+      false,
+    );
+    const md = "4월에 날짜를 잡아. 4월에 날짜를 잡아.";
+    const sentences = collectCorrectableSentences("상관이 세게 들어왔어.");
+    const { markdown, rewrites } = applySentenceRewrites(
+      "상관이 세게 들어왔어.",
+      sentences,
+      new Map([[0, "식신이 세게 들어왔어."]]),
+    );
+    assert.equal(rewrites.length, 0);
+    assert.equal(markdown, "상관이 세게 들어왔어.");
+    assert.ok(md.includes("4월에 날짜를 잡아."));
+  });
+
+  it("뒤 문장과 같은 설명을 반복하면 버린다", () => {
+    const before = "아직 늦지 않았을 거야.";
+    const next = "아직 늦지 않았어. 지금 움직여.";
+    assert.equal(
+      isAcceptableRewrite(before, "아직 늦지 않았어.", next),
+      false,
+    );
+  });
 });
 

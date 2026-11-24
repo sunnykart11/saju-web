@@ -1,5 +1,6 @@
 import { Lunar, Solar } from "lunar-javascript";
 import { getReportYears } from "../years.ts";
+import { buildGaewoon, pickUsefulElement, type GaewoonFacts } from "./gaewoon.ts";
 import { addMinutes, birthClocks, type WallTime } from "./korea-dst.ts";
 
 export type Pillar = {
@@ -23,6 +24,10 @@ export type ChartFacts = {
   elementCount: { wood: number; fire: number; earth: number; metal: number; water: number };
   missingElements: string[];
   excessElements: string[];
+  /** 코드로 정한 쓰임 기운 (부족 오행 우선) */
+  usefulElement: string;
+  /** usefulElement → 색·방향·숫자·계절 (모든 장이 이 값만 사용) */
+  gaewoon: GaewoonFacts;
   sinsal: string[];
   daewoon: { startAge: number; startYear: number; stem: string; branch: string }[];
   currentDaewoonIndex: number;
@@ -439,6 +444,13 @@ export function computeChart(input: ComputeInput): ChartFacts {
     elementCount,
     missingElements,
     excessElements,
+    ...(() => {
+      const usefulElement = pickUsefulElement({
+        missingElements,
+        dayMasterElement: GAN_EL_KO[ganIndex(dayStem)],
+      });
+      return { usefulElement, gaewoon: buildGaewoon(usefulElement) };
+    })(),
     sinsal,
     daewoon,
     currentDaewoonIndex,

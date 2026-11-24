@@ -23,7 +23,21 @@ describe("isReportTerminal", () => {
     assert.equal(isReportTerminal(status({ reportStatus: "sent" })), true);
     assert.equal(isReportTerminal(status({ status: "failed" })), true);
     assert.equal(isReportTerminal(status({ reportStatus: "failed" })), true);
-    assert.equal(isReportTerminal(status({ completedJobs: 12, totalJobs: 12 })), true);
+    assert.equal(
+      isReportTerminal(
+        status({ completedJobs: 12, totalJobs: 12, tocReadyCount: 14, tocTotal: 14 }),
+      ),
+      true,
+    );
+  });
+
+  it("저장은 끝났어도 목차 본문이 비면 폴링 계속", () => {
+    assert.equal(
+      isReportTerminal(
+        status({ completedJobs: 11, totalJobs: 11, tocReadyCount: 12, tocTotal: 14 }),
+      ),
+      false,
+    );
   });
 
   it("진행 중이면 false", () => {
@@ -82,6 +96,8 @@ describe("createReportPoller", () => {
           reportStatus: "sections_done",
           completedJobs: 12,
           totalJobs: 12,
+          tocReadyCount: 14,
+          tocTotal: 14,
         });
       },
       onUpdate: () => undefined,
@@ -91,6 +107,35 @@ describe("createReportPoller", () => {
     assert.equal(responses, 1);
     await wait(50);
     assert.equal(responses, 1);
+    poller.stop();
+  });
+
+  it("completedJobs 가득해도 tocReady가 부족하면 폴링 계속", async () => {
+    let responses = 0;
+    const poller = createReportPoller({
+      pollMs: 20,
+      fetchReport: async () => {
+        responses += 1;
+        if (responses < 3) {
+          return status({
+            completedJobs: 11,
+            totalJobs: 11,
+            tocReadyCount: 12,
+            tocTotal: 14,
+          });
+        }
+        return status({
+          completedJobs: 11,
+          totalJobs: 11,
+          tocReadyCount: 14,
+          tocTotal: 14,
+        });
+      },
+      onUpdate: () => undefined,
+    });
+    poller.start();
+    await wait(100);
+    assert.ok(responses >= 3, `expected continued polling, got ${responses}`);
     poller.stop();
   });
 

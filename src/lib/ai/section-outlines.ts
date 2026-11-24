@@ -99,9 +99,9 @@ const PEOPLE_GAEWOON_ITEMS: OutlineItem[] = [
 ];
 
 const ANSWER_LETTERS_ITEMS: OutlineItem[] = [
-  { sectionId: "answer", heading: "질문에 대한 답", minChars: 2600, maxChars: 3190 },
-  { sectionId: "futureLetters", heading: "아씨 말대로 산 나", minChars: 580, maxChars: 680 },
-  { sectionId: "futureLetters", heading: "그냥 흘러간 나", minChars: 580, maxChars: 680 },
+  { sectionId: "answer", heading: "질문에 대한 답", minChars: 2400, maxChars: 2900 },
+  { sectionId: "futureLetters", heading: "아씨 말대로 산 나", minChars: 750, maxChars: 950 },
+  { sectionId: "futureLetters", heading: "그냥 흘러간 나", minChars: 750, maxChars: 950 },
 ];
 
 function outlineFrom(

@@ -1,7 +1,7 @@
 /**
  * 문장 규칙 위반 문장만 Haiku로 1회 교정.
- * 📜 근거 줄·score_leak·d_day는 교정 대상에서 제외.
- * 교정 결과는 반드시 1문장. 문장 수가 늘거나 다음 문장을 끌어오면 폐기.
+ * 📜 근거 줄·score_leak·d_day·honorific·meta_rule·name_overuse는 교정 대상에서 제외.
+ * 1문장 유지·마크다운 서식 유지·핵심 정보 유지·교정 후 금지어 잔존 시 폐기.
  */
 import {
   BODY_JARGON,
@@ -53,12 +53,21 @@ export function collectCorrectableSentences(markdown: string): CorrectableSenten
       const leading = part.match(/^\s*/)?.[0].length ?? 0;
       const trailing = part.match(/\s*$/)?.[0].length ?? 0;
       const core = part.slice(leading, part.length - trailing);
-      if (core.length > 0) {
+      const absStart = lineStart + local + leading;
+      const absEnd = lineStart + local + part.length - trailing;
+      if (core.length > 0 && isSubstanceSentence(core)) {
         bodySentences.push({
           text: core,
-          start: lineStart + local + leading,
-          end: lineStart + local + part.length - trailing,
+          start: absStart,
+          end: absEnd,
         });
+      } else if (core.length > 0 && bodySentences.length > 0) {
+        // 마침표 뒤 남은 ** 닫힘 등은 직전 문장에 붙인다
+        const prev = bodySentences[bodySentences.length - 1]!;
+        if (prev.end === absStart || prev.end + leading === absStart) {
+          prev.text = markdown.slice(prev.start, absEnd);
+          prev.end = absEnd;
+        }
       }
       local += part.length;
     }
@@ -94,28 +103,72 @@ export function splitSentences(line: string): string[] {
   return parts.length > 0 ? parts : [line];
 }
 
+/** 마크다운 기호만 남은 조각은 문장으로 치지 않음 (**문장.** 닫힘 등) */
+function isSubstanceSentence(text: string): boolean {
+  return text.replace(/[*_`~>#\-\s]/g, "").length > 0;
+}
+
 export function countSentences(text: string): number {
   return splitSentences(text)
     .map((s) => s.trim())
-    .filter(Boolean).length;
+    .filter(isSubstanceSentence).length;
 }
 
-function sharesLongSubstring(haystack: string, needle: string, minLen = 12): boolean {
-  const n = needle.trim();
+function sharesLongSubstring(haystack: string, needle: string, minLen = 10): boolean {
+  const a = haystack.trim();
+  const b = needle.trim();
+  if (!a || !b) return false;
+  // 교정문이 다음 문장에 통째로 들어가거나 그 반대면 반복
+  if (a.length >= 8 && b.includes(a)) return true;
+  if (b.length >= 8 && a.includes(b)) return true;
+  const n = b.length >= a.length ? b : a;
+  const h = b.length >= a.length ? a : b;
   if (n.length < minLen) return false;
   for (let i = 0; i <= n.length - minLen; i++) {
-    if (haystack.includes(n.slice(i, i + minLen))) return true;
+    if (h.includes(n.slice(i, i + minLen))) return true;
   }
   return false;
 }
 
-/** 1문장 유지 · 다음 문장 끌어오기 금지 · 과도한 길이 증가 금지 */
+function markdownSignature(s: string): string {
+  return [
+    (s.match(/\*\*/g) ?? []).length,
+    (s.match(/__/g) ?? []).length,
+    (s.match(/`/g) ?? []).length,
+    (s.match(/^\s*[-*]\s/gm) ?? []).length,
+    (s.match(/#{1,6}\s/g) ?? []).length,
+  ].join(":");
+}
+
+function keyFacts(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/\d{4}년|\d{1,2}월|\d{4}-\d{2}/g)) out.push(m[0]);
+  return out;
+}
+
+function hasDefinitive(text: string): boolean {
+  for (const re of [...DEFINITIVE_REVIEW, ...DEFINITIVE_FUTURE]) {
+    re.lastIndex = 0;
+    if (re.test(text)) return true;
+  }
+  return false;
+}
+
+/** 1문장·서식·핵심 정보·다음 문장 비반복 */
 export function isAcceptableRewrite(before: string, after: string, next = ""): boolean {
   const trimmed = after.trim();
   if (!trimmed || trimmed === before.trim()) return false;
   if (countSentences(trimmed) !== 1) return false;
   if (trimmed.length > Math.max(before.length * 2.5, before.length + 40)) return false;
   if (next && sharesLongSubstring(trimmed, next)) return false;
+  if (markdownSignature(before) !== markdownSignature(trimmed)) return false;
+  for (const fact of keyFacts(before)) {
+    if (!trimmed.includes(fact)) return false;
+  }
+  // 원문에 없던 단정 표현이 새로 생기면 폐기
+  if (!hasDefinitive(before) && hasDefinitive(trimmed)) return false;
+  // 교정 후에도 금지 용어가 남으면 실패(폐기)
+  if (sentenceHasCorrectableIssue(trimmed)) return false;
   return true;
 }
 
@@ -147,13 +200,14 @@ export function buildStyleRewriteUserPrompt(sentences: CorrectableSentence[]): s
     return lines.join("\n");
   });
   return [
-    "아래 문장만 문장 규칙에 맞게 고쳐라. 의미·말투는 유지하고 위반만 고쳐.",
-    "중요: 각 id마다 고친 결과는 정확히 한 문장이어야 한다. 문장을 둘로 나누거나, 뒤 문장 내용을 끌어오지 마.",
+    "아래 문장만 문장 규칙에 맞게 고쳐라. 의미·말투·마크다운 서식(**굵게**, 목록)은 유지하고 위반만 고쳐.",
+    "중요: 각 id마다 고친 결과는 정확히 한 문장. 문장을 둘로 나누거나 뒤 문장 내용을 끌어오지 마.",
+    "뒤 문장과 같은 설명을 반복하지 마. 원문에 없던 단정(예: 가장 좋은 달이야)을 새로 넣지 마.",
     "원문과 고친 문을 나란히 쓰지 마. 고친 문장 하나만 text에 넣어.",
     "",
     "규칙:",
-    "- 십신·용신·원국·일간·신살(화개·역마·도화 등) 전문 용어 → 쉬운 말로.",
-    "- 오행 한자·반만 바뀐 표기 금지. 예: 庚金/庚금 → 경금(큰 쇠), 巳火 → 사화(불). 한자만 남기지 마.",
+    "- 십신·용신·원국·일간·신살·관성·인성·재성·식상·비겁 → 쉬운 말로.",
+    "- 오행 한자·반만 바뀐 표기 금지. 예: 庚金/庚금 → 경금(큰 쇠), 巳火 → 사화(불).",
     '- 복기 단정("~였을 거야" 등) → "~였을 수 있어" / "~했을 수도 있어".',
     '- 미래 단정("~할 거야", "~하는 달이야" 등) → "~하기 좋은 달이야" / "~흐름이 강해" / "~하기 쉬워".',
     "",
@@ -198,7 +252,7 @@ export function parseStyleRewriteResponse(
   return map;
 }
 
-/** 뒤에서부터 치환. 1문장 검증 실패 시 해당 교정은 버림. */
+/** 뒤에서부터 치환. 검증 실패 시 해당 교정은 버림. */
 export function applySentenceRewrites(
   markdown: string,
   sentences: CorrectableSentence[],

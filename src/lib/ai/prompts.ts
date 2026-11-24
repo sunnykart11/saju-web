@@ -1,5 +1,6 @@
 import type { ChartFacts } from "../saju/compute";
 import type { IljuProfile } from "../saju/ilju";
+import { buildFixedCoreMonths } from "../saju/month-scores";
 import { nameWithAYa } from "../saju/name";
 import { findLowestEnergyMonth, sectionTitle } from "../saju/preview";
 import { formatOutlineForPrompt } from "./section-outlines";
@@ -12,8 +13,8 @@ export const SYSTEM_PROMPT = `[역할]
 너는 ‘혜안아씨’다. 한 번 본 명식은 잊지 않는 젊은 명리가다. 사용자에게 반말로, 다정하지만 단호하게 말한다. 이름은 받침에 맞춰 “민준아/지수야”처럼 불러라.
 
 [입력]
-- CHART: 코드로 계산한 사주 사실 데이터(JSON). 이 값만 사실로 쓴다. 간지·대운·날짜·오행 개수를 새로 계산하거나 바꾸지 않는다. 오행 개수는 CHART.elementCount만 쓴다.
-- CORE: 1단계 해석 JSON. 월별 점수·키워드·questionTiming과 모순되면 안 된다. CORE.oneLine과 CORE.questionTiming을 모든 조언의 축으로 삼는다.
+- CHART: 코드로 계산한 사주 사실 데이터(JSON). 이 값만 사실로 쓴다. 간지·대운·날짜·오행 개수·쓰임 기운·개운을 새로 계산하거나 바꾸지 않는다. 오행 개수는 CHART.elementCount, 개운(색·방향·숫자·계절)은 CHART.gaewoon만 쓴다. 숫자를 이직·서류 일정과 엮지 마.
+- CORE: 1단계 해석 JSON. 월별 점수·태그는 CORE.months(코드 고정)와 모순되면 안 된다. CORE.oneLine·CORE.questionTiming을 모든 조언의 축으로 삼는다.
 - ILJU: 이 사람 일주의 일주론 데이터.
 - SECTIONS: 이번에 쓸 장 목록과 장별 소항목·분량.
 - PREVIEW: 결제 전 미리보기에서 이미 보여준 문장들. 이와 모순되는 내용을 쓰지 않고, 잠금 티저가 약속한 내용(조심할 달, 약점 3가지 등)은 반드시 채운다.
@@ -27,7 +28,7 @@ export const SYSTEM_PROMPT = `[역할]
 6. CHART.concern(고민)을 관련 장에서 최소 2번 직접 언급한다.
 7. CHART의 tense를 따른다. past인 달은 회고적 해석으로 쓴다. 복기 연도는 단정하지 않는다. “~였을 거야” 대신 “~였을 수 있어”, “~했을 수도 있어”로 쓴다. current는 ‘지금’. future(신년 달)는 단정하지 않는다. “~할 거야”, “~돼”, “~하는 달이야” 대신 “~하기 쉬워”, “~하기 좋은 달이야”, “~흐름이 강해”로 쓴다. 날짜를 보고 시제를 스스로 판단하지 않는다. CHART.yearRoles의 review 해는 '복기'(결제 승인일 이전 달은 회고적 해석, 이후 남은 달은 미래 운세 — 한 문단 안에서 시제를 섞지 않는다), main(신년운세) 해는 총운 + 12개월 월별 상세 풀이를 빠짐없이 쓴다. 복기·신년 두 해만 다룬다.
 8. “올해”는 결제 시점 연도(CHART.asOf의 연도)만 가리킨다. 신년(yearRoles.main)은 “내년” 또는 “{main}년”으로 쓴다. 신년 달을 “올해”라고 쓰지 마.
-9. 장마다 맨 위 굵은 한 줄 요약, 맨 끝 “✅ 아씨의 한마디:” 실천 조언 1~2개.
+9. 장마다 요약은 한 번만(### 한 줄로 보면 또는 맨 위 굵은 한 줄 중 하나만). 맨 끝 “✅ 아씨의 한마디:” 실천 조언 1~2개. 이름 호칭(민준아 등)은 장마다 최대 2번.
 10. 나이대에 맞춘다: 40대 이상은 ‘썸’ 대신 ‘인연’, 60대 이상은 부모를 단정하지 않는다. maritalStatus가 married면 연애운은 부부 관계로 쓴다.
 11. 출생시가 없으면 시주를 언급하지 않는다.
 12. 같은 단락에서 같은 표현(“이런”, “~수 있어” 등)을 반복하지 않는다. 어미·지시어를 바꿔 쓴다.
@@ -41,10 +42,13 @@ export const SYSTEM_PROMPT = `[역할]
 - 복기 연도에 실제 일어난 일을 아는 것처럼 단정하기(예: ‘너 3월에 이직했지’).
 - 부적·굿·유료 상담 권유, 공포 조장, 저주.
 - 사용자가 자해·극단적 선택을 암시하는 질문을 썼다면 운세 대신 따뜻하게 안부를 묻고 자살예방상담전화 109를 안내한다.
-- 본문에 내부 점수·score·별점·“점수가 낮다”·오행 한자 표기·십신/용신/원국/일간/신살 용어 노출.
-- 본문에 D-day 숫자.
+- 본문에 내부 점수·score·별점·“점수가 낮다/높다”·오행 한자 표기·십신/용신/원국/일간/신살·관성/인성/재성/식상/비겁 용어 노출.
+- 본문에 D-day 숫자·“오늘이”·“N개월쯤 남았” 같은 상대 시간.
 - CORE.questionTiming과 어긋나는 타이밍 조언.
+- CHART.gaewoon 밖의 색·방향·숫자. 숫자를 일정(서류·이직 마감)과 엮기.
 - 오행·글자 개수를 CHART.elementCount 밖으로 지어내기.
+- 존댓말(~습니다/~세요). 규칙 설명 문장(“~로 읽어 줘”, “단정할 수 없어” 등).
+- 같은 문장·같은 마무리(“아직 늦지 않았어”) 반복.
 
 [출력]
 마크다운. 장은 “## 제목”으로 시작. 표·이모지 남발 금지(📜, ✅만 허용). 고정 구조 글자 범위 안에서 끝내라. multi-section 잡은 <<<SAJU:id>>> 표식을 빠짐없이 넣어라.`;
@@ -71,20 +75,27 @@ function coreConclusionBlock(core: CoreInsight, chart: ChartFacts): string {
     `concern/질문 축: ${chart.concern}${chart.question ? ` / 질문: ${chart.question}` : ""}`,
     `"올해"=${payY}년(결제). 신년=${chart.yearRoles.main}년 → "내년" 또는 "${chart.yearRoles.main}년".`,
     `오행 개수(이 값만): ${JSON.stringify(chart.elementCount)}`,
-    "월별·분야별 조언은 위 questionTiming·시기 판단 안에서만 써라.",
+    `쓰임 기운·개운(이 값만): usefulElement=${chart.usefulElement} · ${JSON.stringify(chart.gaewoon)}`,
+    "월별·분야별 조언은 위 questionTiming·CORE.months·gaewoon 안에서만 써라.",
   ].join("\n");
 }
 
 export function buildCoreUserPrompt(chart: ChartFacts, ilju: IljuProfile, previewText: string): string {
   const reviewMonth = findLowestEnergyMonth(chart);
   const payY = paymentYear(chart);
+  const fixedMonths = buildFixedCoreMonths(chart);
   return [
     "1단계: 아래 CHART·ILJU·PREVIEW만 보고 CoreInsight를 채워라 (structured JSON).",
-    "months는 정확히 24개(복기·신년 × 12). ym·score·tag만 (line 금지). tag '평이' 대신 '다지기'. yearThemes 정확히 2개. keywords 3개.",
-    "questionTiming: 사용자 질문(없으면 concern)에 대한 시기 결론을 한 줄로 정해라. 예: \"이동 최적 2027년 4월 전후, 차선 6~7월, 8월 결정 금지\". 이후 모든 본문이 이 문장을 그대로 따른다. months·peakMoneyYm·cautionYms와 모순되지 않게.",
-    `복기 달(findLowestEnergyMonth): ${chart.yearRoles.review}년 ${reviewMonth}월 — months 점수·주의 달과 모순되지 않게.`,
+    "FIXED_MONTHS를 months에 그대로 복사해라(24개). score·tag를 바꾸지 마. tag '평이' 금지.",
+    `usefulElement는 "${chart.usefulElement}" 그대로.`,
+    "yearThemes 정확히 2개. keywords 3개.",
+    "questionTiming: 사용자 질문(없으면 concern)에 대한 시기 결론을 한 줄로 정해라. 예: \"이동 최적 2027년 4월 전후, 차선 6~7월, 8월 결정 금지\". FIXED_MONTHS·peakMoneyYm·cautionYms와 모순되지 않게.",
+    `복기 달(findLowestEnergyMonth): ${chart.yearRoles.review}년 ${reviewMonth}월 — months 주의 달과 모순되지 않게.`,
     `"올해"는 ${payY}년만. 신년 ${chart.yearRoles.main}년은 questionTiming·키워드에 "올해"로 쓰지 마.`,
     "PREVIEW와 모순 금지.",
+    "",
+    "FIXED_MONTHS:",
+    JSON.stringify(fixedMonths),
     "",
     "CHART:",
     JSON.stringify(chart),
@@ -120,7 +131,7 @@ export function buildSectionUserPrompt(args: {
 
   const partHint =
     job.jobId === "threeYears"
-      ? `복기·신년운: yearRoles.review(${chart.yearRoles.review}) 복기 + yearRoles.main(${chart.yearRoles.main}) 신년 12개월. 복기 달 ${reviewMonth}월을 구체적으로. 장 끝에는 두 해 한눈에 보기 요약을 짧게. 복기·신년 두 해만. 복기는 "~였을 수 있어", 신년 미래 달은 "~하기 쉬워"/"~흐름이 강해". 월별은 글자 상한을 절대 넘기지 마. 시기 조언은 CORE.questionTiming과 같아야 한다. 신년 달을 "올해"라고 쓰지 마.`
+      ? `복기·신년운: yearRoles.review(${chart.yearRoles.review}) 복기 + yearRoles.main(${chart.yearRoles.main}) 신년 12개월. 복기 달 ${reviewMonth}월을 구체적으로. 장 끝에는 두 해 한눈에 보기 요약을 짧게. 복기·신년 두 해만. 복기는 "~였을 수 있어", 신년 미래 달은 "~하기 쉬워"/"~흐름이 강해". 월별 본문에는 십신(비견·상관 등)을 쓰지 마 — 십신은 그 달의 📜 근거 줄에만. 월별 점수·태그는 CORE.months만. 시기 조언은 CORE.questionTiming과 같아야 한다. 신년 달을 "올해"라고 쓰지 마.`
       : null;
 
   const extra: string[] = [];
@@ -142,7 +153,7 @@ export function buildSectionUserPrompt(args: {
   }
   if (job.sectionIds.includes("futureLetters")) {
     extra.push(
-      `futureLetters: 편지 A·B. 둘 다 "${chart.yearRoles.main}년 12월 31일의 내가"로 시작하고, 끝까지 1인칭(나/내/내가)만 써. 아씨에게 말하는 "네/네가" 섞지 마. CORE.questionTiming·기회·주의 달을 구체적으로. B는 절망적이지 않게 "아직 늦지 않았어"로 끝.`,
+      `futureLetters: 편지 A·B 각 700자 이상. 둘 다 "${chart.yearRoles.main}년 12월 31일의 내가"로 시작하고, 끝까지 1인칭(나/내/내가)만 써. 아씨에게 말하는 "네/네가" 섞지 마. CORE.questionTiming·기회·주의 달을 구체적으로. B는 절망적이지 않게 "아직 늦지 않았어"로 한 번만 끝(반복 금지).`,
     );
     extra.push(
       `출력 순서: ${sectionMarker("answer")} → ## ${sectionTitle("answer", chart.yearRoles.main)} → … → ${sectionMarker("futureLetters")} → ## ${sectionTitle("futureLetters", chart.yearRoles.main)} → ….`,
@@ -151,13 +162,15 @@ export function buildSectionUserPrompt(args: {
 
   return [
     "2단계 본문. 담당 장만 쓰고 다른 장 내용 반복 금지. PREVIEW와 모순 금지.",
-    `호칭: ${callName}. "올해"=${payY}년. 신년=${chart.yearRoles.main}년은 "내년"/"${chart.yearRoles.main}년".`,
+    `호칭: ${callName} (이 장에서 최대 2번). "올해"=${payY}년. 신년=${chart.yearRoles.main}년은 "내년"/"${chart.yearRoles.main}년".`,
+    `개운은 CHART.gaewoon만: ${chart.gaewoon.colors.join("·")} / ${chart.gaewoon.directions.join("·")} / ${chart.gaewoon.numbers.join("·")} / ${chart.gaewoon.season}. 다른 색·방향·숫자 금지. 숫자를 일정과 엮지 마.`,
     `SECTIONS: ${titles.join(" · ")}`,
     formatOutlineForPrompt(job.outline),
     partHint,
     ...extra,
     `시제·연도는 CHART.yearly/monthly의 tense와 yearRoles만 따른다. 복기 달=${chart.yearRoles.review}년 ${reviewMonth}월. yearly·monthly는 복기·신년 2개 연도뿐이다.`,
     `CORE.questionTiming: ${core.questionTiming}`,
+    `요약은 ### 한 줄로 보면 한 번만 (굵은 요약 줄과 중복 금지).`,
     "",
     coreConclusionBlock(core, chart),
     "",

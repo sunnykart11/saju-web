@@ -291,6 +291,8 @@ type ChartFacts = {
   dayMaster: { stem: string; element: string };
   elementCount: { wood:number; fire:number; earth:number; metal:number; water:number };
   missingElements: string[]; excessElements: string[];
+  usefulElement: string;              // 부족 오행 우선 쓰임 기운 (코드)
+  gaewoon: { element:string; colors:string[]; directions:string[]; numbers:number[]; season:string }; // usefulElement→색·방향·숫자·계절 상수표. 모든 장은 이 값만
   sinsal: string[];                   // 역마·도화·화개·천을귀인 등 있는 것만
   daewoon: { startAge:number; startYear:number; stem:string; branch:string }[];
   currentDaewoonIndex: number; nextDaewoonDate: string;   // 'YYYY-MM-DD'
@@ -318,9 +320,9 @@ type CoreInsight = {
   oneLine: string;                 // 널 한 문장으로
   keywords: [string,string,string];
   strength: 'strong'|'weak'|'balanced';   // 신강·신약
-  usefulElement: string;           // 용신 오행 (행운색·개운법 기준)
+  usefulElement: string;           // ChartFacts.usefulElement 그대로 (코드 고정)
   yearThemes: { year:number; keyword:string; score:1|2|3|4|5 }[];
-  months: { ym:string; score:1|2|3|4|5; tag:'기회'|'귀인'|'재물'|'연애'|'주의'|'휴식'|'다지기' }[]; // 24개. line은 section에서 씀
+  months: { ym:string; score:1|2|3|4|5; tag:'기회'|'귀인'|'재물'|'연애'|'주의'|'휴식'|'다지기' }[]; // 24개. scoreMonthFortune 결과를 코드가 채움(Haiku가 정하지 않음). line은 section에서 씀
   peakMoneyYm: string; cautionYms: string[];
   questionTiming: string; // 질문/concern 시기 결론 한 줄 — 모든 본문이 따름
   luckyColor: string; luckyNumber: number; luckyDirection: string;

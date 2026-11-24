@@ -43,6 +43,9 @@ export type ReportPollResponse = {
   yearRoles: { review: number; main: number };
   completedJobs: number;
   totalJobs: number;
+  tocReadyCount?: number;
+  tocTotal?: number;
+  missingDisplay?: string[];
   sectionsPublishedAt: string | null;
   core: {
     oneLine: string;
@@ -228,12 +231,17 @@ export function ReportView({
 
   const terminal = data ? isReportTerminal(data) : false;
   const failed = data?.status === "failed" || data?.reportStatus === "failed";
+  const tocAllReady =
+    data?.tocTotal != null &&
+    data.tocTotal > 0 &&
+    (data.tocReadyCount ?? 0) >= data.tocTotal;
   const done =
     data?.status === "sent" ||
     data?.reportStatus === "sent" ||
     (Boolean(data) &&
       data!.totalJobs > 0 &&
       data!.completedJobs >= data!.totalJobs &&
+      (data?.tocTotal == null || tocAllReady) &&
       !failed);
   const late = !terminal && elapsedSec >= 600;
 

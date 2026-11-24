@@ -4,6 +4,7 @@ import { mockSectionMarkdown } from "../src/lib/ai/mock.ts";
 import {
   assembleTocSections,
   findDisplayLeaks,
+  findMissingDisplaySections,
   sectionMarker,
   splitJobMarkdown,
 } from "../src/lib/ai/section-split.ts";
@@ -45,11 +46,40 @@ describe("section-split · 14목차 분할", () => {
     assert.equal(parts.intro.includes("<<<SAJU:"), false);
   });
 
-  it("표식 없는 multi-section은 통째 복제하지 않는다", () => {
+  it("표식 없는 multi-section은 제목 폴백만 쓰고 통째 복제하지 않는다", () => {
     const job = SECTION_JOBS.find((j) => j.jobId === "people_gaewoon")!;
     const parts = splitJobMarkdown(job, "## 인간관계\n본문만");
-    assert.equal(parts.people, "");
+    assert.match(parts.people, /인간관계/);
     assert.equal(parts.gaewoon, "");
+    assert.equal(parts.people.includes("개운"), false);
+  });
+
+  it("단일 장: 표식이 끝에 있거나 엉뚱해도 본문이 비지 않는다", () => {
+    const three = SECTION_JOBS.find((j) => j.jobId === "threeYears")!;
+    const money = SECTION_JOBS.find((j) => j.jobId === "money")!;
+    const body = "## 복기·신년운\n\n".padEnd(200, "본문 ") + "끝.";
+    const atEnd = `${body}\n${sectionMarker("threeYears")}\n`;
+    const wrong = `${sectionMarker("intro")}\n${body}`;
+    assert.match(splitJobMarkdown(three, atEnd).threeYears, /본문/);
+    assert.match(splitJobMarkdown(three, wrong).threeYears, /본문/);
+    assert.match(
+      splitJobMarkdown(money, `${sectionMarker("money")}\n## 재물운\n재물 본문이야.`).money,
+      /재물 본문/,
+    );
+  });
+
+  it("완료된 장이 화면에 하나라도 안 나오면 missingDisplay에 잡힌다", () => {
+    const stored: Record<string, string | undefined> = {
+      threeYears: "## 복기·신년운\n본문",
+      money: "",
+    };
+    const assembled = { threeYears: "## 복기·신년운\n본문" };
+    const missing = findMissingDisplaySections(stored, assembled);
+    assert.ok(!missing.includes("threeYears"));
+    // money 저장이 비면 missing이 아님(미완료). 저장은 있는데 조립만 빈 경우:
+    const stored2 = { money: "## 재물운\n긴 본문".padEnd(100, "가") };
+    const missing2 = findMissingDisplaySections(stored2, {});
+    assert.ok(missing2.includes("money"));
   });
 
   it("mock 11장 → 14목차 모두 비어 있지 않고 중복·작업문구 없음", async () => {
@@ -77,5 +107,8 @@ describe("section-split · 14목차 분할", () => {
     assert.ok(sections.answer.includes("[answer]"));
     assert.ok(sections.futureLetters.includes("[futureLetters]"));
     assert.equal(sections.answer.includes("[futureLetters]"), false);
+
+    const missing = findMissingDisplaySections(stored, sections);
+    assert.deepEqual(missing, [], `completed but not displayed: ${missing.join(",")}`);
   });
 });

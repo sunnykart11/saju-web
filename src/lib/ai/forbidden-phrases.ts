@@ -1,10 +1,10 @@
 /**
  * 본문(📜 근거 줄 제외) 검사용 금지·주의 표현 목록.
  * body_jargon·element_hanja·definitive_* 는 Haiku 1회 교정 후 재검사.
- * score_leak·d_day 는 경고만.
+ * 그 외는 경고만 (또는 교정 실패로 원문 유지).
  */
 
-/** 십신·용신·신살 등 — 근거 줄에만 허용. 본문·소제목 금지 */
+/** 십신·용신·신살·묶음 용어 — 근거 줄에만 허용 */
 export const BODY_JARGON = [
   "십신",
   "용신",
@@ -26,6 +26,11 @@ export const BODY_JARGON = [
   "천을귀인",
   "공망",
   "괴강",
+  "관성",
+  "인성",
+  "재성",
+  "식상",
+  "비겁",
 ] as const;
 
 /** 오행 한자+오행 표기 (巳火, 癸水). 반만 바뀐 庚금 포함. 월 이름(계사월)은 허용 */
@@ -39,12 +44,32 @@ export const SCORE_LEAK = [
   /\b[1-5]\s*점(?!\s*만점)/g,
   /별점\s*[1-5]/g,
   /점수가\s*(?:낮|높)/g,
+  /점수가/g,
+  /점수도/g,
+  /점수는/g,
   /기운\s*점수/g,
   /내부\s*점수/g,
 ];
 
-/** 리포트 본문 D-day 숫자 (미리보기 카드 전용) */
-export const D_DAY_LEAK = [/D-\s*\d+/gi, /디\s*데이/g];
+/** 리포트 본문 D-day·상대 시간 */
+export const D_DAY_LEAK = [
+  /D-\s*\d+/gi,
+  /디\s*데이/g,
+  /오늘이/g,
+  /\d+\s*개월쯤\s*남았/g,
+];
+
+/** 존댓말 어미 (반말 리포트) */
+export const HONORIFIC_LEAK = [/[습옵]니다/g, /세요(?=[.。!?\s]|$)/g, /요\.(?=\s|$)/g];
+
+/** 규칙을 설명하는 메타 문장 */
+export const META_RULE_LEAK = [
+  /로\s*읽어\s*줘/g,
+  /단정할\s*수\s*없어/g,
+  /지도로만\s*써\s*줘/g,
+  /단정하지\s*말고/g,
+  /프롬프트/g,
+];
 
 /** 복기 단정 */
 export const DEFINITIVE_REVIEW = [
@@ -63,6 +88,7 @@ export const DEFINITIVE_FUTURE = [
   /터지는\s*달이야/g,
   /바뀌는\s*달이야/g,
   /맞는\s*달이야/g,
+  /가장\s*좋은\s*달이야/g,
   /끼워져/g,
 ];
 
@@ -72,6 +98,9 @@ export type StyleIssueKind =
   | "score_leak"
   | "d_day"
   | "definitive_review"
-  | "definitive_future";
+  | "definitive_future"
+  | "honorific"
+  | "meta_rule"
+  | "name_overuse";
 
 export type StyleIssue = { kind: StyleIssueKind; match: string; line: number };

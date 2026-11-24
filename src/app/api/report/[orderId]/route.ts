@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { estimateUsd } from "@/lib/ai/pricing";
 import { lengthBudgetStatus } from "@/lib/ai/section-outlines";
-import { assembleTocSections } from "@/lib/ai/section-split";
+import {
+  assembleTocSections,
+  findMissingDisplaySections,
+} from "@/lib/ai/section-split";
 import { SECTION_JOB_COUNT, SECTION_JOBS, sectionStorageKey } from "@/lib/ai/sections";
 import { HAIKU_MODEL, SONNET_MODEL } from "@/lib/ai/types";
 import { SECTION_ORDER, sectionTitle } from "@/lib/saju/preview";
@@ -184,12 +187,14 @@ export async function GET(request: Request, ctx: RouteCtx) {
     }
   }
   const sections = assembleTocSections(storedMd, years.main);
+  const missingDisplay = findMissingDisplaySections(storedMd, sections);
 
   const toc = SECTION_ORDER.map((id) => ({
     id,
     title: sectionTitle(id, years.main),
-    ready: Boolean(sections[id]),
+    ready: Boolean(sections[id]?.trim()),
   }));
+  const tocReadyCount = toc.filter((t) => t.ready).length;
 
   return NextResponse.json({
     orderId,
@@ -198,6 +203,9 @@ export async function GET(request: Request, ctx: RouteCtx) {
     yearRoles: years,
     completedJobs: report?.completedJobs ?? 0,
     totalJobs: SECTION_JOB_COUNT,
+    tocReadyCount,
+    tocTotal: SECTION_ORDER.length,
+    missingDisplay,
     sectionsPublishedAt: report?.sectionsPublishedAt ?? null,
     core: report?.core ?? null,
     chart: report?.chart

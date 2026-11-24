@@ -6,12 +6,23 @@ export type ReportPollStatus = {
   reportStatus: string;
   completedJobs: number;
   totalJobs: number;
+  /** 목차 중 본문이 준비된 수 (없으면 completedJobs만으로 판정 — 구형 응답) */
+  tocReadyCount?: number;
+  tocTotal?: number;
 };
 
-/** 완료(모든 장·sent) 또는 실패면 폴링·타이머를 멈춘다 */
+/** 완료(모든 장 화면 표시·sent) 또는 실패면 폴링·타이머를 멈춘다 */
 export function isReportTerminal(data: ReportPollStatus): boolean {
   if (data.status === "failed" || data.reportStatus === "failed") return true;
   if (data.status === "sent" || data.reportStatus === "sent") return true;
+  // 저장 완료여도 목차 본문이 비어 있으면 계속 폴링
+  if (
+    data.tocTotal != null &&
+    data.tocTotal > 0 &&
+    (data.tocReadyCount ?? 0) < data.tocTotal
+  ) {
+    return false;
+  }
   if (data.totalJobs > 0 && data.completedJobs >= data.totalJobs) return true;
   return false;
 }

@@ -31,11 +31,32 @@ describe("forbidden-phrases 목록", () => {
       re.lastIndex = 0;
       return re.test("점수가 낮다");
     }));
+    for (const phrase of ["점수가", "점수도", "점수는"] as const) {
+      const issues = inspectSectionIssues(`${phrase} 낮아.`);
+      assert.ok(issues.some((i) => i.kind === "score_leak"), phrase);
+    }
     assert.ok(DEFINITIVE_REVIEW.some((re) => re.test("한 해였을 거야")));
     assert.ok(DEFINITIVE_FUTURE.some((re) => re.test("이직할 거야")));
     assert.ok(DEFINITIVE_FUTURE.some((re) => re.test("첫 단추는 여기서 끼워져")));
+    assert.ok(DEFINITIVE_FUTURE.some((re) => re.test("가장 좋은 달이야")));
     const issues = inspectSectionIssues("물길이 바뀌는 날까지 D-412");
     assert.ok(issues.some((i) => i.kind === "d_day"));
+  });
+
+  it("묶음 용어·존댓말·메타 규칙·상대 시간·이름 과다 호칭을 잡는다", () => {
+    for (const term of ["관성", "인성", "재성", "식상", "비겁"] as const) {
+      assert.ok((BODY_JARGON as readonly string[]).includes(term));
+      assert.ok(inspectSectionIssues(`${term}이 들어와.`).some((i) => i.kind === "body_jargon"));
+    }
+    assert.ok(inspectSectionIssues("조심하세요.").some((i) => i.kind === "honorific"));
+    assert.ok(inspectSectionIssues("흐름이 좋습니다.").some((i) => i.kind === "honorific"));
+    assert.ok(inspectSectionIssues("단정할 수 없어.").some((i) => i.kind === "meta_rule"));
+    assert.ok(inspectSectionIssues("오늘이 중요해.").some((i) => i.kind === "d_day"));
+    assert.ok(inspectSectionIssues("3개월쯤 남았어.").some((i) => i.kind === "d_day"));
+    const nameMd = "민준아 들어봐. 민준아 다시. 민준아 세 번.";
+    assert.ok(
+      inspectSectionIssues(nameMd, { name: "민준" }).some((i) => i.kind === "name_overuse"),
+    );
   });
 
 

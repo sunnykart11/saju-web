@@ -34,32 +34,76 @@ export function sanitizeSectionMarkdown(markdown: string): string {
   return stripWorkPhrases(stripSectionMarkers(markdown));
 }
 
+function titleFallbackSplit(
+  job: SectionJob,
+  markdown: string,
+  mainYear: number,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const id of job.sectionIds) out[id] = "";
+  if (job.sectionIds.length === 1) {
+    out[job.sectionIds[0]] = sanitizeSectionMarkdown(markdown);
+    return out;
+  }
+  for (const sid of job.sectionIds) {
+    const title = sectionTitle(sid, mainYear);
+    const re = new RegExp(
+      `^##\\s+${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[\\s\\S]*?(?=^##\\s+|$)`,
+      "m",
+    );
+    const m = markdown.match(re);
+    if (m) out[sid] = sanitizeSectionMarkdown(m[0]);
+  }
+  return out;
+}
+
 /**
- * 표식으로 장 분할. 표식이 없으면 multi는 빈 문자열(폴백으로 통째 복제하지 않음).
- * single-section 잡은 표식 없어도 전체 반환.
+ * 표식으로 장 분할.
+ * - 단일 장: 표식 위치와 무관하게 전체 본문 (끝/엉뚱한 표식으로 빈 화면 나는 버그 방지).
+ * - 다중 장: 표식 우선, 빠진 id는 ## 제목 폴백.
  */
 export function splitJobMarkdown(
   job: SectionJob,
   markdown: string,
+  mainYear = 2027,
 ): Record<string, string> {
+  if (job.sectionIds.length === 1) {
+    return { [job.sectionIds[0]]: sanitizeSectionMarkdown(markdown) };
+  }
+
   const out: Record<string, string> = {};
   for (const id of job.sectionIds) out[id] = "";
 
   const matches = [...markdown.matchAll(SECTION_MARKER_RE)];
   if (matches.length === 0) {
-    if (job.sectionIds.length === 1) {
-      out[job.sectionIds[0]] = sanitizeSectionMarkdown(markdown);
-    }
-    return out;
+    return titleFallbackSplit(job, markdown, mainYear);
   }
 
+  let matched = 0;
   for (let i = 0; i < matches.length; i++) {
     const id = matches[i][1];
     if (!job.sectionIds.includes(id)) continue;
     const start = matches[i].index! + matches[i][0].length;
-    const end = i + 1 < matches.length ? matches[i + 1].index! : markdown.length;
+    // 다음 유효 표식까지 (엉뚱한 표식은 건너뛰지 않고 경계로 씀 — 본문 유실 방지보다 경계 명확)
+    let end = markdown.length;
+    for (let j = i + 1; j < matches.length; j++) {
+      if (job.sectionIds.includes(matches[j][1])) {
+        end = matches[j].index!;
+        break;
+      }
+    }
     out[id] = sanitizeSectionMarkdown(markdown.slice(start, end));
+    matched += 1;
   }
+
+  // 다중 장에서 표식으로 못 나눈 id → 제목 폴백
+  if (matched < job.sectionIds.length) {
+    const fb = titleFallbackSplit(job, markdown, mainYear);
+    for (const id of job.sectionIds) {
+      if (!out[id]?.trim() && fb[id]?.trim()) out[id] = fb[id];
+    }
+  }
+
   return out;
 }
 
@@ -72,7 +116,7 @@ export function assembleTocSections(
   for (const job of SECTION_JOBS) {
     const md = stored[job.jobId];
     if (!md) continue;
-    const parts = splitJobMarkdown(job, md);
+    const parts = splitJobMarkdown(job, md, mainYear);
     for (const id of job.sectionIds) {
       const body = parts[id]?.trim() ?? "";
       if (!body) continue;
@@ -82,6 +126,22 @@ export function assembleTocSections(
     }
   }
   return sections;
+}
+
+/** 저장은 됐는데 화면에 안 나온 장 (완료≠표시) */
+export function findMissingDisplaySections(
+  stored: Record<string, string | undefined>,
+  assembled: Record<string, string>,
+): string[] {
+  const missing: string[] = [];
+  for (const job of SECTION_JOBS) {
+    const md = stored[job.jobId];
+    if (!md?.trim()) continue;
+    for (const id of job.sectionIds) {
+      if (!assembled[id]?.trim()) missing.push(id);
+    }
+  }
+  return missing;
 }
 
 /** 화면용 금지어·작업 문구 잔존 검사 */

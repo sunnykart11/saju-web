@@ -31,7 +31,20 @@ import {
   parseStyleRewriteResponse,
   type StyleRewrite,
 } from "./style-rewrite";
+import { buildFixedCoreMonths } from "../saju/month-scores";
 import { HAIKU_MODEL, SONNET_MODEL, type CoreInsight } from "./types";
+
+/** months·usefulElement·개운은 코드 고정값으로 덮어쓴다 */
+function finalizeCoreInsight(chart: ChartFacts, core: CoreInsight): CoreInsight {
+  return {
+    ...core,
+    usefulElement: chart.usefulElement,
+    months: buildFixedCoreMonths(chart),
+    luckyColor: chart.gaewoon.colors[0] ?? core.luckyColor,
+    luckyNumber: chart.gaewoon.numbers[0] ?? core.luckyNumber,
+    luckyDirection: chart.gaewoon.directions[0] ?? core.luckyDirection,
+  };
+}
 
 const STYLE_REWRITE_MAX_TOKENS = 2048;
 const STYLE_REWRITE_SYSTEM =
@@ -223,7 +236,8 @@ function coreSystemPrompt(): string {
     "",
     "[1단계 CoreInsight 전용]",
     "마크다운이 아니라 CoreInsight JSON만 스키마에 맞게 채워라.",
-    "months는 정확히 24개(복기·신년 × 12개월). 각 항목은 ym·score·tag만 (line 금지).",
+    "months는 프롬프트에 준 FIXED_MONTHS를 그대로 복사 (ym·score·tag만). 임의로 바꾸지 마.",
+    "usefulElement는 CHART.usefulElement를 그대로 써라.",
     "yearThemes는 정확히 2개. keywords는 정확히 3개. questionTiming 한 줄 필수.",
     "설명 문장·코드펜스 금지.",
   ].join("\n");
@@ -258,7 +272,7 @@ export async function generateCore(args: {
 }): Promise<{ core: CoreInsight } & GenerateMeta> {
   const started = Date.now();
   if (isMockAi()) {
-    const core = await mockCoreInsight(args.chart);
+    const core = finalizeCoreInsight(args.chart, await mockCoreInsight(args.chart));
     return {
       core,
       durationMs: Date.now() - started,
@@ -314,7 +328,7 @@ export async function generateCore(args: {
   let validated = parseAndValidateCore(first.text);
   if (validated.ok) {
     return {
-      core: validated.value,
+      core: finalizeCoreInsight(args.chart, validated.value),
       durationMs: Date.now() - started,
       inputTokens: first.usage.inputTokens,
       outputTokens: first.usage.outputTokens,
@@ -384,7 +398,7 @@ export async function generateCore(args: {
   if (validated.ok) {
     const totals = sumTokens(coreCalls);
     return {
-      core: validated.value,
+      core: finalizeCoreInsight(args.chart, validated.value),
       durationMs: Date.now() - started,
       inputTokens: totals.inputTokens,
       outputTokens: totals.outputTokens,
@@ -555,7 +569,10 @@ export async function generateSection(args: {
     }
   }
 
-  const processed = postprocessSection(markdown, args.chart.age, { jobId: args.job.jobId });
+  const processed = postprocessSection(markdown, args.chart.age, {
+    jobId: args.job.jobId,
+    name: args.chart.name,
+  });
   let finalMarkdown = processed.markdown;
   let styleIssues = processed.styleIssues;
   let styleRewrites: StyleRewrite[] = [];
@@ -588,6 +605,7 @@ export async function generateSection(args: {
           styleRewrites = applied.rewrites;
           styleIssues = postprocessSection(finalMarkdown, args.chart.age, {
             jobId: args.job.jobId,
+            name: args.chart.name,
           }).styleIssues;
         }
       } catch (err) {

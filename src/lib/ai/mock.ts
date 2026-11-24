@@ -1,5 +1,6 @@
 import type { ChartFacts } from "../saju/compute";
-import { findLowestEnergyMonth, scoreMonthFortune, sectionTitle } from "../saju/preview";
+import { buildFixedCoreMonths } from "../saju/month-scores";
+import { findLowestEnergyMonth, sectionTitle } from "../saju/preview";
 import { sectionMarker } from "./section-markers";
 import type { SectionJob } from "./sections";
 import type { CoreInsight } from "./types";
@@ -16,14 +17,6 @@ export function mockDelayMs(seed: string): number {
   return 1000 + (h % 2001);
 }
 
-function scoreToTag(score: number): CoreInsight["months"][number]["tag"] {
-  if (score >= 12) return "기회";
-  if (score >= 10) return "재물";
-  if (score >= 8) return "다지기";
-  if (score >= 6) return "휴식";
-  return "주의";
-}
-
 function clampScore(n: number): 1 | 2 | 3 | 4 | 5 {
   return Math.max(1, Math.min(5, Math.round(n))) as 1 | 2 | 3 | 4 | 5;
 }
@@ -31,15 +24,7 @@ function clampScore(n: number): 1 | 2 | 3 | 4 | 5 {
 export async function mockCoreInsight(chart: ChartFacts): Promise<CoreInsight> {
   await sleep(mockDelayMs(`core:${chart.ilju}`));
   const reviewMonth = findLowestEnergyMonth(chart);
-  const months = chart.monthly.map((m) => {
-    const raw = scoreMonthFortune(m.tenGod);
-    const score = clampScore(raw / 3);
-    return {
-      ym: m.ym,
-      score,
-      tag: scoreToTag(raw),
-    };
-  });
+  const months = buildFixedCoreMonths(chart);
 
   const peak = [...months].sort((a, b) => b.score - a.score || a.ym.localeCompare(b.ym))[0];
   const caution = months
@@ -58,7 +43,7 @@ export async function mockCoreInsight(chart: ChartFacts): Promise<CoreInsight> {
         : chart.excessElements.length >= 2
           ? "strong"
           : "balanced",
-    usefulElement: chart.missingElements[0] ?? "토",
+    usefulElement: chart.usefulElement,
     yearThemes: chart.yearly.map((y, i) => ({
       year: y.year,
       keyword: y.tenGod[0],
@@ -68,9 +53,9 @@ export async function mockCoreInsight(chart: ChartFacts): Promise<CoreInsight> {
     peakMoneyYm: peak?.ym ?? months[0]?.ym ?? `${chart.yearRoles.main}-03`,
     cautionYms: caution.slice(0, 4),
     questionTiming: `${chart.concern} 최적 ${chart.yearRoles.main}년 4월 전후, 차선 6~7월, 8월 결정 금지`,
-    luckyColor: "남색",
-    luckyNumber: 7,
-    luckyDirection: "북쪽",
+    luckyColor: chart.gaewoon.colors[0] ?? "남색",
+    luckyNumber: chart.gaewoon.numbers[0] ?? 1,
+    luckyDirection: chart.gaewoon.directions[0] ?? "북쪽",
   };
 }
 
