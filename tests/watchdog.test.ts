@@ -149,6 +149,7 @@ describe("watchdog · retries", () => {
         months: [],
         peakMoneyYm: "2027-03",
         cautionYms: [],
+        questionTiming: "이동 최적 2027년 4월 전후",
         luckyColor: "남색",
         luckyNumber: 7,
         luckyDirection: "북",

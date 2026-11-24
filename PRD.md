@@ -133,16 +133,16 @@ Korean webtoon style portrait of a young female fortune teller in a dark plum ha
 
 **상품 설명**: 타고난 사주팔자와 평생 대운을 분석하고, 지난 1년 복기와 신년운세를 월별로 상세히 풀이한다.
 
-**분량 기준**: 리포트 전체 **약 5만 자 = A4 약 50장** (S5 포함 내역 문구와 동일). 합계 = 분야 7장×4,000자 + 골격 4장×5,000자 = 48,000자. 프롬프트에는 모델 미달분(~30%)을 반영해 5,200/6,500자로 넣는다.
+**분량 기준**: 리포트 전체 **약 5만 자 = A4 약 50장** (S5 포함 내역 문구와 동일). 합계 = 분야 7장×4,000자 + 골격 4장×5,000자 = 48,000자. 프롬프트는 FIELD 5,200 / LONG 8,500. multi-section(intro+letter, people+gaewoon, answer+letters)은 `<<<SAJU:id>>>` 표식으로 14목차에 나눈다.
 
 **Sonnet 호출 11회 · 출력 한도**
 
 | 호출 | 장 | max_tokens(안전선) | 실제 목표 | 프롬프트 목표 |
 | --- | --- | --- | --- | --- |
-| intro_letter | 첫마디 + 마지막 말 | 8,000 | 약 5,000자 | 약 6,500자 |
-| myeongsik | 사주명식풀이 | 8,000 | 약 5,000자 | 약 6,500자 |
-| daewoon | 평생 대운 흐름 | 8,000 | 약 5,000자 | 약 6,500자 |
-| threeYears | 복기·신년운(+두 해 요약) | 8,000 | 약 5,000자 | 약 6,500자 |
+| intro_letter | 첫마디 + 마지막 말 | 8,000 | 약 5,000자 | 약 8,500자 |
+| myeongsik | 사주명식풀이 | 8,000 | 약 5,000자 | 약 8,500자 |
+| daewoon | 평생 대운 흐름 | 8,000 | 약 5,000자 | 약 8,500자 |
+| threeYears | 복기·신년운(+두 해 요약) | 8,000 | 약 5,000자 | 약 8,500자 |
 | money · career · love · marriage · health · people_gaewoon · answer_futureLetters | 각 분야 | 6,000 | 약 4,000자 | 약 5,200자 |
 
 화면 목차 제목: intro, myeongsik, daewoon, **복기·신년운**, money, career, love, marriage, health, people, gaewoon, answer, futureLetters, letter. `max_tokens`는 분량 조절용이 아니라 안전선이다. 잘리면 처음부터 재시도하지 않고 **이어쓰기 1회**(500자 안 마무리)만 하며, 그래도 실패하면 그 장만 실패 처리한다.
@@ -321,7 +321,9 @@ type CoreInsight = {
   usefulElement: string;           // 용신 오행 (행운색·개운법 기준)
   yearThemes: { year:number; keyword:string; score:1|2|3|4|5 }[];
   months: { ym:string; score:1|2|3|4|5; tag:'기회'|'귀인'|'재물'|'연애'|'주의'|'휴식'|'다지기' }[]; // 24개. line은 section에서 씀
-  peakMoneyYm: string; cautionYms: string[]; luckyColor: string; luckyNumber: number; luckyDirection: string;
+  peakMoneyYm: string; cautionYms: string[];
+  questionTiming: string; // 질문/concern 시기 결론 한 줄 — 모든 본문이 따름
+  luckyColor: string; luckyNumber: number; luckyDirection: string;
 };
 ```
 
@@ -450,7 +452,7 @@ export function getReportYears(at: Date): ReportYears {
 
 **후처리** (`postprocess.ts` + `style-rewrite.ts` + `forbidden-phrases.ts`): 나이·금지어 치환 후 본문(근거 줄 제외)을 검사한다. 교정 대상 경고가 있으면 해당 문장(+앞뒤 1문장 문맥)만 Haiku로 1번 고쳐 쓰고 다시 검사한다. 그래도 남거나 교정 실패면 경고만. 교정 전후·토큰·비용은 `/dev/report`·usage ledger에 포함한다.
 
-**프롬프트 분량**: 실제 목표 4,000/5,000자(경고 ±20%). 모델이 목표의 70~80%만 쓰는 경향이 있어 프롬프트에는 약 5,200/6,500자로 상향해 넣는다. `max_tokens` 안전선은 6,000/8,000 유지.
+**프롬프트 분량**: 실제 목표 4,000/5,000자(경고 ±20%). 프롬프트는 FIELD 5,200 / LONG 8,500. `max_tokens` 안전선은 6,000/8,000 유지.
 
 **질문 장(answer) 추가 규칙**: 질문을 그대로 인용한 뒤 ① 직답 한 문장 ② 명식 근거 ③ 시기(월 단위) ④ 지금 당장 할 한 가지 순서로 답한다. 질문이 비었으면 concern 기준으로 "네가 진짜 묻고 싶었던 건 이거지?"로 시작한다.
 

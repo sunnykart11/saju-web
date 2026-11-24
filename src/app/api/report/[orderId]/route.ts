@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { lengthBudgetStatus } from "@/lib/ai/section-outlines";
 import { estimateUsd } from "@/lib/ai/pricing";
+import { lengthBudgetStatus } from "@/lib/ai/section-outlines";
+import { assembleTocSections } from "@/lib/ai/section-split";
 import { SECTION_JOB_COUNT, SECTION_JOBS, sectionStorageKey } from "@/lib/ai/sections";
 import { HAIKU_MODEL, SONNET_MODEL } from "@/lib/ai/types";
 import { SECTION_ORDER, sectionTitle } from "@/lib/saju/preview";
@@ -176,27 +177,13 @@ export async function GET(request: Request, ctx: RouteCtx) {
     }
   }
 
-  const sections: Record<string, string> = {};
+  const storedMd: Record<string, string | undefined> = {};
   if (report) {
     for (const job of SECTION_JOBS) {
-      const key = sectionStorageKey(job);
-      const md = report.sections[key]?.markdown;
-      if (!md) continue;
-      if (job.sectionIds.length === 1) {
-        sections[job.sectionIds[0]] = md;
-      } else {
-        for (const sid of job.sectionIds) {
-          const title = sectionTitle(sid, years.main);
-          const re = new RegExp(`^##\\s+${escapeReg(title)}[\\s\\S]*?(?=^##\\s+|$)`, "m");
-          const m = md.match(re);
-          if (m) sections[sid] = m[0].trim();
-        }
-        for (const sid of job.sectionIds) {
-          if (!sections[sid]) sections[sid] = md;
-        }
-      }
+      storedMd[sectionStorageKey(job)] = report.sections[sectionStorageKey(job)]?.markdown;
     }
   }
+  const sections = assembleTocSections(storedMd, years.main);
 
   const toc = SECTION_ORDER.map((id) => ({
     id,
@@ -238,6 +225,3 @@ export async function GET(request: Request, ctx: RouteCtx) {
   });
 }
 
-function escapeReg(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}

@@ -1,6 +1,7 @@
 /**
  * 문장 규칙 위반 문장만 Haiku로 1회 교정.
- * 📜 근거 줄·score_leak은 교정 대상에서 제외.
+ * 📜 근거 줄·score_leak·d_day는 교정 대상에서 제외.
+ * 교정 결과는 반드시 1문장. 문장 수가 늘거나 다음 문장을 끌어오면 폐기.
  */
 import {
   BODY_JARGON,
@@ -41,7 +42,7 @@ export function collectCorrectableSentences(markdown: string): CorrectableSenten
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const lineStart = offset;
-    const sep = i < lines.length - 1 ? 1 : 0; // \n
+    const sep = i < lines.length - 1 ? 1 : 0;
     offset += line.length + sep;
 
     if (EVIDENCE_LINE.test(line) || HEADING_LINE.test(line) || !line.trim()) continue;
@@ -80,7 +81,7 @@ export function collectCorrectableSentences(markdown: string): CorrectableSenten
   return flagged;
 }
 
-function splitSentences(line: string): string[] {
+export function splitSentences(line: string): string[] {
   const parts: string[] = [];
   const re = /[^.!?。…]+(?:[.!?。…]+|$)/g;
   let m: RegExpExecArray | null;
@@ -91,6 +92,31 @@ function splitSentences(line: string): string[] {
   }
   if (last < line.length) parts.push(line.slice(last));
   return parts.length > 0 ? parts : [line];
+}
+
+export function countSentences(text: string): number {
+  return splitSentences(text)
+    .map((s) => s.trim())
+    .filter(Boolean).length;
+}
+
+function sharesLongSubstring(haystack: string, needle: string, minLen = 12): boolean {
+  const n = needle.trim();
+  if (n.length < minLen) return false;
+  for (let i = 0; i <= n.length - minLen; i++) {
+    if (haystack.includes(n.slice(i, i + minLen))) return true;
+  }
+  return false;
+}
+
+/** 1문장 유지 · 다음 문장 끌어오기 금지 · 과도한 길이 증가 금지 */
+export function isAcceptableRewrite(before: string, after: string, next = ""): boolean {
+  const trimmed = after.trim();
+  if (!trimmed || trimmed === before.trim()) return false;
+  if (countSentences(trimmed) !== 1) return false;
+  if (trimmed.length > Math.max(before.length * 2.5, before.length + 40)) return false;
+  if (next && sharesLongSubstring(trimmed, next)) return false;
+  return true;
 }
 
 export function sentenceHasCorrectableIssue(text: string): boolean {
@@ -121,15 +147,17 @@ export function buildStyleRewriteUserPrompt(sentences: CorrectableSentence[]): s
     return lines.join("\n");
   });
   return [
-    "아래 문장만 문장 규칙에 맞게 고쳐라. 의미·말투·길이는 유지하고 위반만 고쳐.",
+    "아래 문장만 문장 규칙에 맞게 고쳐라. 의미·말투는 유지하고 위반만 고쳐.",
+    "중요: 각 id마다 고친 결과는 정확히 한 문장이어야 한다. 문장을 둘로 나누거나, 뒤 문장 내용을 끌어오지 마.",
+    "원문과 고친 문을 나란히 쓰지 마. 고친 문장 하나만 text에 넣어.",
     "",
     "규칙:",
-    "- 십신·용신·원국·비견·겁재·식신·상관·편재·정재·편관·정관·편인·정인 등 전문 용어 → 쉬운 말로.",
-    "- 오행 한자 표기(예: 巳火, 癸水) 금지. 월 이름(계사월)은 그대로 둬도 됨.",
+    "- 십신·용신·원국·일간·신살(화개·역마·도화 등) 전문 용어 → 쉬운 말로.",
+    "- 오행 한자·반만 바뀐 표기 금지. 예: 庚金/庚금 → 경금(큰 쇠), 巳火 → 사화(불). 한자만 남기지 마.",
     '- 복기 단정("~였을 거야" 등) → "~였을 수 있어" / "~했을 수도 있어".',
     '- 미래 단정("~할 거야", "~하는 달이야" 등) → "~하기 좋은 달이야" / "~흐름이 강해" / "~하기 쉬워".',
     "",
-    "응답은 JSON만: {\"fixes\":[{\"id\":0,\"text\":\"고친 문장\"}, ...]}",
+    "응답은 JSON만: {\"fixes\":[{\"id\":0,\"text\":\"고친 한 문장\"}, ...]}",
     "대상 문장마다 정확히 하나. 마크다운·설명 금지.",
     "",
     ...blocks,
@@ -170,7 +198,7 @@ export function parseStyleRewriteResponse(
   return map;
 }
 
-/** 뒤에서부터 치환해 오프셋 유지 */
+/** 뒤에서부터 치환. 1문장 검증 실패 시 해당 교정은 버림. */
 export function applySentenceRewrites(
   markdown: string,
   sentences: CorrectableSentence[],
@@ -182,6 +210,7 @@ export function applySentenceRewrites(
   for (const s of ordered) {
     const after = fixes.get(s.id);
     if (!after || after === s.text) continue;
+    if (!isAcceptableRewrite(s.text, after, s.next)) continue;
     if (text.slice(s.start, s.end) !== s.text) continue;
     text = text.slice(0, s.start) + after + text.slice(s.end);
     rewrites.push({ before: s.text, after });

@@ -17,19 +17,20 @@ import {
 } from "../src/lib/ai/sections.ts";
 
 describe("section outlines · 글자 목표 · thinking", () => {
-  it("실제 목표 합 ≈ 5만 자 · 프롬프트는 30% 상향", () => {
+  it("실제 목표 합 ≈ 5만 자 · LONG 프롬프트 8500 · FIELD 5200", () => {
     let sum = 0;
     for (const job of SECTION_JOBS) {
       sum += job.targetChars;
       const o = SECTION_OUTLINES[job.jobId];
       assert.equal(job.targetChars, o.targetChars);
-      assert.equal(o.targetCharsMin, o.items.reduce((s, i) => s + i.minChars, 0));
-      assert.equal(o.targetCharsMax, o.items.reduce((s, i) => s + i.maxChars, 0));
-      if (job.targetChars === 5000) assert.equal(o.promptChars, 6500);
+      if (job.targetChars === 5000) assert.equal(o.promptChars, 8500);
       else assert.equal(o.promptChars, 5200);
       const prompt = formatOutlineForPrompt(o);
       assert.match(prompt, new RegExp(`약 ${o.promptChars}자`));
-      assert.doesNotMatch(prompt, new RegExp(`약 ${o.targetChars}자 \\(`));
+      assert.doesNotMatch(prompt, /\(약\s*\d+\s*자\)/);
+      for (const it of o.items) {
+        assert.doesNotMatch(it.heading, /본문|직답·근거|약\s*\d+\s*자|~\d+자/);
+      }
     }
     assert.equal(sum, 7 * 4000 + 4 * 5000);
   });

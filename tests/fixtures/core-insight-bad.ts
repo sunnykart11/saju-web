@@ -16,6 +16,7 @@ export const CORE_WITH_PROSE = `
   "months": [],
   "peakMoneyYm": "2027-03",
   "cautionYms": ["2026-11"],
+  "questionTiming": "이동 최적 2027년 4월 전후, 차선 6~7월, 8월 결정 금지",
   "luckyColor": "남색",
   "luckyNumber": 7,
   "luckyDirection": "북쪽"
@@ -72,6 +73,7 @@ export const CORE_VALID = JSON.stringify({
   months: buildValidMonths(),
   peakMoneyYm: "2027-03",
   cautionYms: ["2026-11", "2027-08"],
+  questionTiming: "이동 최적 2027년 4월 전후, 차선 6~7월, 8월 결정 금지",
   luckyColor: "남색",
   luckyNumber: 7,
   luckyDirection: "북쪽",

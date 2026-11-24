@@ -50,7 +50,7 @@ describe("대운 교체 나이·D-day", () => {
     const chart = computeChart(base);
     const age = getLastDaewoonChangeAge(chart);
     const preview = buildPreview(chart, getIljuProfile(chart.ilju));
-    assert.equal(preview.open.pastHitLine, `네가 ${age}살 무렵, 삶의 판이 한 번 크게 바뀌었을 거야.`);
+    assert.equal(preview.open.pastHitLine, `네가 ${age}살 무렵, 삶의 판이 한 번 크게 바뀌었을 수 있어.`);
   });
 });
 

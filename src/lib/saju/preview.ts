@@ -36,7 +36,7 @@ export type TenGodName = keyof typeof YEAR_TEN_GOD_THEMES;
 export const REVIEW_TEASER_TEMPLATE =
   "{review}년 ○월 무렵은 네 기운이 한 해 중 가장 낮게 가라앉는 달이었어. 그때 유난히 지치고 예민했다면, 네 탓만은 아니었어.";
 
-const PAST_HIT_TEMPLATE = "네가 {age}살 무렵, 삶의 판이 한 번 크게 바뀌었을 거야.";
+const PAST_HIT_TEMPLATE = "네가 {age}살 무렵, 삶의 판이 한 번 크게 바뀌었을 수 있어.";
 
 const LOCK_BLUR_LINES = [
   "이 구간에 자세한 풀이가 이어진다.",

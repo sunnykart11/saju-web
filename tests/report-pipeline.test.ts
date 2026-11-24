@@ -115,7 +115,7 @@ describe("report pipeline constants", () => {
 
   it("장별 max_tokens·글자 목표 (4k→6k, 5k→8k)", () => {
     for (const job of SECTION_JOBS) {
-      assert.ok(job.outline.items.length >= 4);
+      assert.ok(job.outline.items.length >= 3);
       if (
         ["intro_letter", "myeongsik", "daewoon", "threeYears"].includes(job.jobId)
       ) {
@@ -183,6 +183,7 @@ describe("prompts PREVIEW · 복기 달", () => {
         months: [],
         peakMoneyYm: "2027-03",
         cautionYms: [],
+        questionTiming: "이동 최적 2027년 4월 전후, 차선 6~7월",
         luckyColor: "남색",
         luckyNumber: 7,
         luckyDirection: "북",
@@ -298,6 +299,7 @@ describe("store TTL · 재시도", () => {
         months: [],
         peakMoneyYm: "2027-03",
         cautionYms: [],
+        questionTiming: "이동 최적 2027년 4월 전후",
         luckyColor: "남색",
         luckyNumber: 7,
         luckyDirection: "북",

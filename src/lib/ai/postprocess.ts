@@ -1,5 +1,6 @@
 import {
   BODY_JARGON,
+  D_DAY_LEAK,
   DEFINITIVE_FUTURE,
   DEFINITIVE_REVIEW,
   ELEMENT_HANJA,
@@ -47,6 +48,13 @@ export function inspectSectionIssues(markdown: string): StyleIssue[] {
       let m: RegExpExecArray | null;
       while ((m = re.exec(line)) !== null) {
         issues.push({ kind: "score_leak", match: m[0], line: lineNo });
+      }
+    }
+    for (const re of D_DAY_LEAK) {
+      re.lastIndex = 0;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(line)) !== null) {
+        issues.push({ kind: "d_day", match: m[0], line: lineNo });
       }
     }
     for (const re of DEFINITIVE_REVIEW) {

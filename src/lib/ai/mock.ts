@@ -1,5 +1,6 @@
 import type { ChartFacts } from "../saju/compute";
 import { findLowestEnergyMonth, scoreMonthFortune, sectionTitle } from "../saju/preview";
+import { sectionMarker } from "./section-markers";
 import type { SectionJob } from "./sections";
 import type { CoreInsight } from "./types";
 
@@ -66,25 +67,28 @@ export async function mockCoreInsight(chart: ChartFacts): Promise<CoreInsight> {
     months,
     peakMoneyYm: peak?.ym ?? months[0]?.ym ?? `${chart.yearRoles.main}-03`,
     cautionYms: caution.slice(0, 4),
+    questionTiming: `${chart.concern} 최적 ${chart.yearRoles.main}년 4월 전후, 차선 6~7월, 8월 결정 금지`,
     luckyColor: "남색",
     luckyNumber: 7,
     luckyDirection: "북쪽",
   };
 }
 
-function fakeBody(title: string, chart: ChartFacts, lines: number): string {
+function fakeBody(title: string, chart: ChartFacts, lines: number, unique: string): string {
   const bits = [
     `**${chart.name}, ${chart.concern} 얘기부터 할게.**`,
     "",
-    `${chart.ilju} 일주, 일간 ${chart.dayMaster.stem}(${chart.dayMaster.element}). 겉으로는 담담해 보여도 속으로는 계산이 많은 편이야.`,
+    `${chart.ilju} 일주, 네 중심 글자는 ${chart.dayMaster.stem}(${chart.dayMaster.element}). 겉으로는 담담해 보여도 속으로는 계산이 많은 편이야.`,
     "",
     `📜 근거: 일간 ${chart.dayMaster.stem}, 월주 ${chart.pillars.month.stem}${chart.pillars.month.branch}`,
     "",
-    `시제는 CHART.tense만 따라. yearRoles는 복기 ${chart.yearRoles.review} / 신년 ${chart.yearRoles.main}.`,
+    `시제는 CHART.tense만 따라. yearRoles는 복기 ${chart.yearRoles.review} / 신년 ${chart.yearRoles.main}. [${unique}]`,
     "",
   ];
   for (let i = 0; i < lines; i++) {
-    bits.push(`${i + 1}. ${title} 가짜 본문 문단 — MOCK_AI 모드. 미리보기와 모순되지 않게 적어 둔 자리야.`);
+    bits.push(
+      `${i + 1}. ${title} 가짜 본문 문단(${unique}) — MOCK_AI 모드. 미리보기와 모순되지 않게 적어 둔 자리야.`,
+    );
     bits.push("");
   }
   bits.push("✅ 아씨의 한마디: 조급해하지 말고, 네 템포로 한 가지만 골라 실행해라.");
@@ -105,7 +109,7 @@ export async function mockSectionMarkdown(
     parts.push("");
     parts.push(`**${chart.yearRoles.review}년 복기 — ${month}월이 가장 기운이 낮았을 수 있어.**`);
     parts.push("");
-    parts.push(fakeBody(`${chart.yearRoles.review} 복기·${chart.yearRoles.main} 신년`, chart, 8));
+    parts.push(fakeBody(`${chart.yearRoles.review} 복기·${chart.yearRoles.main} 신년`, chart, 8, job.jobId));
     parts.push("");
     parts.push("### 두 해 한눈에");
     parts.push("");
@@ -115,9 +119,10 @@ export async function mockSectionMarkdown(
   } else {
     for (const id of job.sectionIds) {
       const title = sectionTitle(id, chart.yearRoles.main);
+      if (job.sectionIds.length > 1) parts.push(sectionMarker(id));
       parts.push(`## ${title}`);
       parts.push("");
-      parts.push(fakeBody(title, chart, 6));
+      parts.push(fakeBody(title, chart, 6, id));
       parts.push("");
     }
   }

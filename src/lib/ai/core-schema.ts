@@ -13,6 +13,7 @@ export const CORE_INSIGHT_JSON_SCHEMA = {
     "months",
     "peakMoneyYm",
     "cautionYms",
+    "questionTiming",
     "luckyColor",
     "luckyNumber",
     "luckyDirection",
@@ -71,6 +72,11 @@ export const CORE_INSIGHT_JSON_SCHEMA = {
       type: "array",
       items: { type: "string" },
       description: "주의 달 YYYY-MM 목록 (최대 6)",
+    },
+    questionTiming: {
+      type: "string",
+      description:
+        "사용자 질문(없으면 concern)에 대한 시기 결론 한 줄. 예: 이동 최적 2027년 4월 전후, 차선 6~7월, 8월 결정 금지. 모든 본문이 이 결론을 그대로 따른다.",
     },
     luckyColor: { type: "string" },
     luckyNumber: { type: "integer" },
@@ -181,6 +187,11 @@ export function validateCoreInsight(raw: unknown): {
       }
     });
   }
+  if (typeof o.questionTiming !== "string" || !o.questionTiming.trim()) {
+    issues.push({ path: "questionTiming", reason: "required non-empty string" });
+  } else if (o.questionTiming.length > 200) {
+    issues.push({ path: "questionTiming", reason: "too long (>200)" });
+  }
   if (typeof o.luckyColor !== "string" || !o.luckyColor.trim()) {
     issues.push({ path: "luckyColor", reason: "required string" });
   }
@@ -208,6 +219,7 @@ export function validateCoreInsight(raw: unknown): {
       })),
       peakMoneyYm: o.peakMoneyYm as string,
       cautionYms: o.cautionYms as string[],
+      questionTiming: (o.questionTiming as string).trim(),
       luckyColor: o.luckyColor as string,
       luckyNumber: o.luckyNumber as number,
       luckyDirection: o.luckyDirection as string,

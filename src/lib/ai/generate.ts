@@ -224,7 +224,7 @@ function coreSystemPrompt(): string {
     "[1단계 CoreInsight 전용]",
     "마크다운이 아니라 CoreInsight JSON만 스키마에 맞게 채워라.",
     "months는 정확히 24개(복기·신년 × 12개월). 각 항목은 ym·score·tag만 (line 금지).",
-    "yearThemes는 정확히 2개. keywords는 정확히 3개.",
+    "yearThemes는 정확히 2개. keywords는 정확히 3개. questionTiming 한 줄 필수.",
     "설명 문장·코드펜스 금지.",
   ].join("\n");
 }
@@ -344,7 +344,7 @@ export async function generateCore(args: {
     "이전 출력(참고):",
     redactForLog(first.text.slice(0, 6000), secrets),
     "",
-    "규칙: months 24개(ym·score·tag만, line 금지), yearThemes 2, keywords 3.",
+    "규칙: months 24개(ym·score·tag만, line 금지), yearThemes 2, keywords 3, questionTiming 필수.",
   ].join("\n");
 
   const second = await anthropicMessages({

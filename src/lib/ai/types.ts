@@ -12,6 +12,12 @@ export type CoreInsight = {
   }[];
   peakMoneyYm: string;
   cautionYms: string[];
+  /**
+   * 사용자 질문(또는 concern)에 대한 시기 결론 한 줄.
+   * 모든 본문 장이 이 문장을 그대로 따른다.
+   * 예: "이동 최적 2027년 4월 전후, 차선 6~7월, 8월 결정 금지"
+   */
+  questionTiming: string;
   luckyColor: string;
   luckyNumber: number;
   luckyDirection: string;

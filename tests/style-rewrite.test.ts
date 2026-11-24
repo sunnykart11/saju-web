@@ -5,6 +5,7 @@ import {
   applySentenceRewrites,
   buildStyleRewriteUserPrompt,
   collectCorrectableSentences,
+  isAcceptableRewrite,
   parseStyleRewriteResponse,
   sentenceHasCorrectableIssue,
 } from "../src/lib/ai/style-rewrite.ts";
@@ -66,4 +67,26 @@ describe("style-rewrite", () => {
     );
     assert.equal(map.get(1), "고친 문장이야.");
   });
+
+  it("문장이 늘거나 다음 문장을 끌어오면 교정을 버린다", () => {
+    const before = "시련이 유독 많았을 거야.";
+    const badDup = "시련이 유독 많았을 수도 있어. 시련이 유독 많았을 거야.";
+    const next = "그래도 너는 버텼어.";
+    assert.equal(isAcceptableRewrite(before, badDup, next), false);
+    assert.equal(
+      isAcceptableRewrite(before, "시련이 유독 많았을 수도 있어. 그래도 너는 버텼어.", next),
+      false,
+    );
+    assert.equal(isAcceptableRewrite(before, "시련이 유독 많았을 수도 있어.", next), true);
+
+    const md = before;
+    const sentences = collectCorrectableSentences(md);
+    const { rewrites } = applySentenceRewrites(
+      md,
+      sentences,
+      new Map([[0, badDup]]),
+    );
+    assert.equal(rewrites.length, 0);
+  });
 });
+
