@@ -126,10 +126,13 @@ export async function handleSection(
   });
 
   const job = await getJob(orderId);
-  if (!job) throw new Error("job missing");
+  // 발송 후 job이 지워져도 chart/core만 있으면 개발 재생성 가능
+  if (!job && !(existing?.core && existing?.chart)) {
+    throw new Error("job missing");
+  }
 
   // 의도적 1회 실패 → QStash 재시도 검증용
-  if (job.failOnceJobId && job.failOnceJobId === jobId) {
+  if (job?.failOnceJobId && job.failOnceJobId === jobId) {
     const r = getRedis();
     const flagKey = `${FAIL_ONCE_PREFIX}${orderId}:${jobId}`;
     const seen = await r.get<string>(flagKey);
@@ -166,7 +169,7 @@ export async function handleSection(
       chart: report.chart,
       core: report.core,
       ilju,
-      previewText: job.previewText,
+      previewText: job?.previewText ?? "",
       job: sectionJob,
     });
 
@@ -224,7 +227,9 @@ export async function handleSection(
       continued,
     );
 
-    if (next.completedJobs >= SECTION_JOB_COUNT) {
+    const order = await getOrder(orderId);
+    // 이미 보낸 주문의 개발 재생성에서는 send를 다시 돌리지 않는다
+    if (next.completedJobs >= SECTION_JOB_COUNT && order?.status !== "sent") {
       await enqueueSend(orderId);
     }
     return { ok: true };

@@ -43,4 +43,37 @@ describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
     assert.match(markdown, /인연/);
     assert.match(markdown, /가능성이 크다/);
   });
+
+  it("점수만 보면·점수로 치면도 점수 누출로 잡는다", () => {
+    for (const phrase of ["점수만 보면", "점수로 치면", "점수가 낮다"] as const) {
+      const issues = inspectSectionIssues(`${phrase} 괜찮아.`);
+      assert.ok(issues.some((i) => i.kind === "score_leak" && i.match.includes("점수")), phrase);
+    }
+  });
+
+  it("내부 필드명·기회 태그를 잡는다", () => {
+    const raw = "elementCount를 보면 CHART와 CoreInsight, 기회 태그가 보여.";
+    const issues = inspectSectionIssues(raw);
+    assert.ok(issues.some((i) => i.kind === "internal_name" && i.match === "elementCount"));
+    assert.ok(issues.some((i) => i.kind === "internal_name" && i.match === "CHART"));
+    assert.ok(issues.some((i) => i.kind === "internal_name" && i.match === "CoreInsight"));
+    assert.ok(issues.some((i) => i.kind === "internal_name" && /기회/.test(i.match)));
+  });
+
+  it("대운이 갑으로 바뀌 — 다음 대운이 乙酉면 mismatch", () => {
+    const daewoon = [
+      { stem: "甲", branch: "申" },
+      { stem: "乙", branch: "酉" },
+    ];
+    const issues = inspectSectionIssues("대운이 갑으로 바뀌어 숨통이 트여.", {
+      daewoon,
+      currentDaewoonIndex: 0,
+    });
+    assert.ok(issues.some((i) => i.kind === "daewoon_mismatch"));
+    const ok = inspectSectionIssues("대운이 을로 바뀌어 숨통이 트여.", {
+      daewoon,
+      currentDaewoonIndex: 0,
+    });
+    assert.equal(ok.some((i) => i.kind === "daewoon_mismatch"), false);
+  });
 });

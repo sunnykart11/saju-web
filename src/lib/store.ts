@@ -522,6 +522,37 @@ export async function setReportSection(
   };
 }
 
+/**
+ * 개발용: 한 장만 지우고 다시 생성할 수 있게 한다.
+ * sec 키 삭제 + done 카운터 감소. 메타 status는 sections_done이어도 core_done으로 되돌린다.
+ */
+export async function clearReportSection(
+  orderId: string,
+  storageKey: string,
+  jobId: string,
+): Promise<boolean> {
+  const redis = getRedis();
+  const secKey = reportSecKey(orderId, storageKey);
+  const existed = await redis.get<SectionResult>(secKey);
+  if (!existed) return false;
+  await redis.del(secKey);
+  const doneRaw = await redis.get<number | string>(reportDoneKey(orderId));
+  const done = Math.max(0, Number(doneRaw ?? 1) - 1);
+  await redis.set(reportDoneKey(orderId), done, { ex: JOB_TTL_SECONDS });
+
+  const report = await getReport(orderId);
+  if (report) {
+    const progress = { ...report.sectionProgress };
+    delete progress[jobId];
+    const meta = metaFromReport(report, {
+      status: report.core ? "core_done" : "pending",
+      sectionProgress: progress,
+    });
+    await saveReportMeta(meta, JOB_TTL_SECONDS);
+  }
+  return true;
+}
+
 /** 발송 후: job 삭제, report TTL을 1시간으로 축소, status=sent */
 export async function markSent(orderId: string, knownSectionKeys: string[] = []): Promise<void> {
   await deleteJob(orderId);

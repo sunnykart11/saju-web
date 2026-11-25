@@ -29,9 +29,9 @@ describe("forbidden-phrases 목록", () => {
     assert.ok(SCORE_LEAK.length >= 1);
     assert.ok(SCORE_LEAK.some((re) => {
       re.lastIndex = 0;
-      return re.test("점수가 낮다");
+      return re.test("점수만 보면");
     }));
-    for (const phrase of ["점수가", "점수도", "점수는"] as const) {
+    for (const phrase of ["점수가", "점수도", "점수는", "점수만 보면", "점수로 치면"] as const) {
       const issues = inspectSectionIssues(`${phrase} 낮아.`);
       assert.ok(issues.some((i) => i.kind === "score_leak"), phrase);
     }

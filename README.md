@@ -21,6 +21,7 @@ PRD 7-6 목록은 `.env.example`을 본다. 실제 값은 `.env.local`에만 넣
 | 변수 | 설명 |
 | --- | --- |
 | `MOCK_AI=1` | Anthropic을 호출하지 않고 장별 가짜 본문(1~3초 지연) |
+| `DEV_SECTION_MODEL` | 개발에서만 본문 장 모델 덮어쓰기 (`claude-haiku-5-5`). 기본·운영은 Sonnet |
 | `QSTASH_DEV=true` | Upstash QStash 로컬 개발 서버 자동 기동 |
 | `NEXT_PUBLIC_SITE_URL` | QStash가 콜백할 앱 URL (예: `http://127.0.0.1:3000`) |
 | `REPORT_AS_OF` | 개발에서만: 승인 시각 대신 쓸 ISO 시각 |

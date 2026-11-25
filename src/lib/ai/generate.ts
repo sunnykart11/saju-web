@@ -34,6 +34,26 @@ import {
 import { buildFixedCoreMonths } from "../saju/month-scores";
 import { HAIKU_MODEL, SONNET_MODEL, type CoreInsight } from "./types";
 
+/**
+ * 본문 장 모델.
+ * 기본·운영: PRD Sonnet. 개발에서만 DEV_SECTION_MODEL=claude-haiku-5-5(또는 haiku)로 Haiku 가능.
+ * production에서는 환경변수를 무시한다.
+ */
+export function resolveSectionModel(opts?: {
+  nodeEnv?: string;
+  devSectionModel?: string;
+}): typeof HAIKU_MODEL | typeof SONNET_MODEL {
+  const nodeEnv = opts?.nodeEnv ?? process.env.NODE_ENV;
+  if (nodeEnv === "production") return SONNET_MODEL;
+  const raw = (opts?.devSectionModel ?? process.env.DEV_SECTION_MODEL ?? "")
+    .trim()
+    .toLowerCase();
+  if (raw === HAIKU_MODEL || raw === "haiku" || raw === "claude-haiku-5-5") {
+    return HAIKU_MODEL;
+  }
+  return SONNET_MODEL;
+}
+
 /** months·usefulElement·개운은 코드 고정값으로 덮어쓴다 */
 function finalizeCoreInsight(chart: ChartFacts, core: CoreInsight): CoreInsight {
   return {
@@ -475,13 +495,15 @@ export async function generateSection(args: {
   let rawCharCount = 0;
   let contentBlockCounts: Record<string, number> = {};
 
+  const sectionModel = resolveSectionModel();
+
   if (isMockAi()) {
     markdown = await mockSectionMarkdown(args.chart, args.job);
     rawCharCount = markdown.length;
   } else {
     const user = buildSectionUserPrompt(args);
     const result = await anthropicMessages({
-      model: SONNET_MODEL,
+      model: sectionModel,
       system: SYSTEM_PROMPT,
       messages: [{ role: "user", content: user }],
       maxTokens: sectionMaxTokens(args.job),
@@ -489,7 +511,7 @@ export async function generateSection(args: {
     });
     calls.push({
       phase: "primary",
-      model: SONNET_MODEL,
+      model: sectionModel,
       inputTokens: result.usage.inputTokens,
       outputTokens: result.usage.outputTokens,
       stopReason: result.stopReason,
@@ -501,6 +523,7 @@ export async function generateSection(args: {
     if (isDevLog()) {
       console.log("section response blocks", {
         jobId: args.job.jobId,
+        model: sectionModel,
         phase: "primary",
         content_block_types: result.contentBlockTypes,
         content_block_counts: result.contentBlockCounts,
@@ -523,7 +546,7 @@ export async function generateSection(args: {
     if (result.stopReason === "max_tokens") {
       // 처음부터 재시도하지 않고, 잘린 본문을 이어 받아 1회만 마무리
       const cont = await anthropicMessages({
-        model: SONNET_MODEL,
+        model: sectionModel,
         system: SYSTEM_PROMPT,
         messages: [
           { role: "user", content: user },
@@ -535,7 +558,7 @@ export async function generateSection(args: {
       });
       calls.push({
         phase: "continue",
-        model: SONNET_MODEL,
+        model: sectionModel,
         inputTokens: cont.usage.inputTokens,
         outputTokens: cont.usage.outputTokens,
         stopReason: cont.stopReason,
@@ -569,10 +592,13 @@ export async function generateSection(args: {
     }
   }
 
-  const processed = postprocessSection(markdown, args.chart.age, {
+  const styleOpts = {
     jobId: args.job.jobId,
     name: args.chart.name,
-  });
+    daewoon: args.chart.daewoon,
+    currentDaewoonIndex: args.chart.currentDaewoonIndex,
+  };
+  const processed = postprocessSection(markdown, args.chart.age, styleOpts);
   let finalMarkdown = processed.markdown;
   let styleIssues = processed.styleIssues;
   let styleRewrites: StyleRewrite[] = [];
@@ -603,10 +629,7 @@ export async function generateSection(args: {
           const applied = applySentenceRewrites(finalMarkdown, sentences, fixes);
           finalMarkdown = applied.markdown;
           styleRewrites = applied.rewrites;
-          styleIssues = postprocessSection(finalMarkdown, args.chart.age, {
-            jobId: args.job.jobId,
-            name: args.chart.name,
-          }).styleIssues;
+          styleIssues = postprocessSection(finalMarkdown, args.chart.age, styleOpts).styleIssues;
         }
       } catch (err) {
         if (isDevLog()) {

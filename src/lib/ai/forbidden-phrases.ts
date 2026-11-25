@@ -37,18 +37,28 @@ export const BODY_JARGON = [
 export const ELEMENT_HANJA =
   /[甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥](?:[木火土金水]|[금목수화토])/g;
 
-/** 내부 점수 노출 */
+/**
+ * 내부 점수·score·별점 노출.
+ * "점수" 단어 자체 금지 (점수만 보면 / 점수로 치면 등 우회 포함).
+ */
 export const SCORE_LEAK = [
-  /점수\s*\d+/g,
+  /점수/g,
   /score\s*[:=]?\s*\d+/gi,
+  /\bscore\b/gi,
   /\b[1-5]\s*점(?!\s*만점)/g,
   /별점\s*[1-5]/g,
-  /점수가\s*(?:낮|높)/g,
-  /점수가/g,
-  /점수도/g,
-  /점수는/g,
-  /기운\s*점수/g,
-  /내부\s*점수/g,
+];
+
+/** 내부 필드명·프롬프트 용어 노출 */
+export const INTERNAL_NAME_LEAK = [
+  /elementCount/g,
+  /\bCHART\b/g,
+  /\bCORE\b/g,
+  /ChartFacts/g,
+  /CoreInsight/g,
+  /FIXED_MONTHS/g,
+  /기회\s*태그/g,
+  /월\s*태그/g,
 ];
 
 /** 리포트 본문 D-day·상대 시간 */
@@ -96,6 +106,8 @@ export type StyleIssueKind =
   | "body_jargon"
   | "element_hanja"
   | "score_leak"
+  | "internal_name"
+  | "daewoon_mismatch"
   | "d_day"
   | "definitive_review"
   | "definitive_future"

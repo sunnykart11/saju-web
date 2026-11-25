@@ -5,6 +5,7 @@ import {
   DEFINITIVE_REVIEW,
   ELEMENT_HANJA,
   HONORIFIC_LEAK,
+  INTERNAL_NAME_LEAK,
   META_RULE_LEAK,
   SCORE_LEAK,
   type StyleIssue,
@@ -12,6 +13,22 @@ import {
 import { nameWithAYa } from "../saju/name";
 
 const FORBIDDEN = [/반드시\s*일어난다/g, /100%/g, /무조건\s*된다/g];
+
+const STEM_KO = ["갑", "을", "병", "정", "무", "기", "경", "신", "임", "계"] as const;
+const STEM_HANJA = ["甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸"] as const;
+const BRANCH_KO = ["자", "축", "인", "묘", "진", "사", "오", "미", "신", "유", "술", "해"] as const;
+const BRANCH_HANJA = ["子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥"] as const;
+
+const STEM_TO_HANJA: Record<string, string> = Object.fromEntries([
+  ...STEM_KO.map((k, i) => [k, STEM_HANJA[i]]),
+  ...STEM_HANJA.map((h) => [h, h]),
+]);
+const BRANCH_TO_HANJA: Record<string, string> = Object.fromEntries([
+  ...BRANCH_KO.map((k, i) => [k, BRANCH_HANJA[i]]),
+  ...BRANCH_HANJA.map((h) => [h, h]),
+]);
+
+export type DaewoonPillar = { stem: string; branch: string };
 
 function isDevLog(): boolean {
   return process.env.NODE_ENV !== "production";
@@ -40,16 +57,111 @@ function scanRes(line: string, lineNo: number, kind: StyleIssue["kind"], res: Re
   return out;
 }
 
-/** 본문만 검사 (근거 줄 제외). */
+function normalizeStem(raw: string): string | null {
+  return STEM_TO_HANJA[raw] ?? null;
+}
+
+function normalizeBranch(raw: string): string | null {
+  return BRANCH_TO_HANJA[raw] ?? null;
+}
+
+function daewoonKey(stem: string, branch: string): string {
+  return `${stem}${branch}`;
+}
+
+/**
+ * 본문의 대운 간지·「대운이 X로 바뀌」가 ChartFacts.daewoon 순서와 맞는지 검사.
+ * - 간지 표기(甲申·을유 등)가 목록에 없으면 mismatch
+ * - 「대운이 {천간}으로 바뀌」는 다음(또는 언급 가능한) 대운 천간과 다르면 mismatch
+ */
+export function inspectDaewoonMismatches(
+  body: string,
+  daewoon: readonly DaewoonPillar[],
+  opts?: { currentDaewoonIndex?: number },
+): StyleIssue[] {
+  if (!daewoon.length) return [];
+  const issues: StyleIssue[] = [];
+  const allowed = new Set(
+    daewoon.map((d) => daewoonKey(normalizeStem(d.stem) ?? d.stem, normalizeBranch(d.branch) ?? d.branch)),
+  );
+  const allowedStems = new Set(daewoon.map((d) => normalizeStem(d.stem) ?? d.stem));
+  const idx = opts?.currentDaewoonIndex ?? -1;
+  const next =
+    idx >= 0 && idx + 1 < daewoon.length
+      ? daewoon[idx + 1]
+      : idx < 0 && daewoon[0]
+        ? daewoon[0]
+        : null;
+  const nextStem = next ? (normalizeStem(next.stem) ?? next.stem) : null;
+
+  const lines = body.split("\n");
+  /** "甲申 대운" / "을유대운" / "대운 乙酉" 만 — 십신(정인)·월간지 오탐 방지 */
+  const labeledDaewoonRe =
+    /([甲乙丙丁戊己庚辛壬癸갑을병정무기경신임계])\s*([子丑寅卯辰巳午未申酉戌亥자축인묘진사오미신유술해])\s*대운|대운\s*([甲乙丙丁戊己庚辛壬癸갑을병정무기경신임계])\s*([子丑寅卯辰巳午未申酉戌亥자축인묘진사오미신유술해])/g;
+  const changeRe =
+    /대운이\s*([甲乙丙丁戊己庚辛壬癸갑을병정무기경신임계])(?:\s*([子丑寅卯辰巳午未申酉戌亥자축인묘진사오미신유술해]))?\s*(?:으로|로)\s*바뀌/g;
+
+  lines.forEach((line, i) => {
+    const lineNo = i + 1;
+    labeledDaewoonRe.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = labeledDaewoonRe.exec(line)) !== null) {
+      const stemRaw = m[1] ?? m[3];
+      const branchRaw = m[2] ?? m[4];
+      const stem = normalizeStem(stemRaw);
+      const branch = normalizeBranch(branchRaw);
+      if (!stem || !branch) continue;
+      const key = daewoonKey(stem, branch);
+      if (!allowed.has(key)) {
+        issues.push({ kind: "daewoon_mismatch", match: m[0], line: lineNo });
+      }
+    }
+
+    changeRe.lastIndex = 0;
+    let cm: RegExpExecArray | null;
+    while ((cm = changeRe.exec(line)) !== null) {
+      const stem = normalizeStem(cm[1]);
+      if (!stem) continue;
+      const branch = cm[2] ? normalizeBranch(cm[2]) : null;
+      if (branch) {
+        const key = daewoonKey(stem, branch);
+        if (!allowed.has(key) || (nextStem && stem !== nextStem)) {
+          issues.push({ kind: "daewoon_mismatch", match: cm[0], line: lineNo });
+        }
+      } else if (nextStem && stem !== nextStem) {
+        issues.push({ kind: "daewoon_mismatch", match: cm[0], line: lineNo });
+      } else if (!nextStem && !allowedStems.has(stem)) {
+        issues.push({ kind: "daewoon_mismatch", match: cm[0], line: lineNo });
+      }
+    }
+  });
+
+  return issues;
+}
+
+/**
+ * 본문 검사 (근거 줄은 jargon·한자오행 등 제외).
+ * 내부 필드명(elementCount·CHART 등)은 근거 줄에서도 금지.
+ */
 export function inspectSectionIssues(
   markdown: string,
-  opts?: { name?: string },
+  opts?: {
+    name?: string;
+    daewoon?: readonly DaewoonPillar[];
+    currentDaewoonIndex?: number;
+  },
 ): StyleIssue[] {
   const { body } = splitEvidenceLines(markdown);
   const issues: StyleIssue[] = [];
-  const lines = body.split("\n");
+  const allLines = markdown.split("\n");
+  const bodyLines = body.split("\n");
 
-  lines.forEach((line, idx) => {
+  allLines.forEach((line, idx) => {
+    const lineNo = idx + 1;
+    issues.push(...scanRes(line, lineNo, "internal_name", INTERNAL_NAME_LEAK));
+  });
+
+  bodyLines.forEach((line, idx) => {
     const lineNo = idx + 1;
     for (const term of BODY_JARGON) {
       if (line.includes(term)) {
@@ -69,10 +181,18 @@ export function inspectSectionIssues(
     issues.push(...scanRes(line, lineNo, "meta_rule", META_RULE_LEAK));
   });
 
+  if (opts?.daewoon?.length) {
+    issues.push(
+      ...inspectDaewoonMismatches(body, opts.daewoon, {
+        currentDaewoonIndex: opts.currentDaewoonIndex,
+      }),
+    );
+  }
+
   if (opts?.name?.trim()) {
     const vocative = nameWithAYa(opts.name.trim());
     let count = 0;
-    for (const line of lines) {
+    for (const line of bodyLines) {
       let from = 0;
       while (from < line.length) {
         const i = line.indexOf(vocative, from);
@@ -109,7 +229,12 @@ function logStyleWarnings(jobId: string | undefined, issues: StyleIssue[]) {
 export function postprocessSection(
   markdown: string,
   age: number,
-  opts?: { jobId?: string; name?: string },
+  opts?: {
+    jobId?: string;
+    name?: string;
+    daewoon?: readonly DaewoonPillar[];
+    currentDaewoonIndex?: number;
+  },
 ): { markdown: string; styleIssues: StyleIssue[] } {
   let text = markdown;
   if (age >= 40) {
@@ -122,7 +247,11 @@ export function postprocessSection(
     text = text.replace(re, "가능성이 크다");
   }
 
-  const styleIssues = inspectSectionIssues(text, { name: opts?.name });
+  const styleIssues = inspectSectionIssues(text, {
+    name: opts?.name,
+    daewoon: opts?.daewoon,
+    currentDaewoonIndex: opts?.currentDaewoonIndex,
+  });
   logStyleWarnings(opts?.jobId, styleIssues);
   return { markdown: text, styleIssues };
 }

@@ -1,11 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { estimateUsd } from "@/lib/ai/pricing";
+import { SECTION_JOBS } from "@/lib/ai/sections";
 import {
   createReportPoller,
   isReportTerminal,
   REPORT_POLL_MS,
 } from "@/lib/report-poll";
+
+function jobIdForTocSection(sectionId: string): string | null {
+  const job = SECTION_JOBS.find((j) => j.sectionIds.includes(sectionId));
+  return job?.jobId ?? null;
+}
 
 const STORAGE_PREFIX = "saju-web:report:";
 const STORAGE_DAYS = 7;
@@ -35,6 +42,16 @@ export type TimingRow = {
   lastReason?: string | null;
   lengthStatus?: "ok" | "over" | "under" | null;
 };
+
+function jobCostUsd(t: TimingRow): number | null {
+  if (t.inputTokens == null && t.outputTokens == null) return null;
+  const model = t.id === "core" ? "claude-haiku-5-5" : "claude-sonnet-5-5";
+  return estimateUsd({
+    model,
+    inputTokens: t.inputTokens ?? 0,
+    outputTokens: t.outputTokens ?? 0,
+  });
+}
 
 export type ReportPollResponse = {
   orderId: string;
@@ -152,8 +169,41 @@ export function ReportView({
   const [error, setError] = useState<string | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [reflectedAt, setReflectedAt] = useState<Record<string, string>>({});
+  const [regenBusy, setRegenBusy] = useState<string | null>(null);
+  const [regenMsg, setRegenMsg] = useState<string | null>(null);
   const started = useRef(0);
   const clockRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
+
+  const regenSection = useCallback(
+    async (jobId: string) => {
+      if (!showDevDiagnostics) return;
+      setRegenBusy(jobId);
+      setRegenMsg(null);
+      try {
+        const res = await fetch("/api/dev/regen-section", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ orderId, jobId, viewToken }),
+        });
+        const json = (await res.json()) as { error?: string; sectionModel?: string };
+        if (!res.ok) {
+          setRegenMsg(json.error ?? `regen failed (${res.status})`);
+          return;
+        }
+        setReflectedAt((prev) => {
+          const next = { ...prev };
+          delete next[jobId];
+          return next;
+        });
+        setRegenMsg(`${jobId} 재생성 요청 · model=${json.sectionModel ?? "?"}`);
+      } catch (e) {
+        setRegenMsg(e instanceof Error ? e.message : "regen failed");
+      } finally {
+        setRegenBusy(null);
+      }
+    },
+    [orderId, viewToken, showDevDiagnostics],
+  );
 
   useEffect(() => {
     let alive = true;
@@ -414,10 +464,32 @@ export function ReportView({
                       {t.styleIssues.length > 4 ? "…" : ""}
                     </p>
                   )}
+                  {showDevDiagnostics && t.id !== "core" && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <span className="text-[10px] text-white/45">
+                        이 장 비용{" "}
+                        {(() => {
+                          const usd = jobCostUsd(t);
+                          return usd != null ? `$${usd.toFixed(4)}` : "—";
+                        })()}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={regenBusy === t.id}
+                        onClick={() => void regenSection(t.id)}
+                        className="rounded border border-amber-200/40 px-2 py-0.5 text-[10px] text-amber-100 disabled:opacity-50"
+                      >
+                        {regenBusy === t.id ? "재생성 중…" : "이 장만 다시 생성"}
+                      </button>
+                    </div>
+                  )}
                 </li>
               );
             })}
           </ul>
+          {showDevDiagnostics && regenMsg && (
+            <p className="mt-2 text-[10px] text-amber-100/80">{regenMsg}</p>
+          )}
           <p className="mt-2 text-[10px] text-white/40">
             전체 소요:{" "}
             {(() => {
@@ -462,9 +534,29 @@ export function ReportView({
       <div className="flex-1 space-y-6 px-4 py-6">
         {(data?.toc ?? []).map((item) => {
           const md = data?.sections[item.id];
+          const jobId = jobIdForTocSection(item.id);
+          const timing = data?.timings?.find((t) => t.id === jobId);
+          const usd = timing ? jobCostUsd(timing) : null;
           return (
             <article key={item.id} id={item.id} className="scroll-mt-20">
-              <h2 className="font-serif text-lg text-[#C9A35B]">{item.title}</h2>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <h2 className="font-serif text-lg text-[#C9A35B]">{item.title}</h2>
+                {showDevDiagnostics && jobId && md && (
+                  <div className="flex flex-col items-end gap-1">
+                    <button
+                      type="button"
+                      disabled={regenBusy === jobId}
+                      onClick={() => void regenSection(jobId)}
+                      className="rounded border border-[#C9A35B]/40 px-2 py-1 text-[10px] text-[#C9A35B] disabled:opacity-50"
+                    >
+                      {regenBusy === jobId ? "재생성 중…" : "이 장만 다시 생성"}
+                    </button>
+                    <span className="text-[10px] text-white/40">
+                      이 장 비용 {usd != null ? `$${usd.toFixed(4)}` : "—"}
+                    </span>
+                  </div>
+                )}
+              </div>
               {md ? (
                 <pre className="mt-3 whitespace-pre-wrap font-sans text-sm leading-7 text-white/85">
                   {md}
