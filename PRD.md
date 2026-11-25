@@ -291,7 +291,15 @@ type ChartFacts = {
   dayMaster: { stem: string; element: string };
   elementCount: { wood:number; fire:number; earth:number; metal:number; water:number };
   missingElements: string[]; excessElements: string[];
-  usefulElement: string;              // 부족 오행 우선 쓰임 기운 (코드)
+  usefulElement: string;              // 쓰임 기운(용신). 코드만 계산 — 아래 규칙
+  usefulElementReason: {              // 📜 근거 줄용 판정 근거
+    stage: '조후'|'억부';
+    element: string;
+    strength: '신강'|'신약';
+    supportScore: number; drainScore: number; strengthScore: number; // 도움−설기
+    categoryCounts: Record<'비겁'|'인성'|'식상'|'재성'|'관성', number>;
+    detail: string;
+  };
   gaewoon: { element:string; colors:string[]; directions:string[]; numbers:number[]; season:string }; // usefulElement→색·방향·숫자·계절 상수표. 모든 장은 이 값만
   sinsal: string[];                   // 역마·도화·화개·천을귀인 등 있는 것만
   daewoon: { startAge:number; startYear:number; stem:string; branch:string }[];
@@ -302,6 +310,15 @@ type ChartFacts = {
   concern: string; question: string|null; maritalStatus: 'single'|'dating'|'married'|'unknown';
 };
 ```
+
+**용신(`usefulElement`) 규칙** — AI가 고르지 않는다. `pickUsefulElement`가 ChartFacts에 넣고, 본문·개운은 이 값만 쓴다.
+
+1. **1단계 조후**: 월지 `巳·午·未`이고 (화 ≥ 3 또는 수 = 0) → **수**. 월지 `亥·子·丑`이고 (화 = 0 또는 수 ≥ 3) → **화**.
+2. **2단계 억부** (1단계 미해당): 천간·지지 본기(정기)로 십신 묶음(비겁·인성·식상·재성·관성)을 세고, **월지 본기는 ×2**. 도움(비겁+인성) > 설기(식상+재성+관성)면 신강, 아니면 신약.
+   - 신강: 관성 ≥ 3이면 식상 오행, 아니면 재성·식상 중 개수가 적은 쪽(같으면 식상).
+   - 신약: 관성 ≥ 3이면 인성 오행, 아니면 비겁·인성 중 개수가 적은 쪽(같으면 인성).
+3. **개운**: `usefulElement` → 색·방향·숫자·계절 상수표(`gaewoon`). 예: 수 → 검정·남색 / 북쪽 / 1·6 / 겨울.
+4. 판정 근거는 `usefulElementReason.detail`에 두고 📜 근거 줄에 쓸 수 있게 한다.
 
 ### 7-4. 리포트 생성 파이프라인
 

@@ -1,6 +1,11 @@
 import { Lunar, Solar } from "lunar-javascript";
 import { getReportYears } from "../years.ts";
-import { buildGaewoon, pickUsefulElement, type GaewoonFacts } from "./gaewoon.ts";
+import {
+  buildGaewoon,
+  pickUsefulElement,
+  type GaewoonFacts,
+  type UsefulElementReason,
+} from "./gaewoon.ts";
 import { addMinutes, birthClocks, type WallTime } from "./korea-dst.ts";
 
 export type Pillar = {
@@ -24,8 +29,10 @@ export type ChartFacts = {
   elementCount: { wood: number; fire: number; earth: number; metal: number; water: number };
   missingElements: string[];
   excessElements: string[];
-  /** 코드로 정한 쓰임 기운 (부족 오행 우선) */
+  /** 코드로 정한 쓰임 기운 (조후 → 억부) */
   usefulElement: string;
+  /** 용신 판정 근거 (단계·강약 점수) — 📜 근거 줄에 사용 */
+  usefulElementReason: UsefulElementReason;
   /** usefulElement → 색·방향·숫자·계절 (모든 장이 이 값만 사용) */
   gaewoon: GaewoonFacts;
   sinsal: string[];
@@ -445,11 +452,25 @@ export function computeChart(input: ComputeInput): ChartFacts {
     missingElements,
     excessElements,
     ...(() => {
-      const usefulElement = pickUsefulElement({
-        missingElements,
-        dayMasterElement: GAN_EL_KO[ganIndex(dayStem)],
+      const pillarsForYong = [
+        { stem: yearPillar.stem, branch: yearPillar.branch },
+        { stem: monthPillar.stem, branch: monthPillar.branch },
+        { stem: dayPillar.stem, branch: dayPillar.branch },
+        ...(hourPillar
+          ? [{ stem: hourPillar.stem, branch: hourPillar.branch }]
+          : []),
+      ];
+      const picked = pickUsefulElement({
+        dayStem,
+        pillars: pillarsForYong,
+        monthBranch: monthPillar.branch,
+        elementCount,
       });
-      return { usefulElement, gaewoon: buildGaewoon(usefulElement) };
+      return {
+        usefulElement: picked.element,
+        usefulElementReason: picked.reason,
+        gaewoon: buildGaewoon(picked.element),
+      };
     })(),
     sinsal,
     daewoon,

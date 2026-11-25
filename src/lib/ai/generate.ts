@@ -597,6 +597,7 @@ export async function generateSection(args: {
     name: args.chart.name,
     daewoon: args.chart.daewoon,
     currentDaewoonIndex: args.chart.currentDaewoonIndex,
+    gaewoon: args.chart.gaewoon,
   };
   const processed = postprocessSection(markdown, args.chart.age, styleOpts);
   let finalMarkdown = processed.markdown;

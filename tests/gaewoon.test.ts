@@ -1,11 +1,29 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { computeChart } from "../src/lib/saju/compute.ts";
+import { computeChart, type ComputeInput } from "../src/lib/saju/compute.ts";
 import {
   buildGaewoon,
   GAEWOON_BY_ELEMENT,
   pickUsefulElement,
+  type UsefulElementInput,
 } from "../src/lib/saju/gaewoon.ts";
+
+const asOf = "2026-11-18T03:00:00.000Z";
+
+function baseInput(partial: Partial<ComputeInput> & Pick<ComputeInput, "year" | "month" | "day">): ComputeInput {
+  return {
+    name: "테스트",
+    gender: "M",
+    calendar: "solar",
+    hour: 10,
+    minute: 30,
+    concern: "방향",
+    question: null,
+    maritalStatus: "single",
+    asOf,
+    ...partial,
+  };
+}
 
 describe("gaewoon · usefulElement 대응표", () => {
   it("수 → 검정·남색 / 북쪽 / 1·6 / 겨울", () => {
@@ -30,29 +48,125 @@ describe("gaewoon · usefulElement 대응표", () => {
       assert.equal(buildGaewoon(el).element, el);
     }
   });
+});
 
-  it("부족 오행을 usefulElement로 고른다", () => {
-    assert.equal(pickUsefulElement({ missingElements: ["수"], dayMasterElement: "금" }), "수");
-    assert.equal(pickUsefulElement({ missingElements: [], dayMasterElement: "금" }), "수");
+describe("pickUsefulElement · 조후 → 억부", () => {
+  it("庚午·辛巳·庚辰·辛巳 → 수 (1단계 조후)", () => {
+    // 1990-05-15 10:30 → 경진일주 테스트 사주
+    const chart = computeChart(baseInput({ year: 1990, month: 5, day: 15, hour: 10, minute: 30 }));
+    assert.equal(
+      `${chart.pillars.year.stem}${chart.pillars.year.branch}`,
+      "庚午",
+    );
+    assert.equal(
+      `${chart.pillars.month.stem}${chart.pillars.month.branch}`,
+      "辛巳",
+    );
+    assert.equal(
+      `${chart.pillars.day.stem}${chart.pillars.day.branch}`,
+      "庚辰",
+    );
+    assert.equal(
+      `${chart.pillars.hour!.stem}${chart.pillars.hour!.branch}`,
+      "辛巳",
+    );
+    assert.equal(chart.usefulElement, "수");
+    assert.equal(chart.usefulElementReason.stage, "조후");
+    assert.equal(chart.gaewoon.element, "수");
+    assert.deepEqual(chart.gaewoon.colors, ["검정", "남색"]);
   });
 
-  it("computeChart에 usefulElement·gaewoon이 붙는다", () => {
-    const chart = computeChart({
-      name: "테스트",
-      gender: "M",
-      calendar: "solar",
-      year: 1990,
-      month: 5,
-      day: 15,
-      hour: 10,
-      minute: 30,
-      concern: "방향",
-      question: null,
-      maritalStatus: "single",
-      asOf: "2026-11-18T03:00:00.000Z",
+  it("월지 子, 화 0개 → 화 (1단계 조후)", () => {
+    const input: UsefulElementInput = {
+      dayStem: "甲",
+      monthBranch: "子",
+      elementCount: { wood: 2, fire: 0, earth: 2, metal: 2, water: 2 },
+      pillars: [
+        { stem: "甲", branch: "子" },
+        { stem: "丙", branch: "子" },
+        { stem: "甲", branch: "寅" },
+        { stem: "乙", branch: "亥" },
+      ],
+    };
+    const r = pickUsefulElement(input);
+    assert.equal(r.element, "화");
+    assert.equal(r.reason.stage, "조후");
+  });
+
+  it("봄생·1단계 미해당 신강 → 2단계 억부(식상/재성)", () => {
+    // 월지 寅(봄). 화·수 조건으로 조후 비해당. 비겁+인성 많게 → 신강
+    const input: UsefulElementInput = {
+      dayStem: "甲",
+      monthBranch: "寅",
+      elementCount: { wood: 4, fire: 1, earth: 1, metal: 1, water: 1 },
+      pillars: [
+        { stem: "甲", branch: "寅" }, // 비겁 + 비겁×2(월)
+        { stem: "乙", branch: "卯" }, // 비겁 + 비겁
+        { stem: "甲", branch: "辰" }, // 비겁 + 재성(戊)
+        { stem: "壬", branch: "子" }, // 인성 + 인성
+      ],
+    };
+    const r = pickUsefulElement(input);
+    assert.equal(r.reason.stage, "억부");
+    assert.equal(r.reason.strength, "신강");
+    assert.ok(r.reason.strengthScore > 0);
+    // 신강·관성 0 · 식상(0)<재성(1) → 식상 = 화
+    assert.equal(r.element, "화");
+  });
+
+  it("가을생·1단계 미해당 신약 → 2단계 억부(인성)", () => {
+    // 월지 酉(가을). 관성·설기 많게 → 신약
+    const input: UsefulElementInput = {
+      dayStem: "甲",
+      monthBranch: "酉",
+      elementCount: { wood: 1, fire: 1, earth: 2, metal: 3, water: 1 },
+      pillars: [
+        { stem: "庚", branch: "申" }, // 관성 + 관성
+        { stem: "辛", branch: "酉" }, // 관성 + 관성×2
+        { stem: "戊", branch: "辰" }, // 재성 + 재성
+        { stem: "甲", branch: "寅" }, // 비겁 + 비겁
+      ],
+    };
+    const r = pickUsefulElement(input);
+    assert.equal(r.reason.stage, "억부");
+    assert.equal(r.reason.strength, "신약");
+    assert.ok(r.reason.strengthScore <= 0);
+    // 신약·관성≥3 → 인성 = 수
+    assert.equal(r.element, "수");
+  });
+  it("같은 입력이면 항상 같은 결과", () => {
+    const chart = computeChart(baseInput({ year: 1990, month: 5, day: 15 }));
+    const a = pickUsefulElement({
+      dayStem: chart.dayMaster.stem,
+      monthBranch: chart.pillars.month.branch,
+      elementCount: chart.elementCount,
+      pillars: [
+        chart.pillars.year,
+        chart.pillars.month,
+        chart.pillars.day,
+        chart.pillars.hour!,
+      ].map((p) => ({ stem: p.stem, branch: p.branch })),
     });
+    const b = pickUsefulElement({
+      dayStem: chart.dayMaster.stem,
+      monthBranch: chart.pillars.month.branch,
+      elementCount: chart.elementCount,
+      pillars: [
+        chart.pillars.year,
+        chart.pillars.month,
+        chart.pillars.day,
+        chart.pillars.hour!,
+      ].map((p) => ({ stem: p.stem, branch: p.branch })),
+    });
+    assert.deepEqual(a, b);
+    assert.equal(chart.usefulElement, a.element);
+  });
+
+  it("computeChart에 usefulElement·reason·gaewoon이 붙는다", () => {
+    const chart = computeChart(baseInput({ year: 1990, month: 5, day: 15 }));
     assert.ok(chart.usefulElement);
-    assert.equal(chart.gaewoon.element, chart.usefulElement || chart.gaewoon.element);
+    assert.ok(chart.usefulElementReason.detail.includes(chart.usefulElement));
+    assert.equal(chart.gaewoon.element, chart.usefulElement);
     assert.deepEqual(chart.gaewoon, buildGaewoon(chart.usefulElement));
   });
 });

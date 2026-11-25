@@ -1,6 +1,6 @@
 /**
- * 쓰임 기운(usefulElement) → 개운 색·방향·숫자·계절.
- * 모든 장은 CHART.gaewoon 값만 쓰고, 다른 색·방향·숫자를 지어내지 않는다.
+ * 쓰임 기운(usefulElement) · 개운 색·방향·숫자·계절.
+ * 용신: 1단계 조후 → 2단계 억부. 모든 장은 CHART.gaewoon 값만 쓴다.
  */
 
 export type ElementKo = "목" | "화" | "토" | "금" | "수";
@@ -15,6 +15,27 @@ export type GaewoonFacts = {
   numbers: readonly number[];
   /** 추천 계절 */
   season: string;
+};
+
+export type TenGodCategory = "비겁" | "식상" | "재성" | "관성" | "인성";
+
+export type UsefulElementReason = {
+  stage: "조후" | "억부";
+  element: ElementKo;
+  /** 억부 득세 기준. 조후만으로 골라도 참고용으로 같이 계산 */
+  strength: "신강" | "신약";
+  supportScore: number;
+  drainScore: number;
+  /** supportScore - drainScore */
+  strengthScore: number;
+  categoryCounts: Record<TenGodCategory, number>;
+  /** 📜 근거 줄에 넣을 한 줄 */
+  detail: string;
+};
+
+export type UsefulElementResult = {
+  element: ElementKo;
+  reason: UsefulElementReason;
 };
 
 /** 오행별 개운 대응표 */
@@ -51,6 +72,28 @@ export const GAEWOON_BY_ELEMENT: Record<ElementKo, Omit<GaewoonFacts, "element">
   },
 };
 
+const GAN = ["甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸"] as const;
+const GAN_EL = ["wood", "wood", "fire", "fire", "earth", "earth", "metal", "metal", "water", "water"] as const;
+const ZHI = ["子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥"] as const;
+/** 지지 본기(정기) */
+const ZHI_MAIN = ["癸", "己", "甲", "乙", "戊", "丙", "丁", "己", "庚", "辛", "戊", "壬"] as const;
+
+const PRODUCES: Record<(typeof GAN_EL)[number], (typeof GAN_EL)[number]> = {
+  wood: "fire",
+  fire: "earth",
+  earth: "metal",
+  metal: "water",
+  water: "wood",
+};
+
+const EL_EN_TO_KO: Record<(typeof GAN_EL)[number], ElementKo> = {
+  wood: "목",
+  fire: "화",
+  earth: "토",
+  metal: "금",
+  water: "수",
+};
+
 const EL_ALIASES: Record<string, ElementKo> = {
   목: "목",
   나무: "목",
@@ -69,11 +112,13 @@ const EL_ALIASES: Record<string, ElementKo> = {
   water: "수",
 };
 
+const SUMMER_MONTH = new Set(["巳", "午", "未"]);
+const WINTER_MONTH = new Set(["亥", "子", "丑"]);
+
 export function normalizeElementKo(raw: string): ElementKo | null {
   const key = raw.trim().toLowerCase();
   if (EL_ALIASES[key]) return EL_ALIASES[key];
   if (EL_ALIASES[raw.trim()]) return EL_ALIASES[raw.trim()];
-  // "수(水)" / "水" 등
   if (/목|木|wood/i.test(raw)) return "목";
   if (/화|火|fire/i.test(raw)) return "화";
   if (/토|土|earth/i.test(raw)) return "토";
@@ -88,22 +133,176 @@ export function buildGaewoon(usefulElement: string): GaewoonFacts {
   return { element: el, ...row };
 }
 
-/** 부족 오행 우선, 없으면 일간이 생하는 오행(목→화→토→금→수→목) */
-export function pickUsefulElement(args: {
-  missingElements: string[];
-  dayMasterElement: string;
-}): ElementKo {
-  for (const m of args.missingElements) {
-    const n = normalizeElementKo(m);
-    if (n) return n;
-  }
-  const dm = normalizeElementKo(args.dayMasterElement) ?? "토";
-  const next: Record<ElementKo, ElementKo> = {
-    목: "화",
-    화: "토",
-    토: "금",
-    금: "수",
-    수: "목",
+function ganIndex(stem: string): number {
+  const i = GAN.indexOf(stem as (typeof GAN)[number]);
+  if (i < 0) throw new Error(`unknown stem ${stem}`);
+  return i;
+}
+
+function zhiIndex(branch: string): number {
+  const i = ZHI.indexOf(branch as (typeof ZHI)[number]);
+  if (i < 0) throw new Error(`unknown branch ${branch}`);
+  return i;
+}
+
+/** 일간 기준 십신 묶음 (비겁·식상·재성·관성·인성) */
+export function tenGodCategory(dayStem: string, otherStem: string): TenGodCategory {
+  const de = GAN_EL[ganIndex(dayStem)];
+  const oe = GAN_EL[ganIndex(otherStem)];
+  if (de === oe) return "비겁";
+  if (PRODUCES[de] === oe) return "식상";
+  if (PRODUCES[oe] === de) return "인성";
+  if (PRODUCES[PRODUCES[de]] === oe) return "재성";
+  return "관성";
+}
+
+/** 일간 오행 기준 십신 묶음 → 오행 */
+export function elementForCategory(dayMasterElement: ElementKo, cat: TenGodCategory): ElementKo {
+  const dmEn = (Object.keys(EL_EN_TO_KO) as (typeof GAN_EL)[number][]).find(
+    (k) => EL_EN_TO_KO[k] === dayMasterElement,
+  )!;
+  const map: Record<TenGodCategory, (typeof GAN_EL)[number]> = {
+    비겁: dmEn,
+    식상: PRODUCES[dmEn],
+    재성: PRODUCES[PRODUCES[dmEn]],
+    관성: PRODUCES[PRODUCES[PRODUCES[dmEn]]],
+    인성: (() => {
+      // 나를 생하는 오행
+      const entries = Object.entries(PRODUCES) as [(typeof GAN_EL)[number], (typeof GAN_EL)[number]][];
+      return entries.find(([, v]) => v === dmEn)![0];
+    })(),
   };
-  return next[dm];
+  return EL_EN_TO_KO[map[cat]];
+}
+
+function emptyCounts(): Record<TenGodCategory, number> {
+  return { 비겁: 0, 인성: 0, 식상: 0, 재성: 0, 관성: 0 };
+}
+
+export type UsefulElementInput = {
+  dayStem: string;
+  /** [년, 월, 일, 시?] — 시 없으면 천간·지지 본기에서 제외 */
+  pillars: { stem: string; branch: string }[];
+  monthBranch: string;
+  elementCount: { wood: number; fire: number; earth: number; metal: number; water: number };
+};
+
+function scoreStrength(args: UsefulElementInput): {
+  categoryCounts: Record<TenGodCategory, number>;
+  supportScore: number;
+  drainScore: number;
+  strength: "신강" | "신약";
+  strengthScore: number;
+} {
+  const counts = emptyCounts();
+  const monthBranch = args.monthBranch;
+  for (const p of args.pillars) {
+    const stemCat = tenGodCategory(args.dayStem, p.stem);
+    counts[stemCat] += 1;
+    const main = ZHI_MAIN[zhiIndex(p.branch)];
+    const branchCat = tenGodCategory(args.dayStem, main);
+    const w = p.branch === monthBranch ? 2 : 1;
+    counts[branchCat] += w;
+  }
+  const supportScore = counts.비겁 + counts.인성;
+  const drainScore = counts.식상 + counts.재성 + counts.관성;
+  const strengthScore = supportScore - drainScore;
+  const strength: "신강" | "신약" = strengthScore > 0 ? "신강" : "신약";
+  return { categoryCounts: counts, supportScore, drainScore, strength, strengthScore };
+}
+
+function pickEokbuElement(
+  dayMasterElement: ElementKo,
+  counts: Record<TenGodCategory, number>,
+  strength: "신강" | "신약",
+): { element: ElementKo; picked: TenGodCategory; note: string } {
+  if (strength === "신강") {
+    if (counts.관성 >= 3) {
+      return {
+        element: elementForCategory(dayMasterElement, "식상"),
+        picked: "식상",
+        note: `신강·관성 ${counts.관성}≥3 → 식상`,
+      };
+    }
+    if (counts.재성 < counts.식상) {
+      return {
+        element: elementForCategory(dayMasterElement, "재성"),
+        picked: "재성",
+        note: `신강·재성(${counts.재성})<식상(${counts.식상}) → 재성`,
+      };
+    }
+    return {
+      element: elementForCategory(dayMasterElement, "식상"),
+      picked: "식상",
+      note: `신강·식상(${counts.식상})≤재성(${counts.재성}) → 식상`,
+    };
+  }
+  if (counts.관성 >= 3) {
+    return {
+      element: elementForCategory(dayMasterElement, "인성"),
+      picked: "인성",
+      note: `신약·관성 ${counts.관성}≥3 → 인성`,
+    };
+  }
+  if (counts.비겁 < counts.인성) {
+    return {
+      element: elementForCategory(dayMasterElement, "비겁"),
+      picked: "비겁",
+      note: `신약·비겁(${counts.비겁})<인성(${counts.인성}) → 비겁`,
+    };
+  }
+  return {
+    element: elementForCategory(dayMasterElement, "인성"),
+    picked: "인성",
+    note: `신약·인성(${counts.인성})≤비겁(${counts.비겁}) → 인성`,
+  };
+}
+
+/**
+ * 용신(쓰임 기운): 1단계 조후 → 2단계 억부.
+ * - 조후: 巳午未 + (화≥3|수=0) → 수 / 亥子丑 + (화=0|수≥3) → 화
+ * - 억부: 천간·지지 본기, 월지 ×2. 신강/신약 규칙으로 십신 묶음 → 오행
+ */
+export function pickUsefulElement(args: UsefulElementInput): UsefulElementResult {
+  const scored = scoreStrength(args);
+  const dayMasterElement = EL_EN_TO_KO[GAN_EL[ganIndex(args.dayStem)]];
+  const fire = args.elementCount.fire;
+  const water = args.elementCount.water;
+  const mb = args.monthBranch;
+
+  let stage: "조후" | "억부" = "억부";
+  let element: ElementKo = dayMasterElement;
+  let stageNote = "";
+
+  if (SUMMER_MONTH.has(mb) && (fire >= 3 || water === 0)) {
+    stage = "조후";
+    element = "수";
+    stageNote = `월지 ${mb}(여름) · 화${fire}·수${water} → 수`;
+  } else if (WINTER_MONTH.has(mb) && (fire === 0 || water >= 3)) {
+    stage = "조후";
+    element = "화";
+    stageNote = `월지 ${mb}(겨울) · 화${fire}·수${water} → 화`;
+  } else {
+    const eok = pickEokbuElement(dayMasterElement, scored.categoryCounts, scored.strength);
+    element = eok.element;
+    stageNote = eok.note;
+  }
+
+  const reason: UsefulElementReason = {
+    stage,
+    element,
+    strength: scored.strength,
+    supportScore: scored.supportScore,
+    drainScore: scored.drainScore,
+    strengthScore: scored.strengthScore,
+    categoryCounts: scored.categoryCounts,
+    detail: [
+      `용신 ${element}`,
+      `${stage}`,
+      stageNote,
+      `${scored.strength}(도움 ${scored.supportScore}−설기 ${scored.drainScore}=${scored.strengthScore})`,
+    ].join(" · "),
+  };
+
+  return { element, reason };
 }

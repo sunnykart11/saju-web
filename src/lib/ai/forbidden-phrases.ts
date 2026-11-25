@@ -108,6 +108,7 @@ export type StyleIssueKind =
   | "score_leak"
   | "internal_name"
   | "daewoon_mismatch"
+  | "gaewoon_mismatch"
   | "d_day"
   | "definitive_review"
   | "definitive_future"

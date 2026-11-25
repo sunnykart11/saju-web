@@ -76,4 +76,19 @@ describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
     });
     assert.equal(ok.some((i) => i.kind === "daewoon_mismatch"), false);
   });
+
+  it("본문 개운 색·방위가 ChartFacts.gaewoon과 다르면 gaewoon_mismatch", () => {
+    const gaewoon = {
+      element: "수" as const,
+      colors: ["검정", "남색"] as const,
+      directions: ["북쪽"] as const,
+      numbers: [1, 6] as const,
+      season: "겨울",
+    };
+    const bad = inspectSectionIssues("초록·동쪽을 쓰면 좋아.", { gaewoon });
+    assert.ok(bad.some((i) => i.kind === "gaewoon_mismatch" && i.match === "초록"));
+    assert.ok(bad.some((i) => i.kind === "gaewoon_mismatch" && i.match === "동쪽"));
+    const ok = inspectSectionIssues("검정·남색과 북쪽을 쓰면 좋아.", { gaewoon });
+    assert.equal(ok.some((i) => i.kind === "gaewoon_mismatch"), false);
+  });
 });

@@ -75,7 +75,7 @@ function coreConclusionBlock(core: CoreInsight, chart: ChartFacts): string {
     `concern/질문 축: ${chart.concern}${chart.question ? ` / 질문: ${chart.question}` : ""}`,
     `"올해"=${payY}년(결제). 신년=${chart.yearRoles.main}년 → "내년" 또는 "${chart.yearRoles.main}년".`,
     `오행 개수(이 값만): ${JSON.stringify(chart.elementCount)}`,
-    `쓰임 기운·개운(이 값만): usefulElement=${chart.usefulElement} · ${JSON.stringify(chart.gaewoon)}`,
+    `쓰임 기운·개운(이 값만): usefulElement=${chart.usefulElement} · reason=${chart.usefulElementReason.detail} · ${JSON.stringify(chart.gaewoon)}`,
     "월별·분야별 조언은 위 questionTiming·CORE.months·gaewoon 안에서만 써라.",
   ].join("\n");
 }

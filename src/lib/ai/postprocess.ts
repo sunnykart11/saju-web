@@ -11,6 +11,11 @@ import {
   type StyleIssue,
 } from "./forbidden-phrases";
 import { nameWithAYa } from "../saju/name";
+import {
+  GAEWOON_BY_ELEMENT,
+  type ElementKo,
+  type GaewoonFacts,
+} from "../saju/gaewoon";
 
 const FORBIDDEN = [/반드시\s*일어난다/g, /100%/g, /무조건\s*된다/g];
 
@@ -140,6 +145,45 @@ export function inspectDaewoonMismatches(
 }
 
 /**
+ * 본문에 ChartFacts.gaewoon 밖의 색·방위·계절이 있으면 경고.
+ * (숫자는 본문에 흔해서 제외)
+ */
+export function inspectGaewoonMismatches(
+  body: string,
+  gaewoon: GaewoonFacts,
+): StyleIssue[] {
+  const allowed = new Set<string>([
+    ...gaewoon.colors,
+    ...gaewoon.directions,
+    gaewoon.season,
+  ]);
+  const foreign: string[] = [];
+  for (const el of Object.keys(GAEWOON_BY_ELEMENT) as ElementKo[]) {
+    if (el === gaewoon.element) continue;
+    const row = GAEWOON_BY_ELEMENT[el];
+    for (const c of row.colors) {
+      if (!allowed.has(c) && !foreign.includes(c)) foreign.push(c);
+    }
+    for (const d of row.directions) {
+      if (!allowed.has(d) && !foreign.includes(d)) foreign.push(d);
+    }
+    if (!allowed.has(row.season) && !foreign.includes(row.season)) {
+      foreign.push(row.season);
+    }
+  }
+  const issues: StyleIssue[] = [];
+  const lines = body.split("\n");
+  lines.forEach((line, idx) => {
+    for (const term of foreign) {
+      if (line.includes(term)) {
+        issues.push({ kind: "gaewoon_mismatch", match: term, line: idx + 1 });
+      }
+    }
+  });
+  return issues;
+}
+
+/**
  * 본문 검사 (근거 줄은 jargon·한자오행 등 제외).
  * 내부 필드명(elementCount·CHART 등)은 근거 줄에서도 금지.
  */
@@ -149,6 +193,7 @@ export function inspectSectionIssues(
     name?: string;
     daewoon?: readonly DaewoonPillar[];
     currentDaewoonIndex?: number;
+    gaewoon?: GaewoonFacts;
   },
 ): StyleIssue[] {
   const { body } = splitEvidenceLines(markdown);
@@ -187,6 +232,10 @@ export function inspectSectionIssues(
         currentDaewoonIndex: opts.currentDaewoonIndex,
       }),
     );
+  }
+
+  if (opts?.gaewoon) {
+    issues.push(...inspectGaewoonMismatches(body, opts.gaewoon));
   }
 
   if (opts?.name?.trim()) {
@@ -234,6 +283,7 @@ export function postprocessSection(
     name?: string;
     daewoon?: readonly DaewoonPillar[];
     currentDaewoonIndex?: number;
+    gaewoon?: GaewoonFacts;
   },
 ): { markdown: string; styleIssues: StyleIssue[] } {
   let text = markdown;
@@ -251,6 +301,7 @@ export function postprocessSection(
     name: opts?.name,
     daewoon: opts?.daewoon,
     currentDaewoonIndex: opts?.currentDaewoonIndex,
+    gaewoon: opts?.gaewoon,
   });
   logStyleWarnings(opts?.jobId, styleIssues);
   return { markdown: text, styleIssues };
