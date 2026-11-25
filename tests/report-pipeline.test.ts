@@ -197,8 +197,9 @@ describe("prompts PREVIEW · 복기 달", () => {
     assert.ok(sectionPrompt.includes(`${month}월`));
     assert.ok(sectionPrompt.includes("고정 구조"));
     assert.match(sectionPrompt, /미래 단정 금지/);
-    assert.match(sectionPrompt, /하는 달이야/);
-    assert.match(sectionPrompt, /열리기 쉬운 달이야|끼우기 좋은 달이야/);
+    assert.match(sectionPrompt, /할 거야/);
+    assert.match(sectionPrompt, /하는 편이 좋은 달이야/);
+    assert.match(sectionPrompt, /tag·grade|grade만/);
   });
 });
 
@@ -354,46 +355,53 @@ describe("store TTL · 재시도", () => {
     assert.equal(Object.keys(report?.sections ?? {}).length, SECTION_JOB_COUNT);
   });
 
-  it("failOnceJobId면 첫 호출 실패·두 번째 성공", async () => {
-    const orderId = "retry-1";
-    const chart = computeChart(sampleInput());
-    const ilju = getIljuProfile(chart.ilju);
-    const preview = buildPreview(chart, ilju);
-    const now = new Date().toISOString();
+  it("DEV_FAIL_INJECT=1 + failOnceJobId면 첫 호출 실패·두 번째 성공", async () => {
+    const prev = process.env.DEV_FAIL_INJECT;
+    process.env.DEV_FAIL_INJECT = "1";
+    try {
+      const orderId = "retry-1";
+      const chart = computeChart(sampleInput());
+      const ilju = getIljuProfile(chart.ilju);
+      const preview = buildPreview(chart, ilju);
+      const now = new Date().toISOString();
 
-    await saveOrder({
-      orderId,
-      productId: "lifetime",
-      amount: 0,
-      email: "a@b.c",
-      status: "paid",
-      viewToken: createViewToken(),
-      yearRoles: chart.yearRoles,
-      createdAt: new Date().toISOString(),
-    });
-    await saveJob({
-      orderId,
-      productId: "lifetime",
-      input: sampleInput(),
-      previewText: preview.previewText,
-      email: "a@b.c",
-      failOnceJobId: "money",
-    });
-    await initReport(orderId);
-    await setReportCore(orderId, await mockCoreInsight(chart), chart, {
-      publishedAt: now,
-      startedAt: now,
-      completedAt: now,
-      durationMs: 50,
-      inputTokens: null,
-      outputTokens: null,
-      stopReason: "end_turn",
-    });
+      await saveOrder({
+        orderId,
+        productId: "lifetime",
+        amount: 0,
+        email: "a@b.c",
+        status: "paid",
+        viewToken: createViewToken(),
+        yearRoles: chart.yearRoles,
+        createdAt: new Date().toISOString(),
+      });
+      await saveJob({
+        orderId,
+        productId: "lifetime",
+        input: sampleInput(),
+        previewText: preview.previewText,
+        email: "a@b.c",
+        failOnceJobId: "money",
+      });
+      await initReport(orderId);
+      await setReportCore(orderId, await mockCoreInsight(chart), chart, {
+        publishedAt: now,
+        startedAt: now,
+        completedAt: now,
+        durationMs: 50,
+        inputTokens: null,
+        outputTokens: null,
+        stopReason: "end_turn",
+      });
 
-    await assert.rejects(() => handleSection(orderId, "money", now), /intentional_fail_once/);
-    const second = await handleSection(orderId, "money", now);
-    assert.equal(second.ok, true);
-    const report = await getReport(orderId, ALL_KEYS);
-    assert.ok(report?.sections.money);
+      await assert.rejects(() => handleSection(orderId, "money", now), /intentional_fail_once/);
+      const second = await handleSection(orderId, "money", now);
+      assert.equal(second.ok, true);
+      const report = await getReport(orderId, ALL_KEYS);
+      assert.ok(report?.sections.money);
+    } finally {
+      if (prev === undefined) delete process.env.DEV_FAIL_INJECT;
+      else process.env.DEV_FAIL_INJECT = prev;
+    }
   });
 });

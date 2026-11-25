@@ -77,7 +77,7 @@ describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
     assert.equal(ok.some((i) => i.kind === "daewoon_mismatch"), false);
   });
 
-  it("본문 개운 색·방위가 ChartFacts.gaewoon과 다르면 gaewoon_mismatch", () => {
+  it("개운 추천 문장·개운법 장에서만 gaewoon_mismatch", () => {
     const gaewoon = {
       element: "수" as const,
       colors: ["검정", "남색"] as const,
@@ -88,7 +88,29 @@ describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
     const bad = inspectSectionIssues("초록·동쪽을 쓰면 좋아.", { gaewoon });
     assert.ok(bad.some((i) => i.kind === "gaewoon_mismatch" && i.match === "초록"));
     assert.ok(bad.some((i) => i.kind === "gaewoon_mismatch" && i.match === "동쪽"));
+    // 시기 서술만 있으면 통과
+    const timing = inspectSectionIssues("2027년 봄에 이동하고, 한여름에는 열이 올라.", {
+      gaewoon,
+    });
+    assert.equal(timing.some((i) => i.kind === "gaewoon_mismatch"), false);
+    // 붉은색 안의 '은색' 오탐 방지
+    const red = inspectSectionIssues("반대로 붉은색이나 화려한 색은 피해.", { gaewoon });
+    assert.equal(red.some((i) => i.kind === "gaewoon_mismatch" && i.match === "은색"), false);
     const ok = inspectSectionIssues("검정·남색과 북쪽을 쓰면 좋아.", { gaewoon });
     assert.equal(ok.some((i) => i.kind === "gaewoon_mismatch"), false);
+  });
+
+  it("조언 표현은 definitive_future가 아니다", () => {
+    for (const phrase of [
+      "이직해야 하는 달이야.",
+      "이직하기 좋은 달이야.",
+      "신중히 하는 편이 좋은 달이야.",
+    ] as const) {
+      const issues = inspectSectionIssues(phrase);
+      assert.equal(issues.some((i) => i.kind === "definitive_future"), false, phrase);
+    }
+    assert.ok(
+      inspectSectionIssues("기회가 오는 달이야.").some((i) => i.kind === "definitive_future"),
+    );
   });
 });

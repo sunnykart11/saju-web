@@ -145,9 +145,77 @@ export function inspectDaewoonMismatches(
 }
 
 /**
- * 본문에 ChartFacts.gaewoon 밖의 색·방위·계절이 있으면 경고.
+ * 개운 추천 문장·개운법 장에서만 색·방위·계절 불일치를 본다.
+ * "2027년 봄에 이동", "한여름에는 열이 올라" 같은 시기 서술은 통과.
  * (숫자는 본문에 흔해서 제외)
  */
+const GAEWOON_RECO_CUE =
+  /개운|(?:맞는\s*)?색|방향|숫자|계절|곁에\s*두|가까이|추천|입는|입고|쓰면|소품|옷/;
+
+const COLOR_COMPOUNDS = ["붉은색", "푸른색", "검은색", "하얀색", "노란색", "초록색", "남색"] as const;
+const SEASON_COMPOUNDS = [
+  "한여름",
+  "초여름",
+  "늦여름",
+  "한겨울",
+  "초겨울",
+  "늦겨울",
+  "올봄",
+  "이른봄",
+  "초봄",
+  "늦봄",
+  "한가을",
+  "초가을",
+  "늦가을",
+] as const;
+const SEASON_TERMS = new Set(["봄", "여름", "가을", "겨울", "환절기"]);
+
+export function lineHasGaewoonRecoCue(line: string): boolean {
+  return GAEWOON_RECO_CUE.test(line);
+}
+
+function isEmbeddedInCompound(
+  line: string,
+  term: string,
+  i: number,
+  compounds: readonly string[],
+): boolean {
+  return compounds.some((c) => {
+    if (c === term || !c.includes(term)) return false;
+    const start = i - c.indexOf(term);
+    return start >= 0 && line.slice(start, start + c.length) === c;
+  });
+}
+
+export function lineHasStandaloneTerm(line: string, term: string): boolean {
+  const compounds: readonly string[] = SEASON_TERMS.has(term)
+    ? [...COLOR_COMPOUNDS, ...SEASON_COMPOUNDS]
+    : COLOR_COMPOUNDS;
+  let from = 0;
+  while (from <= line.length) {
+    const i = line.indexOf(term, from);
+    if (i < 0) return false;
+    if (isEmbeddedInCompound(line, term, i, compounds)) {
+      from = i + term.length;
+      continue;
+    }
+    if (SEASON_TERMS.has(term)) {
+      // 계절 추천으로 명시된 경우만 (계절은 겨울 / 겨울의 결을 곁에)
+      const asReco =
+        new RegExp(`계절은\\s*${term}`).test(line) ||
+        new RegExp(`${term}\\s*(?:의\\s*)?결을\\s*곁`).test(line) ||
+        ( /개운/.test(line) &&
+          new RegExp(`(?:맞는|추천|곁에).{0,12}${term}|${term}.{0,12}(?:곁에|추천)`).test(line) );
+      if (!asReco) {
+        from = i + term.length;
+        continue;
+      }
+    }
+    return true;
+  }
+  return false;
+}
+
 export function inspectGaewoonMismatches(
   body: string,
   gaewoon: GaewoonFacts,
@@ -173,9 +241,17 @@ export function inspectGaewoonMismatches(
   }
   const issues: StyleIssue[] = [];
   const lines = body.split("\n");
+  let inGaewoonSection = false;
   lines.forEach((line, idx) => {
+    if (/<<<SAJU:gaewoon>>>/i.test(line) || /^#{1,3}\s*개운법/.test(line)) {
+      inGaewoonSection = true;
+    } else if (/<<<SAJU:[a-zA-Z]+>>>/.test(line) || /^##\s+\S/.test(line)) {
+      if (!/^#{1,3}\s*개운법/.test(line)) inGaewoonSection = false;
+    }
+    // 개운법 장 전체, 또는 다른 장의 개운 추천 문장만
+    if (!inGaewoonSection && !lineHasGaewoonRecoCue(line)) return;
     for (const term of foreign) {
-      if (line.includes(term)) {
+      if (lineHasStandaloneTerm(line, term)) {
         issues.push({ kind: "gaewoon_mismatch", match: term, line: idx + 1 });
       }
     }

@@ -36,3 +36,37 @@ export function buildFixedCoreMonths(chart: ChartFacts): CoreInsight["months"] {
     };
   });
 }
+
+/** 프롬프트용 등급 말 — 숫자 점수는 넣지 않는다 (화면 별점만 숫자) */
+export function monthScoreToGrade(score: 1 | 2 | 3 | 4 | 5): string {
+  if (score >= 5) return "가장 좋은 달";
+  if (score >= 4) return "좋은 달";
+  if (score <= 1) return "한 해 중 가장 낮은 달";
+  if (score <= 2) return "조심할 달";
+  return "다지기 달";
+}
+
+export type PromptMonth = { ym: string; tag: MonthScoreTag; grade: string };
+
+/** AI 프롬프트에 넘기는 월 목록 (score 숫자 없음) */
+export function buildPromptMonths(
+  months: CoreInsight["months"] | ReturnType<typeof buildFixedCoreMonths>,
+): PromptMonth[] {
+  return months.map((m) => ({
+    ym: m.ym,
+    tag: m.tag,
+    grade: monthScoreToGrade(m.score),
+  }));
+}
+
+/** CORE JSON에서 월·연도 score 숫자를 빼고 프롬프트용으로 치환 */
+export function coreForPrompt(core: CoreInsight): Record<string, unknown> {
+  return {
+    ...core,
+    months: buildPromptMonths(core.months),
+    yearThemes: core.yearThemes.map(({ year, keyword }) => ({
+      year,
+      keyword,
+    })),
+  };
+}

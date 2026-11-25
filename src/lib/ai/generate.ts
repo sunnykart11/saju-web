@@ -256,7 +256,7 @@ function coreSystemPrompt(): string {
     "",
     "[1단계 CoreInsight 전용]",
     "마크다운이 아니라 CoreInsight JSON만 스키마에 맞게 채워라.",
-    "months는 프롬프트에 준 FIXED_MONTHS를 그대로 복사 (ym·score·tag만). 임의로 바꾸지 마.",
+    "months는 프롬프트에 준 FIXED_MONTHS를 그대로 복사 (ym·tag·grade). 숫자 점수·별점 넣지 마.",
     "usefulElement는 CHART.usefulElement를 그대로 써라.",
     "yearThemes는 정확히 2개. keywords는 정확히 3개. questionTiming 한 줄 필수.",
     "설명 문장·코드펜스 금지.",
@@ -310,7 +310,7 @@ export async function generateCore(args: {
   const user = [
     buildCoreUserPrompt(args.chart, args.ilju, args.previewText),
     "",
-    "months는 ym·score·tag만. line 넣지 마. oneLine은 짧게. 출력은 structured JSON만.",
+    "months는 ym·tag·grade만(숫자 점수 금지). line 넣지 마. oneLine은 짧게. 출력은 structured JSON만.",
   ].join("\n");
 
   const first = await anthropicMessages({
@@ -378,7 +378,7 @@ export async function generateCore(args: {
     "이전 출력(참고):",
     redactForLog(first.text.slice(0, 6000), secrets),
     "",
-    "규칙: months 24개(ym·score·tag만, line 금지), yearThemes 2, keywords 3, questionTiming 필수.",
+    "규칙: months 24개(ym·tag·grade만, 점수 숫자·line 금지), yearThemes 2(year·keyword), keywords 3, questionTiming 필수.",
   ].join("\n");
 
   const second = await anthropicMessages({

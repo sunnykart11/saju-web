@@ -33,7 +33,8 @@ describe("style-rewrite", () => {
     assert.equal(sentences.length, 1);
     const prompt = buildStyleRewriteUserPrompt(sentences);
     assert.match(prompt, /였을 수 있어/);
-    assert.match(prompt, /하기 좋은 달이야/);
+    assert.match(prompt, /할 필요가 있는 달이야/);
+    assert.match(prompt, /하는 편이 좋은 달이야/);
     assert.match(prompt, /앞:/);
     assert.match(prompt, /뒤:/);
     assert.match(prompt, /대상:/);
@@ -97,7 +98,7 @@ describe("style-rewrite", () => {
       true,
     );
     assert.equal(
-      isAcceptableRewrite("3월 흐름이 잔잔해.", "3월이 가장 좋은 달이야.", ""),
+      isAcceptableRewrite("3월 흐름이 잔잔해.", "3월에 기회가 오는 달이야.", ""),
       false,
     );
     assert.equal(

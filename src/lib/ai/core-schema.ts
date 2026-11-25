@@ -38,31 +38,34 @@ export const CORE_INSIGHT_JSON_SCHEMA = {
     },
     yearThemes: {
       type: "array",
-      description: "복기·신년 2개",
+      description: "복기·신년 2개. year·keyword만(점수 숫자 금지).",
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["year", "keyword", "score"],
+        required: ["year", "keyword"],
         properties: {
           year: { type: "integer" },
           keyword: { type: "string", description: "짧은 키워드" },
-          score: { type: "integer", enum: [1, 2, 3, 4, 5] },
         },
       },
     },
     months: {
       type: "array",
-      description: "2년×12개월=24개. ym·score·tag만. line 금지.",
+      description:
+        "2년×12개월=24개. ym·tag·grade만. 숫자 점수·별점·line 금지. grade 예: 가장 좋은 달 / 한 해 중 가장 낮은 달",
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["ym", "score", "tag"],
+        required: ["ym", "tag", "grade"],
         properties: {
           ym: { type: "string", description: "YYYY-MM" },
-          score: { type: "integer", enum: [1, 2, 3, 4, 5] },
           tag: {
             type: "string",
             enum: ["기회", "귀인", "재물", "연애", "주의", "휴식", "다지기"],
+          },
+          grade: {
+            type: "string",
+            description: "등급 말(숫자 점수 아님)",
           },
         },
       },
@@ -141,9 +144,7 @@ export function validateCoreInsight(raw: unknown): {
       if (typeof y.keyword !== "string" || !y.keyword.trim()) {
         issues.push({ path: `yearThemes[${i}].keyword`, reason: "string required" });
       }
-      if (!isScore(y.score)) {
-        issues.push({ path: `yearThemes[${i}].score`, reason: "1..5 required" });
-      }
+      // score는 선택(화면용). 프롬프트·스키마에는 숫자 점수를 넣지 않음.
     });
   }
 
@@ -162,13 +163,15 @@ export function validateCoreInsight(raw: unknown): {
       if (typeof mm.ym !== "string" || !/^\d{4}-\d{2}$/.test(mm.ym)) {
         issues.push({ path: `months[${i}].ym`, reason: "YYYY-MM required" });
       }
-      if (!isScore(mm.score)) {
-        issues.push({ path: `months[${i}].score`, reason: "1..5 required" });
-      }
       if (typeof mm.tag !== "string" || !TAGS.has(mm.tag)) {
         issues.push({ path: `months[${i}].tag`, reason: "invalid tag" });
       }
-      // line이 와도 무시(토큰 절약 스키마). 검증 실패로 치지 않음.
+      if (typeof mm.grade !== "string" || !mm.grade.trim()) {
+        // 구 스키마(score만)도 허용 — finalize가 months를 덮어씀
+        if (!isScore(mm.score)) {
+          issues.push({ path: `months[${i}].grade`, reason: "grade string required" });
+        }
+      }
     });
   }
 
@@ -211,10 +214,18 @@ export function validateCoreInsight(raw: unknown): {
       keywords: o.keywords as [string, string, string],
       strength: o.strength as CoreInsight["strength"],
       usefulElement: o.usefulElement as string,
-      yearThemes: o.yearThemes as CoreInsight["yearThemes"],
-      months: (o.months as CoreInsight["months"]).map((m) => ({
+      yearThemes: (o.yearThemes as { year: number; keyword: string; score?: number }[]).map(
+        (y) => ({
+          year: y.year,
+          keyword: y.keyword,
+          score: isScore(y.score) ? y.score : (3 as const),
+        }),
+      ),
+      months: (
+        o.months as { ym: string; tag: CoreInsight["months"][number]["tag"]; score?: number }[]
+      ).map((m) => ({
         ym: m.ym,
-        score: m.score,
+        score: isScore(m.score) ? m.score : (3 as const),
         tag: m.tag,
       })),
       peakMoneyYm: o.peakMoneyYm as string,

@@ -38,8 +38,9 @@ describe("CoreInsight structured output", () => {
       assert.ok(r.value.months[0].ym && r.value.months[0].score && r.value.months[0].tag);
     }
     const monthSchema = CORE_INSIGHT_JSON_SCHEMA.properties.months.items;
-    assert.deepEqual(monthSchema.required, ["ym", "score", "tag"]);
+    assert.deepEqual(monthSchema.required, ["ym", "tag", "grade"]);
     assert.equal("line" in monthSchema.properties, false);
+    assert.equal("score" in monthSchema.properties, false);
   });
 
   it("앞뒤 설명문·코드펜스는 실패 (자유 텍스트 파싱 한계)", () => {

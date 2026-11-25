@@ -1,6 +1,6 @@
 import type { ChartFacts } from "../saju/compute";
 import type { IljuProfile } from "../saju/ilju";
-import { buildFixedCoreMonths } from "../saju/month-scores";
+import { buildFixedCoreMonths, buildPromptMonths, coreForPrompt } from "../saju/month-scores";
 import { nameWithAYa } from "../saju/name";
 import { findLowestEnergyMonth, sectionTitle } from "../saju/preview";
 import { formatOutlineForPrompt } from "./section-outlines";
@@ -61,9 +61,7 @@ function paymentYear(chart: ChartFacts): number {
 function coreConclusionBlock(core: CoreInsight, chart: ChartFacts): string {
   const peak = core.peakMoneyYm;
   const caution = core.cautionYms.slice(0, 3).join(", ") || "(없음)";
-  const years = core.yearThemes
-    .map((y) => `${y.year}:${y.keyword}(${y.score})`)
-    .join(" · ");
+  const years = core.yearThemes.map((y) => `${y.year}:${y.keyword}`).join(" · ");
   const payY = paymentYear(chart);
   return [
     "[CORE 핵심 결론 — 이 결론과 모순되는 조언 금지]",
@@ -83,18 +81,18 @@ function coreConclusionBlock(core: CoreInsight, chart: ChartFacts): string {
 export function buildCoreUserPrompt(chart: ChartFacts, ilju: IljuProfile, previewText: string): string {
   const reviewMonth = findLowestEnergyMonth(chart);
   const payY = paymentYear(chart);
-  const fixedMonths = buildFixedCoreMonths(chart);
+  const fixedMonths = buildPromptMonths(buildFixedCoreMonths(chart));
   return [
     "1단계: 아래 CHART·ILJU·PREVIEW만 보고 CoreInsight를 채워라 (structured JSON).",
-    "FIXED_MONTHS를 months에 그대로 복사해라(24개). score·tag를 바꾸지 마. tag '평이' 금지.",
+    "FIXED_MONTHS를 months에 그대로 복사해라(24개). ym·tag·grade만. 숫자 점수·별점을 본문·JSON에 쓰지 마. tag '평이' 금지.",
     `usefulElement는 "${chart.usefulElement}" 그대로.`,
-    "yearThemes 정확히 2개. keywords 3개.",
+    "yearThemes 정확히 2개(year·keyword만, score 숫자 넣지 마). keywords 3개.",
     "questionTiming: 사용자 질문(없으면 concern)에 대한 시기 결론을 한 줄로 정해라. 예: \"이동 최적 2027년 4월 전후, 차선 6~7월, 8월 결정 금지\". FIXED_MONTHS·peakMoneyYm·cautionYms와 모순되지 않게.",
     `복기 달(findLowestEnergyMonth): ${chart.yearRoles.review}년 ${reviewMonth}월 — months 주의 달과 모순되지 않게.`,
     `"올해"는 ${payY}년만. 신년 ${chart.yearRoles.main}년은 questionTiming·키워드에 "올해"로 쓰지 마.`,
     "PREVIEW와 모순 금지.",
     "",
-    "FIXED_MONTHS:",
+    "FIXED_MONTHS (tag·grade만, 점수 숫자 없음):",
     JSON.stringify(fixedMonths),
     "",
     "CHART:",
@@ -109,12 +107,12 @@ export function buildCoreUserPrompt(chart: ChartFacts, ilju: IljuProfile, previe
 }
 
 const INTRO_FUTURE_RULE = `[미래 단정 금지 — 이 장에서 특히]
-금지: “~하는 달이야”, “~할 거야”, “~돼”, “터지는 달이야”, “바뀌는 달이야”.
+금지(사건 예언): “~할 거야”, “~가 오는 달이야”, “~가 생기는 달이야”, “~가 들어오는 달이야”.
+통과(조언): “~해야 하는 달이야”, “~하기 좋은 달이야”, “~하는 편이 좋은 달이야”.
+주의·조심 뜻이면 “~하기 좋은 달”로 바꾸지 말고 “~할 필요가 있는 달이야” / “~하는 편이 좋은 달이야”.
 바꿔 쓰기:
-- “기회가 열리는 달이야” → “기회가 열리기 쉬운 달이야” / “기회 흐름이 강해”
-- “이직하는 달이야” → “이직을 고르기 좋은 달이야” / “이직 흐름이 강해”
-- “첫 단추는 여기서 끼워져” → “첫 단추를 끼우기 좋은 달이야”
-- “돈이 들어올 거야” → “돈이 들어오기 쉬워”`;
+- “돈이 들어올 거야” → “돈이 들어오기 쉬워”
+- “기회가 오는 달이야” → “기회 흐름이 강해” / “기회가 열리기 쉬운 달이야”`;
 
 export function buildSectionUserPrompt(args: {
   chart: ChartFacts;
@@ -131,7 +129,7 @@ export function buildSectionUserPrompt(args: {
 
   const partHint =
     job.jobId === "threeYears"
-      ? `복기·신년운: yearRoles.review(${chart.yearRoles.review}) 복기 + yearRoles.main(${chart.yearRoles.main}) 신년 12개월. 복기 달 ${reviewMonth}월을 구체적으로. 장 끝에는 두 해 한눈에 보기 요약을 짧게. 복기·신년 두 해만. 복기는 "~였을 수 있어", 신년 미래 달은 "~하기 쉬워"/"~흐름이 강해". 월별 본문에는 십신(비견·상관 등)을 쓰지 마 — 십신은 그 달의 📜 근거 줄에만. 월별 점수·태그는 CORE.months만. 시기 조언은 CORE.questionTiming과 같아야 한다. 신년 달을 "올해"라고 쓰지 마.`
+      ? `복기·신년운: yearRoles.review(${chart.yearRoles.review}) 복기 + yearRoles.main(${chart.yearRoles.main}) 신년 12개월. 복기 달 ${reviewMonth}월을 구체적으로. 장 끝에는 두 해 한눈에 보기 요약을 짧게. 복기·신년 두 해만. 복기는 "~였을 수 있어", 신년 미래 달은 "~하기 쉬워"/"~흐름이 강해". 월별 본문에는 십신(비견·상관 등)을 쓰지 마 — 십신은 그 달의 📜 근거 줄에만. 월별 기운은 CORE.months의 tag·grade만 쓰고 숫자 점수·별점·"점수" 단어 금지. 시기 조언은 CORE.questionTiming과 같아야 한다. 신년 달을 "올해"라고 쓰지 마.`
       : null;
 
   const extra: string[] = [];
@@ -148,7 +146,7 @@ export function buildSectionUserPrompt(args: {
   }
   if (job.sectionIds.includes("answer")) {
     extra.push(
-      `answer: 질문을 그대로 인용한 뒤 답하되, 시기·직답은 CORE.questionTiming을 그대로 따른다. 질문이 비었으면 concern 기준으로 "네가 진짜 묻고 싶었던 건 이거지?"로 시작. 시기도 "~하는 달이야" 금지 → "~하기 좋은 달이야".`,
+      `answer: 질문을 그대로 인용한 뒤 답하되, 시기·직답은 CORE.questionTiming을 그대로 따른다. 질문이 비었으면 concern 기준으로 "네가 진짜 묻고 싶었던 건 이거지?"로 시작. 사건 예언("~할 거야", "~가 오는 달이야") 금지. 조언은 "~하기 좋은 달이야"/"~하는 편이 좋은 달이야" OK.`,
     );
   }
   if (job.sectionIds.includes("futureLetters")) {
@@ -177,8 +175,8 @@ export function buildSectionUserPrompt(args: {
     "CHART:",
     JSON.stringify(chart),
     "",
-    "CORE:",
-    JSON.stringify(core),
+    "CORE (months는 tag·grade만, 점수 숫자 없음):",
+    JSON.stringify(coreForPrompt(core)),
     "",
     "ILJU:",
     JSON.stringify(ilju),

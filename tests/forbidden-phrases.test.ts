@@ -37,8 +37,31 @@ describe("forbidden-phrases 목록", () => {
     }
     assert.ok(DEFINITIVE_REVIEW.some((re) => re.test("한 해였을 거야")));
     assert.ok(DEFINITIVE_FUTURE.some((re) => re.test("이직할 거야")));
-    assert.ok(DEFINITIVE_FUTURE.some((re) => re.test("첫 단추는 여기서 끼워져")));
-    assert.ok(DEFINITIVE_FUTURE.some((re) => re.test("가장 좋은 달이야")));
+    assert.ok(DEFINITIVE_FUTURE.some((re) => re.test("기회가 오는 달이야")));
+    assert.ok(DEFINITIVE_FUTURE.some((re) => re.test("돈이 생기는 달이야")));
+    assert.ok(DEFINITIVE_FUTURE.some((re) => re.test("인연이 들어오는 달이야")));
+    // 조언 표현은 통과
+    assert.equal(
+      DEFINITIVE_FUTURE.some((re) => {
+        re.lastIndex = 0;
+        return re.test("이직해야 하는 달이야");
+      }),
+      false,
+    );
+    assert.equal(
+      DEFINITIVE_FUTURE.some((re) => {
+        re.lastIndex = 0;
+        return re.test("이직하기 좋은 달이야");
+      }),
+      false,
+    );
+    assert.equal(
+      DEFINITIVE_FUTURE.some((re) => {
+        re.lastIndex = 0;
+        return re.test("신중히 하는 편이 좋은 달이야");
+      }),
+      false,
+    );
     const issues = inspectSectionIssues("물길이 바뀌는 날까지 D-412");
     assert.ok(issues.some((i) => i.kind === "d_day"));
   });

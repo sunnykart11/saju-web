@@ -15,7 +15,8 @@ export default function DevReportPage() {
   const [running, setRunning] = useState<StartResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [failOnce, setFailOnce] = useState(true);
+  /** DEV_FAIL_INJECT=1 일 때만 핸들러가 실패를 주입. UI 기본은 꺼 둠. */
+  const [failOnce, setFailOnce] = useState(false);
   /** true면 측정표·경고 없이 고객이 보는 ReportView만 */
   const [customerView, setCustomerView] = useState(false);
 
@@ -114,7 +115,7 @@ export default function DevReportPage() {
           onChange={(e) => setFailOnce(e.target.checked)}
           className="accent-[#C9A35B]"
         />
-        money 장을 첫 시도에서 일부러 실패시켜 재시도 확인
+        money 장 1회 실패 주입 (서버 DEV_FAIL_INJECT=1 일 때만 동작)
       </label>
       {error && <p className="text-sm text-red-300">{error}</p>}
       <button

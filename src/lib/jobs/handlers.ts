@@ -131,8 +131,12 @@ export async function handleSection(
     throw new Error("job missing");
   }
 
-  // 의도적 1회 실패 → QStash 재시도 검증용
-  if (job?.failOnceJobId && job.failOnceJobId === jobId) {
+  // 의도적 1회 실패 → DEV_FAIL_INJECT=1 일 때만 (QStash 재시도 검증용)
+  if (
+    process.env.DEV_FAIL_INJECT === "1" &&
+    job?.failOnceJobId &&
+    job.failOnceJobId === jobId
+  ) {
     const r = getRedis();
     const flagKey = `${FAIL_ONCE_PREFIX}${orderId}:${jobId}`;
     const seen = await r.get<string>(flagKey);
