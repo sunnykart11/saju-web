@@ -181,13 +181,17 @@ function emptyCounts(): Record<TenGodCategory, number> {
 
 export type UsefulElementInput = {
   dayStem: string;
-  /** [년, 월, 일, 시?] — 시 없으면 천간·지지 본기에서 제외 */
+  /** [년, 월, 일, 시?] — 시 없으면 천간·지지 본기에서 제외. 일간(일주 천간)은 세지 않음 */
   pillars: { stem: string; branch: string }[];
   monthBranch: string;
   elementCount: { wood: number; fire: number; earth: number; metal: number; water: number };
 };
 
-function scoreStrength(args: UsefulElementInput): {
+/**
+ * 천간·지지 본기(정기)만 센다. 지장간 중기·여기 제외.
+ * 일간(pillars[2] 천간)은 비겁으로 넣지 않음. 월지(pillars[1] 지지 본기)만 ×2.
+ */
+export function scoreStrength(args: UsefulElementInput): {
   categoryCounts: Record<TenGodCategory, number>;
   supportScore: number;
   drainScore: number;
@@ -195,15 +199,16 @@ function scoreStrength(args: UsefulElementInput): {
   strengthScore: number;
 } {
   const counts = emptyCounts();
-  const monthBranch = args.monthBranch;
-  for (const p of args.pillars) {
-    const stemCat = tenGodCategory(args.dayStem, p.stem);
-    counts[stemCat] += 1;
+  args.pillars.forEach((p, i) => {
+    const isDayPillar = i === 2;
+    const isMonthPillar = i === 1;
+    if (!isDayPillar) {
+      counts[tenGodCategory(args.dayStem, p.stem)] += 1;
+    }
     const main = ZHI_MAIN[zhiIndex(p.branch)];
     const branchCat = tenGodCategory(args.dayStem, main);
-    const w = p.branch === monthBranch ? 2 : 1;
-    counts[branchCat] += w;
-  }
+    counts[branchCat] += isMonthPillar ? 2 : 1;
+  });
   const supportScore = counts.비겁 + counts.인성;
   const drainScore = counts.식상 + counts.재성 + counts.관성;
   const strengthScore = supportScore - drainScore;
@@ -217,6 +222,14 @@ function pickEokbuElement(
   strength: "신강" | "신약",
 ): { element: ElementKo; picked: TenGodCategory; note: string } {
   if (strength === "신강") {
+    // 인성이 비겁보다 많으면 재성 우선, 그다음 기존 규칙
+    if (counts.인성 > counts.비겁) {
+      return {
+        element: elementForCategory(dayMasterElement, "재성"),
+        picked: "재성",
+        note: `신강·인성(${counts.인성})>비겁(${counts.비겁}) → 재성 우선`,
+      };
+    }
     if (counts.관성 >= 3) {
       return {
         element: elementForCategory(dayMasterElement, "식상"),
@@ -261,7 +274,7 @@ function pickEokbuElement(
 /**
  * 용신(쓰임 기운): 1단계 조후 → 2단계 억부.
  * - 조후: 巳午未 + (화≥3|수=0) → 수 / 亥子丑 + (화=0|수≥3) → 화
- * - 억부: 천간·지지 본기, 월지 ×2. 신강/신약 규칙으로 십신 묶음 → 오행
+ * - 억부: 천간·지지 본기만(일간 제외), 월지 본기 ×2. 신강 시 인성>비겁이면 재성 우선
  */
 export function pickUsefulElement(args: UsefulElementInput): UsefulElementResult {
   const scored = scoreStrength(args);

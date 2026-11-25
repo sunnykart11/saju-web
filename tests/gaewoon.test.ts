@@ -93,16 +93,16 @@ describe("pickUsefulElement · 조후 → 억부", () => {
     assert.equal(r.reason.stage, "조후");
   });
 
-  it("봄생·1단계 미해당 신강 → 2단계 억부(식상/재성)", () => {
-    // 월지 寅(봄). 화·수 조건으로 조후 비해당. 비겁+인성 많게 → 신강
+  it("봄생·1단계 미해당 신강 → 2단계 억부(식상)", () => {
+    // [년,월,일,시]. 월지 寅(봄). 일간 천간은 세지 않음. 비겁 많아 신강·인성≤비겁
     const input: UsefulElementInput = {
       dayStem: "甲",
       monthBranch: "寅",
       elementCount: { wood: 4, fire: 1, earth: 1, metal: 1, water: 1 },
       pillars: [
-        { stem: "甲", branch: "寅" }, // 비겁 + 비겁×2(월)
         { stem: "乙", branch: "卯" }, // 비겁 + 비겁
-        { stem: "甲", branch: "辰" }, // 비겁 + 재성(戊)
+        { stem: "甲", branch: "寅" }, // 비겁 + 비겁×2(월)
+        { stem: "甲", branch: "辰" }, // (일간 skip) + 재성(戊)
         { stem: "壬", branch: "子" }, // 인성 + 인성
       ],
     };
@@ -110,20 +110,21 @@ describe("pickUsefulElement · 조후 → 억부", () => {
     assert.equal(r.reason.stage, "억부");
     assert.equal(r.reason.strength, "신강");
     assert.ok(r.reason.strengthScore > 0);
-    // 신강·관성 0 · 식상(0)<재성(1) → 식상 = 화
+    assert.ok(r.reason.categoryCounts.인성 <= r.reason.categoryCounts.비겁);
+    // 신강·인성≤비겁·관성 0 · 식상(0)≤재성(1) → 식상 = 화
     assert.equal(r.element, "화");
   });
 
   it("가을생·1단계 미해당 신약 → 2단계 억부(인성)", () => {
-    // 월지 酉(가을). 관성·설기 많게 → 신약
+    // [년,월,일,시]. 월지 酉(가을). 관성·설기 많게 → 신약
     const input: UsefulElementInput = {
       dayStem: "甲",
       monthBranch: "酉",
       elementCount: { wood: 1, fire: 1, earth: 2, metal: 3, water: 1 },
       pillars: [
         { stem: "庚", branch: "申" }, // 관성 + 관성
-        { stem: "辛", branch: "酉" }, // 관성 + 관성×2
-        { stem: "戊", branch: "辰" }, // 재성 + 재성
+        { stem: "辛", branch: "酉" }, // 관성 + 관성×2(월)
+        { stem: "戊", branch: "辰" }, // (일간≠戊이지만 index2 stem skip) + 재성
         { stem: "甲", branch: "寅" }, // 비겁 + 비겁
       ],
     };
@@ -133,6 +134,80 @@ describe("pickUsefulElement · 조후 → 억부", () => {
     assert.ok(r.reason.strengthScore <= 0);
     // 신약·관성≥3 → 인성 = 수
     assert.equal(r.element, "수");
+  });
+
+  it("乙未·己卯·辛亥·庚寅 → 금 (신약·비겁<인성)", () => {
+    const chart = computeChart(
+      baseInput({
+        name: "테스트",
+        gender: "F",
+        year: 2015,
+        month: 4,
+        day: 5,
+        hour: 5,
+        minute: 0,
+      }),
+    );
+    assert.equal(
+      [chart.pillars.year, chart.pillars.month, chart.pillars.day, chart.pillars.hour!]
+        .map((p) => p.stem + p.branch)
+        .join("·"),
+      "乙未·己卯·辛亥·庚寅",
+    );
+    assert.equal(chart.usefulElementReason.categoryCounts.비겁, 1);
+    assert.equal(chart.usefulElementReason.categoryCounts.인성, 2);
+    assert.equal(chart.usefulElementReason.strength, "신약");
+    assert.equal(chart.usefulElement, "금");
+  });
+
+  it("己巳·丁丑·乙酉·癸未 → 목 (신약·비겁<인성)", () => {
+    const chart = computeChart(
+      baseInput({
+        name: "테스트",
+        gender: "F",
+        year: 1990,
+        month: 1,
+        day: 20,
+        hour: 15,
+        minute: 0,
+      }),
+    );
+    assert.equal(
+      [chart.pillars.year, chart.pillars.month, chart.pillars.day, chart.pillars.hour!]
+        .map((p) => p.stem + p.branch)
+        .join("·"),
+      "己巳·丁丑·乙酉·癸未",
+    );
+    assert.equal(chart.usefulElementReason.categoryCounts.비겁, 0);
+    assert.equal(chart.usefulElementReason.categoryCounts.인성, 1);
+    assert.equal(chart.usefulElementReason.strength, "신약");
+    assert.equal(chart.usefulElement, "목");
+  });
+
+  it("戊戌·辛酉·癸酉·庚申 → 화 (신강·인성>비겁 → 재성 우선)", () => {
+    const chart = computeChart(
+      baseInput({
+        name: "테스트",
+        gender: "F",
+        year: 2018,
+        month: 10,
+        day: 8,
+        hour: 16,
+        minute: 0,
+      }),
+    );
+    assert.equal(
+      [chart.pillars.year, chart.pillars.month, chart.pillars.day, chart.pillars.hour!]
+        .map((p) => p.stem + p.branch)
+        .join("·"),
+      "戊戌·辛酉·癸酉·庚申",
+    );
+    assert.ok(
+      chart.usefulElementReason.categoryCounts.인성 >
+        chart.usefulElementReason.categoryCounts.비겁,
+    );
+    assert.equal(chart.usefulElementReason.strength, "신강");
+    assert.equal(chart.usefulElement, "화");
   });
   it("같은 입력이면 항상 같은 결과", () => {
     const chart = computeChart(baseInput({ year: 1990, month: 5, day: 15 }));
