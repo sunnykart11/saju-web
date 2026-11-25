@@ -26,8 +26,10 @@ export type UsefulElementReason = {
   strength: "신강" | "신약";
   supportScore: number;
   drainScore: number;
-  /** supportScore - drainScore */
+  /** supportScore - drainScore (0이면 월지 득령으로 신강/신약 결정) */
   strengthScore: number;
+  /** strengthScore===0일 때 월지 본기(비겁·인성→신강)로 판정 */
+  strengthTieBreak?: "득령";
   categoryCounts: Record<TenGodCategory, number>;
   /** 📜 근거 줄에 넣을 한 줄 */
   detail: string;
@@ -197,6 +199,7 @@ export function scoreStrength(args: UsefulElementInput): {
   drainScore: number;
   strength: "신강" | "신약";
   strengthScore: number;
+  strengthTieBreak?: "득령";
 } {
   const counts = emptyCounts();
   args.pillars.forEach((p, i) => {
@@ -212,8 +215,30 @@ export function scoreStrength(args: UsefulElementInput): {
   const supportScore = counts.비겁 + counts.인성;
   const drainScore = counts.식상 + counts.재성 + counts.관성;
   const strengthScore = supportScore - drainScore;
-  const strength: "신강" | "신약" = strengthScore > 0 ? "신강" : "신약";
-  return { categoryCounts: counts, supportScore, drainScore, strength, strengthScore };
+
+  let strength: "신강" | "신약";
+  let strengthTieBreak: "득령" | undefined;
+  if (strengthScore > 0) {
+    strength = "신강";
+  } else if (strengthScore < 0) {
+    strength = "신약";
+  } else {
+    // 동점 → 득령: 월지 본기가 비겁·인성이면 신강, 아니면 신약
+    const monthBranch = args.pillars[1]?.branch ?? args.monthBranch;
+    const monthMain = ZHI_MAIN[zhiIndex(monthBranch)];
+    const monthCat = tenGodCategory(args.dayStem, monthMain);
+    strength = monthCat === "비겁" || monthCat === "인성" ? "신강" : "신약";
+    strengthTieBreak = "득령";
+  }
+
+  return {
+    categoryCounts: counts,
+    supportScore,
+    drainScore,
+    strength,
+    strengthScore,
+    strengthTieBreak,
+  };
 }
 
 function pickEokbuElement(
@@ -274,7 +299,7 @@ function pickEokbuElement(
 /**
  * 용신(쓰임 기운): 1단계 조후 → 2단계 억부.
  * - 조후: 巳午未 + (화≥3|수=0) → 수 / 亥子丑 + (화=0|수≥3) → 화
- * - 억부: 천간·지지 본기만(일간 제외), 월지 본기 ×2. 신강 시 인성>비겁이면 재성 우선
+ * - 억부: 천간·지지 본기만(일간 제외), 월지 본기 ×2. 강약 0이면 월지 득령. 신강 시 인성>비겁이면 재성 우선
  */
 export function pickUsefulElement(args: UsefulElementInput): UsefulElementResult {
   const scored = scoreStrength(args);
@@ -301,6 +326,13 @@ export function pickUsefulElement(args: UsefulElementInput): UsefulElementResult
     stageNote = eok.note;
   }
 
+  const strengthParts = [
+    `${scored.strength}(도움 ${scored.supportScore}−설기 ${scored.drainScore}=${scored.strengthScore})`,
+  ];
+  if (scored.strengthTieBreak === "득령") {
+    strengthParts.push("동점 → 득령 기준");
+  }
+
   const reason: UsefulElementReason = {
     stage,
     element,
@@ -308,13 +340,9 @@ export function pickUsefulElement(args: UsefulElementInput): UsefulElementResult
     supportScore: scored.supportScore,
     drainScore: scored.drainScore,
     strengthScore: scored.strengthScore,
+    ...(scored.strengthTieBreak ? { strengthTieBreak: scored.strengthTieBreak } : {}),
     categoryCounts: scored.categoryCounts,
-    detail: [
-      `용신 ${element}`,
-      `${stage}`,
-      stageNote,
-      `${scored.strength}(도움 ${scored.supportScore}−설기 ${scored.drainScore}=${scored.strengthScore})`,
-    ].join(" · "),
+    detail: [`용신 ${element}`, `${stage}`, stageNote, ...strengthParts].join(" · "),
   };
 
   return { element, reason };

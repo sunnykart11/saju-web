@@ -209,6 +209,103 @@ describe("pickUsefulElement · 조후 → 억부", () => {
     assert.equal(chart.usefulElementReason.strength, "신강");
     assert.equal(chart.usefulElement, "화");
   });
+
+  it("동점→득령: 辛巳·庚寅·丁卯·庚子 → 금", () => {
+    const chart = computeChart(
+      baseInput({ year: 2001, month: 3, day: 5, hour: 0, minute: 20 }),
+    );
+    assert.equal(
+      [chart.pillars.year, chart.pillars.month, chart.pillars.day, chart.pillars.hour!]
+        .map((p) => p.stem + p.branch)
+        .join("·"),
+      "辛巳·庚寅·丁卯·庚子",
+    );
+    assert.equal(chart.usefulElementReason.strengthScore, 0);
+    assert.equal(chart.usefulElementReason.strengthTieBreak, "득령");
+    assert.equal(chart.usefulElementReason.strength, "신강");
+    assert.match(chart.usefulElementReason.detail, /동점 → 득령 기준/);
+    assert.equal(chart.usefulElement, "금");
+  });
+
+  it("동점→득령: 辛巳·辛卯·丁卯·辛亥 → 금", () => {
+    const chart = computeChart(
+      baseInput({ year: 2001, month: 3, day: 5, hour: 23, minute: 10 }),
+    );
+    assert.equal(
+      [chart.pillars.year, chart.pillars.month, chart.pillars.day, chart.pillars.hour!]
+        .map((p) => p.stem + p.branch)
+        .join("·"),
+      "辛巳·辛卯·丁卯·辛亥",
+    );
+    assert.equal(chart.usefulElementReason.strengthScore, 0);
+    assert.equal(chart.usefulElementReason.strengthTieBreak, "득령");
+    assert.equal(chart.usefulElementReason.strength, "신강");
+    assert.equal(chart.usefulElement, "금");
+  });
+
+  it("동점→득령: 丙申·辛卯·丙辰·丙申 → 토", () => {
+    const chart = computeChart(
+      baseInput({
+        name: "테스트",
+        gender: "F",
+        year: 2016,
+        month: 4,
+        day: 4,
+        hour: 16,
+        minute: 0,
+      }),
+    );
+    assert.equal(
+      [chart.pillars.year, chart.pillars.month, chart.pillars.day, chart.pillars.hour!]
+        .map((p) => p.stem + p.branch)
+        .join("·"),
+      "丙申·辛卯·丙辰·丙申",
+    );
+    assert.equal(chart.usefulElementReason.strengthScore, 0);
+    assert.equal(chart.usefulElementReason.strengthTieBreak, "득령");
+    assert.equal(chart.usefulElementReason.strength, "신강");
+    assert.equal(chart.usefulElement, "토");
+  });
+
+  it("동점→득령이라도 월지 비득령이면 신약 유지: 乙亥·甲申·乙亥·辛巳 → 수", () => {
+    const chart = computeChart(
+      baseInput({ year: 1995, month: 8, day: 12, hour: 10, minute: 0 }),
+    );
+    assert.equal(
+      [chart.pillars.year, chart.pillars.month, chart.pillars.day, chart.pillars.hour!]
+        .map((p) => p.stem + p.branch)
+        .join("·"),
+      "乙亥·甲申·乙亥·辛巳",
+    );
+    assert.equal(chart.usefulElementReason.strengthScore, 0);
+    assert.equal(chart.usefulElementReason.strengthTieBreak, "득령");
+    assert.equal(chart.usefulElementReason.strength, "신약");
+    assert.equal(chart.usefulElement, "수");
+  });
+
+  it("동점→득령이라도 월지 비득령이면 신약 유지: 壬申·庚戌·癸未 → 금", () => {
+    const chart = computeChart(
+      baseInput({
+        year: 1992,
+        month: 11,
+        day: 3,
+        hour: null,
+        minute: null,
+      }),
+    );
+    assert.equal(
+      [chart.pillars.year, chart.pillars.month, chart.pillars.day]
+        .map((p) => p.stem + p.branch)
+        .join("·"),
+      "壬申·庚戌·癸未",
+    );
+    assert.equal(chart.pillars.hour, null);
+    assert.equal(chart.usefulElementReason.strengthScore, 0);
+    assert.equal(chart.usefulElementReason.strengthTieBreak, "득령");
+    assert.equal(chart.usefulElementReason.strength, "신약");
+    assert.equal(chart.usefulElement, "금");
+  });
+
   it("같은 입력이면 항상 같은 결과", () => {
     const chart = computeChart(baseInput({ year: 1990, month: 5, day: 15 }));
     const a = pickUsefulElement({
