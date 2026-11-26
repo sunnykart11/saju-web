@@ -1248,6 +1248,8 @@ export function postprocessSection(
   text = splitInlineEvidence(text);
   text = stripInternalNames(text);
   text = stripMetaRuleSentences(text);
+  // 모델이 자주 흘리는 전문어는 교정(AI)에 맡기지 않고 코드로 바꾼다 (F 단계 감사에서 교정이 못 고친 사례)
+  text = text.replaceAll("원국", "타고난 명식");
   text = normalizeMonthLabels(text);
   text = normalizeElementHanja(text);
   text = rewriteEvidenceTenGods(text);

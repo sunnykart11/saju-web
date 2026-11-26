@@ -452,3 +452,12 @@ describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
     assert.equal(repeats[0].sectionIds.length, 3);
   });
 });
+
+describe("postprocessSection · 전문어 코드 치환", () => {
+  it("'원국'은 AI 교정에 맡기지 않고 '타고난 명식'으로 코드가 바꾼다", () => {
+    const { markdown, styleIssues } = postprocessSection("다만 나무가 원국에 없으니 밖에서 들어와야 해.", 36);
+    assert.ok(markdown.includes("타고난 명식에 없으니"));
+    assert.ok(!markdown.includes("원국"));
+    assert.ok(!styleIssues.some((i) => i.kind === "body_jargon" && i.match === "원국"));
+  });
+});

@@ -60,6 +60,8 @@ type Loaded = {
   core: CoreInsight;
   stored: Record<string, string>;
   birth: { y: number; m: number; d: number } | null;
+  /** 일부 장만 생성한 번들이면 없는 장 때문에 생기는 검사는 건너뛴다 */
+  partial?: boolean;
 };
 
 const ROOT = path.resolve(__dirname, "..");
@@ -79,6 +81,22 @@ function loadEnvLocal() {
     if (!m || process.env[m[1]] !== undefined) continue;
     process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
   }
+}
+
+function loadBundle(file: string): Loaded {
+  const p = path.resolve(ROOT, file);
+  const b = JSON.parse(fs.readFileSync(p, "utf8"));
+  const stored: Record<string, string> = {};
+  for (const [k, v] of Object.entries(b.jobs as Record<string, { markdown: string }>)) stored[k] = v.markdown;
+  return {
+    id: path.basename(file).replace(/.json$/, ""),
+    source: `번들 ${file} (${b.meta?.source ?? ""})`,
+    chart: b.chart,
+    core: b.core,
+    stored,
+    birth: b.input ? { y: b.input.year, m: b.input.month, d: b.input.day } : null,
+    partial: Boolean(b.meta?.partial),
+  };
 }
 
 function loadGolden(): Loaded {
@@ -243,12 +261,12 @@ function checkFacts(L: Loaded, secs: Record<string, string>) {
     for (const n of gw.numbers) if (!new RegExp(`(?<!\\d)${n}(?!\\d)`).test(gws)) add("F", "개운표", "gaewoon", 0, `개운법 장에 숫자 ${n} 없음`);
     if (!gws.includes(gw.season)) add("F", "개운표", "gaewoon", 0, `개운법 장에 계절 "${gw.season}" 없음`);
   } else {
-    add("F", "개운표", "gaewoon", 0, "개운법 장 자체가 없음");
+    if (!L.partial) add("F", "개운표", "gaewoon", 0, "개운법 장 자체가 없음");
   }
   const tagCaution = core.months.filter((m) => m.tag === "주의").map((m) => m.ym).sort().join(",");
   const coreCaution = [...core.cautionYms].sort().join(",");
   if (tagCaution !== coreCaution) add("F", "월 태그≠본문", "core", 0, `cautionYms(${coreCaution}) ≠ 주의 태그 달(${tagCaution})`);
-  if (/전후|쯤|무렵|ds*~s*d+s*월/.test(core.questionTiming ?? "")) add("F", "시기 범위 표현", "core", 0, core.questionTiming, "questionTiming에 범위 표현");
+  if (/전후|쯤|무렵|\d\s*~\s*\d+\s*월/.test(core.questionTiming ?? "")) add("F", "시기 범위 표현", "core", 0, core.questionTiming, "questionTiming에 범위 표현");
   // 질문 시기 결론 안의 추천 달이 주의 달과 충돌
   const cautionMain = new Set(
     core.cautionYms.filter((ym) => ym.startsWith(`${main}-`)).map((ym) => Number(ym.slice(5, 7))),
@@ -364,12 +382,12 @@ function checkFacts(L: Loaded, secs: Record<string, string>) {
     if (sid !== "daewoon") {
       for (const ln of lines) {
         const body = stripQuotes(ln.body);
-        for (const m of body.matchAll(/(d{1,2})s*세s*(?:대운|구간)/g)) add("F", "N세 대운 표현", sid, ln.no, body, `"${m[0]}"는 대운 장에서만 허용`);
+        for (const m of body.matchAll(/(\d{1,2})\s*세\s*(?:대운|구간)/g)) add("F", "N세 대운 표현", sid, ln.no, body, `"${m[0]}"는 대운 장에서만 허용`);
       }
     }
     for (const ln of lines) {
       const body = stripQuotes(ln.body);
-      for (const m of body.matchAll(/(d{1,2})s*월s*(?:전후|쯤|무렵|경(?![가-힣])|께)/g)) add("F", "시기 범위 표현", sid, ln.no, body, `"${m[0]}" — 정확한 한 달로만`);
+      for (const m of body.matchAll(/(\d{1,2})\s*월\s*(?:전후|쯤|무렵|경(?![가-힣])|께)/g)) add("F", "시기 범위 표현", sid, ln.no, body, `"${m[0]}" — 정확한 한 달로만`);
     }
     for (const i of inspectDaewoonLabelAgeMismatches(md, dw)) add("F", "대운 나이·오행", sid, i.line, i.match, "N세 대운/구간의 N이 시작 나이가 아님");
     if (sid === "daewoon") {
@@ -382,15 +400,18 @@ function checkFacts(L: Loaded, secs: Record<string, string>) {
         const ages = ageM.map((m) => Number(m[1]));
         const yearM = [...s.matchAll(/(\d{4})\s*년/g)];
         // 년도 ↔ 나이 짝 (14자 안에 붙어 있을 때만)
-        for (const am of ageM) {
-          const a = Number(am[1]);
-          for (const ym of yearM) {
-            const y = Number(ym[1]);
-            if (Math.abs((am.index ?? 0) - (ym.index ?? 0)) > 14) continue;
-            const byYear = dw.find((d) => d.startYear === y);
-            const byAge = dw.find((d) => d.startAge === a);
-            if (byYear && byAge && byYear !== byAge && !/까지|~|끝|마지막|이전/.test(s)) add("F", "대운 나이·오행", sid, ln.no, s, `${y}년은 ${byYear.startAge}세 대운 시작인데 ${a}세와 같이 씀`);
-          }
+        // 연도마다 가장 가까운 나이 하나만 짝으로 본다("1997년에 시작한 7세 대운과 2007년에 시작한 17세 대운" 같은 나열 오탐 방지)
+        for (const ym of yearM) {
+          const y = Number(ym[1]);
+          // 한국어 어순("2007년에 시작한 17세 대운")상 연도 바로 뒤의 나이를 먼저, 없으면 앞의 가장 가까운 나이
+          const after = ageM.filter((am) => (am.index ?? 0) > (ym.index ?? 0));
+          const before = ageM.filter((am) => (am.index ?? 0) < (ym.index ?? 0));
+          const nearest: RegExpMatchArray | null = after[0] ?? before[before.length - 1] ?? null;
+          if (!nearest || Math.abs((nearest.index ?? 0) - (ym.index ?? 0)) > 14) continue;
+          const a = Number(nearest[1]);
+          const byYear = dw.find((d) => d.startYear === y);
+          const byAge = dw.find((d) => d.startAge === a);
+          if (byYear && byAge && byYear !== byAge && !/까지|~|끝|마지막|이전/.test(s)) add("F", "대운 나이·오행", sid, ln.no, s, `${y}년은 ${byYear.startAge}세 대운 시작인데 ${a}세와 같이 씀`);
         }
         // 나이 ↔ 오행
         for (const a of ages.slice(0, 1)) {
@@ -572,7 +593,7 @@ function checkForbidden(L: Loaded, secs: Record<string, string>) {
         re.lastIndex = 0;
         for (const m of body.matchAll(re)) add("F", "금지 용어", sid, ln.no, body, `점수·별점 "${m[0]}"`);
       }
-      if (/[★⭐]/.test(ln.raw) && !/·s*[★☆]+/.test(ln.raw)) add("F", "금지 용어", sid, ln.no, ln.raw, "본문에 별 기호(코드가 만든 제목·목록 제외)");
+      if (/[★⭐]/.test(ln.raw) && !/·\s*[★☆]+/.test(ln.raw)) add("F", "금지 용어", sid, ln.no, ln.raw, "본문에 별 기호(코드가 만든 제목·목록 제외)");
     }
   }
 }
@@ -748,7 +769,7 @@ async function main() {
     console.error("사용법: npm run audit -- <orderId|golden>");
     process.exit(2);
   }
-  const L = arg === "golden" ? loadGolden() : await loadOrder(arg);
+  const L = arg === "golden" ? loadGolden() : arg.startsWith("bundle:") ? loadBundle(arg.slice(7)) : await loadOrder(arg);
   const secs = assembleTocSections(L.stored, L.chart.yearRoles.main);
   checkFacts(L, secs);
   checkParticles(L, secs);
