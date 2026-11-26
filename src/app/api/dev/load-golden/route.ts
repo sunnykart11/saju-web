@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { postprocessSection } from "@/lib/ai/postprocess";
+import { sanitizeCoreMonthConflicts } from "@/lib/saju/month-scores";
 import { SECTION_JOB_COUNT, SECTION_JOBS, sectionStorageKey } from "@/lib/ai/sections";
 import type { CoreInsight } from "@/lib/ai/types";
 import { computeChart, type ChartFacts, type ComputeInput } from "@/lib/saju/compute";
@@ -76,7 +77,9 @@ export async function POST() {
     await saveJob(job, JOB_TTL_SECONDS);
 
     await initReport(orderId);
-    await setReportCore(orderId, golden.core, chart, {
+    const sanitizedCore = sanitizeCoreMonthConflicts(chart, golden.core);
+    const cautionYms = sanitizedCore.cautionYms;
+    await setReportCore(orderId, sanitizedCore, chart, {
       publishedAt: now,
       startedAt: now,
       completedAt: now,
@@ -93,9 +96,13 @@ export async function POST() {
       const processed = postprocessSection(entry.markdown, chart.age, {
         jobId: sectionJob.jobId,
         name: chart.name,
+        asOf: chart.asOf,
+        mainYear: chart.yearRoles.main,
         daewoon: chart.daewoon,
         currentDaewoonIndex: chart.currentDaewoonIndex,
         gaewoon: chart.gaewoon,
+        cautionYms,
+        questionTiming: sanitizedCore.questionTiming,
         allowedSectionIds: sectionJob.sectionIds,
       });
       await setReportSection(

@@ -24,6 +24,7 @@ export const CORRECTABLE_STYLE_KINDS: ReadonlySet<StyleIssueKind> = new Set([
   "definitive_review",
   "definitive_future",
   "internal_name",
+  "month_conflict",
   "d_day",
   "meta_rule",
 ]);
@@ -48,6 +49,8 @@ export function evidenceHasCorrectableIssue(text: string): boolean {
   for (const term of EVIDENCE_JARGON) {
     if (text.includes(term)) return true;
   }
+  ELEMENT_HANJA.lastIndex = 0;
+  if (ELEMENT_HANJA.test(text)) return true;
   for (const re of INTERNAL_NAME_LEAK) {
     re.lastIndex = 0;
     if (re.test(text)) return true;
@@ -55,8 +58,33 @@ export function evidenceHasCorrectableIssue(text: string): boolean {
   return false;
 }
 
-/** 문장 단위 분할 (오프셋 보존). 제목·빈 줄은 제외, 근거 줄은 evidence_jargon·internal_name만 수집. */
-export function collectCorrectableSentences(markdown: string): CorrectableSentence[] {
+const CAUTION_CUE_RE = /피해|피하|조심|주의|금지|보류/;
+const RECOMMEND_CUE_RE = /차선|추천|좋아|좋은\s*달|움직여|최적/;
+
+function sentenceHasMonthConflict(text: string, cautionMonths?: ReadonlySet<number>): boolean {
+  if (!cautionMonths || cautionMonths.size === 0) return false;
+  if (!RECOMMEND_CUE_RE.test(text) || CAUTION_CUE_RE.test(text)) return false;
+  for (const m of text.matchAll(/(\d{1,2})\s*~\s*(\d{1,2})\s*월/g)) {
+    const a = Number(m[1]);
+    const b = Number(m[2]);
+    for (let x = a; x <= b; x++) {
+      if (cautionMonths.has(x)) return true;
+    }
+  }
+  for (const m of text.matchAll(/(?<!\d)(\d{1,2})\s*월/g)) {
+    if (cautionMonths.has(Number(m[1]))) return true;
+  }
+  return false;
+}
+
+/** 문장 단위 분할 (오프셋 보존). 제목·빈 줄은 제외, 근거 줄은 evidence_jargon·오행결합·internal_name 수집. */
+export function collectCorrectableSentences(
+  markdown: string,
+  opts?: { cautionYms?: readonly string[] },
+): CorrectableSentence[] {
+  const cautionMonths = opts?.cautionYms?.length
+    ? new Set(opts.cautionYms.map((ym) => Number(ym.slice(5, 7))))
+    : undefined;
   const bodySentences: { text: string; start: number; end: number; isEvidence: boolean }[] = [];
   let offset = 0;
   const lines = markdown.split("\n");
@@ -122,7 +150,7 @@ export function collectCorrectableSentences(markdown: string): CorrectableSenten
     const s = bodySentences[i];
     const hasIssue = s.isEvidence
       ? evidenceHasCorrectableIssue(s.text)
-      : sentenceHasCorrectableIssue(s.text);
+      : sentenceHasCorrectableIssue(s.text) || sentenceHasMonthConflict(s.text, cautionMonths);
     if (!hasIssue) continue;
     flagged.push({
       id: id++,
@@ -276,11 +304,12 @@ export function buildStyleRewriteUserPrompt(sentences: CorrectableSentence[]): s
     "규칙:",
     "- 본문: 십신·용신·원국·일간·신살·관성·인성·재성·식상·비겁 → 쉬운 말로 (예: 경금 일간 → 타고난 경금 기운).",
     "- 본문: 오행 한자·반만 바뀐 표기 금지. 예: 庚金/庚금 → 경금(큰 쇠), 巳火 → 사화(불).",
-    "- 📜 근거 줄: 간지 한자(庚辰·辛巳 등)는 그대로 두고, '일간'과 십신 이름(비견·겁재·식신·상관·편재·정재·편관·정관·편인·정인)만 쉬운 말(예: '같은 쇠 기운', '타고난 나')로 바꿔.",
-    '- 복기 단정("~았/었/였/했/졌/왔/겼을 거야" 등) → "~였을 수 있어" / "~했을 수도 있어".',
+    "- 📜 근거 줄: 순수 간지 한자(庚辰·辛巳 등)는 그대로 두고, '일간'·십신 이름·신살 이름(화개·역마·도화·양인·귀인·백호·괴강)·오행 결합 표기(庚金·巳火)만 쉬운 말(예: '같은 쇠 기운', '타고난 나')로 바꿔.",
+    '- 복기 단정("~았/었/였/했/졌/왔/겼/렸을 거야" 등) → "~였을 수 있어" / "~했을 수도 있어".',
     '- 미래 사건 예언("~할 거야", "~가 오는/생기는/들어오는 달이야")만 고친다. 조언("~해야 하는 달이야", "~하기 좋은 달이야")은 그대로.',
     '- 주의·조심의 뜻인 문장은 "~하기 좋은 달"로 바꾸지 말고 "~할 필요가 있는 달이야" / "~하는 편이 좋은 달이야"로 뜻을 유지해.',
-    "- 내부 이름(CORE·CHART·기회 태그 등) → 내부 용어를 없애고 자연스럽게.",
+    "- 내부 이름(CORE·CHART·기회 태그·'질문 답 장'·'개운 장' 등) → 내부 용어를 없애고 고객용 목차 제목('아씨에게 물은 한 가지', '개운법')이나 자연스러운 말로.",
+    "- 주의 달과 추천·차선이 충돌하면 주의 달을 추천·차선에서 빼고 자연스럽게 고쳐.",
     '- D-day(D-278 등)·상대 시간("오늘이", "지금 N월", "남은 한 달", "올해는 이미", "N개월쯤 남았") → 상대 시간을 빼고 날짜나 흐름으로 바꿔 써.',
     '- 규칙 설명 문장("~로 읽어 줘", "지도로만 써 줘", "단정할 수 없어", "프롬프트") → 고치지 말고 text를 빈 문자열("")로 돌려 통째로 삭제해.',
     "",

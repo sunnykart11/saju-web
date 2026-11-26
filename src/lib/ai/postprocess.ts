@@ -13,6 +13,8 @@ import {
 } from "./forbidden-phrases";
 import { stripDisallowedMarkers } from "./section-split";
 import { nameWithAYa } from "../saju/name";
+import { SECTION_ORDER, sectionTitle } from "../saju/preview";
+import { getReportYears } from "../years";
 import {
   GAEWOON_BY_ELEMENT,
   type ElementKo,
@@ -21,9 +23,66 @@ import {
 
 const FORBIDDEN = [/반드시\s*일어난다/g, /100%/g, /무조건\s*된다/g];
 
-/** 후처리에서 제거할 내부 자료·필드 이름 */
+/** 후처리에서 제거할 내부 자료·필드 이름 (내부 장 이름은 교정기에서 자연스럽게 바꿈) */
 const STRIP_INTERNAL_NAME_RE =
   /\b(?:CORE|CHART|ILJU|PREVIEW|FIXED_MONTHS|ChartFacts|CoreInsight|elementCount)(?:\.[a-zA-Z0-9_]+)?\b[ \t]*/g;
+
+function seoulYearOf(asOfDate: Date): number {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+  }).formatToParts(asOfDate);
+  return Number(parts.find((p) => p.type === "year")!.value);
+}
+
+/**
+ * 결제일(asOf) 기준 상대 연도("올해"/"내년"/"작년")를 실제 연도로 치환한다 (AI 없이 코드 처리).
+ * - getReportYears(asOf) 기준으로 1~6월은 main=결제년·review=작년, 7~12월은 review=결제년·main=내년.
+ * - "올해(2026년)", "내년 2027년"처럼 이미 연도가 붙어 있으면 중복 없이 한 번만 남긴다.
+ * - 사용자 질문 인용부호 「...」 안의 원문은 보존한다.
+ */
+export function replaceRelativeYears(markdown: string, asOfIso: string): string {
+  const at = new Date(asOfIso);
+  if (Number.isNaN(at.getTime())) return markdown;
+  const years = getReportYears(at);
+  const payYear = seoulYearOf(at);
+  // 7~12월: review===payYear, main===payYear+1 / 1~6월: main===payYear, review===payYear-1
+  const thisYear = payYear === years.review ? years.review : years.main;
+  const nextYear = payYear === years.review ? years.main : years.main + 1;
+  const lastYear = payYear === years.main ? years.review : years.review - 1;
+
+  // 「...」 사용자 질문 원문 인용은 보호
+  const quoted: string[] = [];
+  let text = markdown.replace(/「[^」\n]*」/g, (m) => {
+    const idx = quoted.push(m) - 1;
+    return `\u0000QUOTE_${idx}\u0000`;
+  });
+
+  // 이미 연도가 붙어 있는 경우 중복 방지 ("올해(2026년)" / "올해 2026년" → "2026년")
+  text = text.replace(
+    new RegExp(`올해\\s*(?:\\(\\s*${thisYear}년\\s*\\)|${thisYear}년)`, "g"),
+    `${thisYear}년`,
+  );
+  text = text.replace(
+    new RegExp(`내년\\s*(?:\\(\\s*${nextYear}년\\s*\\)|${nextYear}년)`, "g"),
+    `${nextYear}년`,
+  );
+  text = text.replace(
+    new RegExp(`작년\\s*(?:\\(\\s*${lastYear}년\\s*\\)|${lastYear}년)`, "g"),
+    `${lastYear}년`,
+  );
+  // 괄호 안 다른 연도 표기("내년(2027년)" 등 일반형)도 중복 방지
+  text = text.replace(/올해\s*\(\s*(\d{4}년)\s*\)/g, "$1");
+  text = text.replace(/내년\s*\(\s*(\d{4}년)\s*\)/g, "$1");
+  text = text.replace(/작년\s*\(\s*(\d{4}년)\s*\)/g, "$1");
+
+  // 단독 상대 연도 치환
+  text = text.replace(/내년/g, `${nextYear}년`);
+  text = text.replace(/올해/g, `${thisYear}년`);
+  text = text.replace(/작년/g, `${lastYear}년`);
+
+  return text.replace(/\u0000QUOTE_(\d+)\u0000/g, (_, i) => quoted[Number(i)] ?? "");
+}
 
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -153,7 +212,7 @@ const BRANCH_TO_HANJA: Record<string, string> = Object.fromEntries([
   ...BRANCH_HANJA.map((h) => [h, h]),
 ]);
 
-export type DaewoonPillar = { stem: string; branch: string };
+export type DaewoonPillar = { stem: string; branch: string; startAge?: number };
 
 function isDevLog(): boolean {
   return process.env.NODE_ENV !== "production";
@@ -485,17 +544,232 @@ export function inspectGaewoonMismatches(
   return issues;
 }
 
+/** 대운 장의 'N세' 표현이 대운 시작 나이나 현재 나이와 다르면 daewoon_age_mismatch 경고 */
+export function inspectDaewoonAgeMismatches(
+  body: string,
+  daewoon: readonly DaewoonPillar[],
+  currentAge?: number,
+): StyleIssue[] {
+  const allowedAges = new Set<number>();
+  if (typeof currentAge === "number") allowedAges.add(currentAge);
+  for (const d of daewoon) {
+    if (typeof d.startAge === "number") allowedAges.add(d.startAge);
+  }
+  if (allowedAges.size === 0) return [];
+
+  const issues: StyleIssue[] = [];
+  const ageRe = /(\d{1,2})\s*세/g;
+  body.split("\n").forEach((line, i) => {
+    ageRe.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = ageRe.exec(line)) !== null) {
+      const age = Number(m[1]);
+      if (!allowedAges.has(age)) {
+        issues.push({ kind: "daewoon_age_mismatch", match: m[0], line: i + 1 });
+      }
+    }
+  });
+  return issues;
+}
+
+const CAUTION_CUE_RE = /피해|피하|조심|주의|금지|보류/;
+const RECOMMEND_CUE_RE = /차선|추천|좋아|좋은\s*달|움직여|최적/;
+
+function extractMonthNumbersInSegment(seg: string): number[] {
+  const out = new Set<number>();
+  for (const m of seg.matchAll(/(\d{1,2})\s*~\s*(\d{1,2})\s*월/g)) {
+    const a = Number(m[1]);
+    const b = Number(m[2]);
+    if (a >= 1 && b <= 12 && a <= b) {
+      for (let x = a; x <= b; x++) out.add(x);
+    }
+  }
+  for (const m of seg.matchAll(/(?<!\d)(\d{1,2})\s*월/g)) {
+    const x = Number(m[1]);
+    if (x >= 1 && x <= 12) out.add(x);
+  }
+  return [...out];
+}
+
 /**
- * 본문 검사 (근거 줄은 jargon·한자오행 등 제외).
+ * 단일 장 안에서 주의 달(cautionYms)을 추천·차선·좋아·움직여와 함께 쓰면 month_conflict 경고.
+ */
+export function inspectSectionMonthConflicts(
+  markdown: string,
+  cautionYms: readonly string[],
+): StyleIssue[] {
+  if (cautionYms.length === 0) return [];
+  const cautionMonths = new Set(cautionYms.map((ym) => Number(ym.slice(5, 7))));
+  const issues: StyleIssue[] = [];
+  const lines = markdown.split("\n");
+
+  lines.forEach((rawLine, idx) => {
+    const scrollIdx = rawLine.indexOf("📜");
+    const line = scrollIdx >= 0 ? rawLine.slice(0, scrollIdx) : rawLine;
+    if (!line.trim() || /^\s*#{1,6}\s/.test(line)) return;
+    for (const seg of line.split(/[.!?。]|(?<=,|지만|는데)\s+/)) {
+      if (!RECOMMEND_CUE_RE.test(seg) || CAUTION_CUE_RE.test(seg)) continue;
+      for (const mo of extractMonthNumbersInSegment(seg)) {
+        if (cautionMonths.has(mo)) {
+          issues.push({ kind: "month_conflict", match: `${mo}월`, line: idx + 1 });
+        }
+      }
+    }
+  });
+  return issues;
+}
+
+/**
+ * 리포트 전체 검사: 한 장에서 '피해/조심/주의/금지'라고 한 달이
+ * 다른 장에서 '차선/추천/좋아/움직여'와 함께 나오면 month_conflict 경고를 낸다.
+ */
+export function inspectReportMonthConflicts(
+  sections: Record<string, string>,
+): { sectionId: string; issue: StyleIssue }[] {
+  const cautionedBySection = new Map<number, Set<string>>();
+
+  for (const [secId, md] of Object.entries(sections)) {
+    for (const rawLine of md.split("\n")) {
+      const scrollIdx = rawLine.indexOf("📜");
+      const line = scrollIdx >= 0 ? rawLine.slice(0, scrollIdx) : rawLine;
+      if (!line.trim() || /^\s*#{1,6}\s/.test(line)) continue;
+      for (const seg of line.split(/[.!?。]|(?<=,|지만|는데)\s+/)) {
+        if (!CAUTION_CUE_RE.test(seg)) continue;
+        for (const mo of extractMonthNumbersInSegment(seg)) {
+          const set = cautionedBySection.get(mo) ?? new Set<string>();
+          set.add(secId);
+          cautionedBySection.set(mo, set);
+        }
+      }
+    }
+  }
+
+  const conflicts: { sectionId: string; issue: StyleIssue }[] = [];
+  for (const [secId, md] of Object.entries(sections)) {
+    const lines = md.split("\n");
+    lines.forEach((rawLine, idx) => {
+      const scrollIdx = rawLine.indexOf("📜");
+      const line = scrollIdx >= 0 ? rawLine.slice(0, scrollIdx) : rawLine;
+      if (!line.trim() || /^\s*#{1,6}\s/.test(line)) return;
+      for (const seg of line.split(/[.!?。]|(?<=,|지만|는데)\s+/)) {
+        if (!RECOMMEND_CUE_RE.test(seg) || CAUTION_CUE_RE.test(seg)) continue;
+        for (const mo of extractMonthNumbersInSegment(seg)) {
+          const sources = cautionedBySection.get(mo);
+          if (!sources) continue;
+          const otherSectionHasCaution = [...sources].some((s) => s !== secId);
+          if (otherSectionHasCaution) {
+            conflicts.push({
+              sectionId: secId,
+              issue: { kind: "month_conflict", match: `${mo}월`, line: idx + 1 },
+            });
+          }
+        }
+      }
+    });
+  }
+  return conflicts;
+}
+
+/** 다른 장(고객용 목차 제목) 언급이 장마다 1번을 넘으면 cross_section_overuse 경고 */
+export function inspectCrossSectionOveruse(
+  body: string,
+  mainYear: number,
+  currentSectionIds: readonly string[],
+): StyleIssue[] {
+  const currentSet = new Set(currentSectionIds);
+  const otherTitles = SECTION_ORDER.filter((id) => !currentSet.has(id)).map((id) =>
+    sectionTitle(id, mainYear),
+  );
+  let count = 0;
+  const matched: string[] = [];
+  const lines = body.split("\n");
+  for (const line of lines) {
+    if (/^\s*#{1,6}\s/.test(line)) continue;
+    for (const title of otherTitles) {
+      const re = new RegExp(
+        `['‘"「]?${escapeRegExp(title)}['’"」]?(?:에서|으로|을|를|에\\s*적어|에\\s*풀어)`,
+        "g",
+      );
+      const hits = line.match(re);
+      if (hits) {
+        count += hits.length;
+        matched.push(...hits);
+      }
+    }
+  }
+  if (count > 1) {
+    return [
+      { kind: "cross_section_overuse", match: `${matched[0]} 외 ${count - 1}건`, line: 1 },
+    ];
+  }
+  return [];
+}
+
+/**
+ * 고객 질문의 추천 시기(questionTiming 핵심 월)는 장마다 본문 1번 + 마무리 1번까지만 허용.
+ * 넘으면 timing_overuse 경고.
+ */
+export function inspectQuestionTimingOveruse(
+  markdown: string,
+  questionTiming: string,
+): StyleIssue[] {
+  if (!questionTiming?.trim()) return [];
+  const firstClause = questionTiming.split(/,|·/)[0] ?? questionTiming;
+  if (CAUTION_CUE_RE.test(firstClause)) return [];
+  const m = /(\d{4}년\s*)?(\d{1,2})\s*월/.exec(firstClause);
+  if (!m) return [];
+  const targetMonth = Number(m[2]);
+  const monthRe = new RegExp(`(?<!\\d)${targetMonth}\\s*월`, "g");
+
+  let bodyCount = 0;
+  let closingCount = 0;
+  let firstOverLine = 1;
+
+  markdown.split("\n").forEach((rawLine, idx) => {
+    const trimmed = rawLine.trim();
+    if (!trimmed || /^\s*#{1,6}\s/.test(rawLine) || /^\s*📜/.test(rawLine)) return;
+    const scrollIdx = rawLine.indexOf("📜");
+    const line = scrollIdx >= 0 ? rawLine.slice(0, scrollIdx) : rawLine;
+    const hits = line.match(monthRe);
+    if (!hits) return;
+    if (/^\s*✅/.test(line)) {
+      closingCount += hits.length;
+      if (closingCount > 1 && firstOverLine === 1) firstOverLine = idx + 1;
+    } else {
+      bodyCount += hits.length;
+      if (bodyCount > 1 && firstOverLine === 1) firstOverLine = idx + 1;
+    }
+  });
+
+  if (bodyCount > 1 || closingCount > 1) {
+    return [
+      {
+        kind: "timing_overuse",
+        match: `${targetMonth}월(본문 ${bodyCount}·마무리 ${closingCount})`,
+        line: firstOverLine,
+      },
+    ];
+  }
+  return [];
+}
+
+/**
+ * 본문 검사 (근거 줄은 jargon·한자오행 등 제외하되 오행 결합 '庚金'과 신살은 금지).
  * 내부 필드명(elementCount·CHART 등)은 근거 줄에서도 금지.
  */
 export function inspectSectionIssues(
   markdown: string,
   opts?: {
+    jobId?: string;
     name?: string;
+    age?: number;
+    mainYear?: number;
+    allowedSectionIds?: readonly string[];
     daewoon?: readonly DaewoonPillar[];
     currentDaewoonIndex?: number;
     gaewoon?: GaewoonFacts;
+    cautionYms?: readonly string[];
+    questionTiming?: string;
   },
 ): StyleIssue[] {
   const { body } = splitEvidenceLines(markdown);
@@ -513,6 +787,12 @@ export function inspectSectionIssues(
         if (evPart.includes(term)) {
           issues.push({ kind: "evidence_jargon", match: term, line: lineNo });
         }
+      }
+      // 근거 줄에서도 '庚金', '巳火'처럼 오행 한자가 붙은 표기 금지 (순수 간지 '庚辰'은 허용)
+      ELEMENT_HANJA.lastIndex = 0;
+      let evHanja: RegExpExecArray | null;
+      while ((evHanja = ELEMENT_HANJA.exec(evPart)) !== null) {
+        issues.push({ kind: "evidence_jargon", match: evHanja[0], line: lineNo });
       }
     }
 
@@ -545,10 +825,25 @@ export function inspectSectionIssues(
         currentDaewoonIndex: opts.currentDaewoonIndex,
       }),
     );
+    if (opts.jobId === "daewoon") {
+      issues.push(...inspectDaewoonAgeMismatches(body, opts.daewoon, opts.age));
+    }
   }
 
   if (opts?.gaewoon) {
     issues.push(...inspectGaewoonMismatches(body, opts.gaewoon));
+  }
+
+  if (opts?.cautionYms?.length) {
+    issues.push(...inspectSectionMonthConflicts(markdown, opts.cautionYms));
+  }
+
+  if (opts?.mainYear && opts?.allowedSectionIds?.length) {
+    issues.push(...inspectCrossSectionOveruse(body, opts.mainYear, opts.allowedSectionIds));
+  }
+
+  if (opts?.questionTiming && opts?.jobId !== "answer_futureLetters" && opts?.jobId !== "threeYears") {
+    issues.push(...inspectQuestionTimingOveruse(markdown, opts.questionTiming));
   }
 
   if (opts?.name?.trim()) {
@@ -595,9 +890,13 @@ export function postprocessSection(
   opts?: {
     jobId?: string;
     name?: string;
+    asOf?: string;
+    mainYear?: number;
     daewoon?: readonly DaewoonPillar[];
     currentDaewoonIndex?: number;
     gaewoon?: GaewoonFacts;
+    cautionYms?: readonly string[];
+    questionTiming?: string;
     /** 지정 시 단일 장은 표식 전부 제거, 다중 장은 허용 id 표식만 유지 */
     allowedSectionIds?: readonly string[];
   },
@@ -609,6 +908,9 @@ export function postprocessSection(
   text = splitInlineEvidence(text);
   text = stripInternalNames(text);
   text = stripMetaRuleSentences(text);
+  if (opts?.asOf) {
+    text = replaceRelativeYears(text, opts.asOf);
+  }
   if (opts?.name?.trim()) {
     text = limitNameVocative(text, opts.name, 2);
   }
@@ -623,10 +925,16 @@ export function postprocessSection(
   }
 
   const styleIssues = inspectSectionIssues(text, {
+    jobId: opts?.jobId,
     name: opts?.name,
+    age,
+    mainYear: opts?.mainYear,
+    allowedSectionIds: opts?.allowedSectionIds,
     daewoon: opts?.daewoon,
     currentDaewoonIndex: opts?.currentDaewoonIndex,
     gaewoon: opts?.gaewoon,
+    cautionYms: opts?.cautionYms,
+    questionTiming: opts?.questionTiming,
   });
   logStyleWarnings(opts?.jobId, styleIssues);
   return { markdown: text, styleIssues };

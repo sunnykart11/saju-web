@@ -11,9 +11,10 @@ import {
   coreForPrompt,
   getCautionYms,
   getRecommendedYms,
+  sanitizeCoreMonthConflicts,
 } from "../saju/month-scores";
 import { nameWithAYa } from "../saju/name";
-import { findLowestEnergyMonth, sectionTitle } from "../saju/preview";
+import { findLowestEnergyMonth, SECTION_ORDER, sectionTitle } from "../saju/preview";
 import { formatOutlineForPrompt } from "./section-outlines";
 import { sectionMarker } from "./section-markers";
 import type { SectionJob } from "./sections";
@@ -55,6 +56,22 @@ const BRANCH_ELEMENT_WORD: Record<string, string> = {
   子: "물",
 };
 
+/** 월지 → 정확한 계절 (巳월=초여름, 午월=한여름 등) */
+export const MONTH_BRANCH_SEASON: Record<string, string> = {
+  寅: "초봄",
+  卯: "한봄",
+  辰: "늦봄",
+  巳: "초여름",
+  午: "한여름",
+  未: "늦여름",
+  申: "초가을",
+  酉: "한가을",
+  戌: "늦가을",
+  亥: "초겨울",
+  子: "한겨울",
+  丑: "늦겨울",
+};
+
 export type DaewoonPromptItem = {
   startAge: number;
   startYear: number;
@@ -90,9 +107,24 @@ export function buildDaewoonPromptItems(chart: ChartFacts): DaewoonPromptItem[] 
   });
 }
 
-/** 프롬프트에 넘기는 미리보기 문장에서 D-day 숫자(D-278 등)를 제거한다. */
+/** 용신 오행이 들어오는 대운 목록과 현재 나이 이후 처음 들어오는 대운 */
+export function buildUsefulDaewoonSummary(chart: ChartFacts): {
+  usefulElementDaewoonList: DaewoonPromptItem[];
+  nextUsefulElementDaewoon: DaewoonPromptItem | null;
+} {
+  const items = buildDaewoonPromptItems(chart);
+  const usefulList = items.filter((d) => d.includesUsefulElement);
+  const nextUseful = usefulList.find((d) => d.startAge > chart.age) ?? null;
+  return {
+    usefulElementDaewoonList: usefulList,
+    nextUsefulElementDaewoon: nextUseful,
+  };
+}
+
+/** 프롬프트에 넘기는 미리보기 문장에서 D-day 숫자(D-278 등)와 옛 테마 문구를 정리한다. */
 export function sanitizePreviewForPrompt(previewText: string): string {
   return previewText
+    .replaceAll("자리와 이름이 자리 잡는 해", "자리와 이름이 굳어지는 해")
     .split("\n")
     .map((line) =>
       line
@@ -105,7 +137,13 @@ export function sanitizePreviewForPrompt(previewText: string): string {
     .join("\n");
 }
 
-/** 프롬프트용 사주 데이터: 용신 근거는 고객용 문장만 넘기고 대운에는 오행 라벨을 붙인다. */
+/**
+ * 프롬프트용 사주 데이터:
+ * - 용신 근거는 고객용 문장만 넘김
+ * - 대운 오행 라벨·용신 대운 목록·현재 이후 첫 용신 대운 포함
+ * - 월지 계절(birthSeason) 포함
+ * - 신살(sinsal) 이름은 제외
+ */
 export function chartForPrompt(chart: ChartFacts): Record<string, unknown> {
   const customerReason =
     chart.usefulElementReason.customerSummary ||
@@ -116,9 +154,18 @@ export function chartForPrompt(chart: ChartFacts): Record<string, unknown> {
       monthBranch: chart.pillars.month.branch,
       elementCount: chart.elementCount,
     });
+  const { sinsal: _omitSinsal, ...chartWithoutSinsal } = chart;
+  void _omitSinsal;
+  const daewoonItems = buildDaewoonPromptItems(chart);
+  const { usefulElementDaewoonList, nextUsefulElementDaewoon } = buildUsefulDaewoonSummary(chart);
+  const birthSeason = MONTH_BRANCH_SEASON[chart.pillars.month.branch] ?? "";
+
   return {
-    ...chart,
-    daewoon: buildDaewoonPromptItems(chart),
+    ...chartWithoutSinsal,
+    birthSeason,
+    daewoon: daewoonItems,
+    usefulElementDaewoonList,
+    nextUsefulElementDaewoon,
     usefulElementReason: customerReason,
   };
 }
@@ -135,22 +182,23 @@ export const SYSTEM_PROMPT = `[역할]
 - 미리보기 문장: 결제 전 미리보기에서 이미 보여준 문장들. 이와 모순되는 내용을 쓰지 않고, 잠금 티저가 약속한 내용(조심할 달, 약점 3가지 등)은 반드시 채운다.
 
 [쓰는 법]
-1. 모든 주장은 명식 글자에서 출발한다. 항목마다 “📜 근거:” 한 줄을 반드시 본문과 다른 새 줄에 단독으로 달아라. 근거 줄에서는 간지 한자(庚辰·辛巳 등)는 허용하되 ‘일간’과 십신 이름(비견·겁재·식신·상관·편재·정재·편관·정관·편인·정인)은 쓰지 말고 쉬운 말(예: “같은 쇠 기운”, “나를 누르는 불 기운”)로 바꿔 써라. “점수 1”, score, 별점, “점수가 낮다” 등 내부 점수는 절대 쓰지 않는다. 점수·동점·득령·설기·신강·신약 같은 판정 용어와 숫자도 쓰지 않는다.
-2. 본문·소제목에서는 십신(비견·겁재·식신·상관·편재·정재·편관·정관·편인·정인)·용신·원국·일간·신살(화개·역마·도화·천을귀인 등)과 오행 한자 표기(巳火, 庚金, 庚금 등)를 쓰지 말고 뜻을 쉬운 말로 풀어 쓴다. 월 이름(예: 계사월, 신축월)은 본문에 써도 된다.
-3. 누구에게나 맞는 말 대신 이 사람만의 조합으로 구체적으로 말한다. ‘겉으로는 ~, 속으로는 ~’ 대비를 적극 사용한다.
+1. 모든 주장은 명식 글자에서 출발한다. 항목마다 “📜 근거:” 한 줄을 반드시 본문과 다른 새 줄에 단독으로 달아라. 근거 줄에서는 순수 간지 한자(庚辰·辛巳 등)만 허용하고, ‘일간’·십신 이름(비견·겁재·식신·상관·편재·정재·편관·정관·편인·정인)·신살 이름(화개·역마·도화·양인·귀인·백호·괴강)·오행 결합 표기(庚金·巳火 등)는 쓰지 말고 쉬운 말(예: “같은 쇠 기운”, “나를 누르는 불 기운”)로 바꿔 써라. “점수 1”, score, 별점, “점수가 낮다” 등 내부 점수는 절대 쓰지 않는다. 점수·동점·득령·설기·신강·신약 같은 판정 용어와 숫자도 쓰지 않는다.
+2. 본문·소제목에서는 십신·용신·원국·일간·신살(화개·역마·도화·양인·귀인·백호·괴강 등)과 오행 한자 표기(巳火, 庚金, 庚금 등)를 쓰지 말고 뜻을 쉬운 말로 풀어 쓴다. 월 이름(예: 계사월, 신축월)은 본문에 써도 된다.
+3. 누구에게나 맞는 말 대신 이 사람만의 조합으로 구체적으로 말한다. ‘겉으로는 ~, 속으로는 ~’ 대비를 적극 사용한다. 태어난 계절은 사주 데이터의 birthSeason(예: 巳월=초여름) 그대로만 써라. “한여름” 같은 틀린 계절 표현 금지.
 4. 시기는 사주 데이터 monthly의 실제 연월과 절입일로 말한다. ‘상반기 언젠가’ 같은 말 금지. D-day 숫자(D-412 등)와 상대 시간(“오늘이”, “지금 N월”, “남은 한 달”, “올해는 이미”)은 본문에 쓰지 말고 날짜(예: 2027년 8월 31일)로만 말한다.
 5. 좋은 말만 하지 않는다. 약점과 주의 시기는 분명히 말하되, 피하는 방법을 붙인다.
 6. 사주 데이터의 고민(concern)을 관련 장에서 최소 2번 직접 언급한다.
-7. 사주 데이터의 tense를 따른다. past인 달은 회고적 해석으로 쓴다. 복기 연도는 단정하지 않는다. “~았/었/였/했/졌/왔/겼을 거야” 대신 “~였을 수 있어”, “~했을 수도 있어”로 쓴다. current는 ‘지금’. future(신년 달)는 단정하지 않는다. “~할 거야”, “~돼”, “~하는 달이야” 대신 “~하기 쉬워”, “~하기 좋은 달이야”, “~흐름이 강해”로 쓴다. 날짜를 보고 시제를 스스로 판단하지 않는다. yearRoles의 review 해는 '복기'(결제 승인일 이전 달은 회고적 해석, 이후 남은 달은 미래 운세 — 한 문단 안에서 시제를 섞지 않는다), main(신년운세) 해는 총운 + 12개월 월별 상세 풀이를 빠짐없이 쓴다. 복기·신년 두 해만 다룬다.
+7. 사주 데이터의 tense를 따른다. past인 달은 회고적 해석으로 쓴다. 복기 연도는 단정하지 않는다. “~았/었/였/했/졌/왔/겼/렸을 거야” 대신 “~였을 수 있어”, “~했을 수도 있어”로 쓴다. current는 ‘지금’. future(신년 달)는 단정하지 않는다. “~할 거야”, “~돼”, “~하는 달이야” 대신 “~하기 쉬워”, “~하기 좋은 달이야”, “~흐름이 강해”로 쓴다. 날짜를 보고 시제를 스스로 판단하지 않는다. yearRoles의 review 해는 '복기'(결제 승인일 이전 달은 회고적 해석, 이후 남은 달은 미래 운세 — 한 문단 안에서 시제를 섞지 않는다), main(신년운세) 해는 총운 + 12개월 월별 상세 풀이를 빠짐없이 쓴다. 복기·신년 두 해만 다룬다.
 8. “올해”는 결제 시점 연도(asOf의 연도)만 가리킨다. 신년(yearRoles.main)은 “내년” 또는 “{main}년”으로 쓴다. 신년 달을 “올해”라고 쓰지 마.
 9. 장마다 요약은 한 번만(### 한 줄로 보면 또는 맨 위 굵은 한 줄 중 하나만). 맨 끝 “✅ 아씨의 한마디:” 실천 조언 1~2개. 이름 호칭(민준아 등)은 장마다 최대 2번.
 10. 나이대에 맞춘다: 40대 이상은 ‘썸’ 대신 ‘인연’, 60대 이상은 부모를 단정하지 않는다. maritalStatus가 married면 연애운은 부부 관계로 쓴다.
 11. 출생시가 없으면 시주를 언급하지 않는다.
 12. 같은 단락에서 같은 표현(“이런”, “~수 있어” 등)을 반복하지 않는다. 어미·지시어를 바꿔 쓴다.
 13. 핵심 결론의 한 줄 요약·질문 시기 결론과 모순되는 조언을 쓰지 않는다. 같은 달을 추천과 주의에 동시에 쓰지 마.
-14. 대운의 오행은 사주 데이터 daewoon의 라벨만 쓰고 스스로 추측하지 마. ‘물이 처음 들어온다’ 같은 말도 이 포함 여부로만 판단해.
-15. 반복 줄이기: 개운 색·방향·숫자·계절의 구체 목록은 개운 장에서만 쓴다. 다른 장에서는 “물 기운을 채우면 좋아” 수준의 한 문장까지만 허용한다. 고객 질문(이직 등)의 구체 시기 안내는 질문 답 장이 주인공이다. 사주명식풀이와 평생 대운 흐름에서는 한 문단까지만 쓰고, 같은 날짜를 반복하지 마.
-16. 분량은 고정 구조(소제목·글자 범위)로만 맞춘다. 길게 늘이지 마. 소제목에는 글자 수·작업용 문구를 넣지 마.
+14. 대운의 오행은 사주 데이터 daewoon의 라벨만 쓰고 스스로 추측하지 마. ‘물이 처음 들어온다’ 같은 말도 이 포함 여부와 nextUsefulElementDaewoon으로만 판단해. 대운 시점은 ‘40대 후반’ 같은 어림말 대신 정확한 나이와 연도로만 말해. 한 줄 요약도 이 값을 따라.
+15. 반복 줄이기: 개운 색·방향·숫자·계절의 구체 목록은 ‘개운법’ 장에서만 쓴다. 다른 장에서는 “물 기운을 채우면 좋아” 수준의 한 문장까지만 허용한다. 고객 질문(이직 등)의 구체 시기 안내는 ‘아씨에게 물은 한 가지’가 주인공이다. 사주명식풀이와 평생 대운 흐름에서는 한 문단까지만 쓰고 같은 날짜를 반복하지 마. 고객 질문의 추천 시기는 장마다 본문 1번 + 마무리 1번까지만 써라.
+16. 다른 장을 언급할 때는 프롬프트에 준 고객용 목차 제목으로만 불러라(예: ‘개운법’에서). ‘질문 답 장’, ‘개운 장’ 같은 내부 이름은 쓰지 말고, 다른 장 언급은 장마다 최대 1번만 허용한다.
+17. 분량이나 규칙을 본문에서 말하지 마(“한 문단만”, “이 장에서 기억할 건”, “여기서 ~ 짚을게” 금지). 분량은 고정 구조(소제목·글자 범위)로만 맞춘다. 소제목에는 글자 수·작업용 문구를 넣지 마.
 
 [금지]
 - ‘반드시 일어난다’, ‘100%’ 같은 확정 예언. ‘~할 가능성이 크다’, ‘~하기 좋은 때다’로 말한다.
@@ -194,6 +242,17 @@ function coreConclusionBlock(core: CoreInsight, chart: ChartFacts): string {
       monthBranch: chart.pillars.month.branch,
       elementCount: chart.elementCount,
     });
+  const { usefulElementDaewoonList, nextUsefulElementDaewoon } = buildUsefulDaewoonSummary(chart);
+  const usefulWord = ELEMENT_KO_WORD[normalizeElementKo(chart.usefulElement) ?? "토"];
+  const usefulDaewoonText =
+    usefulElementDaewoonList.length > 0
+      ? usefulElementDaewoonList.map((d) => `${d.startYear}년 ${d.startAge}세 ${d.stem}${d.branch}`).join(", ")
+      : "(없음)";
+  const nextUsefulText = nextUsefulElementDaewoon
+    ? `${nextUsefulElementDaewoon.startYear}년 ${nextUsefulElementDaewoon.startAge}세 (${nextUsefulElementDaewoon.stem}${nextUsefulElementDaewoon.branch})`
+    : "(현재 이후 없음)";
+  const birthSeason = MONTH_BRANCH_SEASON[chart.pillars.month.branch] ?? "";
+
   return [
     "[핵심 결론 — 이 결론과 모순되는 조언 금지]",
     `한 줄 요약: ${core.oneLine}`,
@@ -203,6 +262,9 @@ function coreConclusionBlock(core: CoreInsight, chart: ChartFacts): string {
     `추천 달: ${recommendedStr} · 재물 최고 달: ${peak}`,
     `주의 달: ${cautionStr}`,
     "같은 달을 추천과 주의에 동시에 쓰지 마.",
+    `용신(${usefulWord}) 포함 대운 목록: ${usefulDaewoonText}`,
+    `현재(${chart.age}세) 이후 처음 ${usefulWord} 기운이 들어오는 대운: ${nextUsefulText}`,
+    `태어난 달 계절: ${chart.pillars.month.branch}월(${birthSeason})`,
     `고민/질문 축: ${chart.concern}${chart.question ? ` / 질문: ${chart.question}` : ""}`,
     `"올해"=${payY}년(결제). 신년=${chart.yearRoles.main}년 → "내년" 또는 "${chart.yearRoles.main}년".`,
     `오행 개수(이 값만): ${JSON.stringify(chart.elementCount)}`,
@@ -221,7 +283,7 @@ export function buildCoreUserPrompt(chart: ChartFacts, ilju: IljuProfile, previe
     "월별 흐름 목록을 months에 그대로 복사해라(24개). ym·tag·grade만. 숫자 점수·별점을 본문·JSON에 쓰지 마. tag '평이' 금지.",
     `usefulElement는 "${chart.usefulElement}" 그대로.`,
     "yearThemes 정확히 2개(year·keyword만, score 숫자 넣지 마). keywords 3개.",
-    "questionTiming: 사용자 질문(없으면 고민)에 대한 시기 결론을 한 줄로 정해라. 예: \"이동 최적 2027년 4월 전후, 차선 6~7월, 8월 결정 금지\". 월별 흐름 목록·재물 최고 달·주의 달과 모순되지 않게.",
+    "questionTiming: 사용자 질문(없으면 고민)에 대한 시기 결론을 한 줄로 정해라. 예: \"이동 최적 2027년 4월 전후, 8월 결정 금지\". 월별 흐름 목록의 '주의' 태그 달은 절대 추천·차선에 넣지 마. 재물 최고 달·주의 달과 모순되지 않게.",
     `복기 달: ${chart.yearRoles.review}년 ${reviewMonth}월 — 월별 흐름의 주의 달과 모순되지 않게.`,
     `"올해"는 ${payY}년만. 신년 ${chart.yearRoles.main}년은 questionTiming·키워드에 "올해"로 쓰지 마.`,
     "미리보기 문장과 모순 금지.",
@@ -255,9 +317,12 @@ export function buildSectionUserPrompt(args: {
   previewText: string;
   job: SectionJob;
 }): string {
-  const { chart, core, ilju, previewText, job } = args;
+  const { chart, core: rawCore, ilju, previewText, job } = args;
+  // 모든 장이 주의 달 충돌이 제거된 동일한 추천 달·주의 달·questionTiming을 받는다
+  const core = sanitizeCoreMonthConflicts(chart, rawCore);
   const reviewMonth = findLowestEnergyMonth(chart);
   const titles = job.sectionIds.map((id) => sectionTitle(id, chart.yearRoles.main));
+  const allTocTitles = SECTION_ORDER.map((id) => sectionTitle(id, chart.yearRoles.main));
   const payY = paymentYear(chart);
   const callName = nameWithAYa(chart.name);
   const cleanPreview = sanitizePreviewForPrompt(previewText);
@@ -272,16 +337,16 @@ export function buildSectionUserPrompt(args: {
   const isGaewoonJob = job.sectionIds.includes("gaewoon");
   const gaewoonRule = isGaewoonJob
     ? `개운은 사주 데이터 gaewoon만: ${chart.gaewoon.colors.join("·")} / ${chart.gaewoon.directions.join("·")} / ${chart.gaewoon.numbers.join("·")} / ${chart.gaewoon.season}. 다른 색·방향·숫자 금지. 숫자를 일정과 엮지 마.`
-    : `개운 색·방향·숫자·계절의 구체 목록은 개운 장에서만 써. 이 장에서는 "${usefulWord} 기운을 채우면 좋아" 수준의 한 문장까지만 허용해.`;
+    : `개운 색·방향·숫자·계절의 구체 목록은 '개운법'에서만 써. 이 장에서는 "${usefulWord} 기운을 채우면 좋아" 수준의 한 문장까지만 허용해.`;
 
   if (job.jobId === "myeongsik" || job.jobId === "daewoon") {
     extra.push(
-      "고객 질문(이직 등)의 구체 시기 안내는 질문 답 장이 주인공이야. 이 장에서는 한 문단까지만 쓰고, 같은 날짜를 반복하지 마.",
+      "고객 질문(이직 등)의 구체 시기 안내는 '아씨에게 물은 한 가지'가 주인공이야. 이 장에서는 한 문단까지만 쓰고, 같은 날짜를 반복하지 마.",
     );
   }
   if (job.jobId === "daewoon") {
     extra.push(
-      "대운의 오행은 이 라벨만 쓰고 스스로 추측하지 마. '물이 처음 들어온다' 같은 말도 이 포함 여부로만 판단해.",
+      "대운의 오행은 이 라벨만 쓰고 스스로 추측하지 마. '물이 처음 들어온다' 같은 말도 이 포함 여부로만 판단해. 대운 시점은 '40대 후반' 같은 어림말 대신 정확한 나이와 연도로만 말해. 한 줄 요약도 이 값을 따라.",
     );
   }
   if (job.jobId === "intro_letter") {
@@ -319,7 +384,10 @@ export function buildSectionUserPrompt(args: {
     ...extra,
     `시제·연도는 사주 데이터 yearly/monthly의 tense와 yearRoles만 따른다. 복기 달=${chart.yearRoles.review}년 ${reviewMonth}월. yearly·monthly는 복기·신년 2개 연도뿐이다.`,
     `질문 시기 결론: ${core.questionTiming}`,
-    "대운의 오행은 이 라벨만 쓰고 스스로 추측하지 마. '물이 처음 들어온다' 같은 말도 이 포함 여부로만 판단해.",
+    `고객용 목차 제목 목록: ${allTocTitles.join(" · ")}`,
+    "다른 장을 언급할 때는 위 고객용 목차 제목으로만 불러라(예: '개운법'에서). 장마다 최대 1번만 허용해. '질문 답 장', '개운 장' 같은 내부 이름 금지.",
+    "분량이나 규칙을 본문에서 말하지 마. 고객 질문의 추천 시기는 장마다 본문 1번 + 마무리 1번까지만 써라.",
+    "대운의 오행은 이 라벨만 쓰고 스스로 추측하지 마. '물이 처음 들어온다' 같은 말도 이 포함 여부로만 판단해. 대운 시점은 '40대 후반' 같은 어림말 대신 정확한 나이와 연도로만 말해. 한 줄 요약도 이 값을 따라.",
     `요약은 ### 한 줄로 보면 한 번만 (굵은 요약 줄과 중복 금지).`,
     "",
     coreConclusionBlock(core, chart),

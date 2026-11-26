@@ -594,12 +594,19 @@ export async function generateSection(args: {
     }
   }
 
+  const sanitizedCore = sanitizeCoreMonthConflicts(args.chart, args.core);
+  const cautionYms = sanitizedCore.cautionYms;
+
   const styleOpts = {
     jobId: args.job.jobId,
     name: args.chart.name,
+    asOf: args.chart.asOf,
+    mainYear: args.chart.yearRoles.main,
     daewoon: args.chart.daewoon,
     currentDaewoonIndex: args.chart.currentDaewoonIndex,
     gaewoon: args.chart.gaewoon,
+    cautionYms,
+    questionTiming: sanitizedCore.questionTiming,
     allowedSectionIds: args.job.sectionIds,
   };
   const processed = postprocessSection(markdown, args.chart.age, styleOpts);
@@ -609,7 +616,7 @@ export async function generateSection(args: {
   let styleRewrites: StyleRewrite[] = [];
 
   if (!isMockAi() && hasCorrectableIssues(styleIssues)) {
-    const sentences = collectCorrectableSentences(finalMarkdown);
+    const sentences = collectCorrectableSentences(finalMarkdown, { cautionYms });
     if (sentences.length > 0) {
       try {
         const rewrite = await anthropicMessages({

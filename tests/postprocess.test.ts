@@ -2,9 +2,15 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   deduplicateSentences,
+  inspectCrossSectionOveruse,
+  inspectDaewoonAgeMismatches,
+  inspectQuestionTimingOveruse,
+  inspectReportMonthConflicts,
   inspectSectionIssues,
+  inspectSectionMonthConflicts,
   limitNameVocative,
   postprocessSection,
+  replaceRelativeYears,
   splitEvidenceLines,
   splitInlineEvidence,
   stripInternalNames,
@@ -214,5 +220,107 @@ describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
     assert.equal(removed.length, 1);
     assert.equal(removed[0].kind, "duplicate_sentence");
     assert.equal(markdown, "같은 문장이 여기서 한 번 나왔어. 다른 문장이 이어져.");
+  });
+
+  it("replaceRelativeYears가 getReportYears·결제일 기준으로 상대 연도를 중복 없이 치환한다", () => {
+    const asOf2026Nov = "2026-11-18T12:00:00+09:00";
+    const input =
+      "작년은 다지는 해였고, 올해(2026년)는 정리하는 해, 올해 흐름을 지나 내년에는 자리 잡는다. 「올해 이직할까요?」";
+    const out = replaceRelativeYears(input, asOf2026Nov);
+    assert.equal(
+      out,
+      "2025년은 다지는 해였고, 2026년는 정리하는 해, 2026년 흐름을 지나 2027년에는 자리 잡는다. 「올해 이직할까요?」",
+    );
+    assert.doesNotMatch(out, /2026년\s*\(2026년\)/);
+
+    // 1~6월 결제 (2026-03-10): main=2026, review=2025 → 올해=2026, 내년=2027, 작년=2025
+    const asOf2026Mar = "2026-03-10T12:00:00+09:00";
+    assert.equal(
+      replaceRelativeYears("작년·올해·내년(2027년)", asOf2026Mar),
+      "2025년·2026년·2027년",
+    );
+  });
+
+  it("stripMetaRuleSentences가 '한 문단만', '이 장에서 기억할 건', '여기서 … 짚을게' 패턴을 지운다", () => {
+    const raw = [
+      "이 장에서 기억할 건 딱 두 가지야. 한 문단만 짧게 정리해 볼게.",
+      "여기서 핵심만 짚을게. 네 중심 기운은 단단해.",
+    ].join("\n");
+    const cleaned = stripMetaRuleSentences(raw);
+    assert.doesNotMatch(cleaned, /한 문단만/);
+    assert.doesNotMatch(cleaned, /이 장에서 기억할 건/);
+    assert.doesNotMatch(cleaned, /여기서 핵심만 짚을게/);
+    assert.match(cleaned, /네 중심 기운은 단단해\./);
+  });
+
+  it("대운 장에서 대운 시작 나이나 현재 나이와 다른 'N세'는 daewoon_age_mismatch 경고", () => {
+    const daewoon = [
+      { stem: "甲", branch: "申", startAge: 27 },
+      { stem: "乙", branch: "酉", startAge: 37 },
+      { stem: "丁", branch: "亥", startAge: 57 },
+    ];
+    const ok = inspectDaewoonAgeMismatches("지금 36세이고, 37세와 57세에 큰 물길이 바뀌어.", daewoon, 36);
+    assert.equal(ok.length, 0);
+
+    const bad = inspectDaewoonAgeMismatches("48세 무렵에 물 기운이 들어와.", daewoon, 36);
+    assert.equal(bad.length, 1);
+    assert.equal(bad[0].kind, "daewoon_age_mismatch");
+    assert.equal(bad[0].match, "48세");
+  });
+
+  it("리포트 전체 month_conflict 및 단일 장 cautionYms 충돌을 감지한다", () => {
+    const reportConflicts = inspectReportMonthConflicts({
+      threeYears: "2027년 6월은 결정이나 계약을 피해 가는 게 좋아.",
+      daewoon: "이직 최적은 4월 전후, 차선은 6~7월로 잡아도 좋아.",
+    });
+    assert.ok(reportConflicts.some((c) => c.sectionId === "daewoon" && c.issue.match === "6월"));
+
+    const singleConflicts = inspectSectionMonthConflicts("차선은 6~7월로 움직여도 좋아.", ["2027-06"]);
+    assert.ok(singleConflicts.some((i) => i.kind === "month_conflict" && i.match === "6월"));
+  });
+
+  it("신살 이름(화개·역마·도화 등)과 근거 줄 오행 결합 한자('庚金')·내부 장 이름을 감지한다", () => {
+    const md = [
+      "화개와 역마가 겹쳐서 이동이 잦아.",
+      "자세한 내용은 질문 답 장과 개운 장에서 볼게.",
+      "📜 근거: 庚金과 巳火가 겹치고 화개·도화 기운이 있어.",
+    ].join("\n");
+    const issues = inspectSectionIssues(md);
+    assert.ok(issues.some((i) => i.kind === "body_jargon" && i.match === "화개"));
+    assert.ok(issues.some((i) => i.kind === "body_jargon" && i.match === "역마"));
+    assert.ok(issues.some((i) => i.kind === "internal_name" && i.match === "질문 답 장"));
+    assert.ok(issues.some((i) => i.kind === "internal_name" && i.match === "개운 장"));
+    assert.ok(issues.some((i) => i.kind === "evidence_jargon" && i.match === "庚金"));
+    assert.ok(issues.some((i) => i.kind === "evidence_jargon" && i.match === "화개"));
+  });
+
+  it("다른 장 목차 제목 2회 이상 언급(cross_section_overuse) 및 추천 시기 과다 반복(timing_overuse)을 경고한다", () => {
+    const cross = inspectCrossSectionOveruse(
+      "구체적인 색은 '개운법'에서 확인하고, 자세한 답은 '아씨에게 물은 한 가지'에서 풀어 줄게.",
+      2027,
+      ["daewoon"],
+    );
+    assert.equal(cross.length, 1);
+    assert.equal(cross[0].kind, "cross_section_overuse");
+
+    const okCross = inspectCrossSectionOveruse(
+      "구체적인 색은 '개운법'에서 확인해.",
+      2027,
+      ["daewoon"],
+    );
+    assert.equal(okCross.length, 0);
+
+    const okTiming = inspectQuestionTimingOveruse(
+      "2027년 4월이 움직이기 좋은 시기야.\n✅ 아씨의 한마디: 4월을 기준으로 차분히 준비해.",
+      "이직 최적 2027년 4월 전후",
+    );
+    assert.equal(okTiming.length, 0);
+
+    const badTiming = inspectQuestionTimingOveruse(
+      "2027년 4월이 좋아. 4월 전후에 준비를 마쳐.\n✅ 아씨의 한마디: 4월을 기억해.",
+      "이직 최적 2027년 4월 전후",
+    );
+    assert.equal(badTiming.length, 1);
+    assert.equal(badTiming[0].kind, "timing_overuse");
   });
 });

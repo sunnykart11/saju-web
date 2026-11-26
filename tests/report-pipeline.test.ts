@@ -224,8 +224,19 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
     assert.match(sectionPrompt, /tag·grade|grade만/);
     assert.match(sectionPrompt, /같은 달을 추천과 주의에 동시에 쓰지 마/);
     assert.match(sectionPrompt, /대운의 오행은 이 라벨만 쓰고 스스로 추측하지 마/);
-    // 개운 장이 아니므로 개운 구체 목록 제한 문구 포함
-    assert.match(sectionPrompt, /개운 색·방향·숫자·계절의 구체 목록은 개운 장에서만/);
+    // 개운법 장이 아니므로 개운 구체 목록 제한 문구 포함 (고객용 목차 제목 사용)
+    assert.match(sectionPrompt, /개운 색·방향·숫자·계절의 구체 목록은 '개운법'에서만/);
+    // 고객용 목차 제목 목록 및 규칙 누출·추천 시기 제한·용신 대운·계절 포함
+    assert.match(sectionPrompt, /고객용 목차 제목 목록:/);
+    assert.match(sectionPrompt, /분량이나 규칙을 본문에서 말하지 마/);
+    assert.match(sectionPrompt, /대운 시점은 '40대 후반' 같은 어림말 대신 정확한 나이와 연도로만 말해/);
+    assert.match(sectionPrompt, /현재\(36세\) 이후 처음 물 기운이 들어오는 대운: 2047년 57세 \(丁亥\)/);
+    assert.match(sectionPrompt, /태어난 달 계절: 巳월\(초여름\)/);
+    assert.doesNotMatch(sectionPrompt, /"sinsal"/);
+    assert.doesNotMatch(sectionPrompt, /화개/);
+    // 주의 달 6월은 추천 달 및 질문 시기 결론에서 제외됨
+    assert.doesNotMatch(sectionPrompt, /차선 6~7월/);
+    assert.match(sectionPrompt, /주의 달:.*2027-06/);
 
     // 대운 장에서는 질문 시기 반복 제한 문구 포함
     const daewoonJob = SECTION_JOBS.find((j) => j.jobId === "daewoon")!;
@@ -249,7 +260,7 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
       previewText: preview.previewText,
       job: daewoonJob,
     });
-    assert.match(daewoonPrompt, /질문 답 장이 주인공이야/);
+    assert.match(daewoonPrompt, /'아씨에게 물은 한 가지'가 주인공이야/);
   });
 
   it("chartForPrompt 대운 라벨: 庚午·辛巳·庚辰·辛巳 차트의 壬午·癸未·丁亥·戊子가 물 포함으로 나온다", () => {

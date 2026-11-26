@@ -4,7 +4,20 @@
  * 그 외는 경고만 (또는 교정 실패로 원문 유지).
  */
 
-/** 십신·용신·신살·묶음 용어 — 근거 줄에만 허용 */
+/** 신살 이름 — 본문·근거 줄 모두 금지 */
+export const SINSAL_TERMS = [
+  "화개",
+  "역마",
+  "도화",
+  "양인",
+  "귀인",
+  "천을귀인",
+  "백호",
+  "괴강",
+  "공망",
+] as const;
+
+/** 십신·용신·신살·묶음 용어 — 본문 금지 */
 export const BODY_JARGON = [
   "십신",
   "용신",
@@ -20,12 +33,7 @@ export const BODY_JARGON = [
   "정관",
   "편인",
   "정인",
-  "화개",
-  "역마",
-  "도화",
-  "천을귀인",
-  "공망",
-  "괴강",
+  ...SINSAL_TERMS,
   "관성",
   "인성",
   "재성",
@@ -33,7 +41,7 @@ export const BODY_JARGON = [
   "비겁",
 ] as const;
 
-/** 📜 근거 줄에서도 금지되는 용어 — 간지 한자(庚辰 등)는 허용, 일간·십신 이름은 쉬운 말로 */
+/** 📜 근거 줄에서도 금지되는 용어 — 순수 간지 한자(庚辰 등)는 허용, 일간·십신·신살·오행결합(庚金 등)은 금지 */
 export const EVIDENCE_JARGON = [
   "일간",
   "비견",
@@ -46,6 +54,7 @@ export const EVIDENCE_JARGON = [
   "정관",
   "편인",
   "정인",
+  ...SINSAL_TERMS,
 ] as const;
 
 /** 오행 한자+오행 표기 (巳火, 癸水). 반만 바뀐 庚금 포함. 월 이름(계사월)은 허용 */
@@ -64,7 +73,7 @@ export const SCORE_LEAK = [
   /별점\s*[1-5]/g,
 ];
 
-/** 내부 필드명·프롬프트 용어 노출 */
+/** 내부 필드명·프롬프트 용어·내부 장 이름 노출 */
 export const INTERNAL_NAME_LEAK = [
   /elementCount/g,
   /\bCHART\b/g,
@@ -74,6 +83,14 @@ export const INTERNAL_NAME_LEAK = [
   /FIXED_MONTHS/g,
   /기회\s*태그/g,
   /월\s*태그/g,
+  /질문\s*답\s*장/g,
+  /개운\s*장/g,
+  /복기\s*장/g,
+  /신년\s*장/g,
+  /분야\s*장/g,
+  /대운\s*장/g,
+  /명식\s*장/g,
+  /미래\s*편지\s*장/g,
 ];
 
 /** 리포트 본문 D-day·상대 시간 */
@@ -97,6 +114,9 @@ export const META_RULE_LEAK = [
   /지도로만\s*써\s*줘/g,
   /단정하지\s*말고/g,
   /프롬프트/g,
+  /한\s*문단만/g,
+  /이\s*장에서\s*기억할\s*건/g,
+  /여기서\s+[^.!?。\n]{1,25}짚을게/g,
 ];
 
 /** 복기 단정 */
@@ -120,13 +140,17 @@ export type StyleIssueKind =
   | "score_leak"
   | "internal_name"
   | "daewoon_mismatch"
+  | "daewoon_age_mismatch"
   | "gaewoon_mismatch"
+  | "month_conflict"
   | "d_day"
   | "definitive_review"
   | "definitive_future"
   | "honorific"
   | "meta_rule"
   | "name_overuse"
+  | "cross_section_overuse"
+  | "timing_overuse"
   | "duplicate_sentence";
 
 export type StyleIssue = { kind: StyleIssueKind; match: string; line: number };
