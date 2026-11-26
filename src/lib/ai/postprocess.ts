@@ -4,6 +4,7 @@ import {
   DEFINITIVE_FUTURE,
   DEFINITIVE_REVIEW,
   ELEMENT_HANJA,
+  EVIDENCE_JARGON,
   HONORIFIC_LEAK,
   INTERNAL_NAME_LEAK,
   META_RULE_LEAK,
@@ -156,6 +157,105 @@ export type DaewoonPillar = { stem: string; branch: string };
 
 function isDevLog(): boolean {
   return process.env.NODE_ENV !== "production";
+}
+
+const SENTENCE_SPLIT_RE = /[^.!?。…]+(?:[.!?。…]+|$)/g;
+
+function normalizeSentenceKey(s: string): string {
+  return s.replace(/[*_`~>#\-\s]+/g, " ").trim();
+}
+
+function isSubstantialDuplicateCandidate(norm: string): boolean {
+  // 마크다운·공백 제외 10자 이상인 문장만 중복 검사 대상
+  return norm.replace(/\s+/g, "").length >= 10;
+}
+
+/** 본문(제목·근거 줄 제외)에서 같은 문장이 2번 이상 나오면 duplicate_sentence 경고를 낸다. */
+export function inspectDuplicateSentences(markdown: string): StyleIssue[] {
+  const seen = new Set<string>();
+  const issues: StyleIssue[] = [];
+  const lines = markdown.split("\n");
+  lines.forEach((rawLine, idx) => {
+    const trimmed = rawLine.trim();
+    if (!trimmed || /^\s*#{1,6}\s/.test(rawLine) || /^\s*📜/.test(rawLine)) return;
+    const scrollIdx = rawLine.indexOf("📜");
+    const bodyPart = scrollIdx >= 0 ? rawLine.slice(0, scrollIdx) : rawLine;
+    const parts = bodyPart.match(SENTENCE_SPLIT_RE) ?? [];
+    for (const part of parts) {
+      const norm = normalizeSentenceKey(part);
+      if (!isSubstantialDuplicateCandidate(norm)) continue;
+      if (seen.has(norm)) {
+        issues.push({
+          kind: "duplicate_sentence",
+          match: part.trim().slice(0, 60),
+          line: idx + 1,
+        });
+      } else {
+        seen.add(norm);
+      }
+    }
+  });
+  return issues;
+}
+
+/**
+ * 교정 후 같은 문장이 2번 이상 나오면 duplicate_sentence 경고를 남기고 2번째부터 지운다.
+ */
+export function deduplicateSentences(markdown: string): {
+  markdown: string;
+  removed: StyleIssue[];
+} {
+  const seen = new Set<string>();
+  const removed: StyleIssue[] = [];
+  const outLines: string[] = [];
+  const lines = markdown.split("\n");
+
+  lines.forEach((rawLine, idx) => {
+    const trimmed = rawLine.trim();
+    if (!trimmed || /^\s*#{1,6}\s/.test(rawLine) || /^\s*📜/.test(rawLine)) {
+      outLines.push(rawLine);
+      return;
+    }
+    const scrollIdx = rawLine.indexOf("📜");
+    const bodyPart = scrollIdx >= 0 ? rawLine.slice(0, scrollIdx) : rawLine;
+    const evPart = scrollIdx >= 0 ? rawLine.slice(scrollIdx) : "";
+
+    const parts = bodyPart.match(SENTENCE_SPLIT_RE) ?? [bodyPart];
+    const kept: string[] = [];
+    let changed = false;
+
+    for (const part of parts) {
+      const norm = normalizeSentenceKey(part);
+      if (isSubstantialDuplicateCandidate(norm)) {
+        if (seen.has(norm)) {
+          removed.push({
+            kind: "duplicate_sentence",
+            match: part.trim().slice(0, 60),
+            line: idx + 1,
+          });
+          changed = true;
+          continue;
+        }
+        seen.add(norm);
+      }
+      kept.push(part);
+    }
+
+    if (!changed) {
+      outLines.push(rawLine);
+      return;
+    }
+
+    const rebuilt = kept.join("").replace(/[ \t]{2,}/g, " ").trim();
+    if (rebuilt && evPart) outLines.push(`${rebuilt}\n${evPart}`);
+    else if (rebuilt) outLines.push(rebuilt);
+    else if (evPart) outLines.push(evPart);
+  });
+
+  return {
+    markdown: outLines.join("\n").replace(/\n{3,}/g, "\n\n").trim(),
+    removed,
+  };
 }
 
 /** 근거 줄(및 같은 줄 📜 이후)은 본문 검사에서 제외 */
@@ -407,6 +507,15 @@ export function inspectSectionIssues(
     issues.push(...scanRes(rawLine, lineNo, "internal_name", INTERNAL_NAME_LEAK));
 
     const scrollIdx = rawLine.indexOf("📜");
+    if (scrollIdx >= 0) {
+      const evPart = rawLine.slice(scrollIdx);
+      for (const term of EVIDENCE_JARGON) {
+        if (evPart.includes(term)) {
+          issues.push({ kind: "evidence_jargon", match: term, line: lineNo });
+        }
+      }
+    }
+
     const line = scrollIdx >= 0 ? rawLine.slice(0, scrollIdx).trimEnd() : rawLine;
     if (!line) return;
 
@@ -427,6 +536,8 @@ export function inspectSectionIssues(
     issues.push(...scanRes(line, lineNo, "honorific", HONORIFIC_LEAK));
     issues.push(...scanRes(line, lineNo, "meta_rule", META_RULE_LEAK));
   });
+
+  issues.push(...inspectDuplicateSentences(markdown));
 
   if (opts?.daewoon?.length) {
     issues.push(

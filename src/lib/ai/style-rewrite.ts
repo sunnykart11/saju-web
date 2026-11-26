@@ -10,6 +10,7 @@ import {
   DEFINITIVE_FUTURE,
   DEFINITIVE_REVIEW,
   ELEMENT_HANJA,
+  EVIDENCE_JARGON,
   INTERNAL_NAME_LEAK,
   META_RULE_LEAK,
   type StyleIssue,
@@ -18,6 +19,7 @@ import {
 
 export const CORRECTABLE_STYLE_KINDS: ReadonlySet<StyleIssueKind> = new Set([
   "body_jargon",
+  "evidence_jargon",
   "element_hanja",
   "definitive_review",
   "definitive_future",
@@ -35,14 +37,27 @@ export type CorrectableSentence = {
   next: string;
   start: number;
   end: number;
+  /** 📜 근거 줄 여부 (근거 줄은 간지 한자 허용, 일간·십신만 쉬운 말로) */
+  isEvidence?: boolean;
 };
 
 const EVIDENCE_LINE = /^\s*📜\s*근거/;
 const HEADING_LINE = /^\s*#{1,6}\s/;
 
-/** 문장 단위 분할 (오프셋 보존). 근거 줄·빈 줄·제목 줄은 제외. */
+export function evidenceHasCorrectableIssue(text: string): boolean {
+  for (const term of EVIDENCE_JARGON) {
+    if (text.includes(term)) return true;
+  }
+  for (const re of INTERNAL_NAME_LEAK) {
+    re.lastIndex = 0;
+    if (re.test(text)) return true;
+  }
+  return false;
+}
+
+/** 문장 단위 분할 (오프셋 보존). 제목·빈 줄은 제외, 근거 줄은 evidence_jargon·internal_name만 수집. */
 export function collectCorrectableSentences(markdown: string): CorrectableSentence[] {
-  const bodySentences: { text: string; start: number; end: number }[] = [];
+  const bodySentences: { text: string; start: number; end: number; isEvidence: boolean }[] = [];
   let offset = 0;
   const lines = markdown.split("\n");
 
@@ -52,7 +67,22 @@ export function collectCorrectableSentences(markdown: string): CorrectableSenten
     const sep = i < lines.length - 1 ? 1 : 0;
     offset += line.length + sep;
 
-    if (EVIDENCE_LINE.test(line) || HEADING_LINE.test(line) || !line.trim()) continue;
+    if (HEADING_LINE.test(line) || !line.trim()) continue;
+
+    if (EVIDENCE_LINE.test(line)) {
+      const leading = line.match(/^\s*/)?.[0].length ?? 0;
+      const trailing = line.match(/\s*$/)?.[0].length ?? 0;
+      const core = line.slice(leading, line.length - trailing);
+      if (core.length > 0) {
+        bodySentences.push({
+          text: core,
+          start: lineStart + leading,
+          end: lineStart + line.length - trailing,
+          isEvidence: true,
+        });
+      }
+      continue;
+    }
 
     // 같은 줄에 📜가 붙어 있으면 📜 이전 본문만 수집
     const scrollIdx = line.indexOf("📜");
@@ -72,11 +102,12 @@ export function collectCorrectableSentences(markdown: string): CorrectableSenten
           text: core,
           start: absStart,
           end: absEnd,
+          isEvidence: false,
         });
       } else if (core.length > 0 && bodySentences.length > 0) {
         // 마침표 뒤 남은 ** 닫힘 등은 직전 문장에 붙인다
         const prev = bodySentences[bodySentences.length - 1]!;
-        if (prev.end === absStart || prev.end + leading === absStart) {
+        if (!prev.isEvidence && (prev.end === absStart || prev.end + leading === absStart)) {
           prev.text = markdown.slice(prev.start, absEnd);
           prev.end = absEnd;
         }
@@ -89,7 +120,10 @@ export function collectCorrectableSentences(markdown: string): CorrectableSenten
   let id = 0;
   for (let i = 0; i < bodySentences.length; i++) {
     const s = bodySentences[i];
-    if (!sentenceHasCorrectableIssue(s.text)) continue;
+    const hasIssue = s.isEvidence
+      ? evidenceHasCorrectableIssue(s.text)
+      : sentenceHasCorrectableIssue(s.text);
+    if (!hasIssue) continue;
     flagged.push({
       id: id++,
       text: s.text,
@@ -97,6 +131,7 @@ export function collectCorrectableSentences(markdown: string): CorrectableSenten
       next: i < bodySentences.length - 1 ? bodySentences[i + 1].text : "",
       start: s.start,
       end: s.end,
+      isEvidence: s.isEvidence,
     });
   }
   return flagged;
@@ -174,13 +209,21 @@ export function sentenceHasMetaRule(text: string): boolean {
   return false;
 }
 
-/** 1문장·서식·핵심 정보·다음 문장 비반복 (meta_rule 문장은 통째 삭제 "" 허용) */
+/** 1문장·서식·핵심 정보·다음 문장 비반복 (meta_rule 문장은 통째 삭제 "" 허용, 근거 줄은 간지 한자 허용) */
 export function isAcceptableRewrite(before: string, after: string, next = ""): boolean {
   const trimmed = after.trim();
+  const isEvidence = EVIDENCE_LINE.test(before);
   if (trimmed === "") {
-    return sentenceHasMetaRule(before);
+    return !isEvidence && sentenceHasMetaRule(before);
   }
   if (trimmed === before.trim()) return false;
+  if (isEvidence) {
+    if (!EVIDENCE_LINE.test(trimmed)) return false;
+    if (trimmed.includes("\n")) return false;
+    if (trimmed.length > Math.max(before.length * 2.5, before.length + 40)) return false;
+    if (evidenceHasCorrectableIssue(trimmed)) return false;
+    return true;
+  }
   if (countSentences(trimmed) !== 1) return false;
   if (trimmed.length > Math.max(before.length * 2.5, before.length + 40)) return false;
   if (next && sharesLongSubstring(trimmed, next)) return false;
@@ -231,17 +274,18 @@ export function buildStyleRewriteUserPrompt(sentences: CorrectableSentence[]): s
     "원문과 고친 문을 나란히 쓰지 마. 고친 문장 하나만 text에 넣어.",
     "",
     "규칙:",
-    "- 십신·용신·원국·일간·신살·관성·인성·재성·식상·비겁 → 쉬운 말로 (예: 경금 일간 → 타고난 경금 기운).",
-    "- 오행 한자·반만 바뀐 표기 금지. 예: 庚金/庚금 → 경금(큰 쇠), 巳火 → 사화(불).",
-    '- 복기 단정("~였을 거야", "~있었을 거야" 등) → "~였을 수 있어" / "~했을 수도 있어".',
+    "- 본문: 십신·용신·원국·일간·신살·관성·인성·재성·식상·비겁 → 쉬운 말로 (예: 경금 일간 → 타고난 경금 기운).",
+    "- 본문: 오행 한자·반만 바뀐 표기 금지. 예: 庚金/庚금 → 경금(큰 쇠), 巳火 → 사화(불).",
+    "- 📜 근거 줄: 간지 한자(庚辰·辛巳 등)는 그대로 두고, '일간'과 십신 이름(비견·겁재·식신·상관·편재·정재·편관·정관·편인·정인)만 쉬운 말(예: '같은 쇠 기운', '타고난 나')로 바꿔.",
+    '- 복기 단정("~았/었/였/했/졌/왔/겼을 거야" 등) → "~였을 수 있어" / "~했을 수도 있어".',
     '- 미래 사건 예언("~할 거야", "~가 오는/생기는/들어오는 달이야")만 고친다. 조언("~해야 하는 달이야", "~하기 좋은 달이야")은 그대로.',
     '- 주의·조심의 뜻인 문장은 "~하기 좋은 달"로 바꾸지 말고 "~할 필요가 있는 달이야" / "~하는 편이 좋은 달이야"로 뜻을 유지해.',
     "- 내부 이름(CORE·CHART·기회 태그 등) → 내부 용어를 없애고 자연스럽게.",
-    "- D-day(D-278 등)·상대 시간(\"오늘이\", \"N개월쯤 남았\") → D-day 숫자와 상대 시간을 빼고 날짜나 흐름으로 바꿔 써.",
+    '- D-day(D-278 등)·상대 시간("오늘이", "지금 N월", "남은 한 달", "올해는 이미", "N개월쯤 남았") → 상대 시간을 빼고 날짜나 흐름으로 바꿔 써.',
     '- 규칙 설명 문장("~로 읽어 줘", "지도로만 써 줘", "단정할 수 없어", "프롬프트") → 고치지 말고 text를 빈 문자열("")로 돌려 통째로 삭제해.',
     "",
     "응답은 JSON만: {\"fixes\":[{\"id\":0,\"text\":\"고친 한 문장 또는 빈 문자열\"}, ...]}",
-    "대상 문장마다 정확히 하나. 마크다운·설명 금지.",
+    "대상 문장 id 순서대로 정확히 같은 개수로 응답해. 순서 바꾸기·누락·추가 금지. 마크다운·설명 금지.",
     "",
     ...blocks,
   ].join("\n");
@@ -267,15 +311,17 @@ export function parseStyleRewriteResponse(
   }
   const fixes = (parsed as { fixes?: unknown })?.fixes;
   if (!Array.isArray(fixes)) return map;
-  const allowed = new Set(expectedIds);
-  for (const item of fixes) {
-    if (!item || typeof item !== "object") continue;
+  // 개수와 id 순서가 정확히 1:1로 일치해야만 수용 (순서 뒤바뀜·누락·추가 시 원문 유지)
+  if (fixes.length !== expectedIds.length) return map;
+  for (let i = 0; i < fixes.length; i++) {
+    const item = fixes[i];
+    if (!item || typeof item !== "object") return new Map();
     const id = (item as { id?: unknown }).id;
     const text = (item as { text?: unknown }).text;
-    if (typeof id !== "number" || typeof text !== "string") continue;
-    if (!allowed.has(id)) continue;
-    const t = text.trim();
-    map.set(id, t);
+    if (typeof id !== "number" || typeof text !== "string") return new Map();
+    if (id !== expectedIds[i]) return new Map();
+    if (map.has(id)) return new Map();
+    map.set(id, text.trim());
   }
   return map;
 }

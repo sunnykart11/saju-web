@@ -159,6 +159,7 @@ export async function handleSection(
   try {
     const {
       markdown,
+      rawBody,
       durationMs,
       inputTokens,
       outputTokens,
@@ -185,6 +186,7 @@ export async function handleSection(
       storageKey,
       {
         markdown,
+        ...(process.env.NODE_ENV !== "production" ? { rawBody } : {}),
         durationMs,
         jobId,
         publishedAt: publishedAt ?? report.sectionsPublishedAt ?? startedAt,

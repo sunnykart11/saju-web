@@ -48,6 +48,8 @@ export type JobPayload = {
 
 export type SectionResult = {
   markdown: string;
+  /** 개발용: 교정(style-rewrite) 전 원문 */
+  rawBody?: string;
   durationMs: number;
   jobId: string;
   /** QStash 발행 시각 */

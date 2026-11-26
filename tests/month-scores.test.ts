@@ -5,6 +5,9 @@ import {
   buildFixedCoreMonths,
   fortuneRawToStar,
   fortuneRawToTag,
+  getCautionYms,
+  getRecommendedYms,
+  sanitizeCoreMonthConflicts,
 } from "../src/lib/saju/month-scores.ts";
 import { scoreMonthFortune } from "../src/lib/saju/preview.ts";
 
@@ -54,5 +57,47 @@ describe("month-scores · scoreMonthFortune 고정", () => {
     assert.equal(fortuneRawToTag(8), "다지기");
     assert.equal(fortuneRawToTag(6), "휴식");
     assert.equal(fortuneRawToTag(5), "주의");
+  });
+
+  it("추천 달(peakMoneyYm·questionTiming)에 주의 태그 달이 들어가면 코드에서 빼고 교체한다", () => {
+    const chart = computeChart(sampleInput);
+    const fixedMonths = buildFixedCoreMonths(chart);
+    const mainYear = chart.yearRoles.main;
+    const cautionMain = getCautionYms(fixedMonths, mainYear);
+    assert.ok(cautionMain.length > 0, "main year should have at least one caution month");
+    const firstCautionYm = cautionMain[0]; // 예: 2027-03 또는 2027-06
+    const cautionMonthNum = Number(firstCautionYm.slice(5, 7));
+
+    // 주의 달을 peakMoneyYm과 questionTiming 차선/추천에 일부러 넣은 core
+    const pollutedCore = {
+      oneLine: "테스트 한 줄",
+      keywords: ["원칙", "버팀", "전환"] as [string, string, string],
+      strength: "weak" as const,
+      usefulElement: chart.usefulElement,
+      yearThemes: [
+        { year: chart.yearRoles.review, keyword: "정리", score: 2 as const },
+        { year: mainYear, keyword: "안정", score: 4 as const },
+      ],
+      months: fixedMonths,
+      peakMoneyYm: firstCautionYm,
+      cautionYms: [],
+      questionTiming: `이직 최적 ${mainYear}년 4월 전후, 차선 ${cautionMonthNum}~7월, ${cautionMonthNum}월 결정 금지`,
+      luckyColor: "검정",
+      luckyNumber: 1,
+      luckyDirection: "북쪽",
+    };
+
+    const sanitized = sanitizeCoreMonthConflicts(chart, pollutedCore);
+    // 1) peakMoneyYm은 주의 태그 달이 아니어야 한다
+    assert.equal(cautionMain.includes(sanitized.peakMoneyYm), false);
+    // 2) 추천 달 목록과 주의 달 목록이 겹치지 않는다
+    const rec = getRecommendedYms(sanitized.months, mainYear);
+    const cautionSet = new Set(getCautionYms(sanitized.months, mainYear));
+    for (const ym of rec) {
+      assert.equal(cautionSet.has(ym), false, `conflict month: ${ym}`);
+    }
+    // 3) questionTiming의 "차선" 절에서 주의 달은 빠지고, "결정 금지" 절의 주의 달은 유지
+    assert.ok(!sanitized.questionTiming.includes(`차선 ${cautionMonthNum}~7월`));
+    assert.ok(sanitized.questionTiming.includes(`${cautionMonthNum}월 결정 금지`));
   });
 });

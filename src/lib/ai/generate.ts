@@ -14,7 +14,7 @@ import {
 } from "./anthropic-thinking";
 import { NonRetryableJobError, RetryableJobError } from "./errors";
 import { isMockAi, mockCoreInsight, mockSectionMarkdown } from "./mock";
-import { postprocessSection } from "./postprocess";
+import { deduplicateSentences, postprocessSection } from "./postprocess";
 import {
   buildCoreUserPrompt,
   buildSectionContinuePrompt,
@@ -31,7 +31,7 @@ import {
   parseStyleRewriteResponse,
   type StyleRewrite,
 } from "./style-rewrite";
-import { buildFixedCoreMonths } from "../saju/month-scores";
+import { sanitizeCoreMonthConflicts } from "../saju/month-scores";
 import { HAIKU_MODEL, SONNET_MODEL, type CoreInsight } from "./types";
 
 /**
@@ -54,15 +54,15 @@ export function resolveSectionModel(opts?: {
   return SONNET_MODEL;
 }
 
-/** months·usefulElement·개운은 코드 고정값으로 덮어쓴다 */
+/** months·usefulElement·개운은 코드 고정값으로 덮어쓰고, 추천/주의 달 충돌을 제거한다 */
 function finalizeCoreInsight(chart: ChartFacts, core: CoreInsight): CoreInsight {
+  const sanitized = sanitizeCoreMonthConflicts(chart, core);
   return {
-    ...core,
+    ...sanitized,
     usefulElement: chart.usefulElement,
-    months: buildFixedCoreMonths(chart),
-    luckyColor: chart.gaewoon.colors[0] ?? core.luckyColor,
-    luckyNumber: chart.gaewoon.numbers[0] ?? core.luckyNumber,
-    luckyDirection: chart.gaewoon.directions[0] ?? core.luckyDirection,
+    luckyColor: chart.gaewoon.colors[0] ?? sanitized.luckyColor,
+    luckyNumber: chart.gaewoon.numbers[0] ?? sanitized.luckyNumber,
+    luckyDirection: chart.gaewoon.directions[0] ?? sanitized.luckyDirection,
   };
 }
 
@@ -483,6 +483,8 @@ export async function generateSection(args: {
 }): Promise<
   {
     markdown: string;
+    /** 교정(style-rewrite) 전 원문 (dev 비교용) */
+    rawBody: string;
     styleIssues: { kind: string; match: string; line: number }[];
     styleRewrites: StyleRewrite[];
   } & GenerateMeta
@@ -601,6 +603,7 @@ export async function generateSection(args: {
     allowedSectionIds: args.job.sectionIds,
   };
   const processed = postprocessSection(markdown, args.chart.age, styleOpts);
+  const rawBody = processed.markdown;
   let finalMarkdown = processed.markdown;
   let styleIssues = processed.styleIssues;
   let styleRewrites: StyleRewrite[] = [];
@@ -629,10 +632,11 @@ export async function generateSection(args: {
         );
         if (fixes.size > 0) {
           const applied = applySentenceRewrites(finalMarkdown, sentences, fixes);
-          const reprocessed = postprocessSection(applied.markdown, args.chart.age, styleOpts);
+          const deduped = deduplicateSentences(applied.markdown);
+          const reprocessed = postprocessSection(deduped.markdown, args.chart.age, styleOpts);
           finalMarkdown = reprocessed.markdown;
           styleRewrites = applied.rewrites;
-          styleIssues = reprocessed.styleIssues;
+          styleIssues = [...reprocessed.styleIssues, ...deduped.removed];
         }
       } catch (err) {
         if (isDevLog()) {
@@ -649,6 +653,7 @@ export async function generateSection(args: {
   const totals = sumTokens(calls);
   return {
     markdown: finalMarkdown,
+    rawBody,
     styleIssues,
     styleRewrites,
     durationMs: Date.now() - started,

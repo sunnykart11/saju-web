@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { inspectSectionIssues } from "../src/lib/ai/postprocess.ts";
+import { deduplicateSentences, inspectSectionIssues } from "../src/lib/ai/postprocess.ts";
 import {
   applySentenceRewrites,
   buildStyleRewriteUserPrompt,
@@ -11,19 +11,41 @@ import {
 } from "../src/lib/ai/style-rewrite.ts";
 
 describe("style-rewrite", () => {
-  it("근거 줄·제목은 교정 후보에서 빼고 본문 위반 문장만 고른다", () => {
+  it("간지 한자만 있는 근거 줄·제목은 교정 후보에서 빼고, 일간·십신이 있는 근거 줄과 본문 위반 문장을 고른다", () => {
     const md = [
       "## 재물운",
       "작년에 상관이 세게 들어왔을 거야.",
       "지금은 흐름이 잔잔해.",
       "",
-      "📜 근거: 월지 子水 정관, 巳火",
+      "📜 근거: 월지 子水, 巳火의 흐름",
+      "📜 근거: 일간 庚辰, 월지 辛巳 겁재가 겹침",
     ].join("\n");
     const sentences = collectCorrectableSentences(md);
-    assert.equal(sentences.length, 1);
+    assert.equal(sentences.length, 2);
     assert.match(sentences[0].text, /상관/);
     assert.equal(sentences[0].next, "지금은 흐름이 잔잔해.");
-    assert.ok(!sentences.some((s) => s.text.includes("巳火") && s.text.includes("근거")));
+    assert.equal(sentences[1].isEvidence, true);
+    assert.match(sentences[1].text, /겁재/);
+    assert.ok(!sentences.some((s) => s.text.includes("월지 子水, 巳火의 흐름")));
+
+    // 근거 줄 교정: 간지 한자(庚辰, 辛巳)는 유지하고 일간·십신만 쉬운 말로 바꾸면 통과
+    assert.equal(
+      isAcceptableRewrite(
+        "📜 근거: 일간 庚辰, 월지 辛巳 겁재가 겹침",
+        "📜 근거: 타고난 庚辰과 월지 辛巳의 같은 쇠 기운이 겹침",
+        "",
+      ),
+      true,
+    );
+    // 근거 줄에 십신이 남으면 거부
+    assert.equal(
+      isAcceptableRewrite(
+        "📜 근거: 일간 庚辰, 월지 辛巳 겁재가 겹침",
+        "📜 근거: 타고난 庚辰, 월지 辛巳 겁재가 겹침",
+        "",
+      ),
+      false,
+    );
   });
 
   it("프롬프트에 규칙·앞뒤 문맥이 들어간다", () => {
@@ -157,6 +179,65 @@ describe("style-rewrite", () => {
     assert.equal(markdown.includes("읽어 줘"), false);
     assert.ok(markdown.includes("달별 흐름을 보자."));
     assert.equal(inspectSectionIssues(markdown).length, 0);
+  });
+
+  it("모델이 id 순서를 바꿔 돌려주거나 개수가 다르면 원문을 유지한다", () => {
+    const md = "작년은 달궈지는 한 해였을 거야.\n17세 무렵 흔들렸을 거야.";
+    const sentences = collectCorrectableSentences(md);
+    assert.equal(sentences.length, 2);
+    const ids = sentences.map((s) => s.id); // [0, 1]
+
+    // 1) 순서를 바꿔 돌려준 경우 ([1, 0]) → 원문 유지
+    const swappedRaw = JSON.stringify({
+      fixes: [
+        { id: 1, text: "17세 무렵 흔들렸을 수 있어." },
+        { id: 0, text: "작년은 달궈지는 한 해였을 수 있어." },
+      ],
+    });
+    const swappedFixes = parseStyleRewriteResponse(swappedRaw, ids);
+    assert.equal(swappedFixes.size, 0);
+    const swappedRes = applySentenceRewrites(md, sentences, swappedFixes);
+    assert.equal(swappedRes.rewrites.length, 0);
+    assert.equal(swappedRes.markdown, md);
+
+    // 2) 개수가 부족한 경우 (1개만 반환) → 원문 유지
+    const missingRaw = JSON.stringify({
+      fixes: [{ id: 0, text: "작년은 달궈지는 한 해였을 수 있어." }],
+    });
+    const missingFixes = parseStyleRewriteResponse(missingRaw, ids);
+    assert.equal(missingFixes.size, 0);
+    assert.equal(applySentenceRewrites(md, sentences, missingFixes).markdown, md);
+
+    // 3) 개수가 초과한 경우 (3개 반환) → 원문 유지
+    const extraRaw = JSON.stringify({
+      fixes: [
+        { id: 0, text: "작년은 달궈지는 한 해였을 수 있어." },
+        { id: 1, text: "17세 무렵 흔들렸을 수 있어." },
+        { id: 2, text: "맥락 없는 추가 문장이야." },
+      ],
+    });
+    const extraFixes = parseStyleRewriteResponse(extraRaw, ids);
+    assert.equal(extraFixes.size, 0);
+    assert.equal(applySentenceRewrites(md, sentences, extraFixes).markdown, md);
+  });
+
+  it("교정 후 같은 문장이 2번 이상 나오면 duplicate_sentence 경고를 내고 중복을 지운다", () => {
+    const dupMd = [
+      "2027년 8월 31일에 큰 물길이 한 번 크게 바뀌어.",
+      "이 시기에는 준비한 만큼 자리가 잡혀.",
+      "2027년 8월 31일에 큰 물길이 한 번 크게 바뀌어.",
+    ].join("\n");
+    const preIssues = inspectSectionIssues(dupMd);
+    assert.ok(preIssues.some((i) => i.kind === "duplicate_sentence"));
+
+    const { markdown, removed } = deduplicateSentences(dupMd);
+    assert.equal(removed.length, 1);
+    assert.equal(removed[0].kind, "duplicate_sentence");
+    assert.equal(
+      markdown.split("2027년 8월 31일에 큰 물길이 한 번 크게 바뀌어.").length - 1,
+      1,
+    );
+    assert.equal(inspectSectionIssues(markdown).some((i) => i.kind === "duplicate_sentence"), false);
   });
 });
 

@@ -9,6 +9,7 @@ import {
   getLastDaewoonChangeAge,
   REVIEW_TEASER_TEMPLATE,
   scoreMonthFortune,
+  YEAR_TEN_GOD_THEMES,
 } from "../src/lib/saju/preview.ts";
 
 const base: ComputeInput = {
@@ -53,6 +54,14 @@ describe("대운 교체 나이·D-day", () => {
     const age = getLastDaewoonChangeAge(chart);
     const preview = buildPreview(chart, getIljuProfile(chart.ilju));
     assert.equal(preview.open.pastHitLine, `네가 ${age}살 무렵, 삶의 판이 한 번 크게 바뀌었을 수 있어.`);
+  });
+
+  it("정관 테마 문구는 '자리와 이름이 굳어지는 해'로 표시된다", () => {
+    assert.equal(
+      YEAR_TEN_GOD_THEMES.정관,
+      "네 자리와 이름이 굳어지는 해야. 지켜야 할 약속도 같이 늘어나기 쉬워",
+    );
+    assert.equal(YEAR_TEN_GOD_THEMES.정관.includes("자리 잡는"), false);
   });
 });
 

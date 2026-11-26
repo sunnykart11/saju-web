@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  deduplicateSentences,
   inspectSectionIssues,
   limitNameVocative,
   postprocessSection,
@@ -170,5 +171,48 @@ describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
       inspectSectionIssues(cleaned, { name: "테스트" }).some((i) => i.kind === "name_overuse"),
       false,
     );
+  });
+
+  it("definitive_review 확장 패턴과 상대 시간 표현을 잡는다", () => {
+    for (const phrase of [
+      "그때 크게 받았을 거야.",
+      "삶이 바뀌었을 거야.",
+      "마음이 흔들렸을 거야.",
+      "부담이 커졌을 거야.",
+      "큰 변화가 왔을 거야.",
+      "그 고비를 넘겼을 거야.",
+    ]) {
+      const issues = inspectSectionIssues(phrase);
+      assert.ok(issues.some((i) => i.kind === "definitive_review"), phrase);
+    }
+    for (const rel of [
+      "지금 11월이라 서두르기 쉬워.",
+      "남은 한 달은 정리만 해.",
+      "올해는 이미 거의 지나갔어.",
+    ]) {
+      const issues = inspectSectionIssues(rel);
+      assert.ok(issues.some((i) => i.kind === "d_day"), rel);
+    }
+  });
+
+  it("📜 근거 줄에서는 간지 한자는 허용하고 일간·십신 이름은 evidence_jargon으로 잡는다", () => {
+    const okEv = "📜 근거: 庚辰·辛巳의 같은 쇠 기운과 불 기운이 겹치는 구조.";
+    assert.equal(inspectSectionIssues(okEv).length, 0);
+
+    const badEv = "📜 근거: 일간 庚辰, 월지 辛巳 비견·겁재·정관이 겹침.";
+    const issues = inspectSectionIssues(badEv);
+    assert.ok(issues.some((i) => i.kind === "evidence_jargon" && i.match === "일간"));
+    assert.ok(issues.some((i) => i.kind === "evidence_jargon" && i.match === "비견"));
+    assert.ok(issues.some((i) => i.kind === "evidence_jargon" && i.match === "겁재"));
+    assert.ok(issues.some((i) => i.kind === "evidence_jargon" && i.match === "정관"));
+    assert.equal(issues.some((i) => i.kind === "element_hanja"), false);
+  });
+
+  it("deduplicateSentences가 중복 문장을 제거하고 경고를 반환한다", () => {
+    const md = "같은 문장이 여기서 한 번 나왔어. 다른 문장이 이어져. 같은 문장이 여기서 한 번 나왔어.";
+    const { markdown, removed } = deduplicateSentences(md);
+    assert.equal(removed.length, 1);
+    assert.equal(removed[0].kind, "duplicate_sentence");
+    assert.equal(markdown, "같은 문장이 여기서 한 번 나왔어. 다른 문장이 이어져.");
   });
 });

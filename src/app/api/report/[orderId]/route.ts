@@ -29,6 +29,9 @@ export type TimingRow = {
   stopReason: string | null;
   styleIssues: { kind: string; match: string; line: number }[];
   styleRewrites: { before: string; after: string }[];
+  /** 개발 전용: 교정 전 원문 vs 교정 후 본문 */
+  rawBody?: string | null;
+  finalBody?: string | null;
   attempts: number;
   charCount: number | null;
   rawCharCount: number | null;
@@ -167,6 +170,12 @@ export async function GET(request: Request, ctx: RouteCtx) {
         stopReason: sec?.stopReason ?? null,
         styleIssues: sec?.styleIssues ?? [],
         styleRewrites: sec?.styleRewrites ?? [],
+        ...(process.env.NODE_ENV !== "production"
+          ? {
+              rawBody: sec?.rawBody ?? null,
+              finalBody: sec?.markdown ?? null,
+            }
+          : {}),
         attempts: attemptCount,
         charCount,
         rawCharCount,

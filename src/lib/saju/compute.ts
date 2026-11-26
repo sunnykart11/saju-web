@@ -36,7 +36,7 @@ export type ChartFacts = {
   /** usefulElement → 색·방향·숫자·계절 (모든 장이 이 값만 사용) */
   gaewoon: GaewoonFacts;
   sinsal: string[];
-  daewoon: { startAge: number; startYear: number; stem: string; branch: string }[];
+  daewoon: { startAge: number; startYear: number; startDate?: string; stem: string; branch: string }[];
   currentDaewoonIndex: number;
   nextDaewoonDate: string;
   yearly: { year: number; stem: string; branch: string; tenGod: [string, string]; tense: "past" | "current" | "future" }[];
@@ -379,17 +379,18 @@ export function computeChart(input: ComputeInput): ChartFacts {
   const yun = eight.getYun(input.gender === "M" ? 1 : 0, 2);
   const daYunList = yun.getDaYun(12);
   const offsetYears = roundDaewoonYears(yun.getStartYear(), yun.getStartMonth(), yun.getStartDay());
+  const firstStart = yun.getStartSolar();
+  const startWalls = Array.from({ length: 12 }, (_, i) => cstToKst(wallFromSolar(firstStart.nextYear(i * 10))));
   const daewoon = daYunList.slice(1, 11).map((d, i) => {
     const gz = d.getGanZhi();
     return {
       startAge: offsetYears + i * 10,
       startYear: recorded.year + offsetYears + i * 10,
+      startDate: ymd(startWalls[i]),
       stem: gz[0],
       branch: gz[1],
     };
   });
-  const firstStart = yun.getStartSolar();
-  const startWalls = Array.from({ length: 12 }, (_, i) => cstToKst(wallFromSolar(firstStart.nextYear(i * 10))));
 
   let currentDaewoonIndex = -1;
   for (let i = 0; i < daewoon.length; i++) {

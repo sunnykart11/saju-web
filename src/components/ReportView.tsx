@@ -33,6 +33,8 @@ export type TimingRow = {
   stopReason: string | null;
   styleIssues: { kind: string; match: string; line: number }[];
   styleRewrites?: { before: string; after: string }[];
+  rawBody?: string | null;
+  finalBody?: string | null;
   attempts?: number;
   charCount?: number | null;
   rawCharCount?: number | null;
@@ -449,13 +451,55 @@ export function ReportView({
                         <p key={i} className="text-white/45">
                           <span className="text-rose-200/70">전</span> {r.before}
                           <br />
-                          <span className="text-emerald-200/80">후</span> {r.after}
+                          <span className="text-emerald-200/80">후</span> {r.after || "(삭제)"}
                         </p>
                       ))}
                       {t.styleRewrites.length > 6 ? (
                         <p className="text-white/35">…외 {t.styleRewrites.length - 6}문장</p>
                       ) : null}
                     </div>
+                  )}
+                  {showDevDiagnostics && t.rawBody && t.finalBody && (
+                    <details className="mt-1 text-[10px] text-white/60">
+                      <summary className="cursor-pointer text-sky-200/80">
+                        {t.rawBody !== t.finalBody
+                          ? "교정 전/후 차이 보기 (rawBody)"
+                          : "교정 전 원문 보기 (변경 없음)"}
+                      </summary>
+                      <div className="mt-1 max-h-64 space-y-1 overflow-y-auto rounded bg-black/30 p-2 font-mono text-[10px] leading-relaxed">
+                        {(() => {
+                          const beforeLines = t.rawBody.split("\n");
+                          const afterLines = t.finalBody.split("\n");
+                          const maxLen = Math.max(beforeLines.length, afterLines.length);
+                          const diffs: { idx: number; before?: string; after?: string }[] = [];
+                          for (let i = 0; i < maxLen; i++) {
+                            if (beforeLines[i] !== afterLines[i]) {
+                              diffs.push({
+                                idx: i + 1,
+                                before: beforeLines[i],
+                                after: afterLines[i],
+                              });
+                            }
+                          }
+                          if (diffs.length === 0) {
+                            return <p className="text-white/45">교정 전/후 본문이 동일합니다.</p>;
+                          }
+                          return diffs.slice(0, 30).map((d) => (
+                            <div key={d.idx} className="border-b border-white/10 pb-1">
+                              <p className="text-white/35">L{d.idx}</p>
+                              {d.before !== undefined && (
+                                <p className="whitespace-pre-wrap text-rose-200/80">- {d.before}</p>
+                              )}
+                              {d.after !== undefined && (
+                                <p className="whitespace-pre-wrap text-emerald-200/85">
+                                  + {d.after}
+                                </p>
+                              )}
+                            </div>
+                          ));
+                        })()}
+                      </div>
+                    </details>
                   )}
                   {showDevDiagnostics && t.styleIssues && t.styleIssues.length > 0 && (
                     <p className="mt-1 text-[10px] text-amber-200/80">

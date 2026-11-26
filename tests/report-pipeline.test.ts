@@ -8,7 +8,13 @@ import {
 } from "../src/lib/ai/sections.ts";
 import { isMockAi, mockCoreInsight, mockDelayMs, mockSectionMarkdown } from "../src/lib/ai/mock.ts";
 import { HAIKU_MODEL, SONNET_MODEL } from "../src/lib/ai/types.ts";
-import { buildCoreUserPrompt, buildSectionUserPrompt, SYSTEM_PROMPT } from "../src/lib/ai/prompts.ts";
+import {
+  buildCoreUserPrompt,
+  buildDaewoonPromptItems,
+  buildSectionUserPrompt,
+  chartForPrompt,
+  SYSTEM_PROMPT,
+} from "../src/lib/ai/prompts.ts";
 import { decryptPayload, encryptPayload } from "../src/lib/crypto.ts";
 import { computeChart } from "../src/lib/saju/compute.ts";
 import { getIljuProfile } from "../src/lib/saju/ilju.ts";
@@ -216,6 +222,67 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
     assert.match(sectionPrompt, /할 거야/);
     assert.match(sectionPrompt, /하는 편이 좋은 달이야/);
     assert.match(sectionPrompt, /tag·grade|grade만/);
+    assert.match(sectionPrompt, /같은 달을 추천과 주의에 동시에 쓰지 마/);
+    assert.match(sectionPrompt, /대운의 오행은 이 라벨만 쓰고 스스로 추측하지 마/);
+    // 개운 장이 아니므로 개운 구체 목록 제한 문구 포함
+    assert.match(sectionPrompt, /개운 색·방향·숫자·계절의 구체 목록은 개운 장에서만/);
+
+    // 대운 장에서는 질문 시기 반복 제한 문구 포함
+    const daewoonJob = SECTION_JOBS.find((j) => j.jobId === "daewoon")!;
+    const daewoonPrompt = buildSectionUserPrompt({
+      chart,
+      core: {
+        oneLine: "x",
+        keywords: ["a", "b", "c"],
+        strength: "weak",
+        usefulElement: "수",
+        yearThemes: [],
+        months: [],
+        peakMoneyYm: "2027-07",
+        cautionYms: ["2027-03"],
+        questionTiming: "이동 최적 2027년 4월 전후",
+        luckyColor: "검정",
+        luckyNumber: 1,
+        luckyDirection: "북쪽",
+      },
+      ilju,
+      previewText: preview.previewText,
+      job: daewoonJob,
+    });
+    assert.match(daewoonPrompt, /질문 답 장이 주인공이야/);
+  });
+
+  it("chartForPrompt 대운 라벨: 庚午·辛巳·庚辰·辛巳 차트의 壬午·癸未·丁亥·戊子가 물 포함으로 나온다", () => {
+    // 1990-05-15 10:30 → 庚午·辛巳·庚辰·辛巳, 용신 수(물)
+    const chart = computeChart(sampleInput());
+    assert.equal(chart.usefulElement, "수");
+    const items = buildDaewoonPromptItems(chart);
+    const byGz = new Map(items.map((d) => [`${d.stem}${d.branch}`, d]));
+
+    // 壬午·癸未·丁亥·戊子 확인
+    for (const gz of ["壬午", "癸未", "丁亥", "戊子"] as const) {
+      const item = byGz.get(gz);
+      assert.ok(item, `daewoon missing ${gz}`);
+      assert.equal(item.includesUsefulElement, true, `${gz} should include water`);
+      assert.match(item.label, /물 포함/, `${gz} label=${item.label}`);
+      assert.match(item.startDate, /^\d{4}-\d{2}-\d{2}$/);
+    }
+    assert.equal(byGz.get("丁亥")!.label, "丁亥 → 하늘 불 · 땅 물 · 물 포함");
+    assert.equal(byGz.get("戊子")!.label, "戊子 → 하늘 흙 · 땅 물 · 물 포함");
+    // 물이 없는 대운(예: 甲申 → 하늘 나무 · 땅 쇠 · 물 없음) 확인
+    const nonWater = byGz.get("甲申");
+    if (nonWater) {
+      assert.equal(nonWater.includesUsefulElement, false);
+      assert.equal(nonWater.label, "甲申 → 하늘 나무 · 땅 쇠 · 물 없음");
+    }
+
+    // chartForPrompt 결과에도 동일 라벨이 포함된다
+    const promptChart = chartForPrompt(chart) as { daewoon: typeof items };
+    assert.equal(promptChart.daewoon.length, items.length);
+    assert.equal(
+      promptChart.daewoon.find((d) => `${d.stem}${d.branch}` === "丁亥")?.label,
+      "丁亥 → 하늘 불 · 땅 물 · 물 포함",
+    );
   });
 });
 
@@ -454,6 +521,8 @@ describe("store TTL · 재시도", () => {
       assert.equal(second.ok, true);
       const report = await getReport(orderId, ALL_KEYS);
       assert.ok(report?.sections.money);
+      assert.equal(typeof report?.sections.money.rawBody, "string");
+      assert.ok((report?.sections.money.rawBody ?? "").length > 0);
     } finally {
       if (prev === undefined) delete process.env.DEV_FAIL_INJECT;
       else process.env.DEV_FAIL_INJECT = prev;

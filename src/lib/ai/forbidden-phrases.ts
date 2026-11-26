@@ -33,6 +33,21 @@ export const BODY_JARGON = [
   "비겁",
 ] as const;
 
+/** 📜 근거 줄에서도 금지되는 용어 — 간지 한자(庚辰 등)는 허용, 일간·십신 이름은 쉬운 말로 */
+export const EVIDENCE_JARGON = [
+  "일간",
+  "비견",
+  "겁재",
+  "식신",
+  "상관",
+  "편재",
+  "정재",
+  "편관",
+  "정관",
+  "편인",
+  "정인",
+] as const;
+
 /** 오행 한자+오행 표기 (巳火, 癸水). 반만 바뀐 庚금 포함. 월 이름(계사월)은 허용 */
 export const ELEMENT_HANJA =
   /[甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥](?:[木火土金水]|[금목수화토])/g;
@@ -67,6 +82,9 @@ export const D_DAY_LEAK = [
   /디\s*데이/g,
   /오늘이/g,
   /\d+\s*개월쯤\s*남았/g,
+  /지금\s*\d{1,2}\s*월/g,
+  /남은\s*한\s*달/g,
+  /올해는\s*이미/g,
 ];
 
 /** 존댓말 어미 (반말 리포트) */
@@ -82,12 +100,7 @@ export const META_RULE_LEAK = [
 ];
 
 /** 복기 단정 */
-export const DEFINITIVE_REVIEW = [
-  /였을\s*거야/g,
-  /했을\s*거야/g,
-  /있었을\s*거야/g,
-  /흘렀을\s*거야/g,
-];
+export const DEFINITIVE_REVIEW = [/(?:았|었|였|했|졌|왔|겼|렸)을\s*거야/g];
 
 /**
  * 미래 단정 — 사건 예언만.
@@ -102,6 +115,7 @@ export const DEFINITIVE_FUTURE = [
 
 export type StyleIssueKind =
   | "body_jargon"
+  | "evidence_jargon"
   | "element_hanja"
   | "score_leak"
   | "internal_name"
@@ -112,6 +126,7 @@ export type StyleIssueKind =
   | "definitive_future"
   | "honorific"
   | "meta_rule"
-  | "name_overuse";
+  | "name_overuse"
+  | "duplicate_sentence";
 
 export type StyleIssue = { kind: StyleIssueKind; match: string; line: number };
