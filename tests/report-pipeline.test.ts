@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { getBrief } from "../src/lib/report/briefs.ts";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
   SECTION_JOB_COUNT,
@@ -129,19 +130,18 @@ describe("report pipeline constants", () => {
     }
   });
 
-  it("장별 max_tokens·글자 목표 (4k→6k, 5k→8k)", () => {
+  it("장별 글자 목표·max_tokens는 브리프 값이고, 합계는 약 38,000자", () => {
+    let sum = 0;
     for (const job of SECTION_JOBS) {
       assert.ok(job.outline.items.length >= 3);
-      if (
-        ["intro_letter", "myeongsik", "daewoon", "threeYears"].includes(job.jobId)
-      ) {
-        assert.equal(job.targetChars, 5000);
-        assert.equal(job.maxTokens, 8000);
-      } else {
-        assert.equal(job.targetChars, 4000);
-        assert.equal(job.maxTokens, 6000);
-      }
+      const brief = getBrief(job.jobId);
+      assert.equal(job.targetChars, brief.targetChars);
+      assert.equal(job.maxTokens, brief.maxTokens);
+      // 이어쓰기·잘림이 없도록 목표 토큰(글자 × 1.07)보다 충분히 큰 안전선
+      assert.ok(job.maxTokens >= brief.targetChars * 1.07 * 1.0, job.jobId);
+      sum += job.targetChars;
     }
+    assert.ok(sum >= 37_000 && sum <= 39_000, String(sum));
   });
 });
 
@@ -231,16 +231,18 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
     assert.match(sectionPrompt, /하는 편이 좋은 달이야/);
     assert.match(sectionPrompt, /tag·grade|grade만/);
     assert.match(sectionPrompt, /같은 달을 추천과 주의에 동시에 쓰지 마/);
-    assert.match(sectionPrompt, /대운의 오행은 이 라벨만 쓰고 스스로 추측하지 마/);
-    assert.match(sectionPrompt, /현재 대운 = 27세 대운\(2017년~2027년 8월 31일\)/);
+    assert.match(sectionPrompt, /대운의 오행·시점은 사주 데이터 daewoon의 라벨만 따르고 추측하지 마/);
+    assert.match(sectionPrompt, /현재 대운 = 2017년에 시작한 대운\(2017년~2027년 8월 31일\)/);
     assert.match(sectionPrompt, /현재 나이 36세/);
-    assert.match(sectionPrompt, /대운과 구간은 시작 나이로만 불러/);
+    assert.match(sectionPrompt, /"N세 대운"이라 쓰지 마/);
+    // 공유 자료가 앞, 장별 브리프가 뒤
+    assert.ok(sectionPrompt.indexOf("사주 데이터:") < sectionPrompt.indexOf("[이 장 브리프"));
+    assert.ok(sectionPrompt.indexOf("일주론 자료:") < sectionPrompt.indexOf("[이 장 브리프"));
     // 개운법 장이 아니므로 개운 구체 목록 제한 문구 포함 (고객용 목차 제목 사용)
     assert.match(sectionPrompt, /개운 색·방향·숫자·계절의 구체 목록은 '개운법'에서만/);
     // 고객용 목차 제목 목록 및 규칙 누출·추천 시기 제한·용신 대운·계절 포함
     assert.match(sectionPrompt, /고객용 목차 제목 목록:/);
-    assert.match(sectionPrompt, /분량이나 규칙을 본문에서 말하지 마/);
-    assert.match(sectionPrompt, /대운 시점은 '40대 후반' 같은 어림말 대신 정확한 나이와 연도로만 말해/);
+    assert.match(sectionPrompt, /\[장별 브리프\]/);
     assert.match(sectionPrompt, /현재\(36세\) 이후 처음 물 기운이 들어오는 대운: 2047년 57세 \(丁亥\)/);
     assert.match(sectionPrompt, /태어난 달 계절: 巳월\(초여름\)/);
     assert.doesNotMatch(sectionPrompt, /"sinsal"/);
@@ -271,7 +273,9 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
       previewText: preview.previewText,
       job: daewoonJob,
     });
-    assert.match(daewoonPrompt, /'아씨에게 물은 한 가지'가 주인공이야/);
+    assert.match(daewoonPrompt, /구체 시기\(이직 월·날짜 등\)는 이 장에 쓰지 마/);
+    assert.match(daewoonPrompt, /대운 시점은 정확한 나이와 연도로만 말해/);
+    assert.match(daewoonPrompt, /이 장에서만 대운을 '27세 대운'처럼/);
     assert.doesNotMatch(daewoonPrompt, /이동 최적 2027년 4월 전후/);
 
     // 맨 위 별점은 신년(2027) 12개월을 선택하고, 2027년 8월은 좋은 달(별 4 이상)

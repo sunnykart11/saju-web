@@ -5,6 +5,7 @@ import {
   buildFixedCoreMonths,
   fortuneRawToStar,
   fortuneRawToTag,
+  planQuestionTiming,
   getCautionYms,
   getRecommendedYms,
   sanitizeCoreMonthConflicts,
@@ -96,8 +97,18 @@ describe("month-scores · scoreMonthFortune 고정", () => {
     for (const ym of rec) {
       assert.equal(cautionSet.has(ym), false, `conflict month: ${ym}`);
     }
-    // 3) questionTiming의 "차선" 절에서 주의 달은 빠지고, "결정 금지" 절의 주의 달은 유지
-    assert.ok(!sanitized.questionTiming.includes(`차선 ${cautionMonthNum}~7월`));
-    assert.ok(sanitized.questionTiming.includes(`${cautionMonthNum}월 결정 금지`));
+    // 3) questionTiming은 AI 값이 아니라 코드가 정한다: 범위 표현(전후·~) 없음, 최적·차선은 조심할 달이 아님
+    const qt = sanitized.questionTiming;
+    assert.ok(!/전후|쯤|무렵|d~d/.test(qt), qt);
+    const plan = planQuestionTiming(sanitized.months, mainYear);
+    assert.ok(plan.best);
+    assert.ok(![plan.best, ...plan.second].some((ym) => cautionMain.includes(ym!)));
+    assert.ok(qt.includes(`최적 ${Number(plan.best!.slice(5, 7))}월`) || qt.includes(`최적 ${plan.best!.slice(0, 4)}년 ${Number(plan.best!.slice(5, 7))}월`));
+    assert.ok(qt.includes(`${mainYear}년 ${cautionMonthNum}월`) && qt.includes("결정 보류"));
+    // 차선은 좋은 달·다지기 달에서만 고른다
+    const tagBy = new Map(sanitized.months.map((m) => [m.ym, m.tag]));
+    for (const ym of [plan.best!, ...plan.second]) {
+      assert.ok(["기회", "귀인", "재물", "연애", "다지기"].includes(tagBy.get(ym)!), `${ym} ${tagBy.get(ym)}`);
+    }
   });
 });

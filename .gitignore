@@ -19,3 +19,6 @@ next-tmp/
 # 실제 주문 감사 결과는 리포트 본문을 담으므로 커밋하지 않는다 (golden만 추적)
 docs/audit/*
 !docs/audit/golden.md
+
+# Haiku 비교 결과는 리포트 본문을 담으므로 커밋하지 않는다
+docs/compare/*

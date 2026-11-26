@@ -74,14 +74,67 @@ export function buildPromptMonths(
   }));
 }
 
+/* 질문 시기 — 코드가 한 달로 고정 */
+function ymKoShort(ym: string): string {
+  return `${ym.slice(0, 4)}년 ${Number(ym.slice(5, 7))}월`;
+}
+
+
+const GOOD_TAGS = new Set(["기회", "귀인", "재물", "연애"]);
+const TAG_RANK: Record<string, number> = { 기회: 4, 귀인: 4, 재물: 3, 연애: 3, 다지기: 2 };
+
+export type QuestionTimingPlan = {
+  best: string | null;
+  second: string[];
+  caution: string[];
+};
+
+/**
+ * 질문 시기 결론을 코드가 정한다.
+ * - 최적: 신년 달 중 좋은 달·다지기 달에서 등급(기회>재물>다지기) → 별점 → 이른 달 순으로 1개
+ * - 차선: 같은 후보에서 다음 2개(시간순). 조심할 달·쉬어 가는 달은 절대 넣지 않는다
+ * - "전후·쯤"처럼 범위를 넓히는 표현은 쓰지 않는다
+ */
+export function planQuestionTiming(months: CoreInsight["months"], mainYear: number): QuestionTimingPlan {
+  const pool = months
+    .filter((m) => m.ym.startsWith(`${mainYear}-`) && (GOOD_TAGS.has(m.tag) || m.tag === "다지기"))
+    .sort(
+      (a, b) =>
+        (TAG_RANK[b.tag] ?? 0) - (TAG_RANK[a.tag] ?? 0) || b.score - a.score || a.ym.localeCompare(b.ym),
+    );
+  const best = pool[0]?.ym ?? null;
+  const second = pool
+    .slice(1, 3)
+    .map((m) => m.ym)
+    .sort();
+  const caution = months
+    .filter((m) => m.ym.startsWith(`${mainYear}-`) && m.tag === "주의")
+    .map((m) => m.ym)
+    .sort();
+  return { best, second, caution };
+}
+
+export function formatQuestionTiming(plan: QuestionTimingPlan): string {
+  const parts: string[] = [];
+  if (plan.best) parts.push(`최적 ${ymKoShort(plan.best)}`);
+  if (plan.second.length) parts.push(`차선 ${plan.second.map(ymKoShort).join("·")}`);
+  if (plan.caution.length) parts.push(`조심할 달 ${plan.caution.map(ymKoShort).join("·")}은 결정 보류`);
+  return parts.join(", ") || "뚜렷한 최적 달 없음";
+}
+
+export function buildQuestionTiming(months: CoreInsight["months"], mainYear: number): string {
+  return formatQuestionTiming(planQuestionTiming(months, mainYear));
+}
+
+
 /** 화면 맨 위 별점용: 신년(mainYear) 열두 달만 추출 */
 export function selectMainYearMonths<T extends { ym: string }>(
   months: readonly T[],
   mainYear: number,
 ): T[] {
   const prefix = `${mainYear}-`;
-  const filtered = months.filter((m) => m.ym.startsWith(prefix));
-  return filtered.length > 0 ? filtered.slice(0, 12) : months.slice(-12);
+  // 폴백 없음: 신년 12개월이 아니면 빈 배열이 아니라 있는 만큼만 돌려주고, 화면은 12개일 때만 그린다(감사에서 치명 처리)
+  return months.filter((x) => x.ym.startsWith(prefix)).slice(0, 12);
 }
 
 /** CORE JSON에서 월·연도 score 숫자를 빼고 프롬프트용으로 치환 */
@@ -188,7 +241,6 @@ export function sanitizeCoreMonthConflicts(chart: ChartFacts, core: CoreInsight)
   const mainYear = chart.yearRoles.main;
   const cautionSet = new Set(getCautionYms(fixedMonths));
   const mainCautionYms = getCautionYms(fixedMonths, mainYear);
-  const mainCautionMonthNums = new Set(mainCautionYms.map((ym) => Number(ym.slice(5, 7))));
 
   // peakMoneyYm이 주의 달이면 신년 비주의 최고 점수 달로 교체
   let peakMoneyYm = core.peakMoneyYm;
@@ -209,14 +261,8 @@ export function sanitizeCoreMonthConflicts(chart: ChartFacts, core: CoreInsight)
     ]),
   );
 
-  // questionTiming의 추천/최적/차선 절에서 주의 태그 달 제거
-  let questionTiming = stripCautionMonthsFromTiming(core.questionTiming, mainCautionMonthNums);
-  if (!questionTiming) {
-    const rec = getRecommendedYms(fixedMonths, mainYear);
-    questionTiming = rec[0]
-      ? `${rec[0].slice(0, 4)}년 ${Number(rec[0].slice(5, 7))}월 전후가 가장 유리해`
-      : core.questionTiming;
-  }
+  // 질문 시기는 AI가 아니라 코드가 한 달로 고정한다("전후" 같은 범위 표현 없음, 차선은 좋은 달·다지기 달만)
+  const questionTiming = buildQuestionTiming(fixedMonths, mainYear);
 
   return {
     ...core,

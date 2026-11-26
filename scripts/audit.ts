@@ -248,6 +248,7 @@ function checkFacts(L: Loaded, secs: Record<string, string>) {
   const tagCaution = core.months.filter((m) => m.tag === "주의").map((m) => m.ym).sort().join(",");
   const coreCaution = [...core.cautionYms].sort().join(",");
   if (tagCaution !== coreCaution) add("F", "월 태그≠본문", "core", 0, `cautionYms(${coreCaution}) ≠ 주의 태그 달(${tagCaution})`);
+  if (/전후|쯤|무렵|ds*~s*d+s*월/.test(core.questionTiming ?? "")) add("F", "시기 범위 표현", "core", 0, core.questionTiming, "questionTiming에 범위 표현");
   // 질문 시기 결론 안의 추천 달이 주의 달과 충돌
   const cautionMain = new Set(
     core.cautionYms.filter((ym) => ym.startsWith(`${main}-`)).map((ym) => Number(ym.slice(5, 7))),
@@ -285,13 +286,21 @@ function checkFacts(L: Loaded, secs: Record<string, string>) {
     addDate(g("year"), g("month"), g("day"));
   }
   const okMD = new Set([...okDates].map((s) => s.split("-").slice(1).join("-")));
+  for (const d of dw) {
+    if (d.startDate) {
+      const [y, m, dd] = d.startDate.split("-").map(Number);
+      addDate(y, m, dd);
+    }
+  }
   okMD.add("12-31");
   okMD.add("1-1");
 
   for (const [sid, md] of Object.entries(secs)) {
     let yearCtx: number | null = null;
+    let curMonth: string | null = null;
     for (const ln of toLines(md)) {
       if (ln.isHeading) {
+        curMonth = null;
         if (/복기/.test(ln.raw) && !/신년/.test(ln.raw)) yearCtx = review;
         else if (/신년/.test(ln.raw) && !/복기/.test(ln.raw)) yearCtx = main;
         continue;
@@ -333,7 +342,10 @@ function checkFacts(L: Loaded, secs: Record<string, string>) {
         if (!ok) add("F", "날짜", sid, ln.no, m[0], `월운 간지 불일치 (${years.join("/")}년 ${mo}월)`);
       }
       // 열두 달 줄 근거의 간지
-      const bullet = /^\s*\*\*(?:\d{4}년\s*)?(\d{1,2})월/.exec(ln.raw);
+      const head = /^\s*\*\*(?:\d{4}년\s*)?(\d{1,2})월/.exec(ln.raw);
+      if (head) curMonth = head[1];
+      // 새 형식은 근거 줄이 월 제목 아래 별도 줄에 온다
+      const bullet = head ?? (ln.evidence && curMonth ? [ln.raw, curMonth] : null);
       if (bullet && ln.evidence) {
         const mm = monthlyBy.get(`${main}-${bullet[1].padStart(2, "0")}`);
         const g = /([甲乙丙丁戊己庚辛壬癸])([子丑寅卯辰巳午未申酉戌亥])월/.exec(ln.evidence);
@@ -349,6 +361,16 @@ function checkFacts(L: Loaded, secs: Record<string, string>) {
   for (const [sid, md] of Object.entries(secs)) {
     const lines = toLines(md);
     for (const i of inspectDaewoonMismatches(md, dw, { currentDaewoonIndex: chart.currentDaewoonIndex })) add("F", "대운 나이·오행", sid, i.line, i.match, "대운 간지가 목록과 다름");
+    if (sid !== "daewoon") {
+      for (const ln of lines) {
+        const body = stripQuotes(ln.body);
+        for (const m of body.matchAll(/(d{1,2})s*세s*(?:대운|구간)/g)) add("F", "N세 대운 표현", sid, ln.no, body, `"${m[0]}"는 대운 장에서만 허용`);
+      }
+    }
+    for (const ln of lines) {
+      const body = stripQuotes(ln.body);
+      for (const m of body.matchAll(/(d{1,2})s*월s*(?:전후|쯤|무렵|경(?![가-힣])|께)/g)) add("F", "시기 범위 표현", sid, ln.no, body, `"${m[0]}" — 정확한 한 달로만`);
+    }
     for (const i of inspectDaewoonLabelAgeMismatches(md, dw)) add("F", "대운 나이·오행", sid, i.line, i.match, "N세 대운/구간의 N이 시작 나이가 아님");
     if (sid === "daewoon") {
       for (const i of inspectDaewoonAgeMismatches(md, dw, chart.age)) add("F", "대운 나이·오행", sid, i.line, i.match, "대운 장의 나이가 시작 나이·현재 나이가 아님");
@@ -407,10 +429,14 @@ function checkFacts(L: Loaded, secs: Record<string, string>) {
         continue;
       }
       const bullet0 = /^\s*\*\*(?:(\d{4})년\s*)?(\d{1,2})월(?:\s*\(([^)]*)\))?\*\*\s*(.*)$/.exec(ln.body);
+      // 새 형식: **2027년 4월 · 다지기 달 · ★★★☆☆** (코드가 만든 제목)
+      const bullet1 = /^\s*\*\*(\d{4})년\s*(\d{1,2})월\s*·\s*([^·*]+?)\s*·\s*[★☆]+\*\*\s*$/.exec(ln.body);
       const bullet =
-        bullet0 && (!bullet0[1] || Number(bullet0[1]) === main)
-          ? [bullet0[0], bullet0[2], `${bullet0[3] ?? ""} ${bullet0[4] ?? ""}`]
-          : null;
+        bullet1 && Number(bullet1[1]) === main
+          ? [bullet1[0], bullet1[2], bullet1[3]]
+          : bullet0 && (!bullet0[1] || Number(bullet0[1]) === main)
+            ? [bullet0[0], bullet0[2], `${bullet0[3] ?? ""} ${bullet0[4] ?? ""}`]
+            : null;
       if (bullet && sid === "threeYears") {
         const mo = Number(bullet[1]);
         seenBullets.push(mo);
@@ -546,7 +572,7 @@ function checkForbidden(L: Loaded, secs: Record<string, string>) {
         re.lastIndex = 0;
         for (const m of body.matchAll(re)) add("F", "금지 용어", sid, ln.no, body, `점수·별점 "${m[0]}"`);
       }
-      if (/[★⭐]/.test(ln.raw)) add("F", "금지 용어", sid, ln.no, ln.raw, "본문에 별 기호");
+      if (/[★⭐]/.test(ln.raw) && !/·s*[★☆]+/.test(ln.raw)) add("F", "금지 용어", sid, ln.no, ln.raw, "본문에 별 기호(코드가 만든 제목·목록 제외)");
     }
   }
 }

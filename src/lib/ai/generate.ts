@@ -13,7 +13,14 @@ import {
   SECTION_THINKING,
 } from "./anthropic-thinking";
 import { NonRetryableJobError, RetryableJobError } from "./errors";
-import { isMockAi, mockCoreInsight, mockSectionMarkdown } from "./mock";
+import { isMockAi, mockCoreInsight, mockSectionMarkdown, mockThreeYearsData, mockThreeYearsDelay } from "./mock";
+import { injectFactBlocks } from "../report/facts";
+import {
+  assembleThreeYears,
+  THREE_YEARS_JSON_SCHEMA,
+  validateThreeYears,
+} from "../report/three-years";
+import { mainYearMonthYms } from "../report/facts";
 import { deduplicateNearSentences, deduplicateSentences, postprocessSection } from "./postprocess";
 import {
   buildCoreUserPrompt,
@@ -159,6 +166,8 @@ async function anthropicMessages(args: {
   /** core = Haiku disabled / section = Sonnet between_tools */
   role: "core" | "section";
   structuredCore?: boolean;
+  /** 임의 JSON 스키마(structured outputs). structuredCore보다 우선 */
+  jsonSchema?: object;
 }): Promise<AnthropicCallResult> {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new Error("ANTHROPIC_API_KEY missing");
@@ -169,7 +178,9 @@ async function anthropicMessages(args: {
     const thinking = args.role === "core" ? CORE_THINKING : SECTION_THINKING;
     const effort = args.role === "core" ? CORE_EFFORT : SECTION_EFFORT;
     const outputConfig: Record<string, unknown> = { effort };
-    if (args.structuredCore) {
+    if (args.jsonSchema) {
+      outputConfig.format = { type: "json_schema", schema: args.jsonSchema };
+    } else if (args.structuredCore) {
       outputConfig.format = {
         type: "json_schema",
         schema: CORE_INSIGHT_JSON_SCHEMA,
@@ -497,6 +508,8 @@ export async function generateSection(args: {
   ilju: IljuProfile;
   previewText: string;
   job: SectionJob;
+  /** 비교 실험용: Haiku 문장 교정을 건너뛴다(후처리 코드는 그대로) */
+  skipRewrite?: boolean;
 }): Promise<
   {
     markdown: string;
@@ -515,9 +528,15 @@ export async function generateSection(args: {
   let contentBlockCounts: Record<string, number> = {};
 
   const sectionModel = resolveSectionModel();
+  const sanitizedCore = sanitizeCoreMonthConflicts(args.chart, args.core);
+  /** threeYears는 JSON(structured output)으로 받아 코드가 마크다운으로 조립한다 */
+  const isThreeYears = args.job.jobId === "threeYears";
 
   if (isMockAi()) {
-    markdown = await mockSectionMarkdown(args.chart, args.job);
+    markdown = isThreeYears
+      ? (await mockThreeYearsDelay(args.chart),
+        assembleThreeYears(args.chart, sanitizedCore, mockThreeYearsData(args.chart)))
+      : await mockSectionMarkdown(args.chart, args.job);
     rawCharCount = markdown.length;
   } else {
     const user = buildSectionUserPrompt(args);
@@ -526,7 +545,9 @@ export async function generateSection(args: {
       system: SYSTEM_PROMPT,
       messages: [{ role: "user", content: user }],
       maxTokens: sectionMaxTokens(args.job),
-      role: "section",
+      ...(isThreeYears ? { jsonSchema: THREE_YEARS_JSON_SCHEMA } : {}),
+      // Haiku 5.5는 thinking disabled(PRD 7-4)만 쓴다. between_tools는 Sonnet 전용 설정
+      role: sectionModel === HAIKU_MODEL ? "core" : "section",
     });
     calls.push({
       phase: "primary",
@@ -564,7 +585,23 @@ export async function generateSection(args: {
       throw new RetryableJobError("anthropic empty section", 500, calls);
     }
 
-    if (result.stopReason === "max_tokens") {
+    if (isThreeYears) {
+      // JSON은 이어쓰기가 불가능하다. 잘리거나 형식이 틀리면 QStash 재시도(장 단위)
+      if (result.stopReason === "max_tokens") {
+        throw new RetryableJobError("anthropic threeYears truncated by max_tokens", 500, calls);
+      }
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(result.text);
+      } catch {
+        throw new RetryableJobError("anthropic threeYears invalid json", 500, calls);
+      }
+      const v = validateThreeYears(parsed, mainYearMonthYms(args.chart));
+      if (!v.ok) throw new RetryableJobError(`anthropic threeYears invalid: ${v.reason}`, 500, calls);
+      markdown = assembleThreeYears(args.chart, sanitizedCore, v.value);
+    }
+
+    if (!isThreeYears && result.stopReason === "max_tokens") {
       // 처음부터 재시도하지 않고, 잘린 본문을 이어 받아 1회만 마무리
       const cont = await anthropicMessages({
         model: sectionModel,
@@ -575,7 +612,7 @@ export async function generateSection(args: {
           { role: "user", content: buildSectionContinuePrompt() },
         ],
         maxTokens: SECTION_CONTINUE_MAX_TOKENS,
-        role: "section",
+        role: sectionModel === HAIKU_MODEL ? "core" : "section",
       });
       calls.push({
         phase: "continue",
@@ -615,7 +652,8 @@ export async function generateSection(args: {
     }
   }
 
-  const sanitizedCore = sanitizeCoreMonthConflicts(args.chart, args.core);
+  // 대운 목록·개운 목록은 코드가 장 맨 앞에 붙인다(AI 출력과 분리, 후처리 전에 넣어 rawBody에 포함)
+  markdown = injectFactBlocks(args.job.jobId, markdown, args.chart);
   const cautionYms = sanitizedCore.cautionYms;
 
   const styleOpts = {
@@ -636,7 +674,7 @@ export async function generateSection(args: {
   let styleIssues = processed.styleIssues;
   let styleRewrites: StyleRewrite[] = [];
 
-  if (!isMockAi() && hasCorrectableIssues(styleIssues)) {
+  if (!isMockAi() && !args.skipRewrite && hasCorrectableIssues(styleIssues)) {
     const sentences = collectCorrectableSentences(finalMarkdown, { cautionYms });
     if (sentences.length > 0) {
       try {

@@ -11,20 +11,20 @@ import {
   lengthBudgetStatus,
   SECTION_OUTLINES,
 } from "../src/lib/ai/section-outlines.ts";
+import { getBrief } from "../src/lib/report/briefs.ts";
 import {
   SECTION_CONTINUE_MAX_TOKENS,
   SECTION_JOBS,
 } from "../src/lib/ai/sections.ts";
 
 describe("section outlines · 글자 목표 · thinking", () => {
-  it("실제 목표 합 ≈ 5만 자 · LONG 프롬프트 8500 · FIELD 5200", () => {
+  it("실제 목표 합 ≈ 3.8만 자 · 프롬프트 목표는 브리프 값", () => {
     let sum = 0;
     for (const job of SECTION_JOBS) {
       sum += job.targetChars;
       const o = SECTION_OUTLINES[job.jobId];
       assert.equal(job.targetChars, o.targetChars);
-      if (job.targetChars === 5000) assert.equal(o.promptChars, 8500);
-      else assert.equal(o.promptChars, 5200);
+      assert.equal(o.promptChars, getBrief(job.jobId).promptChars);
       const prompt = formatOutlineForPrompt(o);
       assert.match(prompt, new RegExp(`약 ${o.promptChars}자`));
       assert.doesNotMatch(prompt, /\(약\s*\d+\s*자\)/);
@@ -32,13 +32,13 @@ describe("section outlines · 글자 목표 · thinking", () => {
         assert.doesNotMatch(it.heading, /본문|직답·근거|약\s*\d+\s*자|~\d+자/);
       }
     }
-    assert.equal(sum, 7 * 4000 + 4 * 5000);
+    assert.ok(sum >= 37_000 && sum <= 39_000, String(sum));
   });
 
-  it("max_tokens: 4천자 장 6k · 5천자 장 8k", () => {
+  it("max_tokens는 브리프 값(목표 토큰의 약 1.35배 안전선) · 이어쓰기 800", () => {
     for (const job of SECTION_JOBS) {
-      if (job.targetChars === 5000) assert.equal(job.maxTokens, 8000);
-      else assert.equal(job.maxTokens, 6000);
+      assert.equal(job.maxTokens, getBrief(job.jobId).maxTokens);
+      assert.ok(job.maxTokens >= job.targetChars * 1.07, job.jobId);
     }
     assert.equal(SECTION_CONTINUE_MAX_TOKENS, 800);
   });

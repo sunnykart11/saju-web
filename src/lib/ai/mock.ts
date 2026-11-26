@@ -1,3 +1,5 @@
+import { mainYearMonthYms } from "../report/facts";
+import type { ThreeYearsData } from "../report/three-years";
 import type { ChartFacts } from "../saju/compute";
 import { buildFixedCoreMonths } from "../saju/month-scores";
 import { findLowestEnergyMonth, sectionTitle } from "../saju/preview";
@@ -46,7 +48,7 @@ export async function mockCoreInsight(chart: ChartFacts): Promise<CoreInsight> {
     usefulElement: chart.usefulElement,
     yearThemes: chart.yearly.map((y, i) => ({
       year: y.year,
-      keyword: y.tenGod[0],
+      keyword: i === 0 ? "정리와 복기" : "자리 잡기",
       score: clampScore(3 + (i % 3)),
     })),
     months,
@@ -78,6 +80,28 @@ function fakeBody(title: string, chart: ChartFacts, lines: number, unique: strin
   }
   bits.push("✅ 아씨의 한마디: 조급해하지 말고, 네 템포로 한 가지만 골라 실행해라.");
   return bits.join("\n");
+}
+
+export async function mockThreeYearsDelay(chart: ChartFacts): Promise<void> {
+  await sleep(mockDelayMs(`section:threeYears:${chart.ilju}`));
+}
+
+/** MOCK: threeYears JSON 자리 (제목·달 이름·별점·근거는 코드가 조립) */
+export function mockThreeYearsData(chart: ChartFacts): ThreeYearsData {
+  const part = (label: string) => ({
+    text: `${label} 가짜 본문 문단 — MOCK_AI 모드. ${chart.name}, ${chart.concern} 얘기를 이어 가는 자리야.`,
+    evidence: `${chart.pillars.month.stem}${chart.pillars.month.branch}월이 이 흐름의 바탕이야`,
+    advice: "조급해하지 말고 한 가지만 골라 실행해.",
+  });
+  return {
+    oneLine: `${chart.yearRoles.review}년은 정리, ${chart.yearRoles.main}년은 자리를 잡는 해야.`,
+    review: part("복기 한 해"),
+    reviewHeavy: part("복기에서 무거운 달"),
+    main: part("신년 한 해"),
+    months: mainYearMonthYms(chart).map((ym) => ({ ym, text: `${ym} 가짜 월별 풀이야. 그 달의 흐름을 가볍게 짚어 줘.` })),
+    monthsAdvice: "큰 결정은 좋은 달에 몰아서 해.",
+    summary: part("두 해 한눈에"),
+  };
 }
 
 export async function mockSectionMarkdown(

@@ -179,7 +179,7 @@ export function normalizeElementHanja(markdown: string): string {
     .replace(/[木火土金水]/g, (ch) => ELEMENT_HANJA_KO[ch] ?? ch);
 }
 
-const EVIDENCE_TEN_GOD_MAP: Record<string, string> = {
+export const EVIDENCE_TEN_GOD_MAP: Record<string, string> = {
   비견: "나와 같은 기운",
   겁재: "나와 같은 기운",
   식신: "표현·재능 기운",

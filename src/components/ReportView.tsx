@@ -185,6 +185,8 @@ export function ReportView({
   const [reprocessBusy, setReprocessBusy] = useState<"postprocess" | "rewrite" | null>(null);
   const [regenMsg, setRegenMsg] = useState<string | null>(null);
   const [pollEpoch, setPollEpoch] = useState(0);
+  const mainYearStars =
+    data?.core && data.yearRoles ? selectMainYearMonths(data.core.months, data.yearRoles.main) : [];
   const started = useRef(0);
   const clockRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
@@ -409,15 +411,19 @@ export function ReportView({
         <section className="border-b border-white/10 px-4 py-4">
           <p className="text-xs text-[#C9A35B]">핵심 한 줄</p>
           <p className="mt-1 font-serif text-base leading-relaxed">{data.core.oneLine}</p>
-          <p className="mt-3 text-[11px] text-white/60">{data.yearRoles.main}년 월별 흐름</p>
-          <div className="mt-1.5 grid grid-cols-6 gap-1">
-            {selectMainYearMonths(data.core.months, data.yearRoles.main).map((m) => (
-              <div key={m.ym} className="rounded bg-white/5 py-1 text-center">
-                <p className="text-[9px] text-white/40">{Number(m.ym.slice(5))}월</p>
-                <p className="text-xs text-[#C9A35B]">{"★".repeat(m.score)}</p>
+          {mainYearStars.length === 12 && (
+            <>
+              <p className="mt-3 text-[11px] text-white/60">{data.yearRoles.main}년 월별 흐름</p>
+              <div className="mt-1.5 grid grid-cols-6 gap-1">
+                {mainYearStars.map((m) => (
+                  <div key={m.ym} className="rounded bg-white/5 py-1 text-center">
+                    <p className="text-[9px] text-white/40">{Number(m.ym.slice(5))}월</p>
+                    <p className="text-xs text-[#C9A35B]">{"★".repeat(m.score)}</p>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            </>
+          )}
         </section>
       )}
 
