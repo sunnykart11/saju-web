@@ -92,6 +92,8 @@ export type ReportPollResponse = {
   usage?: {
     totalInputTokens: number;
     totalOutputTokens: number;
+    totalCacheReadTokens?: number;
+    totalCacheCreationTokens?: number;
     estimatedUsd: number;
     callCount?: number;
   };
@@ -648,7 +650,9 @@ export function ReportView({
           {data.usage && (
             <p className="mt-1 text-[10px] text-white/40">
               총 토큰(실패·잘림 포함) in {data.usage.totalInputTokens.toLocaleString("ko-KR")} · out{" "}
-              {data.usage.totalOutputTokens.toLocaleString("ko-KR")} · 예상 $
+              {data.usage.totalOutputTokens.toLocaleString("ko-KR")} · 캐시 읽기{" "}
+              {(data.usage.totalCacheReadTokens ?? 0).toLocaleString("ko-KR")} / 쓰기{" "}
+              {(data.usage.totalCacheCreationTokens ?? 0).toLocaleString("ko-KR")} · 예상 $
               {data.usage.estimatedUsd.toFixed(4)}
               {data.usage.callCount != null ? ` · API ${data.usage.callCount}회` : ""}
               {" · "}

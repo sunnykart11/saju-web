@@ -9,7 +9,8 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "qstash:dev": "npx @upstash/qstash-cli dev"
+    "qstash:dev": "npx @upstash/qstash-cli dev",
+    "audit": "tsx scripts/audit.ts"
   },
   "dependencies": {
     "@upstash/qstash": "^2.12.2",

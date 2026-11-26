@@ -89,6 +89,8 @@ export const EMPTY_SECTION_CONDITION =
 type AnthropicUsage = {
   input_tokens?: number;
   output_tokens?: number;
+  cache_creation_input_tokens?: number;
+  cache_read_input_tokens?: number;
 };
 
 type AnthropicContentBlock = {
@@ -107,7 +109,14 @@ type AnthropicMessageResponse = {
 export type AnthropicCallResult = {
   text: string;
   stopReason: string | null;
-  usage: { inputTokens: number | null; outputTokens: number | null };
+  usage: {
+    inputTokens: number | null;
+    outputTokens: number | null;
+    /** 캐시에 새로 쓴 입력 토큰 (cache_creation_input_tokens) */
+    cacheCreationInputTokens: number | null;
+    /** 캐시에서 읽은 입력 토큰 (cache_read_input_tokens) */
+    cacheReadInputTokens: number | null;
+  };
   contentBlockTypes: string[];
   /** type별 블록 수 (thinking/text 등) */
   contentBlockCounts: Record<string, number>;
@@ -218,6 +227,8 @@ async function anthropicMessages(args: {
       usage: {
         inputTokens: data.usage?.input_tokens ?? null,
         outputTokens: data.usage?.output_tokens ?? null,
+        cacheCreationInputTokens: data.usage?.cache_creation_input_tokens ?? null,
+        cacheReadInputTokens: data.usage?.cache_read_input_tokens ?? null,
       },
       contentBlockTypes: blocks.map((c) => c.type),
       contentBlockCounts,
@@ -269,6 +280,8 @@ export type UsageCallMeta = {
   model?: typeof HAIKU_MODEL | typeof SONNET_MODEL;
   inputTokens: number | null;
   outputTokens: number | null;
+  cacheCreationInputTokens?: number | null;
+  cacheReadInputTokens?: number | null;
   stopReason: string | null;
 };
 
@@ -336,6 +349,8 @@ export async function generateCore(args: {
       model: HAIKU_MODEL,
       inputTokens: first.usage.inputTokens,
       outputTokens: first.usage.outputTokens,
+      cacheCreationInputTokens: first.usage.cacheCreationInputTokens,
+      cacheReadInputTokens: first.usage.cacheReadInputTokens,
       stopReason: first.stopReason,
     },
   ];
@@ -407,6 +422,8 @@ export async function generateCore(args: {
     model: HAIKU_MODEL,
     inputTokens: second.usage.inputTokens,
     outputTokens: second.usage.outputTokens,
+    cacheCreationInputTokens: second.usage.cacheCreationInputTokens,
+    cacheReadInputTokens: second.usage.cacheReadInputTokens,
     stopReason: second.stopReason,
   });
 
@@ -516,6 +533,8 @@ export async function generateSection(args: {
       model: sectionModel,
       inputTokens: result.usage.inputTokens,
       outputTokens: result.usage.outputTokens,
+      cacheCreationInputTokens: result.usage.cacheCreationInputTokens,
+      cacheReadInputTokens: result.usage.cacheReadInputTokens,
       stopReason: result.stopReason,
     });
     markdown = result.text;
@@ -563,6 +582,8 @@ export async function generateSection(args: {
         model: sectionModel,
         inputTokens: cont.usage.inputTokens,
         outputTokens: cont.usage.outputTokens,
+        cacheCreationInputTokens: cont.usage.cacheCreationInputTokens,
+        cacheReadInputTokens: cont.usage.cacheReadInputTokens,
         stopReason: cont.stopReason,
       });
       continued = true;
@@ -631,6 +652,8 @@ export async function generateSection(args: {
           model: HAIKU_MODEL,
           inputTokens: rewrite.usage.inputTokens,
           outputTokens: rewrite.usage.outputTokens,
+          cacheCreationInputTokens: rewrite.usage.cacheCreationInputTokens,
+          cacheReadInputTokens: rewrite.usage.cacheReadInputTokens,
           stopReason: rewrite.stopReason,
         });
         const fixes = parseStyleRewriteResponse(
@@ -731,6 +754,8 @@ export async function reprocessStoredSection(args: {
         model: HAIKU_MODEL,
         inputTokens: rewrite.usage.inputTokens,
         outputTokens: rewrite.usage.outputTokens,
+        cacheCreationInputTokens: rewrite.usage.cacheCreationInputTokens,
+        cacheReadInputTokens: rewrite.usage.cacheReadInputTokens,
         stopReason: rewrite.stopReason,
       });
       const fixes = parseStyleRewriteResponse(

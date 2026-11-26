@@ -80,6 +80,8 @@ export async function GET(request: Request, ctx: RouteCtx) {
   let totalInput = 0;
   let totalOutput = 0;
   let estimatedUsd = 0;
+  let totalCacheRead = 0;
+  let totalCacheWrite = 0;
 
   if (report) {
     // 실패·잘림·이어쓰기 포함 ledger 기준 집계
@@ -88,11 +90,15 @@ export async function GET(request: Request, ctx: RouteCtx) {
       const outTok = e.outputTokens ?? 0;
       totalInput += inTok;
       totalOutput += outTok;
+      totalCacheRead += e.cacheReadInputTokens ?? 0;
+      totalCacheWrite += e.cacheCreationInputTokens ?? 0;
       if (e.inputTokens != null || e.outputTokens != null) {
         estimatedUsd += estimateUsd({
           model: ledgerModel(e),
           inputTokens: inTok,
           outputTokens: outTok,
+          cacheCreationInputTokens: e.cacheCreationInputTokens ?? 0,
+          cacheReadInputTokens: e.cacheReadInputTokens ?? 0,
         });
       }
     }
@@ -241,6 +247,8 @@ export async function GET(request: Request, ctx: RouteCtx) {
     usage: {
       totalInputTokens: totalInput,
       totalOutputTokens: totalOutput,
+      totalCacheReadTokens: totalCacheRead,
+      totalCacheCreationTokens: totalCacheWrite,
       estimatedUsd,
       callCount: report?.usageLedger?.length ?? 0,
     },

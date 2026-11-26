@@ -85,8 +85,14 @@ export type UsageLedgerEntry = {
   model?: "claude-haiku-5-5" | "claude-sonnet-5-5";
   inputTokens: number | null;
   outputTokens: number | null;
+  /** 캐시에 새로 쓴 입력 토큰 (cache_creation_input_tokens) */
+  cacheCreationInputTokens?: number | null;
+  /** 캐시에서 읽은 입력 토큰 (cache_read_input_tokens) */
+  cacheReadInputTokens?: number | null;
   stopReason: string | null;
   at: string;
+  /** 읽을 때 붙는 표시: 리스트 키(report:{id}:ledger)에서 온 항목. 메타에는 저장하지 않는다 */
+  viaList?: boolean;
 };
 
 export type SectionProgress = {
@@ -154,6 +160,11 @@ function reportSecKey(orderId: string, storageKey: string) {
 
 function reportDoneKey(orderId: string) {
   return `${REPORT_PREFIX}${orderId}:done`;
+}
+
+/** 호출 원장: 병렬 장이 동시에 끝나도 덮어쓰지 않게 메타와 분리한 리스트(RPUSH) */
+function reportLedgerKey(orderId: string) {
+  return `${REPORT_PREFIX}${orderId}:ledger`;
 }
 
 export function getRedis(): Redis {
@@ -298,8 +309,15 @@ export async function getReport(
   const doneRaw = await redis.get<number | string>(reportDoneKey(orderId));
   const completedJobs = Number(doneRaw ?? Object.keys(sections).length);
 
+  const listed = ((await redis.lrange(reportLedgerKey(orderId), 0, -1)) ?? []) as UsageLedgerEntry[];
+  const usageLedger = [
+    ...(meta.usageLedger ?? []),
+    ...listed.map((e) => ({ ...e, viaList: true })),
+  ];
+
   return {
     ...meta,
+    usageLedger,
     sections,
     completedJobs,
   };
@@ -348,29 +366,32 @@ function metaFromReport(
         : report.sectionsPublishedAt,
     exhaustedJobIds: patch.exhaustedJobIds ?? report.exhaustedJobIds ?? [],
     watchdogAttempted: patch.watchdogAttempted ?? report.watchdogAttempted ?? false,
-    usageLedger: patch.usageLedger ?? report.usageLedger ?? [],
+    usageLedger: (patch.usageLedger ?? report.usageLedger ?? []).filter((e) => !e.viaList),
     sectionProgress: patch.sectionProgress ?? report.sectionProgress ?? {},
     createdAt: report.createdAt,
     updatedAt: new Date().toISOString(),
   });
 }
 
-/** API 호출 비용을 ledger에 누적 (실패·잘림 포함) */
+/** API 호출 비용을 ledger에 누적 (실패·잘림 포함). 리스트에 원자적으로 추가한다. */
 export async function appendUsageLedger(
   orderId: string,
   jobId: string,
   attempt: number,
   calls: {
-    phase: "primary" | "continue" | "repair" | "rewrite";
+    phase: UsageLedgerEntry["phase"];
     model?: "claude-haiku-5-5" | "claude-sonnet-5-5";
     inputTokens: number | null;
     outputTokens: number | null;
+    cacheCreationInputTokens?: number | null;
+    cacheReadInputTokens?: number | null;
     stopReason: string | null;
   }[],
 ): Promise<void> {
   if (calls.length === 0) return;
-  const report = (await getReport(orderId)) ?? (await initReport(orderId));
+  const redis = getRedis();
   const at = new Date().toISOString();
+  const key = reportLedgerKey(orderId);
   const entries: UsageLedgerEntry[] = calls.map((c) => ({
     jobId,
     attempt,
@@ -378,13 +399,13 @@ export async function appendUsageLedger(
     model: c.model,
     inputTokens: c.inputTokens,
     outputTokens: c.outputTokens,
+    cacheCreationInputTokens: c.cacheCreationInputTokens ?? null,
+    cacheReadInputTokens: c.cacheReadInputTokens ?? null,
     stopReason: c.stopReason,
     at,
   }));
-  const meta = metaFromReport(report, {
-    usageLedger: [...(report.usageLedger ?? []), ...entries],
-  });
-  await saveReportMeta(meta);
+  await redis.rpush(key, ...entries);
+  await redis.expire(key, JOB_TTL_SECONDS);
 }
 
 /** 장 시작/재시도/실패 진행 상태 */
@@ -577,6 +598,7 @@ export async function markSent(orderId: string, knownSectionKeys: string[] = [])
       await redis.expire(reportSecKey(orderId, key), ttl);
     }
     await redis.expire(reportDoneKey(orderId), ttl);
+    await redis.expire(reportLedgerKey(orderId), ttl);
   }
   await updateOrderStatus(orderId, {
     status: "sent",

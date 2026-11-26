@@ -33,6 +33,21 @@ export class MemoryRedis {
     return Promise.all(keys.map((k) => this.get<T>(k)));
   }
 
+  async rpush(key: string, ...values: unknown[]): Promise<number> {
+    const e = this.map.get(key);
+    const list = Array.isArray(e?.value) ? (e!.value as unknown[]) : [];
+    list.push(...values);
+    this.map.set(key, { value: list, expiresAt: e?.expiresAt ?? null });
+    return list.length;
+  }
+
+  async lrange<T = unknown>(key: string, start: number, stop: number): Promise<T[]> {
+    const e = this.map.get(key);
+    if (!e || !Array.isArray(e.value)) return [];
+    const end = stop < 0 ? e.value.length + stop + 1 : stop + 1;
+    return e.value.slice(start, end) as T[];
+  }
+
   async incr(key: string): Promise<number> {
     // await 없이 동기 읽기·쓰기 — 병렬 Promise.all에서도 카운터가 덮이지 않게
     const e = this.map.get(key);
