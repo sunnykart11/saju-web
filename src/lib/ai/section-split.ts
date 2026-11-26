@@ -140,6 +140,39 @@ export function splitJobMarkdown(
   return out;
 }
 
+/**
+ * 장 사이 완전히 같은 문장(25자 이상)은 목차 순서상 먼저 나온 장에만 남긴다.
+ * 제목·근거 줄·✅ 줄은 건드리지 않고, 두 통의 편지가 공통으로 여는 문장(`N년 12월 31일의 내가…`)은 예외다.
+ */
+export function dedupeAcrossSections(
+  sections: Record<string, string>,
+  mainYear: number,
+): Record<string, string> {
+  const seen = new Set<string>();
+  const out: Record<string, string> = {};
+  const opener = new RegExp(`^\\s*${mainYear}년\\s*12월\\s*31일의\\s*내가`);
+  const keyOf = (part: string) => part.replace(/[\s*_~>`]/g, "");
+  for (const id of SECTION_ORDER) {
+    const md = sections[id];
+    if (md === undefined) continue;
+    const lines = md.split("\n").map((line) => {
+      if (/^\s*#{1,6}\s/.test(line) || /^\s*[📜✅]/.test(line) || !line.trim()) return line;
+      const parts = line.match(/[^.!?。…]+(?:[.!?。…]+|$)/g) ?? [line];
+      const kept = parts.filter((part) => {
+        const key = keyOf(part);
+        return key.length < 25 || opener.test(part.trim()) || !seen.has(key);
+      });
+      for (const part of parts) {
+        const key = keyOf(part);
+        if (key.length >= 25 && !opener.test(part.trim())) seen.add(key);
+      }
+      return kept.length === parts.length ? line : kept.join("").replace(/[ \t]{2,}/g, " ").trim();
+    });
+    out[id] = lines.join("\n").replace(/\n{3,}/g, "\n\n");
+  }
+  return out;
+}
+
 /** report API용: 저장 키 마크다운 → 목차 id별 본문 */
 export function assembleTocSections(
   stored: Record<string, string | undefined>,
@@ -158,7 +191,7 @@ export function assembleTocSections(
       else sections[id] = `## ${title}\n\n${body}`;
     }
   }
-  return sections;
+  return dedupeAcrossSections(sections, mainYear);
 }
 
 /** 저장은 됐는데 화면에 안 나온 장 (완료≠표시) */

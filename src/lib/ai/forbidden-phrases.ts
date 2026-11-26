@@ -185,3 +185,14 @@ export type StyleIssueKind =
   | "cross_section_repeat";
 
 export type StyleIssue = { kind: StyleIssueKind; match: string; line: number };
+
+/**
+ * 일상어 속에 우연히 들어 있는 전문어 글자(습관성의 "관성", 상관없다의 "상관")는 전문어로 보지 않는다.
+ */
+const JARGON_FALSE_POSITIVES = /습관성|상관(?=없|있|이\s*없|이\s*있|하지|할\s*|\s*안)/g;
+
+/** 본문 한 줄/문장에서 실제로 노출된 전문어 목록 (일상어 오탐 제외) */
+export function findBodyJargon(text: string): string[] {
+  const cleaned = text.replace(JARGON_FALSE_POSITIVES, "");
+  return BODY_JARGON.filter((t) => cleaned.includes(t));
+}

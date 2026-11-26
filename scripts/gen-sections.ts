@@ -66,11 +66,11 @@ async function main() {
   const chart = report.chart;
   const ilju = getIljuProfile(chart.ilju);
   let previewText = "";
-  let input: { year: number; month: number; day: number } | null = null;
+  let input: Record<string, unknown> | null = null;
   try {
     const job = await store.getJob(orderId);
     previewText = job?.previewText ?? "";
-    input = job ? { year: job.input.year, month: job.input.month, day: job.input.day } : null;
+    input = job ? (job.input as unknown as Record<string, unknown>) : null;
   } catch {
     /* 입력 만료 */
   }

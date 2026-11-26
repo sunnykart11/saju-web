@@ -1,5 +1,5 @@
 import {
-  BODY_JARGON,
+  findBodyJargon,
   D_DAY_LEAK,
   DEFINITIVE_FUTURE,
   ELEMENT_HANJA,
@@ -14,7 +14,7 @@ import {
 import { stripDisallowedMarkers } from "./section-split";
 import { nameWithAYa } from "../saju/name";
 import { SECTION_ORDER, sectionTitle } from "../saju/preview";
-import { adjustParticle, ALTERNATING_PARTICLES } from "../ko-particle";
+import { adjustParticle, ALTERNATING_PARTICLES, replaceTermWithJosa } from "../ko-particle";
 import { getReportYears } from "../years";
 import {
   GAEWOON_BY_ELEMENT,
@@ -125,7 +125,10 @@ export function cleanInlineScrollPrefix(markdown: string): string {
 export function normalizeMonthLabels(markdown: string): string {
   return markdown
     .replace(/주의\s*달/g, "조심할 달")
-    .replace(/휴식\s*달/g, "쉬어 가는 달");
+    .replace(/휴식\s*달/g, "쉬어 가는 달")
+    // 월 태그명(기회·귀인·재물·연애)은 고객용 이름 "좋은 달"로 통일
+    .replace(/(?:기회|귀인|재물|연애)\s*달/g, "좋은 달")
+    .replace(/좋은\s+좋은\s+달/g, "좋은 달");
 }
 
 const ELEMENT_HANJA_KO: Record<string, string> = {
@@ -1112,10 +1115,8 @@ export function inspectSectionIssues(
     const line = scrollIdx >= 0 ? rawLine.slice(0, scrollIdx).trimEnd() : rawLine;
     if (!line) return;
 
-    for (const term of BODY_JARGON) {
-      if (line.includes(term)) {
-        issues.push({ kind: "body_jargon", match: term, line: lineNo });
-      }
+    for (const term of findBodyJargon(line)) {
+      issues.push({ kind: "body_jargon", match: term, line: lineNo });
     }
     ELEMENT_HANJA.lastIndex = 0;
     let em: RegExpExecArray | null;
@@ -1229,7 +1230,8 @@ export function postprocessSection(
   text = stripInternalNames(text);
   text = stripMetaRuleSentences(text);
   // 모델이 자주 흘리는 전문어는 교정(AI)에 맡기지 않고 코드로 바꾼다 (F 단계 감사에서 교정이 못 고친 사례)
-  text = text.replaceAll("원국", "타고난 명식");
+  text = replaceTermWithJosa(text, "원국", "타고난 명식");
+  text = replaceTermWithJosa(text, "일간", "중심 글자");
   text = normalizeMonthLabels(text);
   text = normalizeElementHanja(text);
   text = rewriteEvidenceTenGods(text);

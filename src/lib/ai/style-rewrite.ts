@@ -5,7 +5,7 @@
  * meta_rule("~로 읽어 줘" 등 규칙 설명 문장)은 고치지 않고 빈 문자열("")로 통째 삭제 허용.
  */
 import {
-  BODY_JARGON,
+  findBodyJargon,
   DEFINITIVE_FUTURE,
   EVIDENCE_JARGON,
   findDefinitiveReviewMatches,
@@ -252,9 +252,7 @@ export function isAcceptableRewrite(
 }
 
 export function sentenceHasCorrectableIssue(text: string): boolean {
-  for (const term of BODY_JARGON) {
-    if (text.includes(term)) return true;
-  }
+  if (findBodyJargon(text).length > 0) return true;
   if (findDefinitiveReviewMatches(text).length > 0) return true;
   for (const re of [...DEFINITIVE_FUTURE, ...META_RULE_LEAK]) {
     re.lastIndex = 0;

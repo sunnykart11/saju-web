@@ -56,3 +56,16 @@ export const ALTERNATING_PARTICLES = [
   "과",
   "와",
 ] as const;
+
+/**
+ * term을 replacement로 바꾸고, 바로 붙은 조사는 새 말의 받침에 맞춘다.
+ * 예: replaceTermWithJosa("일간이 강해", "일간", "중심 글자") → "중심 글자가 강해"
+ * 조사 뒤에 한글이 이어지면(예: "일간이라") 조사로 보지 않고 term만 바꾼다.
+ */
+export function replaceTermWithJosa(text: string, term: string, replacement: string): string {
+  const alt = ALTERNATING_PARTICLES.join("|");
+  const re = new RegExp(`${term}(?:(${alt})(?![가-힣]))?`, "g");
+  return text.replace(re, (_m, particle: string | undefined) =>
+    particle ? replacement + adjustParticle(replacement, particle) : replacement,
+  );
+}

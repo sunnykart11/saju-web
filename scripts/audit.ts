@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
-  BODY_JARGON,
+  findBodyJargon,
   D_DAY_LEAK,
   DEFINITIVE_FUTURE,
   ELEMENT_HANJA,
@@ -479,7 +479,7 @@ function checkFacts(L: Loaded, secs: Record<string, string>) {
           let m: RegExpExecArray | null;
           while ((m = re.exec(s)) !== null) {
             const pre = s.slice(Math.max(0, m.index - 36), m.index);
-            const run = /((?:\d{1,2}\s*월(?:은|는|이|가|도|과|와)?[\s,·]*(?:및\s*)?)+)[^\d월]{0,16}$/.exec(pre);
+            const run = /((?:\d{1,2}\s*월(?:은|는|이|가|도|과|와)?[\s,·]*(?:및\s*)?)+)[^\d월,]{0,16}$/.exec(pre);
             if (!run) continue;
             const mos = monthsIn(run[1]);
             const yy = [...s.slice(0, m.index).matchAll(/(\d{4})\s*년/g)].map((x) => Number(x[1])).pop();
@@ -567,10 +567,8 @@ function checkForbidden(L: Loaded, secs: Record<string, string>) {
       const body = stripQuotes(ln.body);
       const ev = ln.evidence;
       if (!ln.isHeading || true) {
-        for (const t of BODY_JARGON) {
-          if (t === "상관" ? /상관(?!없|있|이|하|\s*안|을\s*안)/.test(body) : body.includes(t)) {
-            add("F", "금지 용어", sid, ln.no, body, `본문에 "${t}"`);
-          }
+        for (const t of findBodyJargon(body)) {
+          add("F", "금지 용어", sid, ln.no, body, `본문에 "${t}"`);
         }
         ELEMENT_HANJA.lastIndex = 0;
         for (const m of body.matchAll(ELEMENT_HANJA)) add("F", "금지 용어", sid, ln.no, body, `오행 한자 "${m[0]}"`);
@@ -632,8 +630,10 @@ function checkLeaks(secs: Record<string, string>, stored: Record<string, string>
 
 function checkDuplicates(secs: Record<string, string>) {
   for (const [sid, md] of Object.entries(secs)) {
-    for (const i of inspectDuplicateSentences(md)) add("F", "중복 문장", sid, i.line, i.match);
-    for (const i of inspectNearDuplicateSentences(md).filter((x) => !/^\*\*(?:\d{4}년\s*)?\d{1,2}월/.test(x.match))) add("F", "근접 중복 문장", sid, i.line, i.match);
+    // 두 통의 편지는 PRD 8-1대로 "N년 12월 31일의 내가"로 같이 시작하므로 그 여는 문장은 중복으로 보지 않는다
+    const isLetterOpener = (x: { match: string }) => /^\d{4}년\s*12월\s*31일의\s*내가/.test(x.match);
+    for (const i of inspectDuplicateSentences(md).filter((x) => !isLetterOpener(x))) add("F", "중복 문장", sid, i.line, i.match);
+    for (const i of inspectNearDuplicateSentences(md).filter((x) => !/^\*\*(?:\d{4}년\s*)?\d{1,2}월/.test(x.match) && !isLetterOpener(x))) add("F", "근접 중복 문장", sid, i.line, i.match);
   }
   // 장 사이 완전 동일 문장 (25자 이상)
   const seen = new Map<string, string>();
