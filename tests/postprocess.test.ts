@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import {
+  inspectDaewoonAgeMismatches,
+  inspectDaewoonLabelAgeMismatches,
+  inspectDaewoonMismatches,
+  inspectGaewoonMismatches,
+  inspectReportMonthConflicts,
+  inspectSectionMonthConflicts,
+} from "../src/lib/report/audit-checks.ts";
 import { adjustParticle } from "../src/lib/ko-particle.ts";
 import {
   cleanInlineScrollPrefix,
@@ -8,13 +16,9 @@ import {
   fixBrokenYearParticles,
   inspectCrossSectionOveruse,
   inspectCrossSectionRepeats,
-  inspectDaewoonAgeMismatches,
-  inspectDaewoonLabelAgeMismatches,
   inspectNearDuplicateSentences,
   inspectQuestionTimingOveruse,
-  inspectReportMonthConflicts,
   inspectSectionIssues,
-  inspectSectionMonthConflicts,
   limitNameVocative,
   normalizeElementHanja,
   normalizeMonthLabels,
@@ -87,16 +91,22 @@ describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
       { stem: "甲", branch: "申" },
       { stem: "乙", branch: "酉" },
     ];
-    const issues = inspectSectionIssues("대운이 갑으로 바뀌어 숨통이 트여.", {
-      daewoon,
+    // E2: 대운 검사는 런타임 후처리가 아니라 감사 모듈(audit-checks)이 한다
+    const issues = inspectDaewoonMismatches("대운이 갑으로 바뀌어 숨통이 트여.", daewoon, {
       currentDaewoonIndex: 0,
     });
     assert.ok(issues.some((i) => i.kind === "daewoon_mismatch"));
-    const ok = inspectSectionIssues("대운이 을로 바뀌어 숨통이 트여.", {
-      daewoon,
+    const ok = inspectDaewoonMismatches("대운이 을로 바뀌어 숨통이 트여.", daewoon, {
       currentDaewoonIndex: 0,
     });
     assert.equal(ok.some((i) => i.kind === "daewoon_mismatch"), false);
+    // 런타임 후처리는 더 이상 이 검사를 하지 않는다
+    assert.equal(
+      inspectSectionIssues("대운이 갑으로 바뀌어 숨통이 트여.", { daewoon, currentDaewoonIndex: 0 }).some(
+        (i) => i.kind === "daewoon_mismatch",
+      ),
+      false,
+    );
   });
 
   it("개운 추천 문장·개운법 장에서만 gaewoon_mismatch", () => {
@@ -107,18 +117,16 @@ describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
       numbers: [1, 6] as const,
       season: "겨울",
     };
-    const bad = inspectSectionIssues("초록·동쪽을 쓰면 좋아.", { gaewoon });
+    const bad = inspectGaewoonMismatches("초록·동쪽을 쓰면 좋아.", gaewoon);
     assert.ok(bad.some((i) => i.kind === "gaewoon_mismatch" && i.match === "초록"));
     assert.ok(bad.some((i) => i.kind === "gaewoon_mismatch" && i.match === "동쪽"));
     // 시기 서술만 있으면 통과
-    const timing = inspectSectionIssues("2027년 봄에 이동하고, 한여름에는 열이 올라.", {
-      gaewoon,
-    });
+    const timing = inspectGaewoonMismatches("2027년 봄에 이동하고, 한여름에는 열이 올라.", gaewoon);
     assert.equal(timing.some((i) => i.kind === "gaewoon_mismatch"), false);
     // 붉은색 안의 '은색' 오탐 방지
-    const red = inspectSectionIssues("반대로 붉은색이나 화려한 색은 피해.", { gaewoon });
+    const red = inspectGaewoonMismatches("반대로 붉은색이나 화려한 색은 피해.", gaewoon);
     assert.equal(red.some((i) => i.kind === "gaewoon_mismatch" && i.match === "은색"), false);
-    const ok = inspectSectionIssues("검정·남색과 북쪽을 쓰면 좋아.", { gaewoon });
+    const ok = inspectGaewoonMismatches("검정·남색과 북쪽을 쓰면 좋아.", gaewoon);
     assert.equal(ok.some((i) => i.kind === "gaewoon_mismatch"), false);
   });
 

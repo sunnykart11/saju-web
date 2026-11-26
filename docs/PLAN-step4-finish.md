@@ -352,7 +352,9 @@ messages[0]   : [블록1] 사주 데이터 + 핵심 결론(장 무관 단일본)
 | C 브리프·프롬프트 | 완료: `briefs.ts`(분량·max_tokens 포함), 공유 부분 앞 / 장별 브리프 뒤, 분량 약 37,550자, PRD 8-1 갱신. 캐시는 미적용 |
 | D 시기 정합화 | 완료: 질문 시기 코드 고정, 범위 표현·`N세 대운` 감사(치명) 추가 |
 | E1 교정 대상 축소 | 완료: 교정 대상을 `body_jargon`·`definitive_review`·`definitive_future`·`meta_rule` 4종으로 축소(근거 줄·내부 이름·월 충돌·상대 시간 제외), PRD 8-1 규칙 10 갱신 |
-| F → G → E2 | F·G는 AI 호출이라 허락 범위 안에서 진행. E2(코드 삭제)는 G에서 치명 0 확인 뒤 |
+| F 장 3개 검증 | 완료(2026-11-27): threeYears·daewoon·career 실제 Sonnet, $0.1755. 치명 2건(감사 오탐 1 + `원국` 1) → 코드 보정 후 0 |
+| G 11장 전체 | 완료: core 1 + Sonnet 11, $0.6758(공식 단가), 총 37,745자. 생성 직후 치명 10건 → 감사 오탐 보정·코드 치환(월 태그명·일간·원국·전문어 오탐·장 사이 중복)으로 후처리만 다시 적용해 치명 0, 참고 13. 새 golden로 저장 |
+| E2 코드 정리 | 완료(아래 "E2 결과") |
 
 **구현하면서 계획과 달라진 점**
 - `report:{id}:raw:{jobId}`(응답 원문 먼저 저장)는 만들지 않았다. QStash 재시도로 이중 과금이 나는 경우가 드물어 H 범위에서 보류했다(키 표에도 없음).
@@ -367,3 +369,22 @@ messages[0]   : [블록1] 사주 데이터 + 핵심 결론(장 무관 단일본)
 2. **응답 원문 선저장**(`report:{orderId}:raw:{jobId}`): Sonnet 응답을 후처리 전에 임시 저장해 QStash 재시도 때 API를 다시 부르지 않는다. 만들 때 CLAUDE.md 키 표에 먼저 추가.
 3. **마크다운 렌더러**: 화면(`ReportView`)·메일 본문·`.html` 첨부가 모두 `<pre>`라 `##`, `**` 같은 기호가 그대로 보인다. PRD 5단계(메일)에서 마크다운을 HTML로 바꾸는 렌더러를 화면·메일·.html 첨부에 공통으로 적용한다. **새 라이브러리(예: `marked`)가 필요하면 먼저 사용자에게 묻는다.** 렌더러가 생기면 코드 블록(대운·개운 목록)도 표로 바꿀 수 있다.
 4. 다른 사용자 지시로 들어온 항목은 이 목록 끝에 추가한다.
+
+## 15. G·E2 결과 (2026-11-27)
+
+**비용(실제, 공식 단가)**: Haiku 비교 3회 $0.0081 + F $0.1755 + G $0.6758 = **합계 약 $0.86(약 1,200원)**. 11장 1회(core 포함)는 $0.676으로 목표 $0.75 이하.
+
+**G 감사**: 생성 직후 치명 10 → 코드 보정 후 치명 0 / 참고 13. 총 37,745자(14목차). 장별: intro 1,421 · myeongsik 3,475 · daewoon 3,806 · threeYears 4,289 · money 3,457 · career 3,186 · love 2,676 · marriage 3,922 · health 3,085 · people 2,039 · gaewoon 1,726 · answer 1,990 · futureLetters 1,481 · letter 1,192.
+
+**치명 10건의 원인과 처리**
+| 원인 | 건수 | 처리 |
+| --- | ---: | --- |
+| 월 태그명 "재물 달" 노출 | 4 | 후처리가 "좋은 달"로 치환(normalizeMonthLabels) |
+| 근거 줄 "일간" | 1 | 후처리가 "중심 글자"로 치환(조사 보정) |
+| "습관성"의 "관성" 오탐 | 1 | 일상어 오탐 목록(findBodyJargon). 런타임 교정도 불필요한 호출을 안 한다 |
+| 감사 오탐: 월 태그 라벨이 앞 절의 달에 붙음 | 2 | 감사 정규식 보정 |
+| 장 사이 같은 문장(미리보기 문구) | 1 | 조립 단계 dedupeAcrossSections |
+| 편지 두 통의 같은 여는 문장 | 2 | PRD가 정한 공통 여는 문장이라 감사에서 예외 |
+
+**E2에서 한 것**: `stripCautionMonthsFromTiming` 삭제(미사용). 대운·개운·추천/주의 달 충돌 검사 6개를 `postprocess.ts`에서 `src/lib/report/audit-checks.ts`로 옮기고 런타임 호출 제거.
+**E2에서 하지 않은 것(이유)**: `normalizeMonthLabels`·`rewriteEvidenceTenGods`·`normalizeElementHanja`·`splitInlineEvidence`·`stripInternalNames`는 열두 달 밖의 장에서 AI가 여전히 만드는 문제를 막고 있다(G에서 "재물 달"·"일간" 실제 발생). 이 변환을 끄고도 감사 0이 되는지 확인하려면 모델 원문이 필요해, 근거 없이 지우지 않았다. `inspectCrossSectionOveruse`·`inspectQuestionTimingOveruse`·`limitNameVocative`는 참고 항목이 아직 0에 가깝지 않아 유지. `evidenceHasCorrectableIssue`는 `isAcceptableRewrite`가 쓰고 있어 유지. SYSTEM 프롬프트 규칙 축소는 AI 재생성 검증이 필요해 보류.

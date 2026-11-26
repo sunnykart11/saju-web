@@ -22,17 +22,19 @@ import {
 } from "../src/lib/ai/forbidden-phrases";
 import {
   inspectCrossSectionRepeats,
+  inspectDuplicateSentences,
+  inspectNearDuplicateSentences,
+  inspectQuestionTimingOveruse,
+  sentenceSimilarity,
+} from "../src/lib/ai/postprocess";
+import {
   inspectDaewoonAgeMismatches,
   inspectDaewoonLabelAgeMismatches,
   inspectDaewoonMismatches,
-  inspectDuplicateSentences,
   inspectGaewoonMismatches,
-  inspectNearDuplicateSentences,
-  inspectQuestionTimingOveruse,
   inspectReportMonthConflicts,
   inspectSectionMonthConflicts,
-  sentenceSimilarity,
-} from "../src/lib/ai/postprocess";
+} from "../src/lib/report/audit-checks";
 import { assembleTocSections } from "../src/lib/ai/section-split";
 import { SECTION_JOBS, sectionStorageKey } from "../src/lib/ai/sections";
 import type { CoreInsight } from "../src/lib/ai/types";

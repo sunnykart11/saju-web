@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import {
   inspectCrossSectionRepeats,
-  inspectReportMonthConflicts,
 } from "@/lib/ai/postprocess";
+import { inspectReportMonthConflicts } from "@/lib/report/audit-checks";
 import { estimateUsd } from "@/lib/ai/pricing";
 import { lengthBudgetStatus } from "@/lib/ai/section-outlines";
 import {
