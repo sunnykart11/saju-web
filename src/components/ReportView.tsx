@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { estimateUsd } from "@/lib/ai/pricing";
 import { stripSectionMarkers } from "@/lib/ai/section-split";
 import { SECTION_JOBS } from "@/lib/ai/sections";
+import { selectMainYearMonths } from "@/lib/saju/month-scores";
 import {
   createReportPoller,
   isReportTerminal,
@@ -97,6 +98,12 @@ export type ReportPollResponse = {
   createdAt: string;
   sentAt: string | null;
   failReason?: string | null;
+  /** dev 전용 리포트 전체 검사 */
+  crossSectionRepeats?: { phrase: string; sectionIds: string[] }[];
+  reportMonthConflicts?: {
+    sectionId: string;
+    issue: { kind: string; match: string; line: number };
+  }[];
 };
 
 type Props = {
@@ -173,10 +180,46 @@ export function ReportView({
   const [elapsedSec, setElapsedSec] = useState(0);
   const [reflectedAt, setReflectedAt] = useState<Record<string, string>>({});
   const [regenBusy, setRegenBusy] = useState<string | null>(null);
+  const [reprocessBusy, setReprocessBusy] = useState<"postprocess" | "rewrite" | null>(null);
   const [regenMsg, setRegenMsg] = useState<string | null>(null);
   const [pollEpoch, setPollEpoch] = useState(0);
   const started = useRef(0);
   const clockRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
+
+  const reprocessAll = useCallback(
+    async (mode: "postprocess" | "rewrite") => {
+      if (!showDevDiagnostics) return;
+      setReprocessBusy(mode);
+      setRegenMsg(null);
+      try {
+        const res = await fetch("/api/dev/reprocess", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ orderId, viewToken, mode }),
+        });
+        const json = (await res.json()) as {
+          error?: string;
+          updatedCount?: number;
+          totalRewrites?: number;
+        };
+        if (!res.ok) {
+          setRegenMsg(json.error ?? `reprocess failed (${res.status})`);
+          return;
+        }
+        setRegenMsg(
+          mode === "postprocess"
+            ? `후처리만 다시 적용 완료 (${json.updatedCount ?? 0}장 · AI 0원)`
+            : `후처리+교정 다시 적용 완료 (${json.updatedCount ?? 0}장 · 교정 ${json.totalRewrites ?? 0}문장 · Haiku)`,
+        );
+        setPollEpoch((n) => n + 1);
+      } catch (e) {
+        setRegenMsg(e instanceof Error ? e.message : "reprocess failed");
+      } finally {
+        setReprocessBusy(null);
+      }
+    },
+    [orderId, viewToken, showDevDiagnostics],
+  );
 
   const regenSection = useCallback(
     async (jobId: string) => {
@@ -364,10 +407,11 @@ export function ReportView({
         <section className="border-b border-white/10 px-4 py-4">
           <p className="text-xs text-[#C9A35B]">핵심 한 줄</p>
           <p className="mt-1 font-serif text-base leading-relaxed">{data.core.oneLine}</p>
-          <div className="mt-3 grid grid-cols-6 gap-1">
-            {data.core.months.slice(0, 12).map((m) => (
+          <p className="mt-3 text-[11px] text-white/60">{data.yearRoles.main}년 월별 흐름</p>
+          <div className="mt-1.5 grid grid-cols-6 gap-1">
+            {selectMainYearMonths(data.core.months, data.yearRoles.main).map((m) => (
               <div key={m.ym} className="rounded bg-white/5 py-1 text-center">
-                <p className="text-[9px] text-white/40">{m.ym.slice(5)}</p>
+                <p className="text-[9px] text-white/40">{Number(m.ym.slice(5))}월</p>
                 <p className="text-xs text-[#C9A35B]">{"★".repeat(m.score)}</p>
               </div>
             ))}
@@ -377,7 +421,57 @@ export function ReportView({
 
       {showTimings && data?.timings && (
         <section className="border-b border-white/10 px-4 py-4">
-          <p className="text-xs font-medium text-[#C9A35B]">장별 대기·실행 시간</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-medium text-[#C9A35B]">장별 대기·실행 시간</p>
+            {showDevDiagnostics && (
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  disabled={reprocessBusy !== null || regenBusy !== null}
+                  onClick={() => void reprocessAll("postprocess")}
+                  className="rounded border border-emerald-300/40 px-2 py-0.5 text-[10px] text-emerald-100 disabled:opacity-50"
+                >
+                  {reprocessBusy === "postprocess" ? "적용 중…" : "후처리만 다시 적용"}
+                </button>
+                <button
+                  type="button"
+                  disabled={reprocessBusy !== null || regenBusy !== null}
+                  onClick={() => void reprocessAll("rewrite")}
+                  className="rounded border border-sky-300/40 px-2 py-0.5 text-[10px] text-sky-100 disabled:opacity-50"
+                >
+                  {reprocessBusy === "rewrite" ? "교정 중…" : "후처리+교정 다시"}
+                </button>
+              </div>
+            )}
+          </div>
+          {showDevDiagnostics &&
+            data.crossSectionRepeats &&
+            data.crossSectionRepeats.length > 0 && (
+              <div className="mt-2 rounded bg-amber-950/40 px-2 py-1.5 text-[10px] text-amber-100/90">
+                <p className="font-medium">
+                  장 사이 반복 경고 (cross_section_repeat {data.crossSectionRepeats.length}건)
+                </p>
+                {data.crossSectionRepeats.slice(0, 5).map((r, i) => (
+                  <p key={i} className="mt-0.5 text-white/70">
+                    “{r.phrase.slice(0, 36)}…” ({r.sectionIds.join(", ")})
+                  </p>
+                ))}
+              </div>
+            )}
+          {showDevDiagnostics &&
+            data.reportMonthConflicts &&
+            data.reportMonthConflicts.length > 0 && (
+              <div className="mt-2 rounded bg-rose-950/40 px-2 py-1.5 text-[10px] text-rose-100/90">
+                <p className="font-medium">
+                  장 사이 달 충돌 경고 (month_conflict {data.reportMonthConflicts.length}건)
+                </p>
+                {data.reportMonthConflicts.slice(0, 5).map((c, i) => (
+                  <p key={i} className="mt-0.5 text-white/70">
+                    {c.sectionId}: {c.issue.match} (L{c.issue.line})
+                  </p>
+                ))}
+              </div>
+            )}
           {data.sectionsPublishedAt && (
             <p className="mt-1 text-[10px] text-white/40">
               section batch 발행 {formatClock(data.sectionsPublishedAt)}

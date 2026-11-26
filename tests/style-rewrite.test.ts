@@ -11,7 +11,7 @@ import {
 } from "../src/lib/ai/style-rewrite.ts";
 
 describe("style-rewrite", () => {
-  it("순수 간지 한자만 있는 근거 줄·제목은 교정 후보에서 빼고, 일간·십신·오행결합·신살 근거 줄과 본문 위반 문장을 고른다", () => {
+  it("순수 간지 한자만 있는 근거 줄·제목은 교정 후보에서 빼고, 일간·십신·신살 근거 줄과 본문 위반 문장을 고른다 (element_hanja는 코드 치환이라 교정 제외)", () => {
     const md = [
       "## 재물운",
       "작년에 상관이 세게 들어왔을 거야.",
@@ -19,7 +19,8 @@ describe("style-rewrite", () => {
       "",
       "📜 근거: 일주 庚辰, 월지 辛巳의 흐름",
       "📜 근거: 일간 庚辰, 월지 辛巳 겁재가 겹침",
-      "📜 근거: 庚金과 巳火가 겹치고 화개 기운이 있어",
+      "📜 근거: 화개 기운이 있어",
+      "📜 근거: 庚(쇠)과 巳(불)이 겹침",
     ].join("\n");
     const sentences = collectCorrectableSentences(md);
     assert.equal(sentences.length, 3);
@@ -28,8 +29,9 @@ describe("style-rewrite", () => {
     assert.equal(sentences[1].isEvidence, true);
     assert.match(sentences[1].text, /겁재/);
     assert.equal(sentences[2].isEvidence, true);
-    assert.match(sentences[2].text, /庚金/);
+    assert.match(sentences[2].text, /화개/);
     assert.ok(!sentences.some((s) => s.text.includes("일주 庚辰, 월지 辛巳의 흐름")));
+    assert.ok(!sentences.some((s) => s.text.includes("庚(쇠)")));
 
     // 근거 줄 교정: 간지 한자(庚辰, 辛巳)는 유지하고 일간·십신만 쉬운 말로 바꾸면 통과
     assert.equal(
@@ -49,6 +51,14 @@ describe("style-rewrite", () => {
       ),
       false,
     );
+
+    // 회귀(order 85616d57 마지막 말 L888): 교정기가 앞 문장(prev)을 그대로 복사(甲申→갑신)하면 거부
+    const prev =
+      "2017년 8월 31일에 27세 대운이 甲申으로 들어왔고, 그때부터 이어진 10년이 이제 끝을 향해 가고 있어.";
+    const before = "그 10년 동안 하고 싶은 말을 삼킨 날도, 맞서다 지친 날도 있었을 거야.";
+    const copiedPrev =
+      "2017년 8월 31일에 27세 대운이 갑신으로 들어왔고, 그때부터 이어진 10년이 이제 끝을 향해 가고 있어.";
+    assert.equal(isAcceptableRewrite(before, copiedPrev, "", prev), false);
   });
 
   it("내부 장 이름·신살·주의 달 충돌(month_conflict) 문장도 교정 후보에 포함한다", () => {

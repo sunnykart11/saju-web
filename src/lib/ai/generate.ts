@@ -14,7 +14,7 @@ import {
 } from "./anthropic-thinking";
 import { NonRetryableJobError, RetryableJobError } from "./errors";
 import { isMockAi, mockCoreInsight, mockSectionMarkdown } from "./mock";
-import { deduplicateSentences, postprocessSection } from "./postprocess";
+import { deduplicateNearSentences, deduplicateSentences, postprocessSection } from "./postprocess";
 import {
   buildCoreUserPrompt,
   buildSectionContinuePrompt,
@@ -640,10 +640,15 @@ export async function generateSection(args: {
         if (fixes.size > 0) {
           const applied = applySentenceRewrites(finalMarkdown, sentences, fixes);
           const deduped = deduplicateSentences(applied.markdown);
-          const reprocessed = postprocessSection(deduped.markdown, args.chart.age, styleOpts);
+          const nearDeduped = deduplicateNearSentences(deduped.markdown);
+          const reprocessed = postprocessSection(nearDeduped.markdown, args.chart.age, styleOpts);
           finalMarkdown = reprocessed.markdown;
           styleRewrites = applied.rewrites;
-          styleIssues = [...reprocessed.styleIssues, ...deduped.removed];
+          styleIssues = [
+            ...reprocessed.styleIssues,
+            ...deduped.removed,
+            ...nearDeduped.removed,
+          ];
         }
       } catch (err) {
         if (isDevLog()) {
@@ -672,4 +677,81 @@ export async function generateSection(args: {
     rawCharCount,
     contentBlockCounts,
   };
+}
+
+/**
+ * dev 전용: 저장된 rawBody에 후처리만(runRewrite=false, AI 0원) 또는
+ * 후처리+Haiku 교정(runRewrite=true, Haiku만)을 다시 적용한다.
+ */
+export async function reprocessStoredSection(args: {
+  rawMarkdown: string;
+  chart: ChartFacts;
+  core: CoreInsight;
+  job: SectionJob;
+  runRewrite: boolean;
+}): Promise<{
+  markdown: string;
+  styleIssues: { kind: string; match: string; line: number }[];
+  styleRewrites: StyleRewrite[];
+  calls: UsageCallMeta[];
+}> {
+  const sanitizedCore = sanitizeCoreMonthConflicts(args.chart, args.core);
+  const cautionYms = sanitizedCore.cautionYms;
+  const styleOpts = {
+    jobId: args.job.jobId,
+    name: args.chart.name,
+    asOf: args.chart.asOf,
+    mainYear: args.chart.yearRoles.main,
+    daewoon: args.chart.daewoon,
+    currentDaewoonIndex: args.chart.currentDaewoonIndex,
+    gaewoon: args.chart.gaewoon,
+    cautionYms,
+    questionTiming: sanitizedCore.questionTiming,
+    allowedSectionIds: args.job.sectionIds,
+  };
+
+  const processed = postprocessSection(args.rawMarkdown, args.chart.age, styleOpts);
+  let finalMarkdown = processed.markdown;
+  let styleIssues = processed.styleIssues;
+  let styleRewrites: StyleRewrite[] = [];
+  const calls: UsageCallMeta[] = [];
+
+  if (args.runRewrite && !isMockAi() && hasCorrectableIssues(styleIssues)) {
+    const sentences = collectCorrectableSentences(finalMarkdown, { cautionYms });
+    if (sentences.length > 0) {
+      const rewrite = await anthropicMessages({
+        model: HAIKU_MODEL,
+        system: STYLE_REWRITE_SYSTEM,
+        messages: [{ role: "user", content: buildStyleRewriteUserPrompt(sentences) }],
+        maxTokens: STYLE_REWRITE_MAX_TOKENS,
+        role: "core",
+      });
+      calls.push({
+        phase: "rewrite",
+        model: HAIKU_MODEL,
+        inputTokens: rewrite.usage.inputTokens,
+        outputTokens: rewrite.usage.outputTokens,
+        stopReason: rewrite.stopReason,
+      });
+      const fixes = parseStyleRewriteResponse(
+        rewrite.text,
+        sentences.map((s) => s.id),
+      );
+      if (fixes.size > 0) {
+        const applied = applySentenceRewrites(finalMarkdown, sentences, fixes);
+        const deduped = deduplicateSentences(applied.markdown);
+        const nearDeduped = deduplicateNearSentences(deduped.markdown);
+        const reprocessed = postprocessSection(nearDeduped.markdown, args.chart.age, styleOpts);
+        finalMarkdown = reprocessed.markdown;
+        styleRewrites = applied.rewrites;
+        styleIssues = [
+          ...reprocessed.styleIssues,
+          ...deduped.removed,
+          ...nearDeduped.removed,
+        ];
+      }
+    }
+  }
+
+  return { markdown: finalMarkdown, styleIssues, styleRewrites, calls };
 }

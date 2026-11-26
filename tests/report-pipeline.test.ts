@@ -18,6 +18,11 @@ import {
 import { decryptPayload, encryptPayload } from "../src/lib/crypto.ts";
 import { computeChart } from "../src/lib/saju/compute.ts";
 import { getIljuProfile } from "../src/lib/saju/ilju.ts";
+import {
+  buildFixedCoreMonths,
+  monthTagToCustomerLabel,
+  selectMainYearMonths,
+} from "../src/lib/saju/month-scores.ts";
 import { buildPreview, findLowestEnergyMonth } from "../src/lib/saju/preview.ts";
 import {
   DEV_REPORT_SENT_TTL_SECONDS,
@@ -208,7 +213,10 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
       previewText: `${preview.previewText}\n물길까지 D-278`,
       job,
     });
-    assert.ok(sectionPrompt.includes(preview.previewText));
+    // intro_letter에는 담당 미리보기 문구만 들어가고, 다른 장(threeYears 등) 담당 문구는 빠진다
+    assert.ok(sectionPrompt.includes(preview.open.concernLine));
+    assert.ok(sectionPrompt.includes(preview.open.hookLines[0]));
+    assert.equal(sectionPrompt.includes("2026년 ○월 무렵"), false);
     assert.ok(sectionPrompt.includes("모순 금지"));
     assert.ok(sectionPrompt.includes(`${month}월`));
     assert.ok(sectionPrompt.includes("고정 구조"));
@@ -224,6 +232,9 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
     assert.match(sectionPrompt, /tag·grade|grade만/);
     assert.match(sectionPrompt, /같은 달을 추천과 주의에 동시에 쓰지 마/);
     assert.match(sectionPrompt, /대운의 오행은 이 라벨만 쓰고 스스로 추측하지 마/);
+    assert.match(sectionPrompt, /현재 대운 = 27세 대운\(2017년~2027년 8월 31일\)/);
+    assert.match(sectionPrompt, /현재 나이 36세/);
+    assert.match(sectionPrompt, /대운과 구간은 시작 나이로만 불러/);
     // 개운법 장이 아니므로 개운 구체 목록 제한 문구 포함 (고객용 목차 제목 사용)
     assert.match(sectionPrompt, /개운 색·방향·숫자·계절의 구체 목록은 '개운법'에서만/);
     // 고객용 목차 제목 목록 및 규칙 누출·추천 시기 제한·용신 대운·계절 포함
@@ -236,9 +247,9 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
     assert.doesNotMatch(sectionPrompt, /화개/);
     // 주의 달 6월은 추천 달 및 질문 시기 결론에서 제외됨
     assert.doesNotMatch(sectionPrompt, /차선 6~7월/);
-    assert.match(sectionPrompt, /주의 달:.*2027-06/);
+    assert.match(sectionPrompt, /주의 달\(조심할 달\):.*2027-06/);
 
-    // 대운 장에서는 질문 시기 반복 제한 문구 포함
+    // 대운 장에서는 질문 시기 구체 날짜를 넘기지 않고 '아씨에게 물은 한 가지' 안내만 포함
     const daewoonJob = SECTION_JOBS.find((j) => j.jobId === "daewoon")!;
     const daewoonPrompt = buildSectionUserPrompt({
       chart,
@@ -261,6 +272,16 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
       job: daewoonJob,
     });
     assert.match(daewoonPrompt, /'아씨에게 물은 한 가지'가 주인공이야/);
+    assert.doesNotMatch(daewoonPrompt, /이동 최적 2027년 4월 전후/);
+
+    // 맨 위 별점은 신년(2027) 12개월을 선택하고, 2027년 8월은 좋은 달(별 4 이상)
+    const fixedMonths = buildFixedCoreMonths(chart);
+    const mainMonths = selectMainYearMonths(fixedMonths, chart.yearRoles.main);
+    assert.equal(mainMonths.length, 12);
+    assert.ok(mainMonths.every((m) => m.ym.startsWith("2027-")));
+    const aug2027 = mainMonths.find((m) => m.ym === "2027-08")!;
+    assert.equal(monthTagToCustomerLabel(aug2027.tag), "좋은 달");
+    assert.ok(aug2027.score >= 4);
   });
 
   it("chartForPrompt 대운 라벨: 庚午·辛巳·庚辰·辛巳 차트의 壬午·癸未·丁亥·戊子가 물 포함으로 나온다", () => {

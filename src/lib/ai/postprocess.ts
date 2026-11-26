@@ -2,9 +2,9 @@ import {
   BODY_JARGON,
   D_DAY_LEAK,
   DEFINITIVE_FUTURE,
-  DEFINITIVE_REVIEW,
   ELEMENT_HANJA,
   EVIDENCE_JARGON,
+  findDefinitiveReviewMatches,
   HONORIFIC_LEAK,
   INTERNAL_NAME_LEAK,
   META_RULE_LEAK,
@@ -36,14 +36,61 @@ function seoulYearOf(asOfDate: Date): number {
 }
 
 /**
- * 결제일(asOf) 기준 상대 연도("올해"/"내년"/"작년")를 실제 연도로 치환한다 (AI 없이 코드 처리).
- * - getReportYears(asOf) 기준으로 1~6월은 main=결제년·review=작년, 7~12월은 review=결제년·main=내년.
- * - "올해(2026년)", "내년 2027년"처럼 이미 연도가 붙어 있으면 중복 없이 한 번만 남긴다.
+ * 이미 생긴 "2026년는 / 2026년가 / 2026년를 / 2026년와 / 2026년로" 같은 깨진 조사를 정리한다.
+ * 「...」 안의 고객 질문 원문은 건드리지 않는다.
+ */
+export function fixBrokenYearParticles(markdown: string): string {
+  const quoted: string[] = [];
+  let text = markdown.replace(/「[^」\n]*」/g, (m) => {
+    const idx = quoted.push(m) - 1;
+    return `\u0000QUOTE_${idx}\u0000`;
+  });
+
+  text = text
+    .replace(/(\d{4}년)는(?=[ \t.,!?…\n]|$)/g, "$1은")
+    .replace(/(\d{4}년)가(?=[ \t.,!?…\n]|$)/g, "$1이")
+    .replace(/(\d{4}년)를(?=[ \t.,!?…\n]|$)/g, "$1을")
+    .replace(/(\d{4}년)와(?=[ \t.,!?…\n]|$)/g, "$1과")
+    .replace(/(\d{4}년)로(부터|서|써)?(?=[ \t.,!?…\n]|$)/g, "$1으로$2");
+
+  return text.replace(/\u0000QUOTE_(\d+)\u0000/g, (_, i) => quoted[Number(i)] ?? "");
+}
+
+function replaceRelativeWordWithParticle(
+  text: string,
+  word: string,
+  yearNum: number,
+): string {
+  const y = `${yearNum}년`;
+  // 조사 변환: 는→은, 가→이, 를→을, 와→과, 로→으로
+  let out = text
+    .replace(new RegExp(`${word}는(?=[ \\t.,!?…\\n]|$)`, "g"), `${y}은`)
+    .replace(new RegExp(`${word}가(?=[ \\t.,!?…\\n]|$)`, "g"), `${y}이`)
+    .replace(new RegExp(`${word}를(?=[ \\t.,!?…\\n]|$)`, "g"), `${y}을`)
+    .replace(new RegExp(`${word}와(?=[ \\t.,!?…\\n]|$)`, "g"), `${y}과`)
+    .replace(new RegExp(`${word}로(부터|서|써)?(?=[ \\t.,!?…\\n]|$)`, "g"), `${y}으로$1`);
+  // 그대로 유지하는 조사: 의·도·만·부터·까지·에·에서·에는·에도·엔
+  out = out.replace(
+    new RegExp(`${word}(의|도|만|부터|까지|에서|에는|에도|에|엔)(?=[ \\t.,!?…\\n]|$)`, "g"),
+    `${y}$1`,
+  );
+  // 연도 뒤 이미 받침 조사가 붙은 경우 (예: 내년은, 내년이, 내년을, 내년과, 내년으로)
+  out = out.replace(
+    new RegExp(`${word}(은|이|을|과|으로)(?=[ \\t.,!?…\\n]|$)`, "g"),
+    `${y}$1`,
+  );
+  return out;
+}
+
+/**
+ * 결제일(asOf) 기준 조사 붙은 상대 연도("올해는"/"내년을"/"작년부터" 등)만 실제 연도로 치환한다 (AI 없이 코드 처리).
+ * - 조사 없는 단독 "올해/내년/작년"은 치환하지 않고 남겨 교정 대상으로 넘긴다.
+ * - "올해(2026년)", "내년 2027년"처럼 이미 연도가 붙어 있으면 중복 없이 한 번만 남기고 조사를 맞춘다.
  * - 사용자 질문 인용부호 「...」 안의 원문은 보존한다.
  */
 export function replaceRelativeYears(markdown: string, asOfIso: string): string {
   const at = new Date(asOfIso);
-  if (Number.isNaN(at.getTime())) return markdown;
+  if (Number.isNaN(at.getTime())) return fixBrokenYearParticles(markdown);
   const years = getReportYears(at);
   const payYear = seoulYearOf(at);
   // 7~12월: review===payYear, main===payYear+1 / 1~6월: main===payYear, review===payYear-1
@@ -71,17 +118,108 @@ export function replaceRelativeYears(markdown: string, asOfIso: string): string 
     new RegExp(`작년\\s*(?:\\(\\s*${lastYear}년\\s*\\)|${lastYear}년)`, "g"),
     `${lastYear}년`,
   );
-  // 괄호 안 다른 연도 표기("내년(2027년)" 등 일반형)도 중복 방지
   text = text.replace(/올해\s*\(\s*(\d{4}년)\s*\)/g, "$1");
   text = text.replace(/내년\s*\(\s*(\d{4}년)\s*\)/g, "$1");
   text = text.replace(/작년\s*\(\s*(\d{4}년)\s*\)/g, "$1");
 
-  // 단독 상대 연도 치환
-  text = text.replace(/내년/g, `${nextYear}년`);
-  text = text.replace(/올해/g, `${thisYear}년`);
-  text = text.replace(/작년/g, `${lastYear}년`);
+  // 조사 붙은 올해/내년/작년만 치환 (단독 올해/내년/작년은 교정 대상으로 남김)
+  text = replaceRelativeWordWithParticle(text, "내년", nextYear);
+  text = replaceRelativeWordWithParticle(text, "올해", thisYear);
+  text = replaceRelativeWordWithParticle(text, "작년", lastYear);
 
-  return text.replace(/\u0000QUOTE_(\d+)\u0000/g, (_, i) => quoted[Number(i)] ?? "");
+  text = text.replace(/\u0000QUOTE_(\d+)\u0000/g, (_, i) => quoted[Number(i)] ?? "");
+  return fixBrokenYearParticles(text);
+}
+
+/** 문단 맨 앞의 "📜 근거로 보면" 같은 섞인 표시는 이모지와 '근거로 보면'을 지운다. */
+export function cleanInlineScrollPrefix(markdown: string): string {
+  return markdown
+    .split("\n")
+    .map((line) =>
+      line.replace(/^(\s*)📜\s*근거로\s*보(?:면|자면|니)\s*,?\s*/, "$1"),
+    )
+    .join("\n");
+}
+
+/** 고객용 달 이름 통일: 본문의 "주의 달" → "조심할 달", "휴식 달" → "쉬어 가는 달" */
+export function normalizeMonthLabels(markdown: string): string {
+  return markdown
+    .replace(/주의\s*달/g, "조심할 달")
+    .replace(/휴식\s*달/g, "쉬어 가는 달");
+}
+
+const ELEMENT_HANJA_KO: Record<string, string> = {
+  木: "나무",
+  火: "불",
+  土: "흙",
+  金: "쇠",
+  水: "물",
+  목: "나무",
+  화: "불",
+  토: "흙",
+  금: "쇠",
+  수: "물",
+};
+
+/**
+ * 오행 한자를 AI 교정에 맡기지 않고 코드로 치환한다.
+ * - "庚金" → "庚(쇠)", "辰土" → "辰(흙)", "巳火" → "巳(불)"
+ * - 단독 木火土金水 → 나무·불·흙·쇠·물
+ */
+export function normalizeElementHanja(markdown: string): string {
+  return markdown
+    .replace(
+      /([甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥])([木火土金水])/g,
+      (_, gz: string, el: string) => `${gz}(${ELEMENT_HANJA_KO[el] ?? el})`,
+    )
+    .replace(
+      /([甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥])([목화토금수])(?![가-힣])/g,
+      (_, gz: string, el: string) => `${gz}(${ELEMENT_HANJA_KO[el] ?? el})`,
+    )
+    .replace(/[木火土金水]/g, (ch) => ELEMENT_HANJA_KO[ch] ?? ch);
+}
+
+const EVIDENCE_TEN_GOD_MAP: Record<string, string> = {
+  비견: "나와 같은 기운",
+  겁재: "나와 같은 기운",
+  식신: "표현·재능 기운",
+  상관: "표현·재능 기운",
+  편재: "재물 기운",
+  정재: "재물 기운",
+  편관: "책임·자리 기운",
+  정관: "책임·자리 기운",
+  편인: "도움·배움 기운",
+  정인: "도움·배움 기운",
+};
+
+const TEN_GOD_TOKEN = "(?:비견|겁재|식신|상관|편재|정재|편관|정관|편인|정인)";
+const TEN_GOD_PAIR_RE = new RegExp(
+  `(${TEN_GOD_TOKEN})\\s*(?:·|,|/|과|와)\\s*(${TEN_GOD_TOKEN})`,
+  "g",
+);
+const TEN_GOD_SINGLE_RE = new RegExp(TEN_GOD_TOKEN, "g");
+
+/**
+ * 📜 근거 줄에서 십신 이름을 고객용 쉬운 말로 코드 치환한다.
+ * 예: "📜 근거: 辛丑월, 겁재·정인" → "📜 근거: 辛丑월, 나와 같은 기운과 도움·배움 기운"
+ */
+export function rewriteEvidenceTenGods(markdown: string): string {
+  return markdown
+    .split("\n")
+    .map((line) => {
+      const idx = line.indexOf("📜");
+      if (idx < 0) return line;
+      const before = line.slice(0, idx);
+      let ev = line.slice(idx);
+      ev = ev.replace(TEN_GOD_PAIR_RE, (_, a: string, b: string) => {
+        const ma = EVIDENCE_TEN_GOD_MAP[a] ?? a;
+        const mb = EVIDENCE_TEN_GOD_MAP[b] ?? b;
+        return ma === mb ? ma : `${ma}과 ${mb}`;
+      });
+      ev = ev.replace(TEN_GOD_SINGLE_RE, (t) => EVIDENCE_TEN_GOD_MAP[t] ?? t);
+      return before + ev;
+    })
+    .join("\n");
 }
 
 function escapeRegExp(s: string): string {
@@ -544,6 +682,173 @@ export function inspectGaewoonMismatches(
   return issues;
 }
 
+const GANJI_HANJA_TO_KO: Record<string, string> = {
+  甲: "갑", 乙: "을", 丙: "병", 丁: "정", 戊: "무",
+  己: "기", 庚: "경", 辛: "신", 壬: "임", 癸: "계",
+  子: "자", 丑: "축", 寅: "인", 卯: "묘", 辰: "진", 巳: "사",
+  午: "오", 未: "미", 申: "신", 酉: "유", 戌: "술", 亥: "해",
+};
+
+/**
+ * 한자 간지→한글, 달 태그명→고객 이름으로 정규화하여 문장 유사도 비교용 문자열을 만든다.
+ */
+export function normalizeSentenceForCompare(s: string): string {
+  return s
+    .replace(/[甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥]/g, (ch) => GANJI_HANJA_TO_KO[ch] ?? ch)
+    .replace(/주의\s*달/g, "조심할 달")
+    .replace(/조심할\s*필요가\s*있는\s*달/g, "조심할 달")
+    .replace(/휴식\s*달/g, "쉬어 가는 달")
+    .replace(/[\s.,!?…·"'‘’“”「」()]/g, "");
+}
+
+/** 2-gram Dice 유사도 (0~1) */
+export function sentenceSimilarity(a: string, b: string): number {
+  const na = normalizeSentenceForCompare(a);
+  const nb = normalizeSentenceForCompare(b);
+  if (!na || !nb) return 0;
+  if (na === nb) return 1;
+  if (na.length < 2 || nb.length < 2) return 0;
+
+  const bigrams = (str: string) => {
+    const map = new Map<string, number>();
+    for (let i = 0; i < str.length - 1; i++) {
+      const bg = str.slice(i, i + 2);
+      map.set(bg, (map.get(bg) ?? 0) + 1);
+    }
+    return map;
+  };
+  const ba = bigrams(na);
+  const bb = bigrams(nb);
+  let overlap = 0;
+  for (const [k, va] of ba) {
+    const vb = bb.get(k);
+    if (vb) overlap += Math.min(va, vb);
+  }
+  return (2 * overlap) / (na.length - 1 + (nb.length - 1));
+}
+
+/**
+ * 한자→한글·태그명→고객 이름 정규화 후 연달아 비슷한 문장(유사도 0.8 이상)이 있으면 뒤 문장을 지우고
+ * near_duplicate 경고를 반환한다.
+ */
+export function deduplicateNearSentences(
+  markdown: string,
+  threshold = 0.8,
+): { markdown: string; removed: StyleIssue[] } {
+  const removed: StyleIssue[] = [];
+  const outLines: string[] = [];
+  const lines = markdown.split("\n");
+  let prevSent = "";
+
+  lines.forEach((rawLine, idx) => {
+    const trimmed = rawLine.trim();
+    if (!trimmed || /^\s*#{1,6}\s/.test(rawLine) || /^\s*📜/.test(rawLine)) {
+      outLines.push(rawLine);
+      if (/^\s*#{1,6}\s/.test(rawLine)) prevSent = "";
+      return;
+    }
+    const scrollIdx = rawLine.indexOf("📜");
+    const bodyPart = scrollIdx >= 0 ? rawLine.slice(0, scrollIdx) : rawLine;
+    const evPart = scrollIdx >= 0 ? rawLine.slice(scrollIdx) : "";
+    const parts = bodyPart.match(/[^.!?。…]+(?:[.!?。…]+|$)/g) ?? [bodyPart];
+    const kept: string[] = [];
+    for (const part of parts) {
+      const s = part.trim();
+      if (!s) continue;
+      const norm = normalizeSentenceForCompare(s);
+      if (norm.length >= 6 && prevSent && sentenceSimilarity(prevSent, s) >= threshold) {
+        removed.push({
+          kind: "near_duplicate",
+          match: s.slice(0, 40),
+          line: idx + 1,
+        });
+        continue;
+      }
+      prevSent = s;
+      kept.push(s);
+    }
+    const rebuilt = kept.join(" ").trim();
+    if (rebuilt || evPart) {
+      outLines.push(evPart ? `${rebuilt}${rebuilt ? " " : ""}${evPart}` : rebuilt);
+    }
+  });
+
+  return { markdown: outLines.join("\n"), removed };
+}
+
+/** 문장 유사도 0.8 이상인 문장 쌍을 near_duplicate 경고로 잡는다. */
+export function inspectNearDuplicateSentences(
+  markdown: string,
+  threshold = 0.8,
+): StyleIssue[] {
+  const issues: StyleIssue[] = [];
+  const seen: string[] = [];
+  const lines = markdown.split("\n");
+
+  lines.forEach((rawLine, idx) => {
+    const trimmed = rawLine.trim();
+    if (!trimmed || /^\s*#{1,6}\s/.test(rawLine) || /^\s*📜/.test(rawLine)) return;
+    const scrollIdx = rawLine.indexOf("📜");
+    const bodyPart = scrollIdx >= 0 ? rawLine.slice(0, scrollIdx) : rawLine;
+    const parts = bodyPart.match(/[^.!?。…]+(?:[.!?。…]+|$)/g) ?? [bodyPart];
+    for (const part of parts) {
+      const s = part.trim();
+      const norm = normalizeSentenceForCompare(s);
+      if (norm.length < 8) continue;
+      if (seen.some((prev) => sentenceSimilarity(prev, s) >= threshold)) {
+        issues.push({
+          kind: "near_duplicate",
+          match: s.slice(0, 40),
+          line: idx + 1,
+        });
+      } else {
+        seen.push(s);
+      }
+    }
+  });
+  return issues;
+}
+
+/**
+ * 리포트 전체 검사(dev 전용): 15자 이상 같은 구절이 3개 장 이상에 나오면 cross_section_repeat 경고.
+ */
+export function inspectCrossSectionRepeats(
+  sections: Record<string, string>,
+  minLen = 15,
+  minSections = 3,
+): { phrase: string; sectionIds: string[] }[] {
+  // 구절(문장·절) 단위로 정규화 후 등장 장 수집
+  const phraseMap = new Map<string, { raw: string; sectionIds: Set<string> }>();
+
+  for (const [secId, md] of Object.entries(sections)) {
+    const seenInSec = new Set<string>();
+    for (const rawLine of md.split("\n")) {
+      const trimmed = rawLine.trim();
+      if (!trimmed || /^\s*#{1,6}\s/.test(rawLine) || /^\s*📜/.test(rawLine)) continue;
+      const scrollIdx = rawLine.indexOf("📜");
+      const line = scrollIdx >= 0 ? rawLine.slice(0, scrollIdx) : rawLine;
+      for (const clause of line.split(/[.!?。…,·\n]+/)) {
+        const clean = clause.trim().replace(/^✅\s*아씨의\s*한마디:\s*/, "");
+        if (clean.length < minLen) continue;
+        const key = clean.replace(/\s+/g, " ");
+        if (seenInSec.has(key)) continue;
+        seenInSec.add(key);
+        const entry = phraseMap.get(key) ?? { raw: clean, sectionIds: new Set<string>() };
+        entry.sectionIds.add(secId);
+        phraseMap.set(key, entry);
+      }
+    }
+  }
+
+  const repeats: { phrase: string; sectionIds: string[] }[] = [];
+  for (const { raw, sectionIds } of phraseMap.values()) {
+    if (sectionIds.size >= minSections) {
+      repeats.push({ phrase: raw, sectionIds: [...sectionIds] });
+    }
+  }
+  return repeats;
+}
+
 /** 대운 장의 'N세' 표현이 대운 시작 나이나 현재 나이와 다르면 daewoon_age_mismatch 경고 */
 export function inspectDaewoonAgeMismatches(
   body: string,
@@ -565,6 +870,34 @@ export function inspectDaewoonAgeMismatches(
     while ((m = ageRe.exec(line)) !== null) {
       const age = Number(m[1]);
       if (!allowedAges.has(age)) {
+        issues.push({ kind: "daewoon_age_mismatch", match: m[0], line: i + 1 });
+      }
+    }
+  });
+  return issues;
+}
+
+/**
+ * 모든 장 검사: "N세 대운" 또는 "N세 구간"에서 N이 대운 시작 나이가 아니면 daewoon_age_mismatch 경고.
+ */
+export function inspectDaewoonLabelAgeMismatches(
+  body: string,
+  daewoon: readonly DaewoonPillar[],
+): StyleIssue[] {
+  const startAges = new Set<number>();
+  for (const d of daewoon) {
+    if (typeof d.startAge === "number") startAges.add(d.startAge);
+  }
+  if (startAges.size === 0) return [];
+
+  const issues: StyleIssue[] = [];
+  const re = /(\d{1,2})\s*세\s*(?:대운|구간)/g;
+  body.split("\n").forEach((line, i) => {
+    re.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(line)) !== null) {
+      const age = Number(m[1]);
+      if (!startAges.has(age)) {
         issues.push({ kind: "daewoon_age_mismatch", match: m[0], line: i + 1 });
       }
     }
@@ -810,14 +1143,19 @@ export function inspectSectionIssues(
       issues.push({ kind: "element_hanja", match: em[0], line: lineNo });
     }
     issues.push(...scanRes(line, lineNo, "score_leak", SCORE_LEAK));
-    issues.push(...scanRes(line, lineNo, "d_day", D_DAY_LEAK));
-    issues.push(...scanRes(line, lineNo, "definitive_review", DEFINITIVE_REVIEW));
+    // 「...」 사용자 질문 원문 인용은 상대 연도(D_DAY_LEAK) 검사에서 제외
+    const lineWithoutQuotes = line.replace(/「[^」\n]*」/g, "");
+    issues.push(...scanRes(lineWithoutQuotes, lineNo, "d_day", D_DAY_LEAK));
+    for (const m of findDefinitiveReviewMatches(line)) {
+      issues.push({ kind: "definitive_review", match: m, line: lineNo });
+    }
     issues.push(...scanRes(line, lineNo, "definitive_future", DEFINITIVE_FUTURE));
     issues.push(...scanRes(line, lineNo, "honorific", HONORIFIC_LEAK));
     issues.push(...scanRes(line, lineNo, "meta_rule", META_RULE_LEAK));
   });
 
   issues.push(...inspectDuplicateSentences(markdown));
+  issues.push(...inspectNearDuplicateSentences(markdown));
 
   if (opts?.daewoon?.length) {
     issues.push(
@@ -825,6 +1163,7 @@ export function inspectSectionIssues(
         currentDaewoonIndex: opts.currentDaewoonIndex,
       }),
     );
+    issues.push(...inspectDaewoonLabelAgeMismatches(body, opts.daewoon));
     if (opts.jobId === "daewoon") {
       issues.push(...inspectDaewoonAgeMismatches(body, opts.daewoon, opts.age));
     }
@@ -905,12 +1244,20 @@ export function postprocessSection(
   if (opts?.allowedSectionIds) {
     text = stripDisallowedMarkers(text, opts.allowedSectionIds);
   }
+  text = cleanInlineScrollPrefix(text);
   text = splitInlineEvidence(text);
   text = stripInternalNames(text);
   text = stripMetaRuleSentences(text);
+  text = normalizeMonthLabels(text);
+  text = normalizeElementHanja(text);
+  text = rewriteEvidenceTenGods(text);
   if (opts?.asOf) {
     text = replaceRelativeYears(text, opts.asOf);
+  } else {
+    text = fixBrokenYearParticles(text);
   }
+  const nearDedup = deduplicateNearSentences(text);
+  text = nearDedup.markdown;
   if (opts?.name?.trim()) {
     text = limitNameVocative(text, opts.name, 2);
   }

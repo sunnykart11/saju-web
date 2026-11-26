@@ -37,26 +37,51 @@ export function buildFixedCoreMonths(chart: ChartFacts): CoreInsight["months"] {
   });
 }
 
-/** 프롬프트용 등급 말 — 숫자 점수는 넣지 않는다 (화면 별점만 숫자) */
+/** 고객용 달 이름 통일 (제목·프롬프트·본문 공통) */
+export function monthTagToCustomerLabel(tag: MonthScoreTag): string {
+  switch (tag) {
+    case "주의":
+      return "조심할 달";
+    case "휴식":
+      return "쉬어 가는 달";
+    case "다지기":
+      return "다지기 달";
+    case "기회":
+    case "재물":
+    default:
+      return "좋은 달";
+  }
+}
+
+/** 프롬프트용 등급 말 — 고객용 달 이름으로 통일 (숫자 점수는 넣지 않음) */
 export function monthScoreToGrade(score: 1 | 2 | 3 | 4 | 5): string {
-  if (score >= 5) return "가장 좋은 달";
   if (score >= 4) return "좋은 달";
-  if (score <= 1) return "한 해 중 가장 낮은 달";
-  if (score <= 2) return "조심할 달";
+  if (score <= 1) return "조심할 달";
+  if (score <= 2) return "쉬어 가는 달";
   return "다지기 달";
 }
 
 export type PromptMonth = { ym: string; tag: MonthScoreTag; grade: string };
 
-/** AI 프롬프트에 넘기는 월 목록 (score 숫자 없음) */
+/** AI 프롬프트에 넘기는 월 목록 (score 숫자 없음, 고객용 달 이름 통일) */
 export function buildPromptMonths(
   months: CoreInsight["months"] | ReturnType<typeof buildFixedCoreMonths>,
 ): PromptMonth[] {
   return months.map((m) => ({
     ym: m.ym,
     tag: m.tag,
-    grade: monthScoreToGrade(m.score),
+    grade: monthTagToCustomerLabel(m.tag),
   }));
+}
+
+/** 화면 맨 위 별점용: 신년(mainYear) 열두 달만 추출 */
+export function selectMainYearMonths<T extends { ym: string }>(
+  months: readonly T[],
+  mainYear: number,
+): T[] {
+  const prefix = `${mainYear}-`;
+  const filtered = months.filter((m) => m.ym.startsWith(prefix));
+  return filtered.length > 0 ? filtered.slice(0, 12) : months.slice(-12);
 }
 
 /** CORE JSON에서 월·연도 score 숫자를 빼고 프롬프트용으로 치환 */

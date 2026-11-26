@@ -1,4 +1,8 @@
 import { NextResponse } from "next/server";
+import {
+  inspectCrossSectionRepeats,
+  inspectReportMonthConflicts,
+} from "@/lib/ai/postprocess";
 import { estimateUsd } from "@/lib/ai/pricing";
 import { lengthBudgetStatus } from "@/lib/ai/section-outlines";
 import {
@@ -204,6 +208,9 @@ export async function GET(request: Request, ctx: RouteCtx) {
     ready: Boolean(sections[id]?.trim()),
   }));
   const tocReadyCount = toc.filter((t) => t.ready).length;
+  const isDev = process.env.NODE_ENV !== "production";
+  const crossSectionRepeats = isDev ? inspectCrossSectionRepeats(sections) : undefined;
+  const reportMonthConflicts = isDev ? inspectReportMonthConflicts(sections) : undefined;
 
   return NextResponse.json({
     orderId,
@@ -230,6 +237,7 @@ export async function GET(request: Request, ctx: RouteCtx) {
     sections,
     toc,
     timings,
+    ...(isDev ? { crossSectionRepeats, reportMonthConflicts } : {}),
     usage: {
       totalInputTokens: totalInput,
       totalOutputTokens: totalOutput,

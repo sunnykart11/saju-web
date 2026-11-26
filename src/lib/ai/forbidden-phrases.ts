@@ -22,6 +22,7 @@ export const BODY_JARGON = [
   "십신",
   "용신",
   "원국",
+  "일주론",
   "일간",
   "비견",
   "겁재",
@@ -93,7 +94,7 @@ export const INTERNAL_NAME_LEAK = [
   /미래\s*편지\s*장/g,
 ];
 
-/** 리포트 본문 D-day·상대 시간 */
+/** 리포트 본문 D-day·상대 시간 (조사 없는 단독 올해/내년/작년은 교정 대상) */
 export const D_DAY_LEAK = [
   /D-\s*\d+/gi,
   /디\s*데이/g,
@@ -102,6 +103,11 @@ export const D_DAY_LEAK = [
   /지금\s*\d{1,2}\s*월/g,
   /남은\s*한\s*달/g,
   /올해는\s*이미/g,
+  /올여름/g,
+  /올겨울/g,
+  /지난달/g,
+  /이번\s*달/g,
+  /(?<![「『"'가-힣])(?:올해|내년|작년)(?![가-힣0-9])/g,
 ];
 
 /** 존댓말 어미 (반말 리포트) */
@@ -119,8 +125,31 @@ export const META_RULE_LEAK = [
   /여기서\s+[^.!?。\n]{1,25}짚을게/g,
 ];
 
-/** 복기 단정 */
-export const DEFINITIVE_REVIEW = [/(?:았|었|였|했|졌|왔|겼|렸)을\s*거야/g];
+/** 한글 음절의 받침이 ㅆ(종성 인덱스 20)인지 유니코드로 판별 */
+export function hasSsangSiotBatchim(ch: string): boolean {
+  if (!ch) return false;
+  const code = ch.charCodeAt(0);
+  if (code < 0xac00 || code > 0xd7a3) return false;
+  return (code - 0xac00) % 28 === 20;
+}
+
+/**
+ * 복기 단정: 받침이 ㅆ인 모든 한글 음절 + "을 거야" (예: 쉬웠을 거야, 나타났을 거야, 있었을 거야).
+ */
+export function findDefinitiveReviewMatches(text: string): string[] {
+  const matches: string[] = [];
+  const re = /([가-힣])을\s*거야/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    if (hasSsangSiotBatchim(m[1])) {
+      matches.push(m[0]);
+    }
+  }
+  return matches;
+}
+
+/** 복기 단정 (하위 호환용) */
+export const DEFINITIVE_REVIEW = [/(?:았|었|였|했|졌|왔|겼|렸|웠|났|봤|갔|됐|쳤|냈|꼈)을\s*거야/g];
 
 /**
  * 미래 단정 — 사건 예언만.
@@ -151,6 +180,8 @@ export type StyleIssueKind =
   | "name_overuse"
   | "cross_section_overuse"
   | "timing_overuse"
-  | "duplicate_sentence";
+  | "duplicate_sentence"
+  | "near_duplicate"
+  | "cross_section_repeat";
 
 export type StyleIssue = { kind: StyleIssueKind; match: string; line: number };

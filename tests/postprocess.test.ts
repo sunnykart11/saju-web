@@ -1,16 +1,25 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  cleanInlineScrollPrefix,
+  deduplicateNearSentences,
   deduplicateSentences,
+  fixBrokenYearParticles,
   inspectCrossSectionOveruse,
+  inspectCrossSectionRepeats,
   inspectDaewoonAgeMismatches,
+  inspectDaewoonLabelAgeMismatches,
+  inspectNearDuplicateSentences,
   inspectQuestionTimingOveruse,
   inspectReportMonthConflicts,
   inspectSectionIssues,
   inspectSectionMonthConflicts,
   limitNameVocative,
+  normalizeElementHanja,
+  normalizeMonthLabels,
   postprocessSection,
   replaceRelativeYears,
+  rewriteEvidenceTenGods,
   splitEvidenceLines,
   splitInlineEvidence,
   stripInternalNames,
@@ -18,7 +27,7 @@ import {
 } from "../src/lib/ai/postprocess.ts";
 
 describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
-  it("근거 줄은 검사에서 빼고 본문의 십신·한자 오행을 잡는다", () => {
+  it("근거 줄은 코드 치환하고 본문의 십신·한자 오행을 잡는다", () => {
     const raw = [
       "본문에 巳火가 들어와 상관으로 흔들릴 수 있어.",
       "",
@@ -32,10 +41,11 @@ describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
     const issues = inspectSectionIssues(raw);
     assert.ok(issues.some((i) => i.kind === "element_hanja" && i.match === "巳火"));
     assert.ok(issues.some((i) => i.kind === "body_jargon" && i.match === "상관"));
-    // 자동 수정하지 않음
+    // postprocessSection은 오행 한자와 근거 줄 십신을 코드로 치환하고, 본문 십신(상관)은 교정 대상으로 남긴다
     const { markdown, styleIssues } = postprocessSection(raw, 30);
-    assert.match(markdown, /巳火/);
-    assert.ok(styleIssues.length >= 2);
+    assert.match(markdown, /巳\(불\)/);
+    assert.match(markdown, /책임·자리 기운/);
+    assert.ok(styleIssues.some((i) => i.kind === "body_jargon" && i.match === "상관"));
   });
 
   it("점수 노출·복기/미래 단정을 잡는다", () => {
@@ -222,22 +232,44 @@ describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
     assert.equal(markdown, "같은 문장이 여기서 한 번 나왔어. 다른 문장이 이어져.");
   });
 
-  it("replaceRelativeYears가 getReportYears·결제일 기준으로 상대 연도를 중복 없이 치환한다", () => {
+  it("replaceRelativeYears가 조사 붙은 올해/내년/작년만 조사 맞게 치환하고 단독 올해/내년은 교정 대상으로 남긴다", () => {
     const asOf2026Nov = "2026-11-18T12:00:00+09:00";
     const input =
-      "작년은 다지는 해였고, 올해(2026년)는 정리하는 해, 올해 흐름을 지나 내년에는 자리 잡는다. 「올해 이직할까요?」";
+      "작년은 다지는 해였고, 올해는 정리하는 해야. 올해가 가기 전에 올해를 돌아보고 올해와 내년을 이어 봐. 올해로 마무리하고 올해의 기록, 올해도, 올해만, 올해부터. 올해 흐름을 지나 내년에는 자리 잡는다. 「올해 이직해도 될까?」";
     const out = replaceRelativeYears(input, asOf2026Nov);
-    assert.equal(
-      out,
-      "2025년은 다지는 해였고, 2026년는 정리하는 해, 2026년 흐름을 지나 2027년에는 자리 잡는다. 「올해 이직할까요?」",
-    );
+    assert.match(out, /2025년은 다지는 해/);
+    assert.match(out, /2026년은 정리하는 해야/);
+    assert.match(out, /2026년이 가기 전에 2026년을 돌아보고 2026년과 2027년을 이어 봐/);
+    assert.match(out, /2026년으로 마무리하고 2026년의 기록, 2026년도, 2026년만, 2026년부터/);
+    // 조사 없는 단독 "올해"는 치환하지 않고 남겨 교정 대상(d_day)으로 넘긴다
+    assert.match(out, /올해 흐름을 지나 2027년에는/);
+    // 「」 고객 질문 원문 보존
+    assert.match(out, /「올해 이직해도 될까\?」/);
     assert.doesNotMatch(out, /2026년\s*\(2026년\)/);
 
-    // 1~6월 결제 (2026-03-10): main=2026, review=2025 → 올해=2026, 내년=2027, 작년=2025
-    const asOf2026Mar = "2026-03-10T12:00:00+09:00";
+    // 이미 생긴 깨진 조사 정리
     assert.equal(
-      replaceRelativeYears("작년·올해·내년(2027년)", asOf2026Mar),
-      "2025년·2026년·2027년",
+      fixBrokenYearParticles("2026년는 정리의 해, 2026년가 가고 2026년를 보내며 2026년와 2027년로."),
+      "2026년은 정리의 해, 2026년이 가고 2026년을 보내며 2026년과 2027년으로.",
+    );
+
+    // 올여름·올겨울·지난달·이번 달 + 단독 올해/내년은 d_day 검사에 걸림 (「」 안은 제외)
+    for (const phrase of [
+      "올여름은 특히 더웠어.",
+      "올겨울은 쉬어 가.",
+      "지난달에 흔들렸어.",
+      "이번 달은 정리해.",
+      "올해 이직해도 괜찮아.",
+      "내년 상반기에 움직여.",
+    ]) {
+      assert.ok(
+        inspectSectionIssues(phrase).some((i) => i.kind === "d_day"),
+        phrase,
+      );
+    }
+    assert.equal(
+      inspectSectionIssues("질문은 「올해 이직해도 될까?」였어.").some((i) => i.kind === "d_day"),
+      false,
     );
   });
 
@@ -322,5 +354,101 @@ describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
     );
     assert.equal(badTiming.length, 1);
     assert.equal(badTiming[0].kind, "timing_overuse");
+  });
+
+  it("회귀(order 85616d57): 열두 달 근거 줄 십신→쉬운 말 치환 후 십신 0건 검증", () => {
+    const twelveEvidence = [
+      "📜 근거: 辛丑월, 겁재·정인",
+      "📜 근거: 壬寅월, 식신·편재",
+      "📜 근거: 癸卯월, 상관·정재",
+      "📜 근거: 甲辰월, 편재·편인",
+      "📜 근거: 乙巳월, 정재·편관",
+      "📜 근거: 丙午월, 편관·정관",
+      "📜 근거: 丁未월, 정관·정인",
+      "📜 근거: 戊申월, 편인·비견",
+      "📜 근거: 己酉월, 정인·겁재",
+      "📜 근거: 庚戌월, 비견·편인",
+      "📜 근거: 辛亥월, 겁재·식신",
+      "📜 근거: 壬子월, 식신·상관",
+    ].join("\n");
+    const rewritten = rewriteEvidenceTenGods(twelveEvidence);
+    assert.match(rewritten, /📜 근거: 辛丑월, 나와 같은 기운과 도움·배움 기운/);
+    assert.match(rewritten, /📜 근거: 丙午월, 책임·자리 기운$/m);
+    assert.match(rewritten, /📜 근거: 壬子월, 표현·재능 기운$/m);
+    const issues = inspectSectionIssues(rewritten);
+    assert.equal(
+      issues.filter((i) => i.kind === "evidence_jargon").length,
+      0,
+    );
+  });
+
+  it("회귀(order 85616d57): 달 이름 통일·오행 한자 코드 치환·일주론 금지·스크롤 접두사 제거·받침 ㅆ 복기 단정", () => {
+    assert.equal(
+      normalizeMonthLabels("2027년 3월은 주의 달이야. 5월은 휴식 달이야."),
+      "2027년 3월은 조심할 달이야. 5월은 쉬어 가는 달이야.",
+    );
+    assert.equal(
+      normalizeElementHanja("📜 근거: 庚金 일주에 辰土가 앉고 水가 없어."),
+      "📜 근거: 庚(쇠) 일주에 辰(흙)가 앉고 물가 없어.",
+    );
+    assert.equal(
+      cleanInlineScrollPrefix("📜 근거로 보면, 네 중심 기운은 단단해.\n📜 근거: 庚辰 일주"),
+      "네 중심 기운은 단단해.\n📜 근거: 庚辰 일주",
+    );
+    // 일주론 금지
+    assert.ok(inspectSectionIssues("일주론으로 보면 기준이 분명해.").some((i) => i.kind === "body_jargon" && i.match === "일주론"));
+    // 유니코드 받침 ㅆ + "을 거야" 전부 적발
+    for (const phrase of [
+      "압박이 돈 문제로 번지기 쉬웠을 거야.",
+      "도움이 나타났을 거야.",
+      "속으로 참았을 거야.",
+      "기운이 꺾였을 거야.",
+    ]) {
+      assert.ok(
+        inspectSectionIssues(phrase).some((i) => i.kind === "definitive_review"),
+        phrase,
+      );
+    }
+  });
+
+  it("회귀(order 85616d57): 대운 호칭 시작 나이 검사 + 덧붙은 유사 중복 문장 제거 + 장 사이 반복 경고", () => {
+    const daewoon = [
+      { stem: "甲", branch: "申", startAge: 27 },
+      { stem: "乙", branch: "酉", startAge: 37 },
+    ];
+    assert.equal(inspectDaewoonLabelAgeMismatches("지금 27세 대운 끝자락이고 37세 구간을 앞두고 있어.", daewoon).length, 0);
+    const badLabel = inspectDaewoonLabelAgeMismatches("지금 36세 대운을 지나고 36세 구간이야.", daewoon);
+    assert.equal(badLabel.length, 2);
+    assert.equal(badLabel[0].kind, "daewoon_age_mismatch");
+
+    // 마지막 말 L888: 甲申 vs 갑신 인접 중복 제거
+    const l888 =
+      "2017년 8월 31일에 27세 대운이 甲申으로 들어왔고, 그때부터 이어진 10년이 이제 끝을 향해 가고 있어. 2017년 8월 31일에 27세 대운이 갑신으로 들어왔고, 그때부터 이어진 10년이 이제 끝을 향해 가고 있어.";
+    const res888 = deduplicateNearSentences(l888);
+    assert.equal(res888.removed.length, 1);
+    assert.equal(res888.removed[0].kind, "near_duplicate");
+    assert.equal(res888.markdown.split("끝을 향해 가고 있어.").length - 1, 1);
+
+    // 재물운 L451·L472: 주의 달 / 조심할 필요가 있는 달, 휴식 달 / 쉬어 가는 달 인접 중복 제거
+    const l451 = "2027년 3월은 주의 달이야. 2027년 3월은 조심할 필요가 있는 달이야.";
+    const res451 = deduplicateNearSentences(l451);
+    assert.equal(res451.removed.length, 1);
+    assert.equal(res451.markdown, "2027년 3월은 주의 달이야.");
+
+    const l472 = "5월은 휴식 달이야. 5월은 쉬어 가는 달이야.";
+    const res472 = deduplicateNearSentences(l472);
+    assert.equal(res472.removed.length, 1);
+    assert.equal(res472.markdown, "5월은 휴식 달이야.");
+
+    assert.ok(inspectNearDuplicateSentences(l888).some((i) => i.kind === "near_duplicate"));
+
+    // 장 사이 15자 이상 같은 구절이 3개 장 이상 나오면 cross_section_repeat 경고
+    const repeats = inspectCrossSectionRepeats({
+      intro: "누가 말도 안 되는 지시를 하면 그냥 넘기는 게 더 어렵지?",
+      myeongsik: "누가 말도 안 되는 지시를 하면 그냥 넘기는 게 더 어렵지?",
+      career: "누가 말도 안 되는 지시를 하면 그냥 넘기는 게 더 어렵지?",
+    });
+    assert.equal(repeats.length, 1);
+    assert.equal(repeats[0].sectionIds.length, 3);
   });
 });
