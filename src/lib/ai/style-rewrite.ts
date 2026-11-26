@@ -1,13 +1,17 @@
 /**
  * 문장 규칙 위반 문장만 Haiku로 1회 교정.
- * 📜 근거 줄·score_leak·d_day·honorific·meta_rule·name_overuse는 교정 대상에서 제외.
+ * 📜 근거 줄·score_leak·honorific·name_overuse는 교정 대상에서 제외.
  * 1문장 유지·마크다운 서식 유지·핵심 정보 유지·교정 후 금지어 잔존 시 폐기.
+ * meta_rule("~로 읽어 줘" 등 규칙 설명 문장)은 고치지 않고 빈 문자열("")로 통째 삭제 허용.
  */
 import {
   BODY_JARGON,
+  D_DAY_LEAK,
   DEFINITIVE_FUTURE,
   DEFINITIVE_REVIEW,
   ELEMENT_HANJA,
+  INTERNAL_NAME_LEAK,
+  META_RULE_LEAK,
   type StyleIssue,
   type StyleIssueKind,
 } from "./forbidden-phrases";
@@ -17,6 +21,9 @@ export const CORRECTABLE_STYLE_KINDS: ReadonlySet<StyleIssueKind> = new Set([
   "element_hanja",
   "definitive_review",
   "definitive_future",
+  "internal_name",
+  "d_day",
+  "meta_rule",
 ]);
 
 export type StyleRewrite = { before: string; after: string };
@@ -47,7 +54,12 @@ export function collectCorrectableSentences(markdown: string): CorrectableSenten
 
     if (EVIDENCE_LINE.test(line) || HEADING_LINE.test(line) || !line.trim()) continue;
 
-    const parts = splitSentences(line);
+    // 같은 줄에 📜가 붙어 있으면 📜 이전 본문만 수집
+    const scrollIdx = line.indexOf("📜");
+    const scanLine = scrollIdx >= 0 ? line.slice(0, scrollIdx) : line;
+    if (!scanLine.trim()) continue;
+
+    const parts = splitSentences(scanLine);
     let local = 0;
     for (const part of parts) {
       const leading = part.match(/^\s*/)?.[0].length ?? 0;
@@ -154,10 +166,21 @@ function hasDefinitive(text: string): boolean {
   return false;
 }
 
-/** 1문장·서식·핵심 정보·다음 문장 비반복 */
+export function sentenceHasMetaRule(text: string): boolean {
+  for (const re of META_RULE_LEAK) {
+    re.lastIndex = 0;
+    if (re.test(text)) return true;
+  }
+  return false;
+}
+
+/** 1문장·서식·핵심 정보·다음 문장 비반복 (meta_rule 문장은 통째 삭제 "" 허용) */
 export function isAcceptableRewrite(before: string, after: string, next = ""): boolean {
   const trimmed = after.trim();
-  if (!trimmed || trimmed === before.trim()) return false;
+  if (trimmed === "") {
+    return sentenceHasMetaRule(before);
+  }
+  if (trimmed === before.trim()) return false;
   if (countSentences(trimmed) !== 1) return false;
   if (trimmed.length > Math.max(before.length * 2.5, before.length + 40)) return false;
   if (next && sharesLongSubstring(trimmed, next)) return false;
@@ -178,11 +201,13 @@ export function sentenceHasCorrectableIssue(text: string): boolean {
   }
   ELEMENT_HANJA.lastIndex = 0;
   if (ELEMENT_HANJA.test(text)) return true;
-  for (const re of DEFINITIVE_REVIEW) {
-    re.lastIndex = 0;
-    if (re.test(text)) return true;
-  }
-  for (const re of DEFINITIVE_FUTURE) {
+  for (const re of [
+    ...DEFINITIVE_REVIEW,
+    ...DEFINITIVE_FUTURE,
+    ...INTERNAL_NAME_LEAK,
+    ...D_DAY_LEAK,
+    ...META_RULE_LEAK,
+  ]) {
     re.lastIndex = 0;
     if (re.test(text)) return true;
   }
@@ -201,18 +226,21 @@ export function buildStyleRewriteUserPrompt(sentences: CorrectableSentence[]): s
   });
   return [
     "아래 문장만 문장 규칙에 맞게 고쳐라. 의미·말투·마크다운 서식(**굵게**, 목록)은 유지하고 위반만 고쳐.",
-    "중요: 각 id마다 고친 결과는 정확히 한 문장. 문장을 둘로 나누거나 뒤 문장 내용을 끌어오지 마.",
+    "중요: 각 id마다 고친 결과는 정확히 한 문장(규칙 설명 문장 삭제 시만 빈 문자열 \"\"). 문장을 둘로 나누거나 뒤 문장 내용을 끌어오지 마.",
     "뒤 문장과 같은 설명을 반복하지 마. 원문에 없던 단정(예: 가장 좋은 달이야)을 새로 넣지 마.",
     "원문과 고친 문을 나란히 쓰지 마. 고친 문장 하나만 text에 넣어.",
     "",
     "규칙:",
-    "- 십신·용신·원국·일간·신살·관성·인성·재성·식상·비겁 → 쉬운 말로.",
+    "- 십신·용신·원국·일간·신살·관성·인성·재성·식상·비겁 → 쉬운 말로 (예: 경금 일간 → 타고난 경금 기운).",
     "- 오행 한자·반만 바뀐 표기 금지. 예: 庚金/庚금 → 경금(큰 쇠), 巳火 → 사화(불).",
-    '- 복기 단정("~였을 거야" 등) → "~였을 수 있어" / "~했을 수도 있어".',
+    '- 복기 단정("~였을 거야", "~있었을 거야" 등) → "~였을 수 있어" / "~했을 수도 있어".',
     '- 미래 사건 예언("~할 거야", "~가 오는/생기는/들어오는 달이야")만 고친다. 조언("~해야 하는 달이야", "~하기 좋은 달이야")은 그대로.',
     '- 주의·조심의 뜻인 문장은 "~하기 좋은 달"로 바꾸지 말고 "~할 필요가 있는 달이야" / "~하는 편이 좋은 달이야"로 뜻을 유지해.',
+    "- 내부 이름(CORE·CHART·기회 태그 등) → 내부 용어를 없애고 자연스럽게.",
+    "- D-day(D-278 등)·상대 시간(\"오늘이\", \"N개월쯤 남았\") → D-day 숫자와 상대 시간을 빼고 날짜나 흐름으로 바꿔 써.",
+    '- 규칙 설명 문장("~로 읽어 줘", "지도로만 써 줘", "단정할 수 없어", "프롬프트") → 고치지 말고 text를 빈 문자열("")로 돌려 통째로 삭제해.',
     "",
-    "응답은 JSON만: {\"fixes\":[{\"id\":0,\"text\":\"고친 한 문장\"}, ...]}",
+    "응답은 JSON만: {\"fixes\":[{\"id\":0,\"text\":\"고친 한 문장 또는 빈 문자열\"}, ...]}",
     "대상 문장마다 정확히 하나. 마크다운·설명 금지.",
     "",
     ...blocks,
@@ -247,13 +275,12 @@ export function parseStyleRewriteResponse(
     if (typeof id !== "number" || typeof text !== "string") continue;
     if (!allowed.has(id)) continue;
     const t = text.trim();
-    if (!t) continue;
     map.set(id, t);
   }
   return map;
 }
 
-/** 뒤에서부터 치환. 검증 실패 시 해당 교정은 버림. */
+/** 뒤에서부터 치환. 검증 실패 시 해당 교정은 버림. after가 ""이면 문장을 통째 삭제. */
 export function applySentenceRewrites(
   markdown: string,
   sentences: CorrectableSentence[],
@@ -263,14 +290,27 @@ export function applySentenceRewrites(
   let text = markdown;
   const rewrites: StyleRewrite[] = [];
   for (const s of ordered) {
-    const after = fixes.get(s.id);
-    if (!after || after === s.text) continue;
+    if (!fixes.has(s.id)) continue;
+    const after = fixes.get(s.id)!;
+    if (after === s.text) continue;
     if (!isAcceptableRewrite(s.text, after, s.next)) continue;
     if (text.slice(s.start, s.end) !== s.text) continue;
-    text = text.slice(0, s.start) + after + text.slice(s.end);
+    if (after === "") {
+      // 앞뒤 공백 정리하며 문장 통째 삭제
+      let delStart = s.start;
+      let delEnd = s.end;
+      while (delStart > 0 && text[delStart - 1] === " ") delStart -= 1;
+      if (delStart === 0 || text[delStart - 1] === "\n") {
+        while (delEnd < text.length && text[delEnd] === " ") delEnd += 1;
+      }
+      text = text.slice(0, delStart) + text.slice(delEnd);
+    } else {
+      text = text.slice(0, s.start) + after + text.slice(s.end);
+    }
     rewrites.push({ before: s.text, after });
   }
   rewrites.reverse();
+  text = text.replace(/\n{3,}/g, "\n\n").trim();
   return { markdown: text, rewrites };
 }
 

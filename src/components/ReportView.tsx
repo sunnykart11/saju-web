@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { estimateUsd } from "@/lib/ai/pricing";
+import { stripSectionMarkers } from "@/lib/ai/section-split";
 import { SECTION_JOBS } from "@/lib/ai/sections";
 import {
   createReportPoller,
@@ -171,6 +172,7 @@ export function ReportView({
   const [reflectedAt, setReflectedAt] = useState<Record<string, string>>({});
   const [regenBusy, setRegenBusy] = useState<string | null>(null);
   const [regenMsg, setRegenMsg] = useState<string | null>(null);
+  const [pollEpoch, setPollEpoch] = useState(0);
   const started = useRef(0);
   const clockRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
@@ -196,6 +198,7 @@ export function ReportView({
           return next;
         });
         setRegenMsg(`${jobId} 재생성 요청 · model=${json.sectionModel ?? "?"}`);
+        setPollEpoch((n) => n + 1);
       } catch (e) {
         setRegenMsg(e instanceof Error ? e.message : "regen failed");
       } finally {
@@ -277,7 +280,7 @@ export function ReportView({
       poller.stop();
       clearClock();
     };
-  }, [orderId, viewToken]);
+  }, [orderId, viewToken, pollEpoch]);
 
   const terminal = data ? isReportTerminal(data) : false;
   const failed = data?.status === "failed" || data?.reportStatus === "failed";
@@ -559,7 +562,7 @@ export function ReportView({
               </div>
               {md ? (
                 <pre className="mt-3 whitespace-pre-wrap font-sans text-sm leading-7 text-white/85">
-                  {md}
+                  {stripSectionMarkers(md)}
                 </pre>
               ) : (
                 <div className="mt-3 space-y-2" aria-hidden>

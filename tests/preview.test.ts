@@ -44,6 +44,8 @@ describe("대운 교체 나이·D-day", () => {
       assert.ok(days > 3650);
       assert.match(preview.open.dday.label, /^다음 기회의 달까지 D-\d+$/);
     }
+    // 프롬프트용 previewText에는 D-day 숫자가 들어가지 않는다
+    assert.doesNotMatch(preview.previewText, /D-\s*\d+/i);
   });
 
   it("과거 적중 문장에 교체 나이가 들어간다", () => {

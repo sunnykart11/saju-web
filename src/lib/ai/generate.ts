@@ -254,10 +254,10 @@ function coreSystemPrompt(): string {
   return [
     SYSTEM_PROMPT,
     "",
-    "[1단계 CoreInsight 전용]",
+    "[1단계 핵심 결론 전용]",
     "마크다운이 아니라 CoreInsight JSON만 스키마에 맞게 채워라.",
-    "months는 프롬프트에 준 FIXED_MONTHS를 그대로 복사 (ym·tag·grade). 숫자 점수·별점 넣지 마.",
-    "usefulElement는 CHART.usefulElement를 그대로 써라.",
+    "months는 프롬프트에 준 월별 흐름 목록을 그대로 복사 (ym·tag·grade). 숫자 점수·별점 넣지 마.",
+    "usefulElement는 사주 데이터의 usefulElement를 그대로 써라.",
     "yearThemes는 정확히 2개. keywords는 정확히 3개. questionTiming 한 줄 필수.",
     "설명 문장·코드펜스 금지.",
   ].join("\n");
@@ -598,6 +598,7 @@ export async function generateSection(args: {
     daewoon: args.chart.daewoon,
     currentDaewoonIndex: args.chart.currentDaewoonIndex,
     gaewoon: args.chart.gaewoon,
+    allowedSectionIds: args.job.sectionIds,
   };
   const processed = postprocessSection(markdown, args.chart.age, styleOpts);
   let finalMarkdown = processed.markdown;
@@ -628,9 +629,10 @@ export async function generateSection(args: {
         );
         if (fixes.size > 0) {
           const applied = applySentenceRewrites(finalMarkdown, sentences, fixes);
-          finalMarkdown = applied.markdown;
+          const reprocessed = postprocessSection(applied.markdown, args.chart.age, styleOpts);
+          finalMarkdown = reprocessed.markdown;
           styleRewrites = applied.rewrites;
-          styleIssues = postprocessSection(finalMarkdown, args.chart.age, styleOpts).styleIssues;
+          styleIssues = reprocessed.styleIssues;
         }
       } catch (err) {
         if (isDevLog()) {

@@ -31,9 +31,57 @@ export type UsefulElementReason = {
   /** strengthScore===0일 때 월지 본기(비겁·인성→신강)로 판정 */
   strengthTieBreak?: "득령";
   categoryCounts: Record<TenGodCategory, number>;
-  /** 📜 근거 줄에 넣을 한 줄 */
+  /** 내부 진단용 판정 근거 */
   detail: string;
+  /** 고객·프롬프트용 쉬운 한 줄 (점수·동점·득령·설기·신강·신약·숫자 없음) */
+  customerSummary: string;
 };
+
+const ELEMENT_HANJA_LABEL: Record<ElementKo, string> = {
+  목: "木",
+  화: "火",
+  토: "土",
+  금: "金",
+  수: "水",
+};
+
+/** 오행 한자 뒤 주격 조사 (목·금은 받침 있어 '이', 화·토·수는 '가') */
+function elementSubjectParticle(el: ElementKo): "이" | "가" {
+  return el === "목" || el === "금" ? "이" : "가";
+}
+
+/**
+ * 고객·리포트용 용신 근거 문장.
+ * 점수, 동점, 득령, 설기, 신강·신약 같은 판정 용어와 숫자를 쓰지 않는다.
+ */
+export function formatUsefulElementCustomerReason(args: {
+  stage: "조후" | "억부";
+  element: ElementKo;
+  strength: "신강" | "신약";
+  monthBranch: string;
+  elementCount: { wood: number; fire: number; earth: number; metal: number; water: number };
+}): string {
+  const hanja = ELEMENT_HANJA_LABEL[args.element];
+  const p = elementSubjectParticle(args.element);
+  if (args.stage === "조후") {
+    if (SUMMER_MONTH.has(args.monthBranch)) {
+      if (args.elementCount.water === 0) {
+        return `여름(${args.monthBranch}월)에 태어났는데 물이 없어, 열을 식혀 줄 ${hanja}${p} 필요해`;
+      }
+      return `여름(${args.monthBranch}월)에 태어나 불 기운이 강해, 열을 식혀 줄 ${hanja}${p} 필요해`;
+    }
+    if (WINTER_MONTH.has(args.monthBranch)) {
+      if (args.elementCount.fire === 0) {
+        return `겨울(${args.monthBranch}월)에 태어났는데 불이 없어, 차가움을 녹여 줄 ${hanja}${p} 필요해`;
+      }
+      return `겨울(${args.monthBranch}월)에 태어나 물 기운이 강해, 차가움을 녹여 줄 ${hanja}${p} 필요해`;
+    }
+  }
+  if (args.strength === "신강") {
+    return `타고난 힘이 강한 편이라 그 힘을 덜어 줄 ${hanja}${p} 필요해`;
+  }
+  return `타고난 힘이 약한 편이라 받쳐 줄 ${hanja}${p} 필요해`;
+}
 
 export type UsefulElementResult = {
   element: ElementKo;
@@ -333,6 +381,14 @@ export function pickUsefulElement(args: UsefulElementInput): UsefulElementResult
     strengthParts.push("동점 → 득령 기준");
   }
 
+  const customerSummary = formatUsefulElementCustomerReason({
+    stage,
+    element,
+    strength: scored.strength,
+    monthBranch: mb,
+    elementCount: args.elementCount,
+  });
+
   const reason: UsefulElementReason = {
     stage,
     element,
@@ -343,6 +399,7 @@ export function pickUsefulElement(args: UsefulElementInput): UsefulElementResult
     ...(scored.strengthTieBreak ? { strengthTieBreak: scored.strengthTieBreak } : {}),
     categoryCounts: scored.categoryCounts,
     detail: [`용신 ${element}`, `${stage}`, stageNote, ...strengthParts].join(" · "),
+    customerSummary,
   };
 
   return { element, reason };

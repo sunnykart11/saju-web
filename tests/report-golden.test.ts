@@ -8,10 +8,15 @@ import {
   findDisplayLeaks,
   findMissingDisplaySections,
   splitJobMarkdown,
+  stripSectionMarkers,
 } from "../src/lib/ai/section-split.ts";
 import { SECTION_JOBS, sectionStorageKey } from "../src/lib/ai/sections.ts";
-import { inspectSectionIssues } from "../src/lib/ai/postprocess.ts";
-import { buildMailSummaryBody, mailSubject } from "../src/lib/mail/template.ts";
+import { postprocessSection } from "../src/lib/ai/postprocess.ts";
+import {
+  buildMailSummaryBody,
+  buildReportHtmlAttachment,
+  mailSubject,
+} from "../src/lib/mail/template.ts";
 import { buildIcs, pickIcsMonths } from "../src/lib/mail/ics.ts";
 import { computeChart } from "../src/lib/saju/compute.ts";
 import { PRODUCTS } from "../src/config/products.ts";
@@ -102,24 +107,36 @@ describe("report-golden fixture", () => {
     }
   });
 
-  it("postprocess가 golden 본문 경고 목록을 남긴다", () => {
+  it("postprocess 적용 후 golden 본문 경고 목록을 장별로 남긴다", () => {
     const g = loadGolden();
     const live = computeChart(g.input);
     assert.equal(live.usefulElement, "수");
     assert.equal(g.chart.usefulElement, "수");
     const hits: { jobId: string; kind: string; match: string; line: number; snippet: string }[] =
       [];
-    for (const [jobId, job] of Object.entries(g.jobs)) {
-      const issues = inspectSectionIssues(job.markdown, {
-        name: g.chart.name,
-        daewoon: live.daewoon,
-        currentDaewoonIndex: live.currentDaewoonIndex,
-        gaewoon: live.gaewoon,
-      });
-      const lines = job.markdown.split("\n");
+    for (const jobDef of SECTION_JOBS) {
+      const job = g.jobs[jobDef.jobId];
+      if (!job) continue;
+      const { markdown: processed, styleIssues: issues } = postprocessSection(
+        job.markdown,
+        live.age,
+        {
+          jobId: jobDef.jobId,
+          name: g.chart.name,
+          daewoon: live.daewoon,
+          currentDaewoonIndex: live.currentDaewoonIndex,
+          gaewoon: live.gaewoon,
+          allowedSectionIds: jobDef.sectionIds,
+        },
+      );
+      // 단일 장 저장본에는 <<<, >>>가 없어야 한다
+      if (jobDef.sectionIds.length === 1) {
+        assert.equal(/<<<|>>>/.test(processed), false, `marker leaked in ${jobDef.jobId}`);
+      }
+      const lines = processed.split("\n");
       for (const issue of issues) {
         hits.push({
-          jobId,
+          jobId: jobDef.jobId,
           kind: issue.kind,
           match: issue.match,
           line: issue.line,
@@ -132,7 +149,7 @@ describe("report-golden fixture", () => {
       return acc;
     }, {});
     console.log(
-      "golden warnings",
+      "golden warnings (after postprocess)",
       `useful=${g.chart.usefulElement}`,
       `total=${hits.length}`,
       JSON.stringify(byKind),
@@ -140,6 +157,51 @@ describe("report-golden fixture", () => {
     for (const h of hits) {
       console.log(`- [${h.kind}] ${h.jobId}:L${h.line} ${JSON.stringify(h.match)} :: ${h.snippet}`);
     }
+    // 코드 후처리로 해결되는 경고는 0건이어야 한다
+    assert.equal(byKind.internal_name ?? 0, 0, "internal_name should be 0");
+    assert.equal(byKind.meta_rule ?? 0, 0, "meta_rule should be 0");
+    assert.equal(byKind.name_overuse ?? 0, 0, "name_overuse should be 0");
+    assert.equal(byKind.element_hanja ?? 0, 0, "element_hanja should be 0");
+  });
+
+  it("개발 화면·고객 화면·메일·HTML 첨부 어디에도 <<<, >>>가 남지 않는다", () => {
+    const g = loadGolden();
+    const stored: Record<string, string> = {};
+    for (const job of SECTION_JOBS) {
+      const raw = g.jobs[job.jobId]?.markdown;
+      if (!raw) continue;
+      stored[sectionStorageKey(job)] = postprocessSection(raw, g.chart.age, {
+        name: g.chart.name,
+        allowedSectionIds: job.sectionIds,
+      }).markdown;
+    }
+    // 1) 개발 화면 API 조립 결과
+    const assembled = assembleTocSections(stored, g.chart.yearRoles.main);
+    for (const [id, text] of Object.entries(assembled)) {
+      assert.equal(/<<<|>>>/.test(text), false, `dev/api assembled leak in ${id}`);
+      // 2) 고객 화면 렌더링(stripSectionMarkers 방어 후)
+      const rendered = stripSectionMarkers(text);
+      assert.equal(/<<<|>>>/.test(rendered), false, `customer render leak in ${id}`);
+    }
+    // 3) 메일 요약 본문
+    const mailBody = buildMailSummaryBody({
+      name: g.chart.name,
+      chart: g.chart,
+      core: g.core as never,
+      introMarkdown: g.jobs.intro_letter?.markdown,
+      productId: "lifetime",
+    });
+    assert.equal(/<<<|>>>/.test(mailBody), false, "mail body leak");
+    // 4) HTML 첨부
+    const html = buildReportHtmlAttachment({
+      name: g.chart.name,
+      chart: g.chart,
+      core: g.core as never,
+      sections: assembled,
+      productId: "lifetime",
+    });
+    assert.equal(/<<<|>>>/.test(html), false, "html attachment leak");
+    assert.equal(/&lt;&lt;&lt;|&gt;&gt;&gt;/.test(html), false, "escaped marker leak in html");
   });
 
   it("메일 본문·제목에 가격·신년이 들어간다", () => {

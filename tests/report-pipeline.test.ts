@@ -14,6 +14,7 @@ import { computeChart } from "../src/lib/saju/compute.ts";
 import { getIljuProfile } from "../src/lib/saju/ilju.ts";
 import { buildPreview, findLowestEnergyMonth } from "../src/lib/saju/preview.ts";
 import {
+  DEV_REPORT_SENT_TTL_SECONDS,
   JOB_TTL_SECONDS,
   REPORT_SENT_TTL_SECONDS,
   createViewToken,
@@ -23,6 +24,7 @@ import {
   getReportTtl,
   initReport,
   markSent,
+  reportSentTtlSeconds,
   saveJob,
   saveOrder,
   setRedisForTest,
@@ -92,9 +94,12 @@ describe("report pipeline constants", () => {
     assert.equal(SONNET_MODEL, "claude-sonnet-5-5");
   });
 
-  it("TTL 상수는 job 72h · report 발송 후 1h", () => {
+  it("TTL 상수는 job 72h · report 발송 후 운영 1h / 개발 24h", () => {
     assert.equal(JOB_TTL_SECONDS, 72 * 3600);
     assert.equal(REPORT_SENT_TTL_SECONDS, 3600);
+    assert.equal(DEV_REPORT_SENT_TTL_SECONDS, 24 * 3600);
+    assert.equal(reportSentTtlSeconds("production"), 3600);
+    assert.equal(reportSentTtlSeconds("development"), 24 * 3600);
   });
 
   it("QStash 재시도 간격은 첫 재시도 10초 이내 식 · 최대 2회 추가", () => {
@@ -151,9 +156,11 @@ describe("mock core months without line", () => {
   });
 });
 
-describe("prompts PREVIEW · 복기 달", () => {
-  it("시스템 프롬프트에 PREVIEW·tense·CORE 모순 금지·미래 단정 금지 포함", () => {
-    assert.match(SYSTEM_PROMPT, /PREVIEW/);
+describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () => {
+  it("시스템 프롬프트에 미리보기 문장·tense·핵심 결론 모순 금지·미래 단정 금지 포함", () => {
+    assert.match(SYSTEM_PROMPT, /미리보기 문장/);
+    assert.match(SYSTEM_PROMPT, /사주 데이터/);
+    assert.match(SYSTEM_PROMPT, /핵심 결론/);
     assert.match(SYSTEM_PROMPT, /모순/);
     assert.match(SYSTEM_PROMPT, /tense/);
     assert.match(SYSTEM_PROMPT, /점수/);
@@ -161,15 +168,18 @@ describe("prompts PREVIEW · 복기 달", () => {
     assert.match(SYSTEM_PROMPT, /오행 한자/);
   });
 
-  it("코어·섹션 프롬프트에 previewText와 findLowestEnergyMonth 결과", () => {
+  it("코어·섹션 프롬프트에 한국어 자료명·복기 달이 들어가고 D-day·판정 용어 숫자는 빠진다", () => {
     const chart = computeChart(sampleInput());
     const ilju = getIljuProfile(chart.ilju);
     const preview = buildPreview(chart, ilju);
     const month = findLowestEnergyMonth(chart);
-    const corePrompt = buildCoreUserPrompt(chart, ilju, preview.previewText);
+    const corePrompt = buildCoreUserPrompt(chart, ilju, `${preview.previewText}\n물길까지 D-278`);
     assert.ok(corePrompt.includes(preview.previewText));
     assert.ok(corePrompt.includes(`${chart.yearRoles.review}년 ${month}월`));
-    assert.ok(corePrompt.includes("PREVIEW"));
+    assert.ok(corePrompt.includes("미리보기 문장:"));
+    assert.ok(corePrompt.includes("사주 데이터:"));
+    assert.doesNotMatch(corePrompt, /\bD-\s*\d+/);
+    assert.doesNotMatch(corePrompt, /supportScore|drainScore|strengthScore|득령|설기/);
 
     const job = SECTION_JOBS[0];
     const sectionPrompt = buildSectionUserPrompt({
@@ -189,13 +199,19 @@ describe("prompts PREVIEW · 복기 달", () => {
         luckyDirection: "북",
       },
       ilju,
-      previewText: preview.previewText,
+      previewText: `${preview.previewText}\n물길까지 D-278`,
       job,
     });
     assert.ok(sectionPrompt.includes(preview.previewText));
     assert.ok(sectionPrompt.includes("모순 금지"));
     assert.ok(sectionPrompt.includes(`${month}월`));
     assert.ok(sectionPrompt.includes("고정 구조"));
+    assert.ok(sectionPrompt.includes("핵심 결론"));
+    assert.ok(sectionPrompt.includes("사주 데이터:"));
+    assert.doesNotMatch(sectionPrompt, /^CORE:/m);
+    assert.doesNotMatch(sectionPrompt, /^CHART:/m);
+    assert.doesNotMatch(sectionPrompt, /\bD-\s*\d+/);
+    assert.doesNotMatch(sectionPrompt, /supportScore|drainScore|strengthScore|득령|설기/);
     assert.match(sectionPrompt, /미래 단정 금지/);
     assert.match(sectionPrompt, /할 거야/);
     assert.match(sectionPrompt, /하는 편이 좋은 달이야/);
@@ -334,6 +350,45 @@ describe("store TTL · 재시도", () => {
     );
     const report = await getReport(orderId, ALL_KEYS);
     assert.equal(report?.status, "sent");
+  });
+
+  it("개발 환경(development) 발송 후 report TTL ≈ 24시간, job 72시간 유지", async () => {
+    const prevEnv = process.env.NODE_ENV;
+    (process.env as Record<string, string | undefined>).NODE_ENV = "development";
+    try {
+      const orderId = "ttl-sent-dev-1";
+      await saveOrder({
+        orderId,
+        productId: "lifetime",
+        amount: 0,
+        email: "dev@localhost",
+        status: "paid",
+        viewToken: createViewToken(),
+        yearRoles: { review: 2026, main: 2027 },
+        createdAt: new Date().toISOString(),
+      });
+      await saveJob({
+        orderId,
+        productId: "lifetime",
+        input: sampleInput(),
+        previewText: "p",
+        email: "dev@localhost",
+      });
+      await initReport(orderId);
+      await markSent(orderId, ALL_KEYS);
+      // 개발 환경에서는 job 입력이 삭제되지 않고 72시간 유지
+      assert.ok((await getJob(orderId)) !== null);
+      const jobTtl = await getJobTtl(orderId);
+      assert.ok(jobTtl > JOB_TTL_SECONDS - 5 && jobTtl <= JOB_TTL_SECONDS, `jobTtl=${jobTtl}`);
+      // report TTL은 24시간
+      const reportTtl = await getReportTtl(orderId);
+      assert.ok(
+        reportTtl > DEV_REPORT_SENT_TTL_SECONDS - 5 && reportTtl <= DEV_REPORT_SENT_TTL_SECONDS,
+        `reportTtl=${reportTtl}`,
+      );
+    } finally {
+      (process.env as Record<string, string | undefined>).NODE_ENV = prevEnv;
+    }
   });
 
   it("병렬 setReportSection이 장을 덮어쓰지 않는다", async () => {

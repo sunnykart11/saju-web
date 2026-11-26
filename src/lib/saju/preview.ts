@@ -276,12 +276,17 @@ export function buildPreview(chart: ChartFacts, ilju: IljuProfile): PreviewResul
     lockLine: "여기부터는 너만 봐야 하는 얘기야.",
   };
 
+  const ddayPromptLine =
+    dday.kind === "daewoon"
+      ? "네 인생의 큰 물길이 바뀌는 시기가 다가오고 있어."
+      : "다음 기회의 달이 다가오고 있어.";
+
   const previewParts = [
     concernLine,
     hook0,
     hook1,
     pastHitLine,
-    dday.label,
+    ddayPromptLine,
     yearTheme,
     reviewTeaser,
     `약점: ${weaknessTitle}`,

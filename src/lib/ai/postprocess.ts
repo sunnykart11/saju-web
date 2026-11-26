@@ -10,6 +10,7 @@ import {
   SCORE_LEAK,
   type StyleIssue,
 } from "./forbidden-phrases";
+import { stripDisallowedMarkers } from "./section-split";
 import { nameWithAYa } from "../saju/name";
 import {
   GAEWOON_BY_ELEMENT,
@@ -18,6 +19,124 @@ import {
 } from "../saju/gaewoon";
 
 const FORBIDDEN = [/반드시\s*일어난다/g, /100%/g, /무조건\s*된다/g];
+
+/** 후처리에서 제거할 내부 자료·필드 이름 */
+const STRIP_INTERNAL_NAME_RE =
+  /\b(?:CORE|CHART|ILJU|PREVIEW|FIXED_MONTHS|ChartFacts|CoreInsight|elementCount)(?:\.[a-zA-Z0-9_]+)?\b[ \t]*/g;
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** 본문과 같은 줄에 붙어 나온 📜 근거를 다음 줄로 분리한다. */
+export function splitInlineEvidence(markdown: string): string {
+  return markdown
+    .split("\n")
+    .map((line) => {
+      const idx = line.indexOf("📜");
+      if (idx <= 0) return line;
+      const before = line.slice(0, idx).trimEnd();
+      if (!before) return line.trimStart();
+      const after = line.slice(idx);
+      return `${before}\n${after}`;
+    })
+    .join("\n");
+}
+
+/** 출력에 남은 내부 이름(CORE, CHART 등)을 본문·근거 줄 모두에서 제거한다. */
+export function stripInternalNames(markdown: string): string {
+  return markdown
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(STRIP_INTERNAL_NAME_RE, "")
+        .replace(/([,(])\s+/g, "$1 ")
+        .replace(/\s+([,.)])/g, "$1")
+        .replace(/[ \t]{2,}/g, " ")
+        .trimEnd(),
+    )
+    .join("\n");
+}
+
+function lineHasMetaRule(text: string): boolean {
+  return META_RULE_LEAK.some((re) => {
+    re.lastIndex = 0;
+    return re.test(text);
+  });
+}
+
+/** "~로 읽어 줘" 같은 규칙 설명 문장은 고치지 말고 통째로 삭제한다. */
+export function stripMetaRuleSentences(markdown: string): string {
+  const sentenceRe = /[^.!?。…]+(?:[.!?。…]+|$)/g;
+  const out: string[] = [];
+  for (const line of markdown.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed || /^\s*📜/.test(line) || /^\s*#{1,6}\s/.test(line)) {
+      out.push(line);
+      continue;
+    }
+    const scrollIdx = line.indexOf("📜");
+    const bodyPart = scrollIdx >= 0 ? line.slice(0, scrollIdx) : line;
+    const evPart = scrollIdx >= 0 ? line.slice(scrollIdx) : "";
+    if (!lineHasMetaRule(bodyPart)) {
+      out.push(line);
+      continue;
+    }
+    const parts = bodyPart.match(sentenceRe) ?? [bodyPart];
+    const kept = parts.filter((p) => !lineHasMetaRule(p));
+    const rebuilt = kept.join("").replace(/[ \t]{2,}/g, " ").trim();
+    if (rebuilt && evPart) out.push(`${rebuilt}\n${evPart}`);
+    else if (rebuilt) out.push(rebuilt);
+    else if (evPart) out.push(evPart);
+    // 줄 전체가 규칙 설명 문장이었으면 줄 자체를 생략
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/**
+ * 장마다 이름 호칭("테스트야" 형태)을 처음 maxCount번만 남기고,
+ * 그 이후는 호칭만 지운다(문장은 유지). 근거 줄(📜 이후)은 건드리지 않는다.
+ */
+export function limitNameVocative(markdown: string, name: string, maxCount = 2): string {
+  const trimmedName = name.trim();
+  if (!trimmedName) return markdown;
+  const vocative = nameWithAYa(trimmedName);
+  const esc = escapeRegExp(vocative);
+  const tokenRe = new RegExp(
+    `,\\s*${esc}(?=[.!?。])|,\\s*${esc},\\s*|${esc}\\s*[,!]\\s*|,\\s*${esc}(?=\\s|$)|${esc}\\s+|${esc}`,
+    "g",
+  );
+  let seen = 0;
+
+  return markdown
+    .split("\n")
+    .map((line) => {
+      if (!line.includes(vocative)) return line;
+      const scrollIdx = line.indexOf("📜");
+      const bodyPart = scrollIdx >= 0 ? line.slice(0, scrollIdx) : line;
+      const evPart = scrollIdx >= 0 ? line.slice(scrollIdx) : "";
+      if (!bodyPart.includes(vocative)) return line;
+
+      tokenRe.lastIndex = 0;
+      const cleaned = bodyPart.replace(tokenRe, (match) => {
+        seen += 1;
+        if (seen <= maxCount) return match;
+        // 양쪽 쉼표(", 테스트야, ")는 쉼표 하나(", ")만 남긴다
+        if (/^,\s*.*,\s*$/.test(match)) return ", ";
+        return "";
+      });
+
+      const normalized = cleaned
+        .replace(/([:：])\s{2,}/g, "$1 ")
+        .replace(/[ \t]{2,}/g, " ")
+        .replace(/\s+([,.!?。])/g, "$1")
+        .replace(/^\s+/, (ws) => (bodyPart.startsWith(" ") ? ws : ""))
+        .trimEnd();
+
+      return evPart ? `${normalized}${normalized ? " " : ""}${evPart}` : normalized;
+    })
+    .join("\n");
+}
 
 const STEM_KO = ["갑", "을", "병", "정", "무", "기", "경", "신", "임", "계"] as const;
 const STEM_HANJA = ["甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸"] as const;
@@ -39,13 +158,20 @@ function isDevLog(): boolean {
   return process.env.NODE_ENV !== "production";
 }
 
-/** 근거 줄은 검사에서 제외 */
+/** 근거 줄(및 같은 줄 📜 이후)은 본문 검사에서 제외 */
 export function splitEvidenceLines(markdown: string): { body: string; evidence: string[] } {
   const evidence: string[] = [];
   const bodyLines: string[] = [];
   for (const line of markdown.split("\n")) {
-    if (/^\s*📜\s*근거/.test(line)) evidence.push(line);
-    else bodyLines.push(line);
+    const scrollIdx = line.indexOf("📜");
+    if (scrollIdx < 0) {
+      bodyLines.push(line);
+      continue;
+    }
+    const before = line.slice(0, scrollIdx).trimEnd();
+    const after = line.slice(scrollIdx);
+    evidence.push(after);
+    if (before.length > 0) bodyLines.push(before);
   }
   return { body: bodyLines.join("\n"), evidence };
 }
@@ -275,15 +401,15 @@ export function inspectSectionIssues(
   const { body } = splitEvidenceLines(markdown);
   const issues: StyleIssue[] = [];
   const allLines = markdown.split("\n");
-  const bodyLines = body.split("\n");
 
-  allLines.forEach((line, idx) => {
+  allLines.forEach((rawLine, idx) => {
     const lineNo = idx + 1;
-    issues.push(...scanRes(line, lineNo, "internal_name", INTERNAL_NAME_LEAK));
-  });
+    issues.push(...scanRes(rawLine, lineNo, "internal_name", INTERNAL_NAME_LEAK));
 
-  bodyLines.forEach((line, idx) => {
-    const lineNo = idx + 1;
+    const scrollIdx = rawLine.indexOf("📜");
+    const line = scrollIdx >= 0 ? rawLine.slice(0, scrollIdx).trimEnd() : rawLine;
+    if (!line) return;
+
     for (const term of BODY_JARGON) {
       if (line.includes(term)) {
         issues.push({ kind: "body_jargon", match: term, line: lineNo });
@@ -317,7 +443,7 @@ export function inspectSectionIssues(
   if (opts?.name?.trim()) {
     const vocative = nameWithAYa(opts.name.trim());
     let count = 0;
-    for (const line of bodyLines) {
+    for (const line of body.split("\n")) {
       let from = 0;
       while (from < line.length) {
         const i = line.indexOf(vocative, from);
@@ -348,8 +474,9 @@ function logStyleWarnings(jobId: string | undefined, issues: StyleIssue[]) {
 }
 
 /**
- * 나이대 치환·기존 금지어만 고친다.
- * 문장 규칙(용어·단정) 교정은 generateSection에서 Haiku 1회 후 재검사.
+ * 코드 후처리: 표식 정리, 근거 줄 분리, 내부 이름 제거, 메타 규칙 문장 삭제,
+ * 이름 호칭 2회 제한, 나이대 치환·기존 금지어 치환 후 문장 규칙 검사.
+ * 남은 교정 대상(용어·단정·D-day 등)은 generateSection에서 Haiku 1회 후 재검사.
  */
 export function postprocessSection(
   markdown: string,
@@ -360,9 +487,20 @@ export function postprocessSection(
     daewoon?: readonly DaewoonPillar[];
     currentDaewoonIndex?: number;
     gaewoon?: GaewoonFacts;
+    /** 지정 시 단일 장은 표식 전부 제거, 다중 장은 허용 id 표식만 유지 */
+    allowedSectionIds?: readonly string[];
   },
 ): { markdown: string; styleIssues: StyleIssue[] } {
   let text = markdown;
+  if (opts?.allowedSectionIds) {
+    text = stripDisallowedMarkers(text, opts.allowedSectionIds);
+  }
+  text = splitInlineEvidence(text);
+  text = stripInternalNames(text);
+  text = stripMetaRuleSentences(text);
+  if (opts?.name?.trim()) {
+    text = limitNameVocative(text, opts.name, 2);
+  }
   if (age >= 40) {
     text = text.replaceAll("썸", "인연");
   }

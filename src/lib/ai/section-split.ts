@@ -3,7 +3,7 @@
  * 모델이 출력하는 고정 표식 <<<SAJU:{sectionId}>>> 로 자른다.
  */
 import { SECTION_ORDER, sectionTitle } from "../saju/preview";
-import { SECTION_MARKER_RE, sectionMarker } from "./section-markers";
+import { ANY_SECTION_MARKER_RE, SECTION_MARKER_RE, sectionMarker } from "./section-markers";
 import { SECTION_JOBS, type SectionJob } from "./sections";
 
 export { sectionMarker };
@@ -13,7 +13,40 @@ const WORK_PHRASE_RE =
   /(?:·\s*본문|·\s*근거·한마디|·\s*직답·근거·시기·할\s*일|\(약\s*\d+\s*자\)|\d+\s*~\s*\d+\s*자|본문\s*\(\d+\s*~\s*\d+\s*단락\))/g;
 
 export function stripSectionMarkers(markdown: string): string {
-  return markdown.replace(SECTION_MARKER_RE, "").replace(/\n{3,}/g, "\n\n").trim();
+  return markdown
+    .replace(ANY_SECTION_MARKER_RE, "")
+    .replace(/<<<|>>>/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/**
+ * 저장 직전 표식 정리.
+ * - 단일 장: 모든 <<<...>>> 표식 제거 (예: <<<SAJU:사주명식풀이>>>)
+ * - 다중 장: 분할에 필요한 유효 sectionId 표식만 남기고 나머지(한글 표식 등) 제거
+ */
+export function stripDisallowedMarkers(markdown: string, allowedSectionIds: readonly string[]): string {
+  if (allowedSectionIds.length <= 1) {
+    return stripSectionMarkers(markdown);
+  }
+  const allowed = new Set(allowedSectionIds);
+  const kept: string[] = [];
+  const replaced = markdown.replace(ANY_SECTION_MARKER_RE, (full) => {
+    const m = /^<<<\s*SAJU\s*:([^>\n]+)>>>$/.exec(full);
+    if (m) {
+      const id = m[1].trim();
+      if (allowed.has(id)) {
+        const idx = kept.push(sectionMarker(id)) - 1;
+        return `\u0000SAJU_KEEP_${idx}\u0000`;
+      }
+    }
+    return "";
+  });
+  return replaced
+    .replace(/<<<|>>>/g, "")
+    .replace(/\u0000SAJU_KEEP_(\d+)\u0000/g, (_, idx) => kept[Number(idx)] ?? "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 export function stripWorkPhrases(markdown: string): string {
@@ -81,13 +114,13 @@ export function splitJobMarkdown(
 
   let matched = 0;
   for (let i = 0; i < matches.length; i++) {
-    const id = matches[i][1];
+    const id = matches[i][1].trim();
     if (!job.sectionIds.includes(id)) continue;
     const start = matches[i].index! + matches[i][0].length;
     // 다음 유효 표식까지 (엉뚱한 표식은 건너뛰지 않고 경계로 씀 — 본문 유실 방지보다 경계 명확)
     let end = markdown.length;
     for (let j = i + 1; j < matches.length; j++) {
-      if (job.sectionIds.includes(matches[j][1])) {
+      if (job.sectionIds.includes(matches[j][1].trim())) {
         end = matches[j].index!;
         break;
       }
@@ -147,7 +180,7 @@ export function findMissingDisplaySections(
 /** 화면용 금지어·작업 문구 잔존 검사 */
 export function findDisplayLeaks(text: string): string[] {
   const leaks: string[] = [];
-  if (/<<<SAJU:/.test(text)) leaks.push("section_marker");
+  if (/<<<|>>>/.test(text)) leaks.push("section_marker");
   WORK_PHRASE_RE.lastIndex = 0;
   if (WORK_PHRASE_RE.test(text)) leaks.push("work_phrase");
   WORK_PHRASE_RE.lastIndex = 0;

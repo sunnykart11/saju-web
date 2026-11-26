@@ -125,5 +125,38 @@ describe("style-rewrite", () => {
       false,
     );
   });
+
+  it("확대된 교정 대상(internal_name·d_day·meta_rule·일간·definitive_review)을 수집하고 meta_rule은 통째 삭제 허용", () => {
+    const md = [
+      "너는 경금 일간이라 단단해.",
+      "미리보기의 D-278은 이날을 가리켰어.",
+      "CORE 기준으로 이직이 좋아.",
+      "달별 흐름을 보자. 지나간 달은 회고로, 앞으로 올 달은 흐름으로 읽어 줘.",
+      "집에 오면 지치는 날이 있었을 거야.",
+    ].join("\n");
+    const sentences = collectCorrectableSentences(md);
+    assert.equal(sentences.length, 5);
+    assert.equal(isAcceptableRewrite("지나간 달은 회고로 읽어 줘.", "", ""), true);
+    assert.equal(isAcceptableRewrite("너는 경금 일간이라 단단해.", "", ""), false);
+
+    const raw = JSON.stringify({
+      fixes: [
+        { id: 0, text: "너는 타고난 경금 기운이라 단단해." },
+        { id: 1, text: "2027년 8월 31일에 큰 물길이 바뀌어." },
+        { id: 2, text: "흐름상 이직을 준비하기 좋아." },
+        { id: 3, text: "" },
+        { id: 4, text: "집에 오면 지치는 날이 있었을 수 있어." },
+      ],
+    });
+    const fixes = parseStyleRewriteResponse(
+      raw,
+      sentences.map((s) => s.id),
+    );
+    const { markdown, rewrites } = applySentenceRewrites(md, sentences, fixes);
+    assert.equal(rewrites.length, 5);
+    assert.equal(markdown.includes("읽어 줘"), false);
+    assert.ok(markdown.includes("달별 흐름을 보자."));
+    assert.equal(inspectSectionIssues(markdown).length, 0);
+  });
 });
 

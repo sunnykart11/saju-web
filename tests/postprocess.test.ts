@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   inspectSectionIssues,
+  limitNameVocative,
   postprocessSection,
   splitEvidenceLines,
+  splitInlineEvidence,
+  stripInternalNames,
+  stripMetaRuleSentences,
 } from "../src/lib/ai/postprocess.ts";
 
 describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
@@ -111,6 +115,60 @@ describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
     }
     assert.ok(
       inspectSectionIssues("기회가 오는 달이야.").some((i) => i.kind === "definitive_future"),
+    );
+  });
+
+  it("같은 줄에 붙은 📜 근거는 줄을 나누고, 검사기는 📜 뒤를 근거로 뺀다", () => {
+    const raw =
+      "**1월** 다지기 달이야. 이력을 정돈해. 📜 근거: 辛丑월, 겁재·정인, 원국 巳火가 들어와.";
+    // 검사기만 직접 돌려도 📜 뒤는 본문 검사에서 제외된다
+    const issues = inspectSectionIssues(raw);
+    assert.equal(issues.some((i) => i.kind === "body_jargon" || i.kind === "element_hanja"), false);
+
+    // 후처리에서 줄 분리
+    const separated = splitInlineEvidence(raw);
+    assert.equal(separated.split("\n").length, 2);
+    assert.match(separated.split("\n")[1]!, /^📜 근거:/);
+  });
+
+  it("출력에 남은 CORE·CHART 등 내부 이름을 후처리에서 지운다", () => {
+    const raw =
+      "📜 근거: 용신 수와 목·수 0의 결핍. CORE 이직 최적 2027년 4월 전후, CHART 기준.";
+    const cleaned = stripInternalNames(raw);
+    assert.equal(/\bCORE\b|\bCHART\b/.test(cleaned), false);
+    assert.match(cleaned, /이직 최적 2027년 4월 전후/);
+  });
+
+  it('"~로 읽어 줘" 같은 규칙 설명 문장은 고치지 말고 통째로 삭제한다', () => {
+    const raw =
+      "달별로 몸의 컨디션이 어떻게 움직이는지 짚어 줄게. 지나간 달은 회고로, 앞으로 올 달은 흐름으로 읽어 줘.";
+    const cleaned = stripMetaRuleSentences(raw);
+    assert.equal(cleaned, "달별로 몸의 컨디션이 어떻게 움직이는지 짚어 줄게.");
+    assert.equal(inspectSectionIssues(cleaned).length, 0);
+  });
+
+  it("이름 호칭은 처음 2번만 남기고 3번째부터 호칭만 자연스럽게 지운다", () => {
+    const raw = [
+      "테스트야, 첫 번째 문장이야.",
+      "테스트야, 두 번째 문장이야.",
+      "테스트야, 그러니 결론은 이래.",
+      "2027년은 자리 잡기의 해야, 테스트야.",
+      "방향이 막막하니까, 테스트야, 네가 진짜 묻고 싶었던 건 이거야.",
+      "✅ 아씨의 한마디: 테스트야, 내일 아침 물 한 잔 마셔 봐.",
+      "📜 근거: 테스트야는 근거 줄에 있어도 건드리지 않음.",
+    ].join("\n");
+    const cleaned = limitNameVocative(raw, "테스트", 2);
+    const lines = cleaned.split("\n");
+    assert.equal(lines[0], "테스트야, 첫 번째 문장이야.");
+    assert.equal(lines[1], "테스트야, 두 번째 문장이야.");
+    assert.equal(lines[2], "그러니 결론은 이래.");
+    assert.equal(lines[3], "2027년은 자리 잡기의 해야.");
+    assert.equal(lines[4], "방향이 막막하니까, 네가 진짜 묻고 싶었던 건 이거야.");
+    assert.equal(lines[5], "✅ 아씨의 한마디: 내일 아침 물 한 잔 마셔 봐.");
+    assert.match(lines[6]!, /테스트야/);
+    assert.equal(
+      inspectSectionIssues(cleaned, { name: "테스트" }).some((i) => i.kind === "name_overuse"),
+      false,
     );
   });
 });

@@ -3,4 +3,8 @@ export function sectionMarker(sectionId: string): string {
   return `<<<SAJU:${sectionId}>>>`;
 }
 
-export const SECTION_MARKER_RE = /<<<SAJU:([a-zA-Z_]+)>>>/g;
+/** 장 분할용 표식 (한글·공백 변형까지 잡음) */
+export const SECTION_MARKER_RE = /<<<\s*SAJU\s*:([^>\n]+)>>>/g;
+
+/** 제거용: 모든 <<<...>>> 표식 */
+export const ANY_SECTION_MARKER_RE = /<<<[^>\n]*>>>/g;

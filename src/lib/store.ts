@@ -6,8 +6,14 @@ import type { ReportYears } from "./years";
 
 /** job 키·미발송 report 키 TTL (초) — 72시간 */
 export const JOB_TTL_SECONDS = 72 * 60 * 60;
-/** 발송 후 report 키 TTL (초) — 1시간 */
+/** 발송 후 report 키 TTL (초) — 운영 1시간 */
 export const REPORT_SENT_TTL_SECONDS = 60 * 60;
+/** 개발 환경 발송 후 report 키 TTL (초) — 24시간 */
+export const DEV_REPORT_SENT_TTL_SECONDS = 24 * 60 * 60;
+
+export function reportSentTtlSeconds(nodeEnv = process.env.NODE_ENV): number {
+  return nodeEnv === "development" ? DEV_REPORT_SENT_TTL_SECONDS : REPORT_SENT_TTL_SECONDS;
+}
 
 /** watchdog: 생성 후 이 시간이 지난 미완 주문만 재처리 */
 export const WATCHDOG_AGE_MS = 10 * 60 * 1000;
@@ -553,18 +559,22 @@ export async function clearReportSection(
   return true;
 }
 
-/** 발송 후: job 삭제, report TTL을 1시간으로 축소, status=sent */
+/** 발송 후: 운영은 job 삭제·report TTL 1시간, 개발은 job 72시간 유지·report TTL 24시간 */
 export async function markSent(orderId: string, knownSectionKeys: string[] = []): Promise<void> {
-  await deleteJob(orderId);
+  const isDev = process.env.NODE_ENV === "development";
+  if (!isDev) {
+    await deleteJob(orderId);
+  }
+  const ttl = reportSentTtlSeconds();
   const redis = getRedis();
   const report = await getReport(orderId, knownSectionKeys);
   if (report) {
     const meta = metaFromReport(report, { status: "sent" });
-    await saveReportMeta(meta, REPORT_SENT_TTL_SECONDS);
+    await saveReportMeta(meta, ttl);
     for (const key of Object.keys(report.sections)) {
-      await redis.expire(reportSecKey(orderId, key), REPORT_SENT_TTL_SECONDS);
+      await redis.expire(reportSecKey(orderId, key), ttl);
     }
-    await redis.expire(reportDoneKey(orderId), REPORT_SENT_TTL_SECONDS);
+    await redis.expire(reportDoneKey(orderId), ttl);
   }
   await updateOrderStatus(orderId, {
     status: "sent",

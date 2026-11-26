@@ -7,6 +7,8 @@ import {
   findMissingDisplaySections,
   sectionMarker,
   splitJobMarkdown,
+  stripDisallowedMarkers,
+  stripSectionMarkers,
 } from "../src/lib/ai/section-split.ts";
 import { SECTION_JOBS, sectionStorageKey } from "../src/lib/ai/sections.ts";
 import { SECTION_ORDER } from "../src/lib/saju/preview.ts";
@@ -110,5 +112,33 @@ describe("section-split · 14목차 분할", () => {
 
     const missing = findMissingDisplaySections(stored, sections);
     assert.deepEqual(missing, [], `completed but not displayed: ${missing.join(",")}`);
+  });
+
+  it("한글 표식(<<<SAJU:사주명식풀이>>>)과 잔여 <<<, >>>를 저장·렌더링 전에 완전히 제거한다", () => {
+    const raw = "## 사주명식풀이\n\n<<<SAJU:사주명식풀이>>>\n\n본문이야. <<<이상한표식>>> 끝 >>>";
+    const singleStored = stripDisallowedMarkers(raw, ["myeongsik"]);
+    assert.equal(singleStored.includes("<<<"), false);
+    assert.equal(singleStored.includes(">>>"), false);
+    assert.match(singleStored, /본문이야/);
+
+    const multiRaw = [
+      "<<<SAJU:intro>>>",
+      "## 첫마디",
+      "<<<SAJU:한글오표식>>>",
+      "첫마디 본문",
+      "<<<SAJU:letter>>>",
+      "## 마지막 말",
+      "마지막 말 본문",
+    ].join("\n");
+    const multiStored = stripDisallowedMarkers(multiRaw, ["intro", "letter"]);
+    assert.ok(multiStored.includes("<<<SAJU:intro>>>"));
+    assert.ok(multiStored.includes("<<<SAJU:letter>>>"));
+    assert.equal(multiStored.includes("한글오표식"), false);
+
+    const rendered = stripSectionMarkers(multiStored);
+    assert.equal(/<<<|>>>/.test(rendered), false);
+    assert.ok(findDisplayLeaks("<<<SAJU:사주명식풀이>>>").includes("section_marker"));
+    assert.ok(findDisplayLeaks("앞 <<< 뒤").includes("section_marker"));
+    assert.ok(findDisplayLeaks("앞 >>> 뒤").includes("section_marker"));
   });
 });
