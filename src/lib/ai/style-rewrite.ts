@@ -6,7 +6,6 @@
  */
 import {
   BODY_JARGON,
-  D_DAY_LEAK,
   DEFINITIVE_FUTURE,
   EVIDENCE_JARGON,
   findDefinitiveReviewMatches,
@@ -17,14 +16,15 @@ import {
 } from "./forbidden-phrases";
 import { sentenceSimilarity } from "./postprocess";
 
+/**
+ * E1: 교정 대상 축소. 모델이 문장으로 만드는 품질 문제만 남긴다.
+ * 빠진 것: evidence_jargon(근거 줄·열두 달은 코드가 생성), internal_name(코드가 제거),
+ * month_conflict(질문 시기·달 목록을 코드가 정합화), d_day(프롬프트·연도 치환). 감사가 계속 검사한다.
+ */
 export const CORRECTABLE_STYLE_KINDS: ReadonlySet<StyleIssueKind> = new Set([
   "body_jargon",
-  "evidence_jargon",
   "definitive_review",
   "definitive_future",
-  "internal_name",
-  "month_conflict",
-  "d_day",
   "meta_rule",
 ]);
 
@@ -55,33 +55,12 @@ export function evidenceHasCorrectableIssue(text: string): boolean {
   return false;
 }
 
-const CAUTION_CUE_RE = /피해|피하|조심|주의|금지|보류/;
-const RECOMMEND_CUE_RE = /차선|추천|좋아|좋은\s*달|움직여|최적/;
-
-function sentenceHasMonthConflict(text: string, cautionMonths?: ReadonlySet<number>): boolean {
-  if (!cautionMonths || cautionMonths.size === 0) return false;
-  if (!RECOMMEND_CUE_RE.test(text) || CAUTION_CUE_RE.test(text)) return false;
-  for (const m of text.matchAll(/(\d{1,2})\s*~\s*(\d{1,2})\s*월/g)) {
-    const a = Number(m[1]);
-    const b = Number(m[2]);
-    for (let x = a; x <= b; x++) {
-      if (cautionMonths.has(x)) return true;
-    }
-  }
-  for (const m of text.matchAll(/(?<!\d)(\d{1,2})\s*월/g)) {
-    if (cautionMonths.has(Number(m[1]))) return true;
-  }
-  return false;
-}
-
 /** 문장 단위 분할 (오프셋 보존). 제목·빈 줄은 제외, 근거 줄은 evidence_jargon·오행결합·internal_name 수집. */
 export function collectCorrectableSentences(
   markdown: string,
   opts?: { cautionYms?: readonly string[] },
 ): CorrectableSentence[] {
-  const cautionMonths = opts?.cautionYms?.length
-    ? new Set(opts.cautionYms.map((ym) => Number(ym.slice(5, 7))))
-    : undefined;
+  void opts; // cautionYms는 더 이상 쓰지 않는다(E1)
   const bodySentences: { text: string; start: number; end: number; isEvidence: boolean }[] = [];
   let offset = 0;
   const lines = markdown.split("\n");
@@ -145,9 +124,7 @@ export function collectCorrectableSentences(
   let id = 0;
   for (let i = 0; i < bodySentences.length; i++) {
     const s = bodySentences[i];
-    const hasIssue = s.isEvidence
-      ? evidenceHasCorrectableIssue(s.text)
-      : sentenceHasCorrectableIssue(s.text) || sentenceHasMonthConflict(s.text, cautionMonths);
+    const hasIssue = s.isEvidence ? false : sentenceHasCorrectableIssue(s.text);
     if (!hasIssue) continue;
     flagged.push({
       id: id++,
@@ -279,14 +256,9 @@ export function sentenceHasCorrectableIssue(text: string): boolean {
     if (text.includes(term)) return true;
   }
   if (findDefinitiveReviewMatches(text).length > 0) return true;
-  for (const re of [...DEFINITIVE_FUTURE, ...INTERNAL_NAME_LEAK, ...META_RULE_LEAK]) {
+  for (const re of [...DEFINITIVE_FUTURE, ...META_RULE_LEAK]) {
     re.lastIndex = 0;
     if (re.test(text)) return true;
-  }
-  const withoutQuotes = text.replace(/「[^」\n]*」/g, "");
-  for (const re of D_DAY_LEAK) {
-    re.lastIndex = 0;
-    if (re.test(withoutQuotes)) return true;
   }
   return false;
 }

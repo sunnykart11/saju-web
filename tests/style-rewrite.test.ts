@@ -23,13 +23,11 @@ describe("style-rewrite", () => {
       "📜 근거: 庚(쇠)과 巳(불)이 겹침",
     ].join("\n");
     const sentences = collectCorrectableSentences(md);
-    assert.equal(sentences.length, 3);
+    // E1: 근거 줄은 코드가 만들거나 감사가 잡으므로 교정 후보에서 뺀다. 본문 위반 문장만 남는다
+    assert.equal(sentences.length, 1);
     assert.match(sentences[0].text, /상관/);
     assert.equal(sentences[0].next, "지금은 흐름이 잔잔해.");
-    assert.equal(sentences[1].isEvidence, true);
-    assert.match(sentences[1].text, /겁재/);
-    assert.equal(sentences[2].isEvidence, true);
-    assert.match(sentences[2].text, /화개/);
+    assert.ok(sentences.every((s) => !s.isEvidence));
     assert.ok(!sentences.some((s) => s.text.includes("일주 庚辰, 월지 辛巳의 흐름")));
     assert.ok(!sentences.some((s) => s.text.includes("庚(쇠)")));
 
@@ -61,17 +59,15 @@ describe("style-rewrite", () => {
     assert.equal(isAcceptableRewrite(before, copiedPrev, "", prev), false);
   });
 
-  it("내부 장 이름·신살·주의 달 충돌(month_conflict) 문장도 교정 후보에 포함한다", () => {
+  it("신살 본문 문장은 교정 후보지만 내부 장 이름·주의 달 충돌(코드·감사 담당)은 후보에서 뺀다", () => {
     const md = [
       "자세한 이야기는 질문 답 장에서 이어서 볼게.",
       "화개 기운이 강해서 혼자 생각할 시간이 많아.",
       "차선은 6~7월로 잡으면 좋아.",
     ].join("\n");
     const sentences = collectCorrectableSentences(md, { cautionYms: ["2027-06"] });
-    assert.equal(sentences.length, 3);
-    assert.match(sentences[0].text, /질문 답 장/);
-    assert.match(sentences[1].text, /화개/);
-    assert.match(sentences[2].text, /6~7월/);
+    assert.equal(sentences.length, 1);
+    assert.match(sentences[0].text, /화개/);
   });
 
   it("프롬프트에 규칙·앞뒤 문맥이 들어간다", () => {
@@ -174,7 +170,7 @@ describe("style-rewrite", () => {
     );
   });
 
-  it("확대된 교정 대상(internal_name·d_day·meta_rule·일간·definitive_review)을 수집하고 meta_rule은 통째 삭제 허용", () => {
+  it("교정 대상(meta_rule·일간·definitive_review)을 수집하고 meta_rule은 통째 삭제 허용. d_day·internal_name은 제외", () => {
     const md = [
       "너는 경금 일간이라 단단해.",
       "미리보기의 D-278은 이날을 가리켰어.",
@@ -183,17 +179,15 @@ describe("style-rewrite", () => {
       "집에 오면 지치는 날이 있었을 거야.",
     ].join("\n");
     const sentences = collectCorrectableSentences(md);
-    assert.equal(sentences.length, 5);
+    assert.equal(sentences.length, 3);
     assert.equal(isAcceptableRewrite("지나간 달은 회고로 읽어 줘.", "", ""), true);
     assert.equal(isAcceptableRewrite("너는 경금 일간이라 단단해.", "", ""), false);
 
     const raw = JSON.stringify({
       fixes: [
         { id: 0, text: "너는 타고난 경금 기운이라 단단해." },
-        { id: 1, text: "2027년 8월 31일에 큰 물길이 바뀌어." },
-        { id: 2, text: "흐름상 이직을 준비하기 좋아." },
-        { id: 3, text: "" },
-        { id: 4, text: "집에 오면 지치는 날이 있었을 수 있어." },
+        { id: 1, text: "" },
+        { id: 2, text: "집에 오면 지치는 날이 있었을 수 있어." },
       ],
     });
     const fixes = parseStyleRewriteResponse(
@@ -201,10 +195,11 @@ describe("style-rewrite", () => {
       sentences.map((s) => s.id),
     );
     const { markdown, rewrites } = applySentenceRewrites(md, sentences, fixes);
-    assert.equal(rewrites.length, 5);
+    assert.equal(rewrites.length, 3);
     assert.equal(markdown.includes("읽어 줘"), false);
     assert.ok(markdown.includes("달별 흐름을 보자."));
-    assert.equal(inspectSectionIssues(markdown).length, 0);
+    const kinds = new Set(inspectSectionIssues(markdown).map((i) => i.kind));
+    for (const k of ["body_jargon", "meta_rule", "definitive_review"]) assert.ok(!kinds.has(k as never), k);
   });
 
   it("모델이 id 순서를 바꿔 돌려주거나 개수가 다르면 원문을 유지한다", () => {
