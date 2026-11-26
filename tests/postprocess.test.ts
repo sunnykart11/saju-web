@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { adjustParticle } from "../src/lib/ko-particle.ts";
 import {
   cleanInlineScrollPrefix,
   deduplicateNearSentences,
@@ -232,7 +233,7 @@ describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
     assert.equal(markdown, "같은 문장이 여기서 한 번 나왔어. 다른 문장이 이어져.");
   });
 
-  it("replaceRelativeYears가 조사 붙은 올해/내년/작년만 조사 맞게 치환하고 단독 올해/내년은 교정 대상으로 남긴다", () => {
+  it("replaceRelativeYears가 올해/내년/작년을 조사까지 맞춰 치환하고 조사 없는 단독 표현도 연도로 바꾼다(「」 원문 제외)", () => {
     const asOf2026Nov = "2026-11-18T12:00:00+09:00";
     const input =
       "작년은 다지는 해였고, 올해는 정리하는 해야. 올해가 가기 전에 올해를 돌아보고 올해와 내년을 이어 봐. 올해로 마무리하고 올해의 기록, 올해도, 올해만, 올해부터. 올해 흐름을 지나 내년에는 자리 잡는다. 「올해 이직해도 될까?」";
@@ -241,8 +242,9 @@ describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
     assert.match(out, /2026년은 정리하는 해야/);
     assert.match(out, /2026년이 가기 전에 2026년을 돌아보고 2026년과 2027년을 이어 봐/);
     assert.match(out, /2026년으로 마무리하고 2026년의 기록, 2026년도, 2026년만, 2026년부터/);
-    // 조사 없는 단독 "올해"는 치환하지 않고 남겨 교정 대상(d_day)으로 넘긴다
-    assert.match(out, /올해 흐름을 지나 2027년에는/);
+    // 조사 없는 단독 "올해"도 연도로 바꾼다
+    assert.match(out, /2026년 흐름을 지나 2027년에는/);
+    assert.doesNotMatch(out.replace(/「[^」]*」/g, ""), /올해|내년|작년/);
     // 「」 고객 질문 원문 보존
     assert.match(out, /「올해 이직해도 될까\?」/);
     assert.doesNotMatch(out, /2026년\s*\(2026년\)/);
@@ -253,7 +255,7 @@ describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
       "2026년은 정리의 해, 2026년이 가고 2026년을 보내며 2026년과 2027년으로.",
     );
 
-    // 올여름·올겨울·지난달·이번 달 + 단독 올해/내년은 d_day 검사에 걸림 (「」 안은 제외)
+    // 올여름·올겨울·지난달·이번 달 + 코드가 못 바꾼 단독 올해/내년은 d_day 검사에 걸림 (「」 안은 제외)
     for (const phrase of [
       "올여름은 특히 더웠어.",
       "올겨울은 쉬어 가.",
@@ -459,5 +461,34 @@ describe("postprocessSection · 전문어 코드 치환", () => {
     assert.ok(markdown.includes("타고난 명식에 없으니"));
     assert.ok(!markdown.includes("원국"));
     assert.ok(!styleIssues.some((i) => i.kind === "body_jargon" && i.match === "원국"));
+  });
+});
+
+describe("조사 함수(adjustParticle)·상대 연도 치환", () => {
+  it("받침에 맞춰 은/는·이/가·을/를·과/와·(으)로를 고르고, 무관한 조사는 그대로 둔다", () => {
+    assert.equal(adjustParticle("2026년", "는"), "은");
+    assert.equal(adjustParticle("2026년", "가"), "이");
+    assert.equal(adjustParticle("2026년", "를"), "을");
+    assert.equal(adjustParticle("2026년", "와"), "과");
+    assert.equal(adjustParticle("2026년", "로"), "으로");
+    assert.equal(adjustParticle("2026년", "로부터"), "으로부터");
+    assert.equal(adjustParticle("2027년 8월", "로"), "로"); // ㄹ 받침은 '로'
+    assert.equal(adjustParticle("테스트", "은"), "는");
+    assert.equal(adjustParticle("2026년", "에"), "에");
+    assert.equal(adjustParticle("2026년", "의"), "의");
+  });
+
+  it("올해는→2026년은, 내년에→2027년에, 올해로→2026년으로, 작년→2025년, 「」 원문은 그대로", () => {
+    const asOf = "2026-11-18T12:00:00+09:00";
+    const out = replaceRelativeYears("올해는 정리했고 내년에 움직여. 올해로 끝이야. 작년 일은 잊어. 올해 5월, 내년 3월. 「올해 이직해도 될까?」", asOf);
+    assert.equal(
+      out,
+      "2026년은 정리했고 2027년에 움직여. 2026년으로 끝이야. 2025년 일은 잊어. 2026년 5월, 2027년 3월. 「올해 이직해도 될까?」",
+    );
+  });
+
+  it("이미 연도가 붙은 표현은 중복 없이 한 번만 남긴다", () => {
+    const asOf = "2026-11-18T12:00:00+09:00";
+    assert.equal(replaceRelativeYears("올해(2026년)는 길었고 내년 2027년은 달라.", asOf), "2026년은 길었고 2027년은 달라.");
   });
 });

@@ -14,6 +14,7 @@ import {
 import { stripDisallowedMarkers } from "./section-split";
 import { nameWithAYa } from "../saju/name";
 import { SECTION_ORDER, sectionTitle } from "../saju/preview";
+import { adjustParticle, ALTERNATING_PARTICLES } from "../ko-particle";
 import { getReportYears } from "../years";
 import {
   GAEWOON_BY_ELEMENT,
@@ -41,51 +42,37 @@ function seoulYearOf(asOfDate: Date): number {
  */
 export function fixBrokenYearParticles(markdown: string): string {
   const quoted: string[] = [];
-  let text = markdown.replace(/「[^」\n]*」/g, (m) => {
+  const text = markdown.replace(/「[^」\n]*」/g, (m) => {
     const idx = quoted.push(m) - 1;
     return `\u0000QUOTE_${idx}\u0000`;
   });
-
-  text = text
-    .replace(/(\d{4}년)는(?=[ \t.,!?…\n]|$)/g, "$1은")
-    .replace(/(\d{4}년)가(?=[ \t.,!?…\n]|$)/g, "$1이")
-    .replace(/(\d{4}년)를(?=[ \t.,!?…\n]|$)/g, "$1을")
-    .replace(/(\d{4}년)와(?=[ \t.,!?…\n]|$)/g, "$1과")
-    .replace(/(\d{4}년)로(부터|서|써)?(?=[ \t.,!?…\n]|$)/g, "$1으로$2");
-
-  return text.replace(/\u0000QUOTE_(\d+)\u0000/g, (_, i) => quoted[Number(i)] ?? "");
-}
-
-function replaceRelativeWordWithParticle(
-  text: string,
-  word: string,
-  yearNum: number,
-): string {
-  const y = `${yearNum}년`;
-  // 조사 변환: 는→은, 가→이, 를→을, 와→과, 로→으로
-  let out = text
-    .replace(new RegExp(`${word}는(?=[ \\t.,!?…\\n]|$)`, "g"), `${y}은`)
-    .replace(new RegExp(`${word}가(?=[ \\t.,!?…\\n]|$)`, "g"), `${y}이`)
-    .replace(new RegExp(`${word}를(?=[ \\t.,!?…\\n]|$)`, "g"), `${y}을`)
-    .replace(new RegExp(`${word}와(?=[ \\t.,!?…\\n]|$)`, "g"), `${y}과`)
-    .replace(new RegExp(`${word}로(부터|서|써)?(?=[ \\t.,!?…\\n]|$)`, "g"), `${y}으로$1`);
-  // 그대로 유지하는 조사: 의·도·만·부터·까지·에·에서·에는·에도·엔
-  out = out.replace(
-    new RegExp(`${word}(의|도|만|부터|까지|에서|에는|에도|에|엔)(?=[ \\t.,!?…\\n]|$)`, "g"),
-    `${y}$1`,
+  const alt = ALTERNATING_PARTICLES.join("|");
+  // "2026년는"·"2026년가"처럼 받침과 안 맞는 조사만 고친다 (뒤가 단어 경계일 때)
+  const fixed = text.replace(
+    new RegExp(`(\\d{4}년)(${alt})(?![가-힣])`, "g"),
+    (_m, y: string, particle: string) => y + adjustParticle(y, particle),
   );
-  // 연도 뒤 이미 받침 조사가 붙은 경우 (예: 내년은, 내년이, 내년을, 내년과, 내년으로)
-  out = out.replace(
-    new RegExp(`${word}(은|이|을|과|으로)(?=[ \\t.,!?…\\n]|$)`, "g"),
-    `${y}$1`,
-  );
-  return out;
+  return fixed.replace(/\u0000QUOTE_(\d+)\u0000/g, (_, i) => quoted[Number(i)] ?? "");
 }
 
 /**
- * 결제일(asOf) 기준 조사 붙은 상대 연도("올해는"/"내년을"/"작년부터" 등)만 실제 연도로 치환한다 (AI 없이 코드 처리).
- * - 조사 없는 단독 "올해/내년/작년"은 치환하지 않고 남겨 교정 대상으로 넘긴다.
- * - "올해(2026년)", "내년 2027년"처럼 이미 연도가 붙어 있으면 중복 없이 한 번만 남기고 조사를 맞춘다.
+ * "올해/내년/작년"을 연도로 바꾸고 조사를 받침에 맞춘다 (조사 없는 단독 표현도 바꾼다).
+ * 예: 올해는 → 2026년은, 내년에 → 2027년에, 올해로 → 2026년으로, 작년 → 2025년
+ */
+function replaceRelativeWord(text: string, word: string, yearNum: number): string {
+  const y = `${yearNum}년`;
+  const alt = ALTERNATING_PARTICLES.join("|");
+  // 받침에 따라 바뀌는 조사는 단어 경계(뒤에 한글이 이어지지 않음)일 때만 조사로 본다. 그 밖의 말은 그대로 둔다.
+  const re = new RegExp(`${word}(?:(${alt})(?![가-힣]))?`, "g");
+  return text.replace(re, (_m, particle: string | undefined) =>
+    particle ? y + adjustParticle(y, particle) : y,
+  );
+}
+
+/**
+ * 결제일(asOf) 기준 "올해/내년/작년"을 실제 연도로 치환한다 (AI 없이 코드 처리).
+ * - 조사는 조사 함수(ko-particle)로 받침에 맞춘다. 조사 없는 단독 표현도 연도로 바꾼다.
+ * - "올해(2026년)", "내년 2027년"처럼 이미 연도가 붙어 있으면 중복 없이 한 번만 남긴다.
  * - 사용자 질문 인용부호 「...」 안의 원문은 보존한다.
  */
 export function replaceRelativeYears(markdown: string, asOfIso: string): string {
@@ -106,26 +93,19 @@ export function replaceRelativeYears(markdown: string, asOfIso: string): string 
   });
 
   // 이미 연도가 붙어 있는 경우 중복 방지 ("올해(2026년)" / "올해 2026년" → "2026년")
-  text = text.replace(
-    new RegExp(`올해\\s*(?:\\(\\s*${thisYear}년\\s*\\)|${thisYear}년)`, "g"),
-    `${thisYear}년`,
-  );
-  text = text.replace(
-    new RegExp(`내년\\s*(?:\\(\\s*${nextYear}년\\s*\\)|${nextYear}년)`, "g"),
-    `${nextYear}년`,
-  );
-  text = text.replace(
-    new RegExp(`작년\\s*(?:\\(\\s*${lastYear}년\\s*\\)|${lastYear}년)`, "g"),
-    `${lastYear}년`,
-  );
-  text = text.replace(/올해\s*\(\s*(\d{4}년)\s*\)/g, "$1");
-  text = text.replace(/내년\s*\(\s*(\d{4}년)\s*\)/g, "$1");
-  text = text.replace(/작년\s*\(\s*(\d{4}년)\s*\)/g, "$1");
+  const pairs: [string, number][] = [
+    ["올해", thisYear],
+    ["내년", nextYear],
+    ["작년", lastYear],
+  ];
+  for (const [word, y] of pairs) {
+    text = text.replace(new RegExp(`${word}\\s*(?:\\(\\s*${y}년\\s*\\)|${y}년)`, "g"), `${y}년`);
+    text = text.replace(new RegExp(`${word}\\s*\\(\\s*(\\d{4}년)\\s*\\)`, "g"), "$1");
+  }
 
-  // 조사 붙은 올해/내년/작년만 치환 (단독 올해/내년/작년은 교정 대상으로 남김)
-  text = replaceRelativeWordWithParticle(text, "내년", nextYear);
-  text = replaceRelativeWordWithParticle(text, "올해", thisYear);
-  text = replaceRelativeWordWithParticle(text, "작년", lastYear);
+  text = replaceRelativeWord(text, "내년", nextYear);
+  text = replaceRelativeWord(text, "올해", thisYear);
+  text = replaceRelativeWord(text, "작년", lastYear);
 
   text = text.replace(/\u0000QUOTE_(\d+)\u0000/g, (_, i) => quoted[Number(i)] ?? "");
   return fixBrokenYearParticles(text);

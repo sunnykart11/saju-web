@@ -697,11 +697,15 @@ function checkReference(L: Loaded, secs: Record<string, string>) {
         for (const m of body.matchAll(re)) add("N", "존댓말", sid, ln.no, body, `"${m[0]}"`);
       }
       if (/미리보기/.test(body)) add("N", "미리보기 언급", sid, ln.no, body);
+      if (sid === "daewoon" && /결정하지|이직|퇴사|옮기지|옮겨/.test(body)) add("N", "대운 장 결정 조언", sid, ln.no, body, "이직·결정 조언은 질문 답 장 담당");
       if (sid !== "gaewoon") for (const w of gwWords) if (body.includes(w) && /색|쪽|방향|곁에|입|두면/.test(body)) add("N", "개운 목록 분산", sid, ln.no, body, `"${w}"`);
       const rep = /(\S{2,})\s+\1(?=[\s.,!?])/.exec(body);
       if (rep) add("N", "단어 반복", sid, ln.no, body, `"${rep[1]}"`);
     }
-    for (const i of inspectQuestionTimingOveruse(md, L.core.questionTiming)) add("N", "질문 시기 남발", sid, i.line, i.match);
+    // 질문 시기를 말할 책임이 있는 장(복기·신년운, 질문 답, 편지)은 제외. 대운 장은 날짜 1~2번 + 이직·결정 조언 금지를 이 검사로 확인한다
+    if (!["threeYears", "answer", "futureLetters"].includes(sid)) {
+      for (const i of inspectQuestionTimingOveruse(md, L.core.questionTiming)) add("N", "질문 시기 남발", sid, i.line, i.match);
+    }
   }
 }
 
