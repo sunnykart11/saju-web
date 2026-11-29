@@ -32,7 +32,7 @@ describe("section outlines · 글자 목표 · thinking", () => {
         assert.doesNotMatch(it.heading, /본문|직답·근거|약\s*\d+\s*자|~\d+자/);
       }
     }
-    assert.ok(sum >= 37_000 && sum <= 39_000, String(sum));
+    assert.ok(sum >= 31_000 && sum <= 33_500, String(sum));
   });
 
   it("max_tokens는 브리프 값(목표 토큰의 약 1.35배 안전선) · 이어쓰기 800", () => {

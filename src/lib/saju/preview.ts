@@ -330,10 +330,9 @@ export const SECTION_TITLES: Record<string, string> = {
   gaewoon: "개운법",
   answer: "아씨에게 물은 한 가지",
   futureLetters: "{main}년 12월 31일의 나에게서 온 두 통의 편지",
-  letter: "혜안아씨의 마지막 말",
 };
 
-/** PRD 4장 표 순서(0~13) */
+/** PRD 4장 표 순서(0~12) */
 export const SECTION_ORDER = [
   "intro",
   "myeongsik",
@@ -348,7 +347,6 @@ export const SECTION_ORDER = [
   "gaewoon",
   "answer",
   "futureLetters",
-  "letter",
 ] as const;
 
 export function sectionTitle(id: string, mainYear: number): string {

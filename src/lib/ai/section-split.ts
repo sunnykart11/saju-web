@@ -3,6 +3,8 @@
  * 모델이 출력하는 고정 표식 <<<SAJU:{sectionId}>>> 로 자른다.
  */
 import { SECTION_ORDER, sectionTitle } from "../saju/preview";
+import { balanceAllowance, stripBalanceSentences } from "../report/balance";
+import { NO_EVIDENCE_SECTION_IDS } from "../report/briefs";
 import { ANY_SECTION_MARKER_RE, SECTION_MARKER_RE, sectionMarker } from "./section-markers";
 import { SECTION_JOBS, type SectionJob } from "./sections";
 
@@ -173,6 +175,79 @@ export function dedupeAcrossSections(
   return out;
 }
 
+/**
+ * 📜 근거 줄을 모두 지운다(줄 맨 앞 또는 줄 중간의 📜 이후). 근거 줄을 쓰지 않는 장의 안전장치.
+ */
+export function stripEvidenceLines(markdown: string): string {
+  const out: string[] = [];
+  for (const line of markdown.split("\n")) {
+    const i = line.indexOf("📜");
+    if (i < 0) {
+      out.push(line);
+      continue;
+    }
+    const before = line.slice(0, i).trimEnd();
+    if (before) out.push(before);
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n");
+}
+
+/**
+ * 잡 원문(표식 포함 가능)에서 근거 줄을 쓰지 않는 장(NO_EVIDENCE_SECTION_IDS)의 근거 줄만 지운다.
+ * 다중 장 잡은 <<<SAJU:id>>> 표식으로 구간을 나눠 해당 구간에서만 지운다.
+ */
+export function stripEvidenceForJob(markdown: string, sectionIds: readonly string[]): string {
+  if (sectionIds.every((id) => !NO_EVIDENCE_SECTION_IDS.has(id))) return markdown;
+  if (sectionIds.length === 1) return stripEvidenceLines(markdown);
+  const out: string[] = [];
+  let current: string | null = null;
+  let buf: string[] = [];
+  const flush = () => {
+    const text = buf.join("\n");
+    out.push(current && NO_EVIDENCE_SECTION_IDS.has(current) ? stripEvidenceLines(text) : text);
+    buf = [];
+  };
+  for (const line of markdown.split("\n")) {
+    const m = /^\s*<<<\s*SAJU\s*:([^>\n]+)>>>\s*$/.exec(line);
+    if (m && sectionIds.includes(m[1].trim())) {
+      flush();
+      current = m[1].trim();
+    }
+    buf.push(line);
+  }
+  flush();
+  return out.join("\n");
+}
+
+/**
+ * 잡 원문에서 오행 균형 설명 문장을 목차 id별 허용 수(사주명식풀이 제한 없음, 개운법 1, 나머지 0)만 남기고 지운다.
+ * 다중 장 잡은 <<<SAJU:id>>> 표식으로 구간을 나눈다.
+ */
+export function stripBalanceForJob(markdown: string, sectionIds: readonly string[]): string {
+  const apply = (id: string | null, text: string): string => {
+    const allow = balanceAllowance(id ?? sectionIds[0]);
+    return allow === null ? text : stripBalanceSentences(text, allow).markdown;
+  };
+  if (sectionIds.length === 1) return apply(sectionIds[0], markdown);
+  const out: string[] = [];
+  let current: string | null = null;
+  let buf: string[] = [];
+  const flush = () => {
+    out.push(apply(current, buf.join("\n")));
+    buf = [];
+  };
+  for (const line of markdown.split("\n")) {
+    const m = /^\s*<<<\s*SAJU\s*:([^>\n]+)>>>\s*$/.exec(line);
+    if (m && sectionIds.includes(m[1].trim())) {
+      flush();
+      current = m[1].trim();
+    }
+    buf.push(line);
+  }
+  flush();
+  return out.join("\n");
+}
+
 /** report API용: 저장 키 마크다운 → 목차 id별 본문 */
 export function assembleTocSections(
   stored: Record<string, string | undefined>,
@@ -184,7 +259,9 @@ export function assembleTocSections(
     if (!md) continue;
     const parts = splitJobMarkdown(job, md, mainYear);
     for (const id of job.sectionIds) {
-      const body = parts[id]?.trim() ?? "";
+      let body = parts[id]?.trim() ?? "";
+      // 안전장치: 근거 줄을 쓰지 않는 장은 저장본에 있어도 화면·메일에서 지운다
+      if (body && NO_EVIDENCE_SECTION_IDS.has(id)) body = stripEvidenceLines(body).trim();
       if (!body) continue;
       const title = sectionTitle(id, mainYear);
       if (/^\s*##\s+/.test(body)) sections[id] = body;

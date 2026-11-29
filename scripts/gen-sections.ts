@@ -13,6 +13,7 @@ import { estimateUsd } from "../src/lib/ai/pricing";
 import { generateCore, generateSection } from "../src/lib/ai/generate";
 import { SECTION_JOBS, sectionStorageKey } from "../src/lib/ai/sections";
 import type { CoreInsight } from "../src/lib/ai/types";
+import type { ChartFacts } from "../src/lib/saju/compute";
 import { getIljuProfile } from "../src/lib/saju/ilju";
 import { sanitizeCoreMonthConflicts } from "../src/lib/saju/month-scores";
 import { buildPreview } from "../src/lib/saju/preview";
@@ -56,24 +57,35 @@ async function main() {
   if (!prefix || !jobsArg || !(budget > 0) || !outArg) {
     throw new Error("사용법: <orderId 앞자리> <jobIds|all> <예산USD> <출력.json> [--core]");
   }
-  const store = await import("../src/lib/store");
-  const redis = store.getRedis();
-  const key = ((await redis.keys(`order:${prefix}*`)) as string[]).find((k) => /^order:[^:]+$/.test(k));
-  if (!key) throw new Error("주문 없음");
-  const orderId = key.slice("order:".length);
-  const report = await store.getReport(orderId, SECTION_JOBS.map(sectionStorageKey));
-  if (!report?.chart || !report.core) throw new Error("report 비어 있음");
-  const chart = report.chart;
-  const ilju = getIljuProfile(chart.ilju);
+  let orderId = prefix;
+  let report: { chart: ChartFacts; core: CoreInsight };
   let previewText = "";
   let input: Record<string, unknown> | null = null;
-  try {
-    const job = await store.getJob(orderId);
-    previewText = job?.previewText ?? "";
-    input = job ? (job.input as unknown as Record<string, unknown>) : null;
-  } catch {
-    /* 입력 만료 */
+  if (prefix === "golden") {
+    // 주문이 Redis에서 만료됐을 때: golden 파일의 같은 사주(chart·core·input)를 쓴다
+    const g = JSON.parse(fs.readFileSync(path.join(ROOT, "tests/fixtures/report-golden.json"), "utf8"));
+    orderId = "golden";
+    report = { chart: g.chart, core: g.core };
+    input = g.input ?? null;
+  } else {
+    const store = await import("../src/lib/store");
+    const redis = store.getRedis();
+    const key = ((await redis.keys(`order:${prefix}*`)) as string[]).find((k) => /^order:[^:]+$/.test(k));
+    if (!key) throw new Error("주문 없음");
+    orderId = key.slice("order:".length);
+    const r = await store.getReport(orderId, SECTION_JOBS.map(sectionStorageKey));
+    if (!r?.chart || !r.core) throw new Error("report 비어 있음");
+    report = { chart: r.chart, core: r.core };
+    try {
+      const job = await store.getJob(orderId);
+      previewText = job?.previewText ?? "";
+      input = job ? (job.input as unknown as Record<string, unknown>) : null;
+    } catch {
+      /* 입력 만료 */
+    }
   }
+  const chart = report.chart;
+  const ilju = getIljuProfile(chart.ilju);
   if (!previewText) previewText = buildPreview(chart, ilju).previewText;
 
   const allCalls: Call[] = [];
@@ -105,7 +117,7 @@ async function main() {
       JSON.stringify(
         {
           meta: {
-            source: `order:${orderId.slice(0, 8)}`,
+            source: orderId === "golden" ? "golden(사주)" : `order:${orderId.slice(0, 8)}`,
             partial: ids.length < SECTION_JOBS.length,
             createdAt: new Date().toISOString(),
             spentUsd: spent,

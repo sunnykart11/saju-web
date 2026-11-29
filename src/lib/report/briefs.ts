@@ -25,32 +25,51 @@ export type SectionBrief = {
   codeBlocks: string[];
 };
 
+/** 📜 근거 줄을 쓰지 않는 장(목차 id). 코드가 조립 단계에서도 지운다. 명식·대운·복기·신년운·개운법·첫마디·질문 답은 유지. */
+export const NO_EVIDENCE_SECTION_IDS: ReadonlySet<string> = new Set([
+  "money",
+  "career",
+  "love",
+  "marriage",
+  "health",
+  "people",
+]);
+
+/** 장 전체가 근거 줄 없는 잡(단일 장 잡) */
+export const NO_EVIDENCE_JOB_IDS: ReadonlySet<string> = new Set(["money", "career", "love", "marriage", "health"]);
+
+/** 오행 균형 설명("쇠·불 기운이 많고 물이 없다")과 약점 설명을 전담하는 장 */
+export const BALANCE_OWNER_SECTION_ID = "myeongsik";
+/** 오행 균형을 이유로 딱 한 문장만 허용하는 장 */
+export const BALANCE_ONE_SENTENCE_SECTION_ID = "gaewoon";
+
 const COMMON_OTHER = [
   "명식 전체 해설(오행 개수·일주 성격 개요)은 '사주명식풀이'",
   "연도별 큰 흐름과 열두 달 나열은 '복기·신년운'",
   "대운 구간 해설은 '평생 대운 흐름'",
   "개운 색·방향·숫자·계절 목록은 '개운법'",
+  "오행 균형·부족한 기운 설명과 타고난 약점 설명은 '사주명식풀이'",
 ];
 
 export const SECTION_BRIEFS: Record<string, SectionBrief> = {
   intro_letter: {
     jobId: "intro_letter",
-    targetChars: 3000,
-    promptChars: 3600,
-    maxTokens: 4800,
-    topics: ["첫인상과 핵심 키워드 3개", "마지막 당부(편지)"],
+    targetChars: 1800,
+    promptChars: 2100,
+    maxTokens: 2700,
+    topics: ["첫인상과 핵심 키워드 3개", "두 해의 큰 그림과 마무리 당부"],
     allowedFacts: ["oneLine", "keywords", "questionTiming", "concern", "추천 달·조심할 달"],
     questionTimingDates: true,
-    otherChapterTopics: ["월별 상세는 '복기·신년운'", "개운 목록은 '개운법'"],
+    otherChapterTopics: ["월별 상세는 '복기·신년운'", "개운 목록은 '개운법'", "오행 균형·약점 설명은 '사주명식풀이'"],
     phraseOwner: ["첫 문장 hook"],
     codeBlocks: [],
   },
   myeongsik: {
     jobId: "myeongsik",
-    targetChars: 4600,
-    promptChars: 5500,
-    maxTokens: 6700,
-    topics: ["중심 글자와 타고난 성격", "기운의 균형", "겉과 속", "강점", "약점과 주의", "앞으로의 과제"],
+    targetChars: 4500,
+    promptChars: 5300,
+    maxTokens: 6600,
+    topics: ["중심 글자와 타고난 성격", "기운의 균형(오행 많고 적음 설명은 이 장 전담)", "겉과 속", "강점", "약점과 주의(약점 설명은 이 장 전담)", "앞으로의 과제"],
     allowedFacts: ["pillars", "elementCount", "usefulElementReason(쉬운 말)", "birthSeason"],
     questionTimingDates: false,
     otherChapterTopics: ["대운 구간은 '평생 대운 흐름'", "월별·연도별 흐름은 '복기·신년운'", "개운 목록은 '개운법'"],
@@ -59,9 +78,9 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
   },
   daewoon: {
     jobId: "daewoon",
-    targetChars: 3800,
-    promptChars: 4000,
-    maxTokens: 5000,
+    targetChars: 3400,
+    promptChars: 3600,
+    maxTokens: 4500,
     topics: ["평생 흐름 지도", "지금 지나는 구간", "지나온 전환점", "앞으로의 흐름", "지금 할 일"],
     allowedFacts: ["daewoon", "currentDaewoonIndex", "nextDaewoonDate", "nextUsefulElementDaewoon"],
     questionTimingDates: false,
@@ -71,9 +90,9 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
   },
   threeYears: {
     jobId: "threeYears",
-    targetChars: 5000,
-    promptChars: 5000,
-    maxTokens: 6500,
+    targetChars: 4400,
+    promptChars: 4400,
+    maxTokens: 5800,
     topics: ["복기 한 해", "복기에서 특히 무거운 달", "신년 한 해", "신년 열두 달", "두 해 한눈에"],
     allowedFacts: ["yearly", "monthly", "yearRoles", "months(달 이름·별점은 코드)", "questionTiming"],
     questionTimingDates: true,
@@ -83,9 +102,9 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
   },
   money: {
     jobId: "money",
-    targetChars: 3000,
-    promptChars: 3600,
-    maxTokens: 4500,
+    targetChars: 2300,
+    promptChars: 2650,
+    maxTokens: 3400,
     topics: ["돈 그릇과 새는 구멍", "기회와 강점", "주의할 점", "돈이 움직이는 시기", "지금 할 일"],
     allowedFacts: ["peakMoneyYm", "재물 달", "elementCount(한 번만)"],
     questionTimingDates: false,
@@ -95,9 +114,9 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
   },
   career: {
     jobId: "career",
-    targetChars: 3300,
-    promptChars: 3900,
-    maxTokens: 4800,
+    targetChars: 2500,
+    promptChars: 2900,
+    maxTokens: 3700,
     topics: ["일하는 스타일", "기회와 강점", "주의할 점", "이직·성취 시기", "지금 할 일"],
     allowedFacts: ["questionTiming", "추천 달·조심할 달", "concern"],
     questionTimingDates: true,
@@ -107,33 +126,39 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
   },
   love: {
     jobId: "love",
-    targetChars: 3100,
-    promptChars: 3700,
-    maxTokens: 4600,
-    topics: ["관계 패턴", "기회와 강점", "주의할 점", "인연이 움직이는 시기", "지금 할 일"],
+    targetChars: 2500,
+    promptChars: 2900,
+    maxTokens: 3700,
+    topics: ["끌리는 사람", "만나는 방식", "연애할 때의 패턴", "인연이 들어오는 시기", "지금 할 일"],
     allowedFacts: ["maritalStatus", "연애 태그 달", "age"],
     questionTimingDates: false,
-    otherChapterTopics: COMMON_OTHER,
+    otherChapterTopics: [
+      "배우자 상·결혼 시기·결혼 후 생활·가족·집과 살림은 '결혼·가정운'",
+      ...COMMON_OTHER,
+    ],
     phraseOwner: [],
     codeBlocks: [],
   },
   marriage: {
     jobId: "marriage",
-    targetChars: 3000,
-    promptChars: 3600,
-    maxTokens: 4500,
-    topics: ["가정을 꾸리는 방식", "기회와 강점", "주의할 점", "인연·가정 시기", "지금 할 일"],
+    targetChars: 2800,
+    promptChars: 3200,
+    maxTokens: 4000,
+    topics: ["배우자 상", "결혼 시기", "결혼 후 생활", "부모·자녀 등 가족 관계", "집과 살림", "지금 할 일"],
     allowedFacts: ["maritalStatus", "age", "birthTimeKnown"],
     questionTimingDates: false,
-    otherChapterTopics: [...COMMON_OTHER, "연애 패턴은 '연애운'"],
+    otherChapterTopics: [
+      "끌리는 사람·만나는 방식·연애할 때의 패턴·인연이 들어오는 시기는 '연애운'",
+      ...COMMON_OTHER,
+    ],
     phraseOwner: [],
     codeBlocks: [],
   },
   health: {
     jobId: "health",
-    targetChars: 3000,
-    promptChars: 3600,
-    maxTokens: 4500,
+    targetChars: 2100,
+    promptChars: 2450,
+    maxTokens: 3100,
     topics: ["컨디션 습관", "기회와 강점", "주의할 점", "조심할 시기", "지금 할 일"],
     allowedFacts: ["cautionYms(고객용 달 이름)", "elementCount(한 번만)"],
     questionTimingDates: false,
@@ -143,10 +168,10 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
   },
   people_gaewoon: {
     jobId: "people_gaewoon",
-    targetChars: 3450,
-    promptChars: 4000,
-    maxTokens: 4800,
-    topics: ["사람과 인연의 흐름", "시기와 할 일", "개운 습관", "일상에서 지키는 법"],
+    targetChars: 3000,
+    promptChars: 3300,
+    maxTokens: 4200,
+    topics: ["사람과 인연의 흐름", "시기와 할 일", "개운 습관(오행 부족 이유는 한 문장만)", "일상에서 지키는 법"],
     allowedFacts: ["gaewoon(표는 코드)", "usefulElement"],
     questionTimingDates: false,
     otherChapterTopics: ["명식 개요는 '사주명식풀이'", "월별 나열은 '복기·신년운'"],
@@ -155,9 +180,9 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
   },
   answer_futureLetters: {
     jobId: "answer_futureLetters",
-    targetChars: 3300,
-    promptChars: 3900,
-    maxTokens: 4800,
+    targetChars: 3000,
+    promptChars: 3500,
+    maxTokens: 4400,
     topics: ["질문에 대한 직답", "아씨 말대로 산 나의 편지", "그냥 흘러간 나의 편지"],
     allowedFacts: ["question", "questionTiming", "기회·조심할 달", "concern"],
     questionTimingDates: true,
@@ -188,6 +213,31 @@ export function formatBriefForPrompt(jobId: string): string {
     `써도 되는 사실: ${b.allowedFacts.join(", ")}`,
     `이 장에서 다시 풀지 않는 주제(다른 장 담당): ${b.otherChapterTopics.join(" / ")}. 장 이름은 최대 1번만 언급한다.`,
   ];
+  if (jobId === "myeongsik") {
+    lines.push(
+      "오행의 많고 적음(예: '쇠·불 기운이 많고 물이 없다')과 타고난 약점(예: 의견 차이를 대립으로 받아들임, 사과가 늦음)은 이 장이 전담한다. 다른 장이 다시 풀지 않으니 여기서 충분히 설명하라.",
+    );
+  } else if (jobId === "people_gaewoon") {
+    lines.push(
+      "오행의 많고 적음 설명과 타고난 약점 설명은 '사주명식풀이'가 전담한다. 인간관계 부분에서는 쓰지 말고, 개운법 부분에서만 부족한 기운을 채우는 이유를 딱 한 문장으로 쓸 수 있다. 약점은 다시 설명하지 말고 이 장 상황에 맞는 조언만 써라.",
+    );
+  } else {
+    lines.push(
+      "오행의 많고 적음(예: '쇠·불 기운이 많고 물이 없다')과 타고난 약점(예: 의견 차이를 대립으로 받아들임, 사과가 늦음)은 '사주명식풀이'가 전담한다. 이 장에서는 그런 문장을 아예 쓰지 말고, 이 장 상황에 맞는 조언만 써라.",
+    );
+  }
+  if (jobId === "love" || jobId === "marriage") {
+    lines.push(
+      jobId === "love"
+        ? "연애운은 끌리는 사람 · 만나는 방식 · 연애할 때의 패턴 · 인연이 들어오는 시기만 다룬다. 배우자 상·결혼 시기·결혼 후 생활·가족·집과 살림은 쓰지 마(결혼·가정운 담당). maritalStatus가 married면 연애 대신 부부 사이 설렘을 다시 키우는 방식으로 쓴다."
+        : "결혼·가정운은 배우자 상 · 결혼 시기 · 결혼 후 생활 · 부모·자녀 등 가족 관계 · 집과 살림만 다룬다. 끌리는 사람·만나는 방식·연애 패턴은 쓰지 마(연애운 담당). maritalStatus가 married면 배우자 상은 지금 배우자와 맞는 방식으로, 결혼 시기는 관계의 전환점으로 바꿔 쓴다.",
+    );
+  }
+  if (jobId === "people_gaewoon") {
+    lines.push("인간관계 부분에는 📜 근거 줄을 쓰지 마라(✅ 아씨의 한마디만). 개운법 부분의 근거 줄은 유지한다.");
+  } else if (NO_EVIDENCE_JOB_IDS.has(jobId)) {
+    lines.push("이 장에는 📜 근거 줄을 쓰지 마라. ✅ 아씨의 한마디만 단다.");
+  }
   if (b.codeBlocks.length) {
     lines.push(`코드가 장에 직접 붙이는 블록: ${b.codeBlocks.join(", ")}. 이 내용을 목록처럼 되풀이하지 말고 해설·의미만 써라.`);
   }

@@ -279,7 +279,11 @@ export function inspectDaewoonLabelAgeMismatches(
 const CAUTION_CUE_RE = /피해|피하|조심|주의|금지|보류/;
 const RECOMMEND_CUE_RE = /차선|추천|좋아|좋은\s*달|움직여|최적/;
 
-function extractMonthNumbersInSegment(seg: string): number[] {
+/** "3월의 긴장이 풀리며"처럼 지나간 부담을 가리키는 달 언급은 그 달을 추천하는 말이 아니다 */
+const PAST_STRAIN_REF_RE = /\d{1,2}\s*월의\s*(?:긴장|부담|여파|무게|피로|압박|갈등|후유증|불안|충돌|여운)/g;
+
+function extractMonthNumbersInSegment(seg0: string): number[] {
+  const seg = seg0.replace(PAST_STRAIN_REF_RE, "");
   const out = new Set<number>();
   for (const m of seg.matchAll(/(\d{1,2})\s*~\s*(\d{1,2})\s*월/g)) {
     const a = Number(m[1]);
@@ -374,3 +378,4 @@ export function inspectReportMonthConflicts(
   return conflicts;
 }
 
+export { isBalanceSentence } from "./balance";

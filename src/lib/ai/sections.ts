@@ -40,7 +40,7 @@ function jobFrom(
 }
 
 export const SECTION_JOBS: readonly SectionJob[] = [
-  jobFrom("intro_letter", ["intro", "letter"], "첫마디 + 마지막 말"),
+  jobFrom("intro_letter", ["intro"], "첫마디"),
   jobFrom("myeongsik", ["myeongsik"], "사주명식풀이"),
   jobFrom("daewoon", ["daewoon"], "평생 대운 흐름"),
   jobFrom("threeYears", ["threeYears"], "복기·신년운"),

@@ -388,3 +388,25 @@ messages[0]   : [블록1] 사주 데이터 + 핵심 결론(장 무관 단일본)
 
 **E2에서 한 것**: `stripCautionMonthsFromTiming` 삭제(미사용). 대운·개운·추천/주의 달 충돌 검사 6개를 `postprocess.ts`에서 `src/lib/report/audit-checks.ts`로 옮기고 런타임 호출 제거.
 **E2에서 하지 않은 것(이유)**: `normalizeMonthLabels`·`rewriteEvidenceTenGods`·`normalizeElementHanja`·`splitInlineEvidence`·`stripInternalNames`는 열두 달 밖의 장에서 AI가 여전히 만드는 문제를 막고 있다(G에서 "재물 달"·"일간" 실제 발생). 이 변환을 끄고도 감사 0이 되는지 확인하려면 모델 원문이 필요해, 근거 없이 지우지 않았다. `inspectCrossSectionOveruse`·`inspectQuestionTimingOveruse`·`limitNameVocative`는 참고 항목이 아직 0에 가깝지 않아 유지. `evidenceHasCorrectableIssue`는 `isAcceptableRewrite`가 쓰고 있어 유지. SYSTEM 프롬프트 규칙 축소는 AI 재생성 검증이 필요해 보류.
+
+## 16. H단계(5차 개편) 결과 (2026-11-29)
+
+**한 일**: 오행 균형·약점 설명은 사주명식풀이 전담(개운법은 한 문장), 재물·직업·연애·결혼·건강·인간관계의 📜 근거 줄 삭제(브리프 금지 + 조립 안전장치), 연애운/결혼·가정운 주제 분리, 상대 연도 치환의 같은 연도 겹침 방지, '혜안아씨의 마지막 말' 장 삭제(13목차, 편지로 끝남), 분량 약 32,300자로 하향, 감사에 항목 추가(오행 균형 설명 중복, 같은 연도 연속, 근거 줄 금지 장, 약점 재설명 의심(참고)), `--proofread` 옵션.
+
+**실제 생성**: core(Haiku) 1 + Sonnet 11 + 교정 Haiku 5, 합계 $0.6156(공식 단가, 상한 $0.7). 재시도 0.
+생성 직후 치명 6건 → 코드 보정(오탐 3: 한 문장 안 여러 나이·'편인데'·'3월의 긴장', 코드 보정 3: '점수를 깎' 치환·같은 문장 장 안 중복 제거·균형 설명 문장 제거) 후 후처리만 다시 적용해 치명 0, 참고 10. 새 golden로 저장.
+
+| 장 | 목표 | 실측 |
+| --- | ---: | ---: |
+| intro(첫마디) | 1,800 | 1,519 |
+| myeongsik | 4,500 | 4,395 |
+| daewoon | 3,400 | 2,982 |
+| threeYears | 4,400 | 3,878 |
+| money | 2,300 | 1,832 |
+| career | 2,500 | 2,000 |
+| love | 2,500 | 2,520 |
+| marriage | 2,800 | 3,035 |
+| health | 2,100 | 2,096 |
+| people + gaewoon | 3,000 | 2,799 |
+| answer + futureLetters | 3,000 | 3,427 |
+| **합계** | **32,300** | **30,483** |

@@ -130,10 +130,10 @@ describe("report pipeline constants", () => {
     }
   });
 
-  it("장별 글자 목표·max_tokens는 브리프 값이고, 합계는 약 38,000자", () => {
+  it("장별 글자 목표·max_tokens는 브리프 값이고, 합계는 약 32,000자", () => {
     let sum = 0;
     for (const job of SECTION_JOBS) {
-      assert.ok(job.outline.items.length >= 3);
+      assert.ok(job.outline.items.length >= 2);
       const brief = getBrief(job.jobId);
       assert.equal(job.targetChars, brief.targetChars);
       assert.equal(job.maxTokens, brief.maxTokens);
@@ -141,7 +141,7 @@ describe("report pipeline constants", () => {
       assert.ok(job.maxTokens >= brief.targetChars * 1.07 * 1.0, job.jobId);
       sum += job.targetChars;
     }
-    assert.ok(sum >= 37_000 && sum <= 39_000, String(sum));
+    assert.ok(sum >= 31_000 && sum <= 33_500, String(sum));
   });
 });
 

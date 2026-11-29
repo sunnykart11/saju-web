@@ -94,7 +94,7 @@ describe("report-golden fixture", () => {
         g.jobs.intro_letter.markdown,
         g.chart.yearRoles.main,
       );
-      const splitLen = (parts.intro ?? "").length + (parts.letter ?? "").length;
+      const splitLen = (parts.intro ?? "").length;
       assert.ok(
         splitLen > 0 || g.jobs.intro_letter.markdown.includes("##"),
         "intro_letter should split or have headings",

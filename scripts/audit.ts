@@ -29,6 +29,7 @@ import {
 } from "../src/lib/ai/postprocess";
 import {
   inspectDaewoonAgeMismatches,
+  isBalanceSentence,
   inspectDaewoonLabelAgeMismatches,
   inspectDaewoonMismatches,
   inspectGaewoonMismatches,
@@ -36,6 +37,12 @@ import {
   inspectSectionMonthConflicts,
 } from "../src/lib/report/audit-checks";
 import { assembleTocSections } from "../src/lib/ai/section-split";
+import { estimateUsd } from "../src/lib/ai/pricing";
+import {
+  BALANCE_ONE_SENTENCE_SECTION_ID,
+  BALANCE_OWNER_SECTION_ID,
+  NO_EVIDENCE_SECTION_IDS,
+} from "../src/lib/report/briefs";
 import { SECTION_JOBS, sectionStorageKey } from "../src/lib/ai/sections";
 import type { CoreInsight } from "../src/lib/ai/types";
 import type { ChartFacts } from "../src/lib/saju/compute";
@@ -416,12 +423,16 @@ function checkFacts(L: Loaded, secs: Record<string, string>) {
           if (byYear && byAge && byYear !== byAge && !/까지|~|끝|마지막|이전/.test(s)) add("F", "대운 나이·오행", sid, ln.no, s, `${y}년은 ${byYear.startAge}세 대운 시작인데 ${a}세와 같이 씀`);
         }
         // 나이 ↔ 오행
-        for (const a of ages.slice(0, 1)) {
+        // 한 문장에 나이가 여러 번 나오면("47세에 불과 흙, 57세에 물") 각 나이를 다음 나이 앞까지의 조각으로 따로 검사한다
+        const ageStarts = ageM.map((m) => ({ a: Number(m[1]), at: m.index ?? 0 }));
+        for (let ai = 0; ai < Math.min(ageStarts.length, ages.length); ai++) {
+          const a = ageStarts[ai].a;
+          const seg = s.slice(ageStarts[ai].at, ageStarts[ai + 1]?.at ?? s.length);
           const d = dw.find((x) => x.startAge === a);
           if (!d || !/(?:대운|구간|기운)/.test(s)) continue;
           const els = new Set<string>([STEM_EL[stemIdx(d.stem)], BRANCH_EL[branchIdx(d.branch)]]);
-          const mentioned = Object.entries(EL_WORDS).filter(([, ws]) => ws.some((w) => new RegExp(`${w}\\s*기운|${w}(?:이|가)\\s*들어|${w}의\\s*기운`).test(s))).map(([el]) => el);
-          if (mentioned.length > 0 && !/않|없|안\s|못/.test(s) && !mentioned.some((el) => els.has(el))) {
+          const mentioned = Object.entries(EL_WORDS).filter(([, ws]) => ws.some((w) => new RegExp(`${w}\\s*기운|${w}(?:이|가)\\s*들어|${w}의\\s*기운`).test(seg))).map(([el]) => el);
+          if (mentioned.length > 0 && !/않|없|안\s|못/.test(seg) && !mentioned.some((el) => els.has(el))) {
             add("F", "대운 나이·오행", sid, ln.no, s, `${a}세 대운은 ${d.stem}${d.branch}(${[...els].join("·")}) — 문장의 오행 ${mentioned.join("·")}`);
           }
         }
@@ -526,9 +537,11 @@ function checkParticles(L: Loaded, secs: Record<string, string>) {
   const bad: [RegExp, string][] = [
     [/\((?:이|가|을|를|은|는|과|와|으로|로)\)|(?:이|가|을|를|은|는|과|와)\((?:이|가|을|를|은|는|과|와)\)/g, "괄호 병기 조사"],
     [/([가-힣])(은는|는은|을를|를을)(?=[\s.,!?])/g, "겹친 조사"],
-    [/(\d{4}년)\s*\1/g, "연도 중복"],
     [/(올해|내년|작년)\s*\(\s*\d{4}년\s*\)/g, "상대연도+연도 병기"],
+    [/(올해|내년|작년)(?:인|이라는|이란)?\s*\d{4}년/g, "상대연도+연도 병기"],
   ];
+  // "2027년인 2027년", "2026년(2026년)", "2027년 2027년"처럼 같은 연도가 바로 이어지는 비문
+  const sameYearRun = /(\d{4})년(?:은|는|이|가|의|인|이란|이라는|이라고)?\s*\(?\s*\1년/g;
   // 단위 뒤 조사 (받침 규칙)
   const unitRules: { unit: string; wrong: string[] }[] = [
     { unit: "년", wrong: ["는", "가", "를", "와", "로"] },
@@ -544,6 +557,10 @@ function checkParticles(L: Loaded, secs: Record<string, string>) {
       for (const [re, why] of bad) {
         re.lastIndex = 0;
         for (const m of text.matchAll(re)) add("F", "깨진 조사", sid, ln.no, text.slice(Math.max(0, (m.index ?? 0) - 12), (m.index ?? 0) + m[0].length + 8), why);
+      }
+      sameYearRun.lastIndex = 0;
+      for (const m of text.matchAll(sameYearRun)) {
+        add("F", "같은 연도 연속", sid, ln.no, text.slice(Math.max(0, (m.index ?? 0) - 12), (m.index ?? 0) + m[0].length + 8), `"${m[0]}"`);
       }
       for (const r of unitRules) {
         const re = new RegExp(`(?<![가-힣])(\\d{1,4})${r.unit}(${r.wrong.join("|")})(?=[\\s.,!?…)」"'’”]|$)`, "g");
@@ -594,6 +611,26 @@ function checkForbidden(L: Loaded, secs: Record<string, string>) {
         for (const m of body.matchAll(re)) add("F", "금지 용어", sid, ln.no, body, `점수·별점 "${m[0]}"`);
       }
       if (/[★⭐]/.test(ln.raw) && !/·\s*[★☆]+/.test(ln.raw)) add("F", "금지 용어", sid, ln.no, ln.raw, "본문에 별 기호(코드가 만든 제목·목록 제외)");
+    }
+  }
+}
+
+function checkOwnership(secs: Record<string, string>) {
+  for (const [sid, md] of Object.entries(secs)) {
+    // 근거 줄을 쓰지 않는 장에 📜 줄이 남아 있으면 안 된다(조립 단계가 지우므로 보통 0건)
+    if (NO_EVIDENCE_SECTION_IDS.has(sid)) {
+      for (const ln of toLines(md)) if (ln.evidence) add("F", "근거 줄 금지 장", sid, ln.no, ln.raw);
+    }
+    if (sid === BALANCE_OWNER_SECTION_ID) continue;
+    const hits: { no: number; s: string }[] = [];
+    for (const ln of toLines(md)) {
+      if (ln.isHeading || !ln.body.trim() || /^\s*-\s/.test(ln.body)) continue;
+      for (const sent of sentences(ln.body)) if (isBalanceSentence(sent)) hits.push({ no: ln.no, s: sent });
+    }
+    // 개운법은 이유 한 문장만 허용. 나머지 장은 0건이어야 한다
+    const allowed = sid === BALANCE_ONE_SENTENCE_SECTION_ID ? 1 : 0;
+    for (const h of hits.slice(allowed)) {
+      add("F", "오행 균형 설명 중복", sid, h.no, h.s, sid === BALANCE_ONE_SENTENCE_SECTION_ID ? "개운법은 한 문장만 허용" : "오행 균형 설명은 사주명식풀이 전담");
     }
   }
 }
@@ -675,6 +712,29 @@ function checkReference(L: Loaded, secs: Record<string, string>) {
         if (!reported.has(k)) {
           reported.add(k);
           add("N", "장 사이 근접 문장", `${pool[i].sid}/${pool[j].sid}`, 0, pool[j].s);
+        }
+      }
+    }
+  }
+  // 약점 재설명 의심: 사주명식풀이의 '약점과 주의' 문장과 비슷한 문장이 다른 장에 있으면 참고로 알린다
+  const myeong = secs[BALANCE_OWNER_SECTION_ID];
+  if (myeong) {
+    const weak: string[] = [];
+    let inWeak = false;
+    for (const ln of toLines(myeong)) {
+      if (ln.isHeading) {
+        inWeak = /약점/.test(ln.raw);
+        continue;
+      }
+      if (inWeak && !/^\s*[✅📜]/.test(ln.raw)) for (const s of sentences(ln.body)) if (s.replace(/\s/g, "").length >= 20) weak.push(s);
+    }
+    for (const [sid, md] of entries) {
+      if (sid === BALANCE_OWNER_SECTION_ID) continue;
+      for (const ln of toLines(md)) {
+        if (ln.isHeading || /^\s*[✅📜]/.test(ln.raw)) continue;
+        for (const s of sentences(ln.body)) {
+          if (s.replace(/\s/g, "").length < 20) continue;
+          if (weak.some((w) => sentenceSimilarity(w, s) >= 0.55)) add("N", "약점 재설명 의심", sid, ln.no, s, "사주명식풀이 '약점과 주의'와 비슷한 문장");
         }
       }
     }
@@ -769,10 +829,66 @@ function render(L: Loaded, secs: Record<string, string>): string {
   return out.join("\n");
 }
 
+/* ------------------------------------------------------------------ 비문 탐지 (선택, Haiku) */
+
+type ProofIssue = { section: string; sentence: string; reason: string };
+
+/**
+ * Haiku로 비문 의심 문장 목록만 만든다. 문장을 고치지 않고, 치명·참고 건수에도 넣지 않는다.
+ * 장당 1회(13회 안팎). 사주 내용은 로그에 남기지 않고 결과 파일(docs/audit/<id>.proofread.md)에만 쓴다.
+ */
+async function proofreadSections(secs: Record<string, string>): Promise<{ issues: ProofIssue[]; usd: number; calls: number }> {
+  loadEnvLocal();
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) throw new Error("ANTHROPIC_API_KEY가 없습니다(.env.local)");
+  const issues: ProofIssue[] = [];
+  let usd = 0;
+  let calls = 0;
+  const system =
+    "너는 한국어 교정자다. 주어진 글에서 비문(문법이 틀리거나 어색한 문장)만 찾아라. 조사 오류, 같은 말 겹침(예: '2027년인 2027년'), 주어·서술어 불일치, 끊긴 문장, 뜻이 통하지 않는 표현이 대상이다. 문체(반말), 내용의 옳고 그름, 맞춤법 취향은 지적하지 마. 고치지 말고 의심 문장 원문 그대로와 이유(15자 이내)만 JSON으로 답해라.";
+  for (const [sid, md] of Object.entries(secs)) {
+    const body = md
+      .split("\n")
+      .filter((l) => !/^\s*[📜]/.test(l))
+      .join("\n");
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify({
+        model: "claude-haiku-5-5",
+        max_tokens: 2000,
+        system,
+        messages: [{ role: "user", content: `아래 글에서 비문 의심 문장을 찾아 JSON {"issues":[{"sentence":"원문 그대로","reason":"이유"}]} 로만 답해라. 없으면 {"issues":[]}.\n\n${body}` }],
+      }),
+    });
+    calls += 1;
+    if (!res.ok) throw new Error(`proofread ${sid}: anthropic ${res.status}`);
+    const data = (await res.json()) as {
+      content?: { type: string; text?: string }[];
+      usage?: { input_tokens?: number; output_tokens?: number };
+    };
+    usd += estimateUsd({ model: "claude-haiku-5-5", inputTokens: data.usage?.input_tokens ?? 0, outputTokens: data.usage?.output_tokens ?? 0 });
+    const text = (data.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("");
+    const m = /\{[\s\S]*\}/.exec(text);
+    if (!m) continue;
+    try {
+      const parsed = JSON.parse(m[0]) as { issues?: { sentence?: string; reason?: string }[] };
+      for (const it of parsed.issues ?? []) {
+        if (it.sentence) issues.push({ section: sid, sentence: it.sentence.trim(), reason: (it.reason ?? "").trim() });
+      }
+    } catch {
+      /* 응답 형식 오류는 건너뜀 */
+    }
+  }
+  return { issues, usd, calls };
+}
+
 async function main() {
-  const arg = process.argv[2];
+  const flags = process.argv.slice(2).filter((a) => a.startsWith("--"));
+  const arg = process.argv.slice(2).find((a) => !a.startsWith("--"));
+  const proofread = flags.includes("--proofread");
   if (!arg) {
-    console.error("사용법: npm run audit -- <orderId|golden>");
+    console.error("사용법: npm run audit -- <orderId|golden> [--proofread]");
     process.exit(2);
   }
   const L = arg === "golden" ? loadGolden() : arg.startsWith("bundle:") ? loadBundle(arg.slice(7)) : await loadOrder(arg);
@@ -780,6 +896,7 @@ async function main() {
   checkFacts(L, secs);
   checkParticles(L, secs);
   checkForbidden(L, secs);
+  checkOwnership(secs);
   checkLeaks(secs, L.stored);
   checkDuplicates(secs);
   checkReference(L, secs);
@@ -791,6 +908,19 @@ async function main() {
   const F = findings.filter((f) => f.sev === "F").length;
   const N = findings.length - F;
   console.log(`audit ${L.id}: 치명 ${F}건 / 참고 ${N}건 → docs/audit/${L.id}.md`);
+  if (proofread) {
+    const r = await proofreadSections(secs);
+    const lines = [
+      `# 비문 의심 문장 — ${L.id} (Haiku, 수정 없음, 치명·참고 건수에 포함하지 않음)`,
+      "",
+      `- 호출 ${r.calls}회, 비용 약 $${r.usd.toFixed(4)}, 의심 ${r.issues.length}건`,
+      "",
+      ...r.issues.map((i) => `- \`${i.section}\` ${i.sentence} — _${i.reason}_`),
+      "",
+    ];
+    fs.writeFileSync(path.join(dir, `${L.id}.proofread.md`), lines.join("\n"), "utf8");
+    console.log(`proofread ${L.id}: 의심 ${r.issues.length}건, 호출 ${r.calls}회, $${r.usd.toFixed(4)} → docs/audit/${L.id}.proofread.md`);
+  }
   process.exit(F > 0 ? 1 : 0);
 }
 

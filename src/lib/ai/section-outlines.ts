@@ -1,9 +1,9 @@
 /**
  * 장별 고정 구조. 분량은 글자 수 기준.
- * 총 목표 약 38,000자는 report/briefs.ts의 장별 targetChars 합이다.
+ * 총 목표 약 32,000자는 report/briefs.ts의 장별 targetChars 합이다.
  * 소제목은 고객에게 보이는 자연어만. 글자 수·작업용 문구는 제목에 넣지 않는다.
  */
-import { getBrief } from "../report/briefs";
+import { getBrief, NO_EVIDENCE_JOB_IDS } from "../report/briefs";
 import { sectionMarker } from "./section-markers";
 
 export type OutlineItem = {
@@ -36,44 +36,63 @@ function sumMin(items: readonly OutlineItem[]): number {
 }
 
 /**
- * 분야 장 — 장 사이 반복(명식 개요·연도 흐름)은 '전체 흐름'에서 줄이고, 장 고유 해석은 유지.
- * 목표 글자 수·프롬프트 목표·max_tokens는 report/briefs.ts가 정한다.
+ * 소항목 글자 범위 = 비중(weight)에 따라 본문 글자 수(total)를 나눈 값의 0.85~1.1배. "한 줄로 보면"은 고정 범위.
+ * 장 고유 소항목은 그대로 두고 총량만 정한다(반복 설명이 줄어든 만큼 분량 목표를 낮췄다).
  */
-const FIELD_THEME_ITEMS: OutlineItem[] = [
-  { heading: "한 줄로 보면", minChars: 50, maxChars: 80 },
-  { heading: "전체 흐름", minChars: 400, maxChars: 550 },
-  { heading: "기회와 강점", minChars: 650, maxChars: 800 },
-  { heading: "주의할 점", minChars: 650, maxChars: 800 },
-  { heading: "움직이는 시기", minChars: 700, maxChars: 850 },
-  { heading: "지금 할 일", minChars: 300, maxChars: 420 },
-];
+type ItemSpec = [heading: string, weight: number, sectionId?: string];
+function scaled(total: number, spec: readonly ItemSpec[]): OutlineItem[] {
+  const weightSum = spec.filter(([h]) => h !== "한 줄로 보면").reduce((s, [, w]) => s + w, 0);
+  const round10 = (n: number) => Math.round(n / 10) * 10;
+  return spec.map(([heading, weight, sectionId]) => {
+    if (heading === "한 줄로 보면") {
+      return { heading, minChars: 50, maxChars: 90, ...(sectionId ? { sectionId } : {}) };
+    }
+    const share = (total * weight) / weightSum;
+    return {
+      heading,
+      minChars: round10(share * 0.85),
+      maxChars: round10(share * 1.1),
+      ...(sectionId ? { sectionId } : {}),
+    };
+  });
+}
 
-const INTRO_LETTER_ITEMS: OutlineItem[] = [
-  { sectionId: "intro", heading: "한 줄로 보면", minChars: 60, maxChars: 100 },
-  { sectionId: "intro", heading: "이야기", minChars: 1500, maxChars: 1850 },
-  { sectionId: "letter", heading: "한 줄로 보면", minChars: 60, maxChars: 100 },
-  { sectionId: "letter", heading: "이야기", minChars: 1100, maxChars: 1400 },
-];
+/** 재물·직업·건강 — 전체 흐름은 짧게(명식 개요·연도 흐름·오행 균형은 다른 장 담당) */
+function fieldItems(total: number): OutlineItem[] {
+  return scaled(total, [
+    ["한 줄로 보면", 0],
+    ["전체 흐름", 0.13],
+    ["기회와 강점", 0.25],
+    ["주의할 점", 0.25],
+    ["움직이는 시기", 0.25],
+    ["지금 할 일", 0.12],
+  ]);
+}
 
-const MYEONGSIK_ITEMS: OutlineItem[] = [
+const INTRO_ITEMS: OutlineItem[] = [
   { heading: "한 줄로 보면", minChars: 60, maxChars: 100 },
-  { heading: "너의 중심 글자", minChars: 900, maxChars: 1100 },
-  { heading: "기운의 균형", minChars: 750, maxChars: 950 },
-  { heading: "겉과 속", minChars: 750, maxChars: 950 },
-  { heading: "강점", minChars: 650, maxChars: 800 },
-  { heading: "약점과 주의", minChars: 650, maxChars: 800 },
-  { heading: "앞으로의 과제", minChars: 500, maxChars: 650 },
+  { heading: "이야기", minChars: 1400, maxChars: 1750 },
 ];
+
+const MYEONGSIK_ITEMS: OutlineItem[] = scaled(4400, [
+  ["한 줄로 보면", 0],
+  ["너의 중심 글자", 0.21],
+  ["기운의 균형", 0.18],
+  ["겉과 속", 0.18],
+  ["강점", 0.15],
+  ["약점과 주의", 0.17],
+  ["앞으로의 과제", 0.11],
+]);
 
 /** 대운 목록은 코드가 장 맨 앞에 붙인다. AI는 해설만 */
-const DAEWOON_ITEMS: OutlineItem[] = [
-  { heading: "한 줄로 보면", minChars: 60, maxChars: 100 },
-  { heading: "평생 흐름 지도", minChars: 600, maxChars: 800 },
-  { heading: "지금 지나는 구간", minChars: 800, maxChars: 1000 },
-  { heading: "지나온 전환점", minChars: 600, maxChars: 800 },
-  { heading: "앞으로의 흐름", minChars: 700, maxChars: 900 },
-  { heading: "지금 할 일", minChars: 300, maxChars: 400 },
-];
+const DAEWOON_ITEMS: OutlineItem[] = scaled(2800, [
+  ["한 줄로 보면", 0],
+  ["평생 흐름 지도", 0.2],
+  ["지금 지나는 구간", 0.3],
+  ["지나온 전환점", 0.18],
+  ["앞으로의 흐름", 0.22],
+  ["지금 할 일", 0.1],
+]);
 
 /**
  * 복기·신년운은 JSON으로 받는다(three-years.ts). 아래는 글자 범위 문서·분량 경고용.
@@ -81,36 +100,57 @@ const DAEWOON_ITEMS: OutlineItem[] = [
  */
 const THREE_YEARS_ITEMS: OutlineItem[] = [
   { heading: "한 줄로 보면", minChars: 60, maxChars: 100 },
-  { heading: "복기 한 해", minChars: 450, maxChars: 600 },
-  { heading: "복기에서 특히 무거운 달", minChars: 600, maxChars: 800 },
-  { heading: "신년 한 해", minChars: 450, maxChars: 600 },
-  { heading: "신년 열두 달", minChars: 2600, maxChars: 3100 },
-  { heading: "두 해 한눈에", minChars: 450, maxChars: 650 },
+  { heading: "복기 한 해", minChars: 350, maxChars: 500 },
+  { heading: "복기에서 특히 무거운 달", minChars: 400, maxChars: 550 },
+  { heading: "신년 한 해", minChars: 350, maxChars: 500 },
+  { heading: "신년 열두 달", minChars: 2400, maxChars: 2900 },
+  { heading: "두 해 한눈에", minChars: 300, maxChars: 450 },
 ];
+
+/** 연애운 — 끌리는 사람 · 만나는 방식 · 연애할 때의 패턴 · 인연이 들어오는 시기 */
+const LOVE_ITEMS: OutlineItem[] = scaled(2400, [
+  ["한 줄로 보면", 0],
+  ["끌리는 사람", 0.22],
+  ["만나는 방식", 0.22],
+  ["연애할 때의 패턴", 0.25],
+  ["인연이 들어오는 시기", 0.2],
+  ["지금 할 일", 0.11],
+]);
+
+/** 결혼·가정운 — 배우자 상 · 결혼 시기 · 결혼 후 생활 · 가족 관계 · 집과 살림 */
+const MARRIAGE_ITEMS: OutlineItem[] = scaled(2700, [
+  ["한 줄로 보면", 0],
+  ["배우자의 모습", 0.2],
+  ["결혼 시기", 0.17],
+  ["결혼 후 생활", 0.2],
+  ["가족 관계", 0.19],
+  ["집과 살림", 0.14],
+  ["지금 할 일", 0.1],
+]);
 
 const PEOPLE_GAEWOON_ITEMS: OutlineItem[] = [
   { sectionId: "people", heading: "한 줄로 보면", minChars: 50, maxChars: 80 },
-  { sectionId: "people", heading: "사람과 인연의 흐름", minChars: 1100, maxChars: 1400 },
-  { sectionId: "people", heading: "시기와 할 일", minChars: 500, maxChars: 650 },
+  { sectionId: "people", heading: "사람과 인연의 흐름", minChars: 950, maxChars: 1200 },
+  { sectionId: "people", heading: "시기와 할 일", minChars: 400, maxChars: 550 },
   { sectionId: "gaewoon", heading: "한 줄로 보면", minChars: 50, maxChars: 80 },
-  { sectionId: "gaewoon", heading: "색·방향·습관", minChars: 750, maxChars: 950 },
-  { sectionId: "gaewoon", heading: "일상에서 지키는 법", minChars: 350, maxChars: 450 },
+  { sectionId: "gaewoon", heading: "색·방향·습관", minChars: 650, maxChars: 850 },
+  { sectionId: "gaewoon", heading: "일상에서 지키는 법", minChars: 300, maxChars: 400 },
 ];
 
 const ANSWER_LETTERS_ITEMS: OutlineItem[] = [
-  { sectionId: "answer", heading: "질문에 대한 답", minChars: 1700, maxChars: 2100 },
-  { sectionId: "futureLetters", heading: "아씨 말대로 산 나", minChars: 700, maxChars: 850 },
-  { sectionId: "futureLetters", heading: "그냥 흘러간 나", minChars: 700, maxChars: 850 },
+  { sectionId: "answer", heading: "질문에 대한 답", minChars: 1500, maxChars: 1900 },
+  { sectionId: "futureLetters", heading: "아씨 말대로 산 나", minChars: 600, maxChars: 800 },
+  { sectionId: "futureLetters", heading: "그냥 흘러간 나", minChars: 600, maxChars: 800 },
 ];
 
 function outlineFrom(
   jobId: string,
   items: readonly OutlineItem[],
   splitSectionIds?: readonly string[],
+  /** 근거·한마디 줄(소제목 밖) 여유분. 근거 줄이 없는 장은 한마디만 */
+  evidencePad = 250,
 ): SectionOutline {
   const brief = getBrief(jobId);
-  // 근거·한마디 줄은 소제목 밖으로 쓰므로 여유분 포함
-  const evidencePad = 250;
   return {
     targetChars: brief.targetChars,
     promptChars: brief.promptChars,
@@ -122,23 +162,33 @@ function outlineFrom(
 }
 
 export const SECTION_OUTLINES: Record<string, SectionOutline> = {
-  intro_letter: outlineFrom("intro_letter", INTRO_LETTER_ITEMS, ["intro", "letter"]),
+  intro_letter: outlineFrom("intro_letter", INTRO_ITEMS),
   myeongsik: outlineFrom("myeongsik", MYEONGSIK_ITEMS),
   daewoon: outlineFrom("daewoon", DAEWOON_ITEMS),
   threeYears: outlineFrom("threeYears", THREE_YEARS_ITEMS),
-  money: outlineFrom("money", FIELD_THEME_ITEMS),
-  career: outlineFrom("career", FIELD_THEME_ITEMS),
-  love: outlineFrom("love", FIELD_THEME_ITEMS),
-  marriage: outlineFrom("marriage", FIELD_THEME_ITEMS),
-  health: outlineFrom("health", FIELD_THEME_ITEMS),
-  people_gaewoon: outlineFrom("people_gaewoon", PEOPLE_GAEWOON_ITEMS, ["people", "gaewoon"]),
+  money: outlineFrom("money", fieldItems(2150), undefined, 100),
+  career: outlineFrom("career", fieldItems(2350), undefined, 100),
+  love: outlineFrom("love", LOVE_ITEMS, undefined, 100),
+  marriage: outlineFrom("marriage", MARRIAGE_ITEMS, undefined, 100),
+  health: outlineFrom("health", fieldItems(1950), undefined, 100),
+  people_gaewoon: outlineFrom("people_gaewoon", PEOPLE_GAEWOON_ITEMS, ["people", "gaewoon"], 150),
   answer_futureLetters: outlineFrom("answer_futureLetters", ANSWER_LETTERS_ITEMS, [
     "answer",
     "futureLetters",
   ]),
 };
 
-export function formatOutlineForPrompt(outline: SectionOutline): string {
+function evidenceRuleLine(jobId?: string): string {
+  if (jobId && NO_EVIDENCE_JOB_IDS.has(jobId)) {
+    return "각 장 끝은 제목이 아니라 본문 줄로 `✅ 아씨의 한마디:` 만 달아라. 이 장에는 `📜 근거:` 줄을 쓰지 마라.";
+  }
+  if (jobId === "people_gaewoon") {
+    return "각 장 끝은 제목이 아니라 본문 줄로 달아라. 인간관계는 `✅ 아씨의 한마디:` 만(`📜 근거:` 금지), 개운법은 `📜 근거:` 와 `✅ 아씨의 한마디:` 를 단다.";
+  }
+  return "각 장 끝은 제목이 아니라 본문 줄로 `📜 근거:` 와 `✅ 아씨의 한마디:` 를 달아라.";
+}
+
+export function formatOutlineForPrompt(outline: SectionOutline, jobId?: string): string {
   const splitIds = outline.splitSectionIds;
   const lines: string[] = [
     `[고정 구조 — 이 순서·글자 범위를 지켜라. 총 목표 약 ${outline.promptChars}자 (${outline.targetCharsMin}~${outline.targetCharsMax}자)]`,
@@ -158,7 +208,7 @@ export function formatOutlineForPrompt(outline: SectionOutline): string {
 
   lines.push(
     "소제목에는 글자 수·'본문'·'직답·근거·시기·할 일'·'(약 N자)' 같은 작업 문구를 넣지 마.",
-    "각 장 끝은 제목이 아니라 본문 줄로 `📜 근거:` 와 `✅ 아씨의 한마디:` 를 달아라.",
+    evidenceRuleLine(jobId),
   );
 
   let i = 1;

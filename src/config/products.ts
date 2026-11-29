@@ -47,7 +47,6 @@ export const PRODUCTS = {
       "health",
       "people",
       "gaewoon",
-      "letter",
       "answer",
       "futureLetters",
     ],

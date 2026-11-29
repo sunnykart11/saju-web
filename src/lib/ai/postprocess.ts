@@ -11,7 +11,8 @@ import {
   SCORE_LEAK,
   type StyleIssue,
 } from "./forbidden-phrases";
-import { stripDisallowedMarkers } from "./section-split";
+import { stripBalanceForJob, stripDisallowedMarkers, stripEvidenceForJob } from "./section-split";
+import { getSectionJob } from "./sections";
 import { nameWithAYa } from "../saju/name";
 import { SECTION_ORDER, sectionTitle } from "../saju/preview";
 import { adjustParticle, ALTERNATING_PARTICLES, replaceTermWithJosa } from "../ko-particle";
@@ -65,6 +66,27 @@ function replaceRelativeWord(text: string, word: string, yearNum: number): strin
   );
 }
 
+const REL_WORDS = "올해|내년|작년";
+const REL_LINKER = "(?:인|이라는|이란|이라고|,)?";
+
+/**
+ * "내년인 2027년"·"올해(2026년)"·"2027년(내년)"·"2027년인 내년은"처럼 연도가 바로 옆에 있는 상대 표현은
+ * 연도를 남기고 상대 표현만 지운다. 뒤에 남는 조사는 fixBrokenYearParticles가 받침에 맞춘다.
+ */
+export function dropRelativeNextToYear(text: string): string {
+  // 상대 표현 뒤에 연도: "내년인 2027년", "올해 2026년", "작년(2025년)"
+  let out = text.replace(
+    new RegExp(`(?:${REL_WORDS})\\s*(?:\\(\\s*(\\d{4}년)\\s*\\)|${REL_LINKER}\\s*(\\d{4}년))`, "g"),
+    (_m, a: string | undefined, b: string | undefined) => a ?? b ?? "",
+  );
+  // 연도 뒤에 상대 표현: "2027년(내년)", "2027년인 내년", "2026년 올해"
+  out = out.replace(
+    new RegExp(`(\\d{4}년)\\s*(?:\\(\\s*(?:${REL_WORDS})\\s*\\)|(?:인|이라는|이란|이라고)?\\s*(?:${REL_WORDS}))`, "g"),
+    "$1",
+  );
+  return out;
+}
+
 /**
  * 결제일(asOf) 기준 "올해/내년/작년"을 실제 연도로 치환한다 (AI 없이 코드 처리).
  * - 조사는 조사 함수(ko-particle)로 받침에 맞춘다. 조사 없는 단독 표현도 연도로 바꾼다.
@@ -88,16 +110,8 @@ export function replaceRelativeYears(markdown: string, asOfIso: string): string 
     return `\u0000QUOTE_${idx}\u0000`;
   });
 
-  // 이미 연도가 붙어 있는 경우 중복 방지 ("올해(2026년)" / "올해 2026년" → "2026년")
-  const pairs: [string, number][] = [
-    ["올해", thisYear],
-    ["내년", nextYear],
-    ["작년", lastYear],
-  ];
-  for (const [word, y] of pairs) {
-    text = text.replace(new RegExp(`${word}\\s*(?:\\(\\s*${y}년\\s*\\)|${y}년)`, "g"), `${y}년`);
-    text = text.replace(new RegExp(`${word}\\s*\\(\\s*(\\d{4}년)\\s*\\)`, "g"), "$1");
-  }
+  // 바로 옆에 연도가 이미 있으면 치환하지 않고 상대 표현만 지운다 (연도가 겹쳐 "2027년인 2027년"이 되는 것 방지)
+  text = dropRelativeNextToYear(text);
 
   text = replaceRelativeWord(text, "내년", nextYear);
   text = replaceRelativeWord(text, "올해", thisYear);
@@ -360,6 +374,8 @@ export function inspectDuplicateSentences(markdown: string): StyleIssue[] {
   return issues;
 }
 
+const LETTER_OPENER_RE = /^\d{4}년\s*12월\s*31일의\s*내가/;
+
 /**
  * 교정 후 같은 문장이 2번 이상 나오면 duplicate_sentence 경고를 남기고 2번째부터 지운다.
  */
@@ -388,6 +404,11 @@ export function deduplicateSentences(markdown: string): {
 
     for (const part of parts) {
       const norm = normalizeSentenceKey(part);
+      // 두 통의 편지는 "N년 12월 31일의 내가"로 같이 시작한다(PRD 8-1)
+      if (LETTER_OPENER_RE.test(part.trim())) {
+        kept.push(part);
+        continue;
+      }
       if (isSubstantialDuplicateCandidate(norm)) {
         if (seen.has(norm)) {
           removed.push({
@@ -841,6 +862,11 @@ export function postprocessSection(
   if (opts?.allowedSectionIds) {
     text = stripDisallowedMarkers(text, opts.allowedSectionIds);
   }
+  // 근거 줄을 쓰지 않는 장(재물·직업·연애·결혼·건강·인간관계)은 코드가 근거 줄을 지운다
+  const evJob = opts?.jobId ? getSectionJob(opts.jobId) : undefined;
+  if (evJob) text = stripEvidenceForJob(text, evJob.sectionIds);
+  // 오행 균형 설명은 사주명식풀이 전담(개운법은 한 문장). 모델이 다른 장에 쓰면 코드가 지운다
+  if (evJob) text = stripBalanceForJob(text, evJob.sectionIds);
   text = cleanInlineScrollPrefix(text);
   text = splitInlineEvidence(text);
   text = stripInternalNames(text);
@@ -848,6 +874,8 @@ export function postprocessSection(
   // 모델이 자주 흘리는 전문어는 교정(AI)에 맡기지 않고 코드로 바꾼다 (F 단계 감사에서 교정이 못 고친 사례)
   text = replaceTermWithJosa(text, "원국", "타고난 명식");
   text = replaceTermWithJosa(text, "일간", "중심 글자");
+  // "속으로 점수를 깎아 두고" 같은 일상 표현의 '점수'는 내부 점수 노출로 오해되므로 '평가'로 바꾼다
+  text = text.replace(/점수를(\s*)(깎|매기|따|잃|주)/g, "평가를$1$2");
   text = normalizeMonthLabels(text);
   text = normalizeElementHanja(text);
   text = rewriteEvidenceTenGods(text);
@@ -856,6 +884,8 @@ export function postprocessSection(
   } else {
     text = fixBrokenYearParticles(text);
   }
+  // 같은 문장이 한 장 안에서 되풀이되면(미리보기 문구를 처음과 끝에 반복 등) 뒤쪽을 지운다. 편지 여는 문장은 예외
+  text = deduplicateSentences(text).markdown;
   const nearDedup = deduplicateNearSentences(text);
   text = nearDedup.markdown;
   if (opts?.name?.trim()) {

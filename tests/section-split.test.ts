@@ -29,23 +29,29 @@ const sampleInput = {
   asOf: "2026-11-18T03:00:00.000Z",
 };
 
-describe("section-split · 14목차 분할", () => {
-  it("표식으로 intro/letter·people/gaewoon·answer/letters를 나눈다", () => {
+describe("section-split · 13목차 분할", () => {
+  it("표식으로 people/gaewoon·answer/letters를 나누고, 첫마디는 단일 장이다", () => {
+    const intro = SECTION_JOBS.find((j) => j.jobId === "intro_letter")!;
+    assert.deepEqual([...intro.sectionIds], ["intro"]);
+    const introParts = splitJobMarkdown(intro, `${sectionMarker("intro")}\n## 혜안아씨의 첫마디\n첫마디 문단.`);
+    assert.match(introParts.intro, /첫마디 문단/);
+    assert.equal(introParts.intro.includes("<<<SAJU:"), false);
+
     const md = [
-      sectionMarker("intro"),
-      "## 혜안아씨의 첫마디",
-      "첫마디만의 고유 문단 A.",
-      sectionMarker("letter"),
-      "## 혜안아씨의 마지막 말",
-      "마지막 말만의 고유 문단 B.",
+      sectionMarker("people"),
+      "## 인간관계",
+      "인간관계만의 고유 문단 A.",
+      sectionMarker("gaewoon"),
+      "## 개운법",
+      "개운법만의 고유 문단 B.",
     ].join("\n");
-    const job = SECTION_JOBS.find((j) => j.jobId === "intro_letter")!;
+    const job = SECTION_JOBS.find((j) => j.jobId === "people_gaewoon")!;
     const parts = splitJobMarkdown(job, md);
-    assert.match(parts.intro, /고유 문단 A/);
-    assert.match(parts.letter, /고유 문단 B/);
-    assert.equal(parts.intro.includes("고유 문단 B"), false);
-    assert.equal(parts.letter.includes("고유 문단 A"), false);
-    assert.equal(parts.intro.includes("<<<SAJU:"), false);
+    assert.match(parts.people, /고유 문단 A/);
+    assert.match(parts.gaewoon, /고유 문단 B/);
+    assert.equal(parts.people.includes("고유 문단 B"), false);
+    assert.equal(parts.gaewoon.includes("고유 문단 A"), false);
+    assert.equal(parts.people.includes("<<<SAJU:"), false);
   });
 
   it("표식 없는 multi-section은 제목 폴백만 쓰고 통째 복제하지 않는다", () => {
@@ -84,7 +90,7 @@ describe("section-split · 14목차 분할", () => {
     assert.ok(missing2.includes("money"));
   });
 
-  it("mock 11장 → 14목차 모두 비어 있지 않고 중복·작업문구 없음", async () => {
+  it("mock 11장 → 13목차 모두 비어 있지 않고 중복·작업문구 없음", async () => {
     process.env.MOCK_AI_FAST = "1";
     const chart = computeChart(sampleInput);
     const stored: Record<string, string> = {};
@@ -92,7 +98,7 @@ describe("section-split · 14목차 분할", () => {
       stored[sectionStorageKey(job)] = await mockSectionMarkdown(chart, job);
     }
     const sections = assembleTocSections(stored, chart.yearRoles.main);
-    assert.equal(SECTION_ORDER.length, 14);
+    assert.equal(SECTION_ORDER.length, 13);
     for (const id of SECTION_ORDER) {
       const text = sections[id] ?? "";
       assert.ok(text.trim().length > 40, `empty: ${id}`);
@@ -100,9 +106,7 @@ describe("section-split · 14목차 분할", () => {
     }
     // 같은 고유 문단이 두 장에 중복되지 않음 (multi)
     assert.ok(sections.intro.includes("[intro]"));
-    assert.ok(sections.letter.includes("[letter]"));
-    assert.equal(sections.intro.includes("[letter]"), false);
-    assert.equal(sections.letter.includes("[intro]"), false);
+    assert.equal("letter" in sections, false);
     assert.ok(sections.people.includes("[people]"));
     assert.ok(sections.gaewoon.includes("[gaewoon]"));
     assert.equal(sections.people.includes("[gaewoon]"), false);
@@ -122,17 +126,17 @@ describe("section-split · 14목차 분할", () => {
     assert.match(singleStored, /본문이야/);
 
     const multiRaw = [
-      "<<<SAJU:intro>>>",
-      "## 첫마디",
+      "<<<SAJU:people>>>",
+      "## 인간관계",
       "<<<SAJU:한글오표식>>>",
-      "첫마디 본문",
-      "<<<SAJU:letter>>>",
-      "## 마지막 말",
-      "마지막 말 본문",
+      "인간관계 본문",
+      "<<<SAJU:gaewoon>>>",
+      "## 개운법",
+      "개운법 본문",
     ].join("\n");
-    const multiStored = stripDisallowedMarkers(multiRaw, ["intro", "letter"]);
-    assert.ok(multiStored.includes("<<<SAJU:intro>>>"));
-    assert.ok(multiStored.includes("<<<SAJU:letter>>>"));
+    const multiStored = stripDisallowedMarkers(multiRaw, ["people", "gaewoon"]);
+    assert.ok(multiStored.includes("<<<SAJU:people>>>"));
+    assert.ok(multiStored.includes("<<<SAJU:gaewoon>>>"));
     assert.equal(multiStored.includes("한글오표식"), false);
 
     const rendered = stripSectionMarkers(multiStored);
