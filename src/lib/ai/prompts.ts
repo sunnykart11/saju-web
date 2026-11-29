@@ -18,6 +18,7 @@ import { findLowestEnergyMonth, SECTION_ORDER, sectionTitle } from "../saju/prev
 import { formatOutlineForPrompt } from "./section-outlines";
 import { formatBriefForPrompt, QUESTION_TIMING_JOB_IDS } from "../report/briefs";
 import { threeYearsJsonGuide } from "../report/three-years";
+import { parseBestYm } from "../report/timing";
 import { sectionMarker } from "./section-markers";
 import type { SectionJob } from "./sections";
 import type { CoreInsight } from "./types";
@@ -104,7 +105,7 @@ export function buildDaewoonPromptItems(chart: ChartFacts): DaewoonPromptItem[] 
       skyElement: sky,
       earthElement: earth,
       includesUsefulElement: includesUseful,
-      label: `${d.stem}${d.branch} → 하늘 ${sky} · 땅 ${earth} · ${includesUseful ? `${usefulWord} 포함` : `${usefulWord} 없음`}`,
+      label: `${d.stem}${d.branch} → 하늘 ${sky} · 땅 ${earth} · ${includesUseful ? `${usefulWord} 기운 들어옴` : `${usefulWord} 기운 없음`}`,
     };
   });
 }
@@ -164,17 +165,8 @@ export function filterPreviewForJob(previewText: string, jobId: string): string 
     if (isLockLine(l)) return false;
     switch (jobId) {
       case "intro_letter":
-        // 고민 첫 줄, hookLines[0..2] (다른 장 담당 줄 제외)
-        return (
-          !isWeakness(l) &&
-          !isPastHit(l) &&
-          !isDday(l) &&
-          !isYearTheme(l) &&
-          !isReviewTeaser(l) &&
-          !isCalendar(l) &&
-          !isMoneyLove(l) &&
-          !isQuestion(l)
-        );
+        // 첫마디에는 미리보기 문구를 주지 않는다(담당 장이 따로 있다)
+        return false;
       case "myeongsik":
         return isWeakness(l);
       case "daewoon":
@@ -236,7 +228,35 @@ export function chartForPrompt(chart: ChartFacts, jobId?: string): Record<string
     nextUsefulElementDaewoon,
     usefulElementReason: customerReason,
   };
-  return jobId ? filterChartForJob(full, jobId) : full;
+  const withFacts = { ...full, pillarFacts: buildPillarFacts(chart) };
+  return jobId ? filterChartForJob(withFacts, jobId) : withFacts;
+}
+
+const GAN_EL: Record<string, string> = { 甲: "나무", 乙: "나무", 丙: "불", 丁: "불", 戊: "흙", 己: "흙", 庚: "쇠", 辛: "쇠", 壬: "물", 癸: "물" };
+const ZHI_EL: Record<string, string> = { 寅: "나무", 卯: "나무", 巳: "불", 午: "불", 辰: "흙", 戌: "흙", 丑: "흙", 未: "흙", 申: "쇠", 酉: "쇠", 亥: "물", 子: "물" };
+const KO_COUNT = ["", "하나", "둘", "셋", "넷"];
+
+function elementCountSentence(chars: string[], map: Record<string, string>, label: string): string {
+  const els = chars.map((c) => map[c] ?? "");
+  const list = chars.map((c, i) => `${c}(${els[i]})`).join("·");
+  const counts = new Map<string, number>();
+  for (const e of els) counts.set(e, (counts.get(e) ?? 0) + 1);
+  const n = chars.length;
+  const numWord = ["", "한", "두", "세", "네"][n] ?? String(n);
+  if (counts.size === 1) return `${label} 글자 ${list} — ${numWord} 개 모두 ${els[0]}`;
+  const parts = [...counts.entries()].map(([e, c]) => `${e} ${KO_COUNT[c] ?? c}`).join(" · ");
+  return `${label} 글자 ${list} — ${parts}`;
+}
+
+/** 하늘·땅 글자의 오행 구성을 코드가 문장으로 만든다(AI가 기둥 수·글자 수를 다시 세지 않게) */
+export function buildPillarFacts(chart: ChartFacts): { sky: string; earth: string } {
+  const ps = [chart.pillars.year, chart.pillars.month, chart.pillars.day, chart.pillars.hour].filter(
+    (p): p is NonNullable<typeof p> => !!p,
+  );
+  return {
+    sky: elementCountSentence(ps.map((p) => p.stem), GAN_EL, "하늘"),
+    earth: elementCountSentence(ps.map((p) => p.branch), ZHI_EL, "땅"),
+  };
 }
 
 /** 오행 개수·균형 설명 자료는 사주명식풀이·개운법 담당에게만, 대운 목록은 대운 장에만 준다 */
@@ -247,6 +267,7 @@ function filterChartForJob(full: Record<string, unknown>, jobId: string): Record
   const keepBalance = BALANCE_FACT_JOB_IDS.has(jobId);
   const keepDaewoon = jobId === "daewoon";
   if (!keepBalance) {
+    delete out.pillarFacts;
     delete out.elementCount;
     delete out.usefulElementReason;
     if (!keepDaewoon) delete out.usefulElement;
@@ -372,7 +393,7 @@ function coreConclusionBlock(core: CoreInsight, chart: ChartFacts, jobId: string
       : "(없음)";
   const nextUsefulText = nextUsefulElementDaewoon
     ? `${nextUsefulElementDaewoon.startYear}년 ${nextUsefulElementDaewoon.startAge}세 (${nextUsefulElementDaewoon.stem}${nextUsefulElementDaewoon.branch})`
-    : "(현재 이후 없음)";
+    : "(앞으로 없음)";
   const birthSeason = MONTH_BRANCH_SEASON[chart.pillars.month.branch] ?? "";
 
   return [
@@ -384,8 +405,8 @@ function coreConclusionBlock(core: CoreInsight, chart: ChartFacts, jobId: string
     `주의 달(조심할 달): ${cautionStr}`,
     "같은 달을 추천과 주의에 동시에 쓰지 마. 달 이름은 조심할 달·쉬어 가는 달·다지기 달·좋은 달 4가지만 써.",
     `현재 대운 = ${buildCurrentDaewoonLabel(chart)} / 현재 나이 ${chart.age}세 (대운 장 밖에서는 시작 연도로 부르고 "N세 대운"이라 쓰지 마)`,
-    daewoonFacts ? `용신(${usefulWord}) 포함 대운 목록: ${usefulDaewoonText}` : null,
-    daewoonFacts ? `현재(${chart.age}세) 이후 처음 ${usefulWord} 기운이 들어오는 대운: ${nextUsefulText}` : null,
+    daewoonFacts ? `${usefulWord} 기운이 들어오는 대운 목록: ${usefulDaewoonText}` : null,
+    daewoonFacts ? `앞으로 처음 ${usefulWord} 기운이 들어오는 대운: ${nextUsefulText}` : null,
     `태어난 달 계절: ${chart.pillars.month.branch}월(${birthSeason})`,
     `고민/질문 축: ${chart.concern}${chart.question ? ` / 질문: ${chart.question}` : ""}`,
     `"올해"=${payY}년(결제). 신년=${chart.yearRoles.main}년 → "내년" 또는 "${chart.yearRoles.main}년".`,
@@ -482,7 +503,14 @@ export function buildSectionUserPrompt(args: {
     : `개운 색·방향·숫자·계절의 구체 목록은 '개운법'에서만 써. 부족한 ${usefulWord} 기운을 채우라는 말과 오행 균형 설명도 이 장에서는 쓰지 마(개운법·사주명식풀이 담당).`;
 
   const extra: string[] = [];
-  if (allowQuestionTiming) {
+  if (job.jobId === "intro_letter") {
+    const best = parseBestYm(core.questionTiming);
+    extra.push(
+      best
+        ? `이직 시기는 "가장 좋은 때는 ${best.year}년 ${best.month}월" 한 문장만 써. 차선 달·조심할 달·두 해 정리(연도별 요약)·다른 월 이야기는 이 장에서 쓰지 마. "원칙이 강한 건 좋은데…" 같은 미리보기 문구도 쓰지 마. 마지막 문장은 "이제 네 사주를 하나씩 풀어 볼게."처럼 다음 장인 '사주명식풀이'로 넘기는 말로 끝내라.`
+        : "이직 시기는 한 문장만 쓰고, 차선 달·조심할 달·두 해 정리는 쓰지 마. 마지막 문장은 다음 장인 '사주명식풀이'로 넘기는 말로 끝내라.",
+    );
+  } else if (allowQuestionTiming) {
     extra.push(
       `질문 시기 결론(코드가 한 달로 정함): ${core.questionTiming}. 이 달들을 그대로 쓰고 "전후·쯤·무렵"으로 넓히지 마. 조심할 달은 추천·차선에 쓰지 마. 이 결론은 본문 1번 + 마무리 1번까지만 써라.`,
     );
@@ -513,7 +541,7 @@ export function buildSectionUserPrompt(args: {
   }
   if (job.sectionIds.includes("answer")) {
     extra.push(
-      `질문 답 장: 질문을 그대로 인용한 뒤 답하되, 시기·직답은 질문 시기 결론을 그대로 따른다. 질문이 비었으면 고민 기준으로 "네가 진짜 묻고 싶었던 건 이거지?"로 시작. 사건 예언("~할 거야", "~가 오는 달이야") 금지. 조언은 "~하기 좋은 달이야"/"~하는 편이 좋은 달이야" OK.`,
+      `질문 답 장: 질문은 고객이 쓴 원문 그대로 「」로 감싸 인용한 뒤(글자·연도·"올해"를 바꾸지 마) 답하되, 시기·직답은 질문 시기 결론을 그대로 따른다. 질문이 비었으면 고민 기준으로 "네가 진짜 묻고 싶었던 건 이거지?"로 시작. 사건 예언("~할 거야", "~가 오는 달이야") 금지. 조언은 "~하기 좋은 달이야"/"~하는 편이 좋은 달이야" OK.`,
     );
   }
   if (job.sectionIds.includes("futureLetters")) {

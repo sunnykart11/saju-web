@@ -224,6 +224,9 @@ export function formatBriefForPrompt(jobId: string): string {
   ];
   if (jobId === "myeongsik") {
     lines.push(
+      "하늘·땅 글자의 오행 구성은 사주 데이터 pillarFacts 문장을 그대로 써라(예: '하늘 글자 네 개 모두 쇠'). 기둥 수나 글자 수를 직접 세어 '세 기둥' 같은 숫자를 만들지 마.",
+    );
+    lines.push(
       "오행의 많고 적음(예: '쇠·불 기운이 많고 물이 없다')과 타고난 약점(예: 의견 차이를 대립으로 받아들임, 사과가 늦음)은 이 장이 전담한다. 다른 장이 다시 풀지 않으니 여기서 충분히 설명하라.",
     );
   } else if (jobId === "people_gaewoon") {

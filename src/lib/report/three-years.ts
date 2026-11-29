@@ -53,7 +53,7 @@ export const THREE_YEARS_JSON_SCHEMA = {
         required: ["ym", "text"],
         properties: {
           ym: { type: "string", description: "YYYY-MM" },
-          text: { type: "string", description: "그 달 풀이 2~3문장. 제목·달 이름 줄·별점·📜 근거 금지" },
+          text: { type: "string", description: "그 달 풀이 반드시 2~3문장(최소 2문장). 제목·달 이름 줄·별점·📜 근거 금지" },
         },
       },
     },
@@ -126,11 +126,35 @@ function partMd(p: ThreeYearsPart, withAdvice = true): string {
   return [p.text, "", `📜 근거: ${p.evidence}`, ...(withAdvice ? [`✅ 아씨의 한마디: ${p.advice}`] : [])].join("\n");
 }
 
+const MONTH_FILLER: Record<string, string> = {
+  "좋은 달": "이 달의 흐름을 믿고 미뤄 둔 일 하나를 먼저 움직여 봐.",
+  "다지기 달": "새로 벌이기보다 하던 일의 기반을 하나 더 단단히 해 둬.",
+  "조심할 달": "큰 결정은 한 걸음 미루고 말과 서명을 한 번 더 확인해.",
+  "쉬어 가는 달": "무리하지 않고 쉬는 시간을 일정에 먼저 넣어 둬.",
+};
+
+/**
+ * 달 풀이는 최소 2문장이다. 모델이 1문장만 줬을 때는 재호출 없이 달 이름(코드가 정한 태그)에 맞는 한 문장을 덧붙인다.
+ */
+export function ensureTwoSentences(text: string, monthLabel: string): string {
+  const n = (text.match(/[^.!?。…]+[.!?。…]+/g) ?? []).length;
+  if (n >= 2) return text;
+  const filler = MONTH_FILLER[monthLabel];
+  return filler ? `${text.trim()} ${filler}` : text;
+}
+
+/** 아직 오지 않은 달에 "지금은"이라 쓰면 "이 달은"으로 바꾼다(미래 달에 현재형 시점 표현 금지) */
+export function fixFutureNow(text: string, ym: string, asOfYm: string): string {
+  if (ym <= asOfYm) return text;
+  return text.replace(/지금(?=[은는이가도을를의]|\s)/g, "이 달");
+}
+
 /** JSON → 최종 마크다운. 제목·달 이름·별점·월 근거는 코드가 만든다 */
 export function assembleThreeYears(chart: ChartFacts, core: CoreInsight, d: ThreeYearsData): string {
   const main = chart.yearRoles.main;
+  const asOfYm = chart.asOf.slice(0, 7);
   const monthBlocks = d.months.map((m) =>
-    [monthHeadingLine(core, m.ym), m.text, "", monthEvidenceLine(chart, m.ym)].join("\n"),
+    [monthHeadingLine(core, m.ym), fixFutureNow(m.text, m.ym, asOfYm), "", monthEvidenceLine(chart, m.ym)].join("\n"),
   );
   return [
     `## ${sectionTitle("threeYears", main)}`,
@@ -166,8 +190,28 @@ export function threeYearsJsonGuide(chart: ChartFacts): string {
     "[출력 형식 — JSON만. 스키마를 그대로 따른다]",
     "oneLine 60~100자. review(복기 한 해) text 350~500자, reviewHeavy(복기에서 특히 무거운 달) text 400~550자, main(신년 한 해) text 350~500자, summary(두 해 한눈에 해설) text 250~350자.",
     "각 part의 evidence는 명식 근거 한 줄(쉬운 말, 십신 이름·오행 한자 금지), advice는 실천 조언 1~2문장. '📜 근거:'·'✅ 아씨의 한마디:' 접두어는 코드가 붙인다.",
-    `months는 정확히 12개, ym은 ${yms}. 각 text는 100~130자(2~3문장). 달 이름 줄·별점·📜 근거는 쓰지 마(코드가 제목·달 이름·별점·근거를 붙인다). 각 달 text에는 다른 달(예: 3월·5월)의 이름을 쓰지 마(그 달은 자기 줄에서만 말한다). 그 달의 달 이름은 사주 데이터의 월별 목록(조심할 달·쉬어 가는 달·다지기 달·좋은 달)과 같은 말로만 부를 수 있다.`,
+    `months는 정확히 12개, ym은 ${yms}. 각 text는 반드시 2~3문장(마침표로 끝나는 문장 최소 2개, 100~130자). 아직 오지 않은 달에는 "지금은"·"지금"을 쓰지 말고 "이 달은"으로 써. 달 이름 줄·별점·📜 근거는 쓰지 마(코드가 제목·달 이름·별점·근거를 붙인다). 각 달 text에는 다른 달(예: 3월·5월)의 이름을 쓰지 마(그 달은 자기 줄에서만 말한다). 그 달의 달 이름은 사주 데이터의 월별 목록(조심할 달·쉬어 가는 달·다지기 달·좋은 달)과 같은 말로만 부를 수 있다.`,
     "monthsAdvice는 열두 달 전체 마무리 조언 1~2문장.",
     "복기는 '~였을 수 있어', 신년 미래 달은 '~하기 쉬워'/'~흐름이 강해'. 두 해 요약 표는 코드가 붙이니 summary.text는 그 표를 풀어 주는 해설만.",
   ].join("\n");
+}
+
+/**
+ * 조립된 복기·신년운 마크다운의 열두 달 항목을 보정한다(저장본 재처리에도 쓴다):
+ * 풀이가 1문장이면 달 이름에 맞는 한 문장을 덧붙이고, 아직 오지 않은 달의 "지금"은 "이 달"로 바꾼다.
+ */
+export function fixThreeYearsMonthBlocks(markdown: string, asOfYm: string): string {
+  const lines = markdown.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const h = /^\*\*(\d{4})년\s*(\d{1,2})월\s*·\s*([^·*]+?)\s*·/.exec(lines[i]);
+    if (!h) continue;
+    const ym = `${h[1]}-${String(Number(h[2])).padStart(2, "0")}`;
+    const label = h[3].trim();
+    // 풀이 줄: 제목 다음 첫 비어 있지 않은 줄 (📜·다음 제목 전까지)
+    let j = i + 1;
+    while (j < lines.length && !lines[j].trim()) j++;
+    if (j >= lines.length || /^\s*(?:📜|\*\*|#)/.test(lines[j])) continue;
+    lines[j] = fixFutureNow(ensureTwoSentences(lines[j], label), ym, asOfYm);
+  }
+  return lines.join("\n");
 }

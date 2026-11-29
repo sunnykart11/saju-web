@@ -246,3 +246,117 @@ describe("최적 달이 다른 문장 제거·'N월까지' 오탐", () => {
     assert.ok(out.includes("이직 이야기야.") && out.includes("끝이야."));
   });
 });
+
+import { buildPillarFacts } from "../src/lib/ai/prompts.ts";
+import { normalizeQuestionQuote, replaceRelativeYears } from "../src/lib/ai/postprocess.ts";
+import { normalizeTrailingLines } from "../src/lib/ai/section-split.ts";
+import { INTRO_HANDOFF_SENTENCE, isForbiddenIntroSentence, isHandoffSentence, shapeIntro } from "../src/lib/report/intro.ts";
+import { fixFutureNow } from "../src/lib/report/three-years.ts";
+import { fixCommonTypos, fixEvidenceMonthHanja } from "../src/lib/report/typos.ts";
+import { inspectPillarCounts } from "../src/lib/report/audit-checks.ts";
+
+describe("7차: 사실·인용·구조", () => {
+  const asOf = "2026-11-18T03:00:00.000Z";
+  it("하늘 글자 오행 구성을 코드가 문장으로 준다", () => {
+    const facts = buildPillarFacts(golden.chart);
+    assert.match(facts.sky, /^하늘 글자 庚\(쇠\)·辛\(쇠\)·庚\(쇠\)·辛\(쇠\) — 네 개 모두 쇠$/);
+    assert.match(facts.earth, /^땅 글자 /);
+  });
+
+  it("기둥 수가 실제와 다르면 잡는다(세 기둥 vs 실제 네 기둥)", () => {
+    const pillars = [{ stem: "庚", branch: "午" }, { stem: "辛", branch: "巳" }, { stem: "庚", branch: "辰" }, { stem: "辛", branch: "巳" }];
+    const bad = inspectPillarCounts("네 기둥 가운데 세 기둥의 위쪽 글자가 모두 쇠야.", pillars);
+    assert.ok(bad && bad.claimed === 3 && bad.actual === 4);
+    assert.equal(inspectPillarCounts("네 기둥의 위쪽 글자가 모두 쇠야.", pillars), null);
+    assert.equal(inspectPillarCounts("두 기둥의 아래쪽 글자가 모두 불이야.", pillars)?.actual, 3);
+  });
+
+  it("질문 인용은 「원문」으로 복원되고 연도 치환은 「」 안에 적용되지 않는다", () => {
+    const q = "올해 이직해도 될까?";
+    assert.equal(normalizeQuestionQuote("“2026년 이직해도 될까?”라는 질문에는", q, asOf), "「올해 이직해도 될까?」라는 질문에는");
+    assert.equal(normalizeQuestionQuote('"올해 이직해도 될까?"라고 물었지', q, asOf), "「올해 이직해도 될까?」라고 물었지");
+    assert.equal(normalizeQuestionQuote("「2026년 이직해도 될까?」 맞지?", q, asOf), "「올해 이직해도 될까?」 맞지?");
+    const full = replaceRelativeYears(normalizeQuestionQuote("“올해 이직해도 될까?”에 답할게. 올해는 쉬어.", q, asOf), asOf);
+    assert.equal(full, "「올해 이직해도 될까?」에 답할게. 2026년은 쉬어.");
+    const pp = postprocessSection("“올해 이직해도 될까?”라는 질문이야.", 36, { jobId: "answer_futureLetters", asOf, question: q });
+    assert.ok(pp.markdown.includes("「올해 이직해도 될까?」"));
+  });
+
+  it("첫마디: 차선·조심할 달·두 해 정리·미리보기 문구를 지우고 마지막은 다음 장으로 넘긴다", () => {
+    const rules = { mainYear: 2027, reviewYear: 2026, hookLines: ["원칙이 강한 건 좋은데, 의견이 다른 사람까지 적으로 만들진 마."] };
+    const md = [
+      "## 혜안아씨의 첫마디",
+      "",
+      "막막하구나. 가장 좋은 때는 2027년 9월이야. 차선은 2027년 7월이야. 반대로 2027년 3월은 조심할 달이야.",
+      "",
+      "원칙이 강한 건 좋은데, 의견이 다른 사람까지 적으로 만들진 마. 2026년은 쉬고 2027년은 움직여.",
+      "",
+      "그러니 두 해의 큰 그림은 이래.",
+    ].join("\n");
+    const out = shapeIntro(md, rules);
+    assert.ok(out.includes("가장 좋은 때는 2027년 9월이야."));
+    for (const bad of ["차선", "조심할 달", "원칙이 강한", "두 해", "2026년은 쉬고"]) assert.equal(out.includes(bad), false, bad);
+    assert.ok(out.trimEnd().endsWith(INTRO_HANDOFF_SENTENCE));
+    assert.ok(isHandoffSentence("이제 네 사주를 하나씩 풀어 볼게."));
+    assert.equal(isHandoffSentence("2026년은 버티며 다지고, 2027년에 제대로 움직이면 돼."), false);
+    assert.equal(isForbiddenIntroSentence("가장 좋은 때는 2027년 9월이야.", rules), false);
+  });
+
+  it("✅ 한마디는 장 끝에 한 번만, 개운법 근거 줄은 끝 하나로 합친다", () => {
+    const md = "### 가\n본문\n✅ 아씨의 한마디: 첫째.\n### 나\n본문2\n✅ 아씨의 한마디: 둘째.\n끝 문단";
+    const out = normalizeTrailingLines("career", md);
+    assert.equal((out.match(/✅/g) ?? []).length, 1);
+    assert.ok(out.trimEnd().endsWith("✅ 아씨의 한마디: 둘째."));
+    const gw = "### 가\n📜 근거: 辛巳월, 쇠 기운\n본문\n📜 근거: 庚辰 일주\n✅ 아씨의 한마디: 하나.";
+    const g = normalizeTrailingLines("gaewoon", gw);
+    assert.equal((g.match(/📜/g) ?? []).length, 1);
+    assert.match(g, /📜 근거: 辛巳월, 쇠 기운 \/ 庚辰 일주\n\n✅ 아씨의 한마디: 하나\.$/);
+  });
+
+  it("미래 달의 '지금'은 '이 달'로, 지난 달은 그대로", () => {
+    assert.equal(fixFutureNow("지금은 입장을 정리하는 데만 써.", "2027-03", "2026-11"), "이 달은 입장을 정리하는 데만 써.");
+    assert.equal(fixFutureNow("지금은 정리해.", "2026-11", "2026-11"), "지금은 정리해.");
+  });
+
+  it("근거 줄의 月은 월로, 오타는 고친다", () => {
+    assert.equal(fixEvidenceMonthHanja("본문 月\n📜 근거: 辛巳月에 태어나"), "본문 月\n📜 근거: 辛巳월에 태어나");
+    assert.equal(fixCommonTypos("모임에 얼굴을 비추는 게 낫아. 만날께."), "모임에 얼굴을 비추는 게 나아. 만날게.");
+  });
+
+  it("자료 이름이 고객 문장으로 새는 표현을 규칙 문장으로 본다", () => {
+    for (const s of ["지금 시점에서 현재 이후 처음 물이 포함되는 구간이야", "물 포함 여부를 보면"]) {
+      assert.ok(META_RULE_LEAK.some((re) => ((re.lastIndex = 0), re.test(s))), s);
+    }
+  });
+});
+
+import { fixThreeYearsMonthBlocks } from "../src/lib/report/three-years.ts";
+
+describe("7차 후속: 범위 달·겹친 연도·열두 달 한 문장", () => {
+  const asOf = "2026-11-18T03:00:00.000Z";
+  it("'5월 무렵' 같은 범위 달 표현은 정확한 한 달로 바꾼다", () => {
+    const out = postprocessSection("2026년 5월 무렵은 낮게 가라앉는 달이었어. 3월쯤 시작해.", 36, { jobId: "threeYears" }).markdown;
+    assert.ok(out.includes("2026년 5월은"));
+    assert.equal(/무렵|쯤/.test(out), false);
+  });
+
+  it("'올해는 2026년이고'가 '2026년은 2026년이고'로 겹치지 않는다", () => {
+    assert.equal(replaceRelativeYears("'올해'는 2026년이고, 이 해의 흐름은 이래.", asOf).includes("2026년은 2026년"), false);
+  });
+
+  it("열두 달 풀이가 1문장이면 달 이름에 맞는 문장을 덧붙이고, 미래 달의 '지금'은 '이 달'로 바꾼다", () => {
+    const md = [
+      "**2027년 11월 · 쉬어 가는 달 · ★★☆☆☆**",
+      "새로 시작한 일에 익숙해지는 데 에너지를 쓰기 쉬워.",
+      "",
+      "📜 근거: 辛亥월",
+      "",
+      "**2027년 3월 · 조심할 달 · ★★☆☆☆**",
+      "지금은 입장을 정리해. 큰 결정은 미뤄.",
+    ].join("\n");
+    const out = fixThreeYearsMonthBlocks(md, "2026-11");
+    assert.ok(out.includes("무리하지 않고 쉬는 시간을 일정에 먼저 넣어 둬."));
+    assert.ok(out.includes("이 달은 입장을 정리해. 큰 결정은 미뤄."));
+    assert.equal(out.includes("지금은"), false);
+  });
+});

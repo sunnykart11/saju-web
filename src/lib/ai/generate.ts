@@ -668,6 +668,8 @@ export async function generateSection(args: {
     questionTiming: sanitizedCore.questionTiming,
     allowedSectionIds: args.job.sectionIds,
     weakness: getIljuProfile(args.chart.ilju).weakness,
+    question: args.chart.question ?? undefined,
+    hookLines: getIljuProfile(args.chart.ilju).hookLines,
   };
   const processed = postprocessSection(markdown, args.chart.age, styleOpts);
   const rawBody = processed.markdown;
@@ -771,6 +773,8 @@ export async function reprocessStoredSection(args: {
     questionTiming: sanitizedCore.questionTiming,
     allowedSectionIds: args.job.sectionIds,
     weakness: getIljuProfile(args.chart.ilju).weakness,
+    question: args.chart.question ?? undefined,
+    hookLines: getIljuProfile(args.chart.ilju).hookLines,
   };
 
   const processed = postprocessSection(args.rawMarkdown, args.chart.age, styleOpts);

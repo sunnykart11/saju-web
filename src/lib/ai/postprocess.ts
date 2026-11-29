@@ -13,6 +13,9 @@ import {
 } from "./forbidden-phrases";
 import { stripBalanceForJob, stripDisallowedMarkers, stripEvidenceForJob } from "./section-split";
 import { stripConflictingBestMonth } from "../report/timing";
+import { shapeIntro } from "../report/intro";
+import { fixThreeYearsMonthBlocks } from "../report/three-years";
+import { fixCommonTypos, fixEvidenceMonthHanja } from "../report/typos";
 import { getSectionJob } from "./sections";
 import { nameWithAYa } from "../saju/name";
 import { SECTION_ORDER, sectionTitle } from "../saju/preview";
@@ -118,6 +121,8 @@ export function replaceRelativeYears(markdown: string, asOfIso: string): string 
   text = replaceRelativeWord(text, "올해", thisYear);
   text = replaceRelativeWord(text, "작년", lastYear);
 
+  // "'올해'는 2026년이고" 같은 정의 문장이 "2026년은 2026년이고"로 겹치면 한 번만 남긴다
+  text = text.replace(/(\d{4}년)(?:은|는)\s*\1(?=이|\s|,|\.|$)/g, "$1");
   text = text.replace(/\u0000QUOTE_(\d+)\u0000/g, (_, i) => quoted[Number(i)] ?? "");
   return fixBrokenYearParticles(text);
 }
@@ -581,6 +586,23 @@ export function fixQuoteSpacing(markdown: string): string {
     .replace(/([?!.…])[ \t]+(?=["'](?:라는|라고|라며|이라|이란|고\s|[.,]))/g, "$1");
 }
 
+/**
+ * 질문 원문 인용을 「원문」으로 되돌린다.
+ * 모델이 따옴표(“ ” " ')로 인용하거나 "올해"를 연도로 바꿔 인용한 경우(예: “2026년 이직해도 될까?”)도 원문으로 복원한다.
+ * 「」 안과 질문 원문에는 연도 치환이 적용되지 않는다(replaceRelativeYears가 「」를 보호).
+ */
+export function normalizeQuestionQuote(markdown: string, question: string, asOfIso?: string): string {
+  const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const variants = new Set<string>([question]);
+  if (asOfIso) variants.add(replaceRelativeYears(question, asOfIso));
+  let out = markdown;
+  const wrapped = `「${question}」`;
+  for (const v of variants) {
+    out = out.replace(new RegExp(`[“"‘'「]\\s*${esc(v)}\\s*[”"’'」]`, "g"), () => wrapped);
+  }
+  return out;
+}
+
 /** 문장을 공백 한 칸으로 이어 붙이되, 닫는 따옴표·괄호로 시작하는 조각은 앞 문장에 붙인다("될까? ”라는" 방지) */
 export function joinSentences(parts: string[]): string {
   let out = "";
@@ -883,6 +905,10 @@ export function postprocessSection(
     gaewoon?: GaewoonFacts;
     cautionYms?: readonly string[];
     questionTiming?: string;
+    /** 일주 미리보기 문구(첫마디에서 금지) */
+    hookLines?: readonly string[];
+    /** 고객이 쓴 질문 원문 — 인용은 「원문」 그대로 */
+    question?: string;
     /** 일주 약점 문장(사주명식풀이 밖 장에서 다시 설명하면 지운다) */
     weakness?: readonly string[];
     /** 지정 시 단일 장은 표식 전부 제거, 다중 장은 허용 id 표식만 유지 */
@@ -900,6 +926,17 @@ export function postprocessSection(
   if (evJob) text = stripBalanceForJob(text, evJob.sectionIds, opts?.weakness ?? []);
   // 코드가 정한 최적 달이 아닌 달을 "최적·가장 유리"라 말하는 문장은 지운다(장마다 최적 달이 다르면 안 된다)
   text = stripConflictingBestMonth(text, opts?.questionTiming);
+  // 첫마디: 이직 시기는 최적 한 문장, 차선·조심할 달·두 해 정리·미리보기 문구는 지우고 마지막은 다음 장으로 넘기는 문장
+  if (opts?.jobId === "intro_letter" && opts.mainYear) {
+    text = shapeIntro(text, { mainYear: opts.mainYear, reviewYear: opts.mainYear - 1, hookLines: opts.hookLines ?? [] });
+  }
+  text = fixCommonTypos(text);
+  if (opts?.jobId === "threeYears" && opts.asOf) {
+    text = fixThreeYearsMonthBlocks(text, new Date(opts.asOf).toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }).slice(0, 7));
+  }
+  // "5월 무렵·쯤·전후·경"처럼 범위를 넓히는 달 표현은 정확한 한 달로 (질문 시기 규칙: 정확한 한 달로만)
+  text = text.replace(/(\d{1,2}월)\s*(?:전후|쯤|무렵|경(?![가-힣]))/g, "$1");
+  text = fixEvidenceMonthHanja(text);
   text = cleanInlineScrollPrefix(text);
   text = splitInlineEvidence(text);
   text = stripInternalNames(text);
@@ -913,6 +950,8 @@ export function postprocessSection(
   text = normalizeMonthLabels(text);
   text = normalizeElementHanja(text);
   text = rewriteEvidenceTenGods(text);
+  // 질문 원문 인용은 고객이 쓴 그대로 「」로 감싼다(연도 치환 전에 보호)
+  if (opts?.question?.trim()) text = normalizeQuestionQuote(text, opts.question.trim(), opts.asOf);
   if (opts?.asOf) {
     text = replaceRelativeYears(text, opts.asOf);
   } else {

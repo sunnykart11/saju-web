@@ -281,6 +281,34 @@ export function stripBalanceForJob(
   return out.join("\n");
 }
 
+/**
+ * "✅ 아씨의 한마디"는 장 맨 끝에 한 번만 둔다: 중간에 나온 것은 지우고 마지막 하나를 끝으로 옮긴다.
+ * 개운법은 중간 "📜 근거" 줄도 하나로 합쳐 한마디 바로 앞(장 끝)에 둔다.
+ */
+export function normalizeTrailingLines(sectionId: string, markdown: string): string {
+  const lines = markdown.split("\n");
+  const advice: string[] = [];
+  const evidence: string[] = [];
+  const body: string[] = [];
+  for (const line of lines) {
+    if (/^\s*✅/.test(line)) {
+      advice.push(line.trim());
+      continue;
+    }
+    if (sectionId === "gaewoon" && /^\s*📜/.test(line)) {
+      evidence.push(line.replace(/^\s*📜\s*근거\s*:?\s*/, "").trim());
+      continue;
+    }
+    body.push(line);
+  }
+  if (advice.length === 0 && evidence.length === 0) return markdown;
+  const head = body.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd();
+  const tail: string[] = [];
+  if (evidence.length > 0) tail.push(`📜 근거: ${evidence.filter(Boolean).join(" / ")}`);
+  if (advice.length > 0) tail.push(advice[advice.length - 1]);
+  return `${head}\n\n${tail.join("\n\n")}`;
+}
+
 /** report API용: 저장 키 마크다운 → 목차 id별 본문 */
 export function assembleTocSections(
   stored: Record<string, string | undefined>,
@@ -294,7 +322,7 @@ export function assembleTocSections(
     for (const id of job.sectionIds) {
       let body = parts[id]?.trim() ?? "";
       // 안전장치: 근거 줄을 쓰지 않는 장은 저장본에 있어도 화면·메일에서 지운다
-      if (body) body = stripSectionExtras(id, body).trim();
+      if (body) body = normalizeTrailingLines(id, stripSectionExtras(id, body)).trim();
       if (!body) continue;
       const title = sectionTitle(id, mainYear);
       if (/^\s*##\s+/.test(body)) sections[id] = body;

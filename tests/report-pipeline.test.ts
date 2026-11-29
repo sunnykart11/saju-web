@@ -214,9 +214,8 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
       previewText: `${preview.previewText}\n물길까지 D-278`,
       job,
     });
-    // intro_letter에는 담당 미리보기 문구만 들어가고, 다른 장(threeYears 등) 담당 문구는 빠진다
-    assert.ok(sectionPrompt.includes(preview.open.concernLine));
-    assert.ok(sectionPrompt.includes(preview.open.hookLines[0]));
+    // 첫마디에는 미리보기 문구(고민 첫 줄·hookLines)를 주지 않는다: 담당 장이 따로 있다
+    assert.equal(sectionPrompt.includes(preview.open.hookLines[0]), false);
     assert.equal(sectionPrompt.includes("2026년 ○월 무렵"), false);
     assert.ok(sectionPrompt.includes("모순 금지"));
     assert.ok(sectionPrompt.includes(`${month}월`));
@@ -276,7 +275,7 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
       job: daewoonJob,
     });
     assert.match(daewoonPrompt, /구체 시기\(이직 월·날짜 등\)는 이 장에 쓰지 마/);
-    assert.match(daewoonPrompt, /현재\(36세\) 이후 처음 물 기운이 들어오는 대운: 2047년 57세 \(丁亥\)/);
+    assert.match(daewoonPrompt, /앞으로 처음 물 기운이 들어오는 대운: 2047년 57세 \(丁亥\)/);
     assert.match(daewoonPrompt, /대운 시점은 정확한 나이와 연도로만 말해/);
     assert.match(daewoonPrompt, /이 장에서만 대운을 '27세 대운'처럼/);
     assert.doesNotMatch(daewoonPrompt, /이동 최적 2027년 4월 전후/);
@@ -303,16 +302,16 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
       const item = byGz.get(gz);
       assert.ok(item, `daewoon missing ${gz}`);
       assert.equal(item.includesUsefulElement, true, `${gz} should include water`);
-      assert.match(item.label, /물 포함/, `${gz} label=${item.label}`);
+      assert.match(item.label, /물 기운 들어옴/, `${gz} label=${item.label}`);
       assert.match(item.startDate, /^\d{4}-\d{2}-\d{2}$/);
     }
-    assert.equal(byGz.get("丁亥")!.label, "丁亥 → 하늘 불 · 땅 물 · 물 포함");
-    assert.equal(byGz.get("戊子")!.label, "戊子 → 하늘 흙 · 땅 물 · 물 포함");
+    assert.equal(byGz.get("丁亥")!.label, "丁亥 → 하늘 불 · 땅 물 · 물 기운 들어옴");
+    assert.equal(byGz.get("戊子")!.label, "戊子 → 하늘 흙 · 땅 물 · 물 기운 들어옴");
     // 물이 없는 대운(예: 甲申 → 하늘 나무 · 땅 쇠 · 물 없음) 확인
     const nonWater = byGz.get("甲申");
     if (nonWater) {
       assert.equal(nonWater.includesUsefulElement, false);
-      assert.equal(nonWater.label, "甲申 → 하늘 나무 · 땅 쇠 · 물 없음");
+      assert.equal(nonWater.label, "甲申 → 하늘 나무 · 땅 쇠 · 물 기운 없음");
     }
 
     // chartForPrompt 결과에도 동일 라벨이 포함된다
@@ -320,7 +319,7 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
     assert.equal(promptChart.daewoon.length, items.length);
     assert.equal(
       promptChart.daewoon.find((d) => `${d.stem}${d.branch}` === "丁亥")?.label,
-      "丁亥 → 하늘 불 · 땅 물 · 물 포함",
+      "丁亥 → 하늘 불 · 땅 물 · 물 기운 들어옴",
     );
   });
 });

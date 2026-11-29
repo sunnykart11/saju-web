@@ -30,6 +30,7 @@ import {
 import {
   inspectDaewoonAgeMismatches,
   bestMonthClaim,
+  inspectPillarCounts,
   isBalanceSentence,
   MONTH_RUN_BEFORE_LABEL_RE,
   QUOTE_GAP_RES,
@@ -42,6 +43,10 @@ import {
 } from "../src/lib/report/audit-checks";
 import { assembleTocSections } from "../src/lib/ai/section-split";
 import { estimateUsd } from "../src/lib/ai/pricing";
+import { isForbiddenIntroSentence, isHandoffSentence, lastSentence } from "../src/lib/report/intro";
+import { parseBestYm } from "../src/lib/report/timing";
+import { TYPO_AUDIT_RES } from "../src/lib/report/typos";
+import { replaceRelativeYears } from "../src/lib/ai/postprocess";
 import { getIljuProfile } from "../src/lib/saju/ilju";
 import { isWeaknessRestatement } from "../src/lib/report/balance";
 import { sectionTitle } from "../src/lib/saju/preview";
@@ -714,6 +719,88 @@ function checkOwnership(L: Loaded, secs: Record<string, string>) {
   }
 }
 
+/** 사실·표기·구조 추가 검사 (6차 개편) */
+function checkExtras(L: Loaded, secs: Record<string, string>) {
+  const { chart, core } = L;
+  const pillars = [chart.pillars.year, chart.pillars.month, chart.pillars.day, chart.pillars.hour].filter(
+    (p): p is NonNullable<typeof p> => !!p,
+  );
+  const best = parseBestYm(core.questionTiming ?? "");
+  const asOfYm = chart.asOf.slice(0, 7);
+  const q = (chart as { question?: string | null }).question?.trim();
+  for (const [sid, md] of Object.entries(secs)) {
+    const lines = toLines(md);
+    for (const ln of lines) {
+      const body = stripQuotes(ln.body);
+      // 기둥 수
+      for (const s of sentences(body)) {
+        const r = inspectPillarCounts(s, pillars);
+        if (r) add("F", "기둥 수 불일치", sid, ln.no, s, `${r.part === "sky" ? "위쪽(하늘)" : "아래쪽(땅)"} 글자가 ${r.element}인 기둥은 실제 ${r.actual}개인데 ${r.claimed}개라고 함`);
+      }
+      // 한자 月·오탈자
+      if (/月/.test(ln.raw)) add("F", "한자 月", sid, ln.no, ln.raw, "근거 줄 포함 '月'은 '월'로");
+      for (const re of TYPO_AUDIT_RES) {
+        re.lastIndex = 0;
+        for (const m of ln.raw.matchAll(re)) add("F", "오탈자", sid, ln.no, ln.raw, `"${m[0]}"`);
+      }
+    }
+    // 한마디는 장 끝에 한 번만, 개운법 근거 줄은 끝 하나
+    const adviceIdx = lines.map((l, i) => (/^\s*✅/.test(l.raw) ? i : -1)).filter((i) => i >= 0);
+    if (adviceIdx.length > 1) add("F", "한마디 위치", sid, lines[adviceIdx[1]].no, lines[adviceIdx[1]].raw, "✅ 한마디는 장 끝에 한 번만");
+    if (adviceIdx.length === 1) {
+      const lastNonEmpty = [...lines].reverse().find((l) => l.raw.trim());
+      if (lastNonEmpty && lastNonEmpty.no !== lines[adviceIdx[0]].no) add("F", "한마디 위치", sid, lines[adviceIdx[0]].no, lines[adviceIdx[0]].raw, "✅ 한마디가 장 맨 끝이 아님");
+    }
+    if (sid === "gaewoon") {
+      const ev = lines.filter((l) => /^\s*📜/.test(l.raw));
+      if (ev.length > 1) add("F", "근거 줄 분산", sid, ev[1].no, ev[1].raw, "개운법 근거 줄은 장 끝 하나로");
+    }
+    // 열두 달: 최소 2문장, 미래 달에 "지금" 금지
+    if (sid === "threeYears") {
+      lines.forEach((ln, i) => {
+        const h = /^\*\*(\d{4})년\s*(\d{1,2})월\s*·/.exec(ln.raw);
+        if (!h || Number(h[1]) !== chart.yearRoles.main) return;
+        const ym = `${h[1]}-${String(Number(h[2])).padStart(2, "0")}`;
+        const txt: string[] = [];
+        for (let j = i + 1; j < lines.length; j++) {
+          const raw = lines[j].raw;
+          if (/^\s*📜/.test(raw) || /^\*\*/.test(raw) || /^\s*#{1,6}\s/.test(raw)) break;
+          if (raw.trim()) txt.push(raw.trim());
+        }
+        const joined = txt.join(" ");
+        if (sentences(joined).length < 2) add("F", "열두 달 문장 수", sid, ln.no, joined, `${Number(h[2])}월 풀이가 2문장 미만`);
+        if (ym > asOfYm && /지금/.test(joined)) add("F", "미래 달 '지금'", sid, ln.no, joined, `${Number(h[2])}월은 아직 오지 않은 달`);
+      });
+    }
+    // 첫마디 규칙
+    if (sid === "intro" && best) {
+      const rules = { mainYear: chart.yearRoles.main, reviewYear: chart.yearRoles.review, hookLines: getIljuProfile(chart.ilju).hookLines };
+      for (const ln of lines) {
+        if (ln.isHeading || !ln.body.trim()) continue;
+        for (const s of sentences(ln.body)) {
+          if (isForbiddenIntroSentence(s, rules)) add("F", "첫마디 금지 문장", sid, ln.no, s, "차선·조심할 달·두 해 정리·미리보기 문구");
+          for (const m of stripQuotes(s).matchAll(/(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월/g)) {
+            if (Number(m[2]) !== best.month || (m[1] && Number(m[1]) !== best.year)) add("F", "첫마디 금지 문장", sid, ln.no, s, `첫마디에는 최적 ${best.year}년 ${best.month}월만: "${m[0]}"`);
+          }
+        }
+      }
+      const last = lastSentence(md);
+      if (!isHandoffSentence(last)) add("F", "첫마디 마지막 문장", sid, 0, last, "다음 장(사주명식풀이)으로 넘기는 문장이어야 함");
+    }
+  }
+  // 질문 원문: 답 장은 「원문」 그대로, 연도·표현을 바꾼 인용은 금지
+  if (q && secs.answer) {
+    if (!secs.answer.includes(`「${q}」`)) add("F", "질문 원문 인용", "answer", 0, q, "질문을 「」로 원문 그대로 인용하지 않음");
+    const variant = replaceRelativeYears(q, chart.asOf);
+    if (variant !== q) {
+      for (const [sid, md] of Object.entries(secs)) {
+        const stripped = md.split(`「${q}」`).join("");
+        for (const ln of toLines(stripped)) if (ln.raw.includes(variant)) add("F", "질문 원문 인용", sid, ln.no, ln.raw, `"${variant}"처럼 연도로 바꿔 인용함`);
+      }
+    }
+  }
+}
+
 function checkLeaks(secs: Record<string, string>, stored: Record<string, string>) {
   const markers: [RegExp, string][] = [
     [/<<<|>>>/g, "<<< >>> 표식"],
@@ -978,6 +1065,7 @@ async function main() {
   checkStructure(L, secs);
   checkTiming(L, secs);
   checkOwnership(L, secs);
+  checkExtras(L, secs);
   checkLeaks(secs, L.stored);
   checkDuplicates(secs);
   checkReference(L, secs);

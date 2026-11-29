@@ -398,3 +398,28 @@ export const MONTH_RUN_BEFORE_LABEL_RE =
   /((?:\d{1,2}\s*월(?:은|는|이|가|도|을|를|인\s*[가-힣]{1,4})?\s*(?:과|와|및|랑|하고|,|·)?\s*)+)[^\d월,]{0,16}$/;
 
 export { bestMonthClaim } from "./timing";
+
+const EL_KO: Record<string, string> = { 甲: "나무", 乙: "나무", 丙: "불", 丁: "불", 戊: "흙", 己: "흙", 庚: "쇠", 辛: "쇠", 壬: "물", 癸: "물" };
+const BR_EL: Record<string, string> = { 寅: "나무", 卯: "나무", 巳: "불", 午: "불", 辰: "흙", 戌: "흙", 丑: "흙", 未: "흙", 申: "쇠", 酉: "쇠", 亥: "물", 子: "물" };
+const COUNT_WORD: Record<string, number> = { 두: 2, 세: 3, 네: 4, 2: 2, 3: 3, 4: 4 };
+
+/**
+ * "세 기둥의 위쪽 글자가 모두 쇠" 같은 문장의 기둥 수가 실제와 같은지 본다.
+ * 위쪽·하늘 글자는 천간, 아래쪽·땅 글자는 지지 기준. 실제로 그 오행인 기둥 수와 다르면 불일치.
+ */
+export function inspectPillarCounts(
+  sentence: string,
+  pillars: { stem: string; branch: string }[],
+): { claimed: number; actual: number; element: string; part: "sky" | "earth" } | null {
+  const el = /(?:모두|전부|다)\s*(쇠|불|물|흙|나무)|(쇠|불|물|흙|나무)(?:로|뿐|가)\s*(?:가득|전부|모두)/.exec(sentence);
+  const element = el?.[1] ?? el?.[2];
+  if (!element) return null;
+  // 원소 표현 앞에서 가장 가까운 "N 기둥"이 이 문장의 주장이다("네 기둥 가운데 세 기둥의 … 모두 쇠" → 세)
+  const m = [...sentence.matchAll(/(두|세|네|[2-4])\s*(?:개\s*)?기둥/g)].filter((x) => (x.index ?? 0) < (el?.index ?? 0)).pop();
+  if (!m) return null;
+  const part: "sky" | "earth" | null = /위쪽|하늘|천간/.test(sentence) ? "sky" : /아래쪽|땅|지지/.test(sentence) ? "earth" : null;
+  if (!part) return null;
+  const actual = pillars.filter((p) => (part === "sky" ? EL_KO[p.stem] : BR_EL[p.branch]) === element).length;
+  const claimed = COUNT_WORD[m[1]] ?? Number(m[1]);
+  return claimed === actual ? null : { claimed, actual, element, part };
+}
