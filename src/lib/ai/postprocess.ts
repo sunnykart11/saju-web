@@ -106,7 +106,18 @@ export function replaceRelativeYears(markdown: string, asOfIso: string): string 
   const thisYear = payYear === years.review ? years.review : years.main;
   const nextYear = payYear === years.review ? years.main : years.main + 1;
   const lastYear = payYear === years.main ? years.review : years.review - 1;
+  return replaceRelativeYearsCore(markdown, thisYear, nextYear, lastYear);
+}
 
+/**
+ * 기준 연도(올해)를 직접 정해 치환한다. 복기·신년운 JSON 필드는 필드마다 기준이 다르다:
+ * 복기 필드의 "올해"는 결제 연도(복기 해), 신년·열두 달 필드의 "올해"는 신년 해다.
+ */
+export function replaceRelativeYearsWithBase(markdown: string, thisYear: number): string {
+  return replaceRelativeYearsCore(markdown, thisYear, thisYear + 1, thisYear - 1);
+}
+
+function replaceRelativeYearsCore(markdown: string, thisYear: number, nextYear: number, lastYear: number): string {
   // 「...」 사용자 질문 원문 인용은 보호
   const quoted: string[] = [];
   let text = markdown.replace(/「[^」\n]*」/g, (m) => {
@@ -125,6 +136,15 @@ export function replaceRelativeYears(markdown: string, asOfIso: string): string 
   text = text.replace(/(\d{4}년)(?:은|는)\s*\1(?=이|\s|,|\.|$)/g, "$1");
   text = text.replace(/\u0000QUOTE_(\d+)\u0000/g, (_, i) => quoted[Number(i)] ?? "");
   return fixBrokenYearParticles(text);
+}
+
+/** "올해/내년"을 조사 없이 연도로 바꾼 뒤 바로 동사구가 오는 형태("2026년 정리한")를 가리키는 동사구 */
+const BARE_YEAR_ACTION =
+  "(?:서두르기보다|정리한|정리하|점검한|점검하|얻은|쌓인|쌓은|쌓아\\s*온|굳힌|지킨|옮긴|준비한|시작한|마무리한|겪은|세운|내린|배운|벌인|맺은|이룬|이어\\s*온|다진|정한)";
+
+/** "2026년 정리한 기준" → "2026년에 정리한 기준" (연도 뒤에 동사구가 바로 오면 '에'를 붙인다) */
+export function addEoToBareYear(markdown: string): string {
+  return markdown.replace(new RegExp(`(\\d{4}년)\\s+(?=${BARE_YEAR_ACTION})`, "g"), "$1에 ");
 }
 
 /**
@@ -996,6 +1016,9 @@ export function postprocessSection(
       return `${noun}${fixed}`;
     },
   );
+  // "물가 필요한"처럼 오행 말 뒤 주격 조사가 받침과 안 맞은 것(물가→물이, 불가→불이). 뒤에 서술어가 올 때만 고친다
+  text = text.replace(/(?<![가-힣])(물|불)가(?=\s*(?:필요|부족|없|많|모자라|들어|약|강|세|비어|빠져|아쉬))/g, "$1이");
+  text = addEoToBareYear(text);
   // 편지의 첫 문장은 "…편지를 써."로 고정한다("쓴다"로 나오는 것 보정)
   text = text.replace(/(\d{4}년\s*12월\s*31일의\s*내가[^.!?\n]{0,40}편지를)\s*쓴다/g, "$1 써");
   // 같은 문장이 한 장 안에서 되풀이되면(미리보기 문구를 처음과 끝에 반복 등) 뒤쪽을 지운다. 편지 여는 문장은 예외

@@ -434,3 +434,60 @@ describe("8차 후속: 이미 한글인 오행 말의 조사·정의 문장", ()
     assert.equal(out.includes("2026년이고"), false);
   });
 });
+
+import { addEoToBareYear, replaceRelativeYearsWithBase } from "../src/lib/ai/postprocess.ts";
+import { assembleThreeYears } from "../src/lib/report/three-years.ts";
+
+describe("9차(마지막 정리): 조사·연도 문맥", () => {
+  it("'열을 식혀 줄 물가 필요한'의 물가→물이(서술어가 올 때만)", () => {
+    const out = postprocessSection("여름 초입에 태어났는데 물이 없으니, 열을 식혀 줄 물가 필요한 구조야. 물가가 올라. 불가능해.", 36, { jobId: "myeongsik" }).markdown;
+    assert.ok(out.includes("줄 물이 필요한 구조야"));
+    assert.ok(out.includes("물가가 올라."));
+    assert.ok(out.includes("불가능해."));
+  });
+
+  it("한자 오행 뒤 '가/이'도 받침에 맞춘다", () => {
+    assert.equal(normalizeElementHanja("열을 식혀 줄 水가 필요해. 火가 세고 金이 많아."), "열을 식혀 줄 물이 필요해. 불이 세고 쇠가 많아.");
+  });
+
+  it("연도 뒤에 동사구가 바로 오면 '에'를 붙인다(이번 golden의 직업운·건강운 문장)", () => {
+    assert.equal(addEoToBareYear("그러니 2026년 서두르기보다 2027년에 제대로 옮기는 그림이야."), "그러니 2026년에 서두르기보다 2027년에 제대로 옮기는 그림이야.");
+    assert.equal(addEoToBareYear("2026년 점검한 기준을 들고 자리를 잡아 가."), "2026년에 점검한 기준을 들고 자리를 잡아 가.");
+    assert.equal(addEoToBareYear("2026년 쌓인 피로를 연말 전에 털어 내."), "2026년에 쌓인 피로를 털어 내.".replace("털어 내.", "연말 전에 털어 내.").replace("를 연말 전에", "를 연말 전에"));
+    // 명사구는 그대로
+    assert.equal(addEoToBareYear("2026년 남은 시간과 2026년 방향을 봐."), "2026년 남은 시간과 2026년 방향을 봐.");
+  });
+
+  it("복기 필드는 올해=복기 해, 신년·열두 달 필드는 올해=신년 해로 치환한다", () => {
+    assert.equal(replaceRelativeYearsWithBase("올해 정리한 기준은 내년에 쓰고 작년은 잊어.", 2027), "2027년 정리한 기준은 2028년에 쓰고 2026년은 잊어.");
+    assert.equal(replaceRelativeYearsWithBase("올해는 쉬어.", 2026), "2026년은 쉬어.");
+    const chart = golden.chart;
+    const core = golden.core;
+    const data = {
+      oneLine: "한 줄",
+      review: { text: "올해는 점검의 해였어.", evidence: "근거", advice: "쉬어." },
+      reviewHeavy: { text: "올해 5월이 무거웠어.", evidence: "근거", advice: "쉬어." },
+      main: { text: "올해는 움직이는 해야.", evidence: "근거", advice: "움직여." },
+      months: (golden.core.months as { ym: string }[])
+        .filter((m) => m.ym.startsWith("2027-"))
+        .map((m) => ({ ym: m.ym, text: m.ym === "2027-12" ? "올해 얻은 자리를 다지며 마무리해. 한 해를 닫아." : "이 달이야. 한 문장 더야." })),
+      monthsAdvice: "올해 정리한 기준을 달력에 옮겨.",
+      summary: { text: "두 해야.", evidence: "근거", advice: "해." },
+    };
+    const md = assembleThreeYears(chart, core, data as never);
+    assert.ok(md.includes("2026년은 점검의 해였어."));
+    assert.ok(md.includes("2026년 5월이 무거웠어."));
+    assert.ok(md.includes("2027년은 움직이는 해야."));
+    assert.ok(md.includes("2027년 얻은 자리를 다지며"));
+    assert.ok(md.includes("✅ 아씨의 한마디: 2027년 정리한 기준을 달력에 옮겨."));
+    const dec = md.slice(md.indexOf("2027년 12월 ·"));
+    assert.equal(dec.split("📜")[0].includes("2026년"), false);
+  });
+
+  it("저장본의 신년 달 항목에서 조사 없이 동사구가 오는 '2026년 얻은'은 신년 해로 바로잡고 '에'를 붙인다", () => {
+    const md = ["**2027년 12월 · 쉬어 가는 달 · ★★☆☆☆**", "한 해를 닫는 달이야. 2026년 얻은 자리를 다지며 마무리하면 돼.", "", "📜 근거: 壬子월"].join("\n");
+    const out = postprocessSection(md, 36, { jobId: "threeYears", asOf: "2026-11-18T03:00:00.000Z", mainYear: 2027 }).markdown;
+    assert.ok(out.includes("2027년에 얻은 자리를 다지며"));
+    assert.equal(out.includes("2026년"), false);
+  });
+});

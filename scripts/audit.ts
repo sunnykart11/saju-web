@@ -773,6 +773,7 @@ function checkExtras(L: Loaded, secs: Record<string, string>) {
         }
         const joined = txt.join(" ");
         if (sentences(joined).length < 2) add("F", "열두 달 문장 수", sid, ln.no, joined, `${Number(h[2])}월 풀이가 2문장 미만`);
+        if (joined.includes(`${chart.yearRoles.review}년`)) add("F", "신년 월 항목의 지난 연도", sid, ln.no, joined, `${Number(h[2])}월 항목(신년)에 ${chart.yearRoles.review}년이 나옴`);
         if (ym > asOfYm && /지금/.test(joined)) add("F", "미래 달 '지금'", sid, ln.no, joined, `${Number(h[2])}월은 아직 오지 않은 달`);
       });
     }

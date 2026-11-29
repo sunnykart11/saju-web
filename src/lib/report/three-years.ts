@@ -2,6 +2,7 @@
  * 복기·신년운(threeYears)은 JSON(structured output)으로 받는다.
  * AI는 문단과 월별 본문만 쓰고, 제목·달 이름·별점·월 근거 줄·두 해 요약 목록은 코드가 조립한다.
  */
+import { replaceRelativeYearsWithBase } from "../ai/postprocess";
 import type { CoreInsight } from "../ai/types";
 import type { ChartFacts } from "../saju/compute";
 import { sectionTitle } from "../saju/preview";
@@ -150,8 +151,19 @@ export function fixFutureNow(text: string, ym: string, asOfYm: string): string {
 }
 
 /** JSON → 최종 마크다운. 제목·달 이름·별점·월 근거는 코드가 만든다 */
-export function assembleThreeYears(chart: ChartFacts, core: CoreInsight, d: ThreeYearsData): string {
+export function assembleThreeYears(chart: ChartFacts, core: CoreInsight, d0: ThreeYearsData): string {
   const main = chart.yearRoles.main;
+  // 필드마다 "올해"의 기준 연도가 다르다: 복기 필드 = 복기 해, 신년·열두 달 필드 = 신년 해
+  const rev = (t: string) => replaceRelativeYearsWithBase(t, chart.yearRoles.review);
+  const mainFix = (t: string) => replaceRelativeYearsWithBase(t, main);
+  const d: ThreeYearsData = {
+    ...d0,
+    review: { ...d0.review, text: rev(d0.review.text), advice: rev(d0.review.advice) },
+    reviewHeavy: { ...d0.reviewHeavy, text: rev(d0.reviewHeavy.text), advice: rev(d0.reviewHeavy.advice) },
+    main: { ...d0.main, text: mainFix(d0.main.text), advice: mainFix(d0.main.advice) },
+    months: d0.months.map((m) => ({ ...m, text: mainFix(m.text) })),
+    monthsAdvice: mainFix(d0.monthsAdvice),
+  };
   const asOfYm = chart.asOf.slice(0, 7);
   const monthBlocks = d.months.map((m) =>
     [monthHeadingLine(core, m.ym), fixFutureNow(m.text, m.ym, asOfYm), "", monthEvidenceLine(chart, m.ym)].join("\n"),
@@ -212,6 +224,9 @@ export function fixThreeYearsMonthBlocks(markdown: string, asOfYm: string): stri
     while (j < lines.length && !lines[j].trim()) j++;
     if (j >= lines.length || /^\s*(?:📜|\*\*|#)/.test(lines[j])) continue;
     // "이 달은 좋은 달이야."처럼 제목의 달 이름만 되풀이하는 첫 문장은 지운다(여러 달에서 같은 문장이 반복됨)
+    // 신년 달 항목에서 조사 없이 동사구가 바로 오는 지난 연도("2026년 얻은")는 "올해"였던 것이므로 신년 해로 바로잡는다
+    const mainYear = Number(h[1]);
+    lines[j] = lines[j].replace(new RegExp(`${mainYear - 1}년(?=\\s+(?:서두르기보다|정리|점검|얻은|쌓|굳힌|지킨|옮긴|준비|시작|마무리|겪은|세운|내린|배운|벌인|맺은|이룬|이어|다진|정한))`, "g"), `${mainYear}년`);
     const stripped = lines[j].replace(/^\s*(?:이 달은|지금은)\s*(?:좋은|다지기|조심할|쉬어 가는)\s*달이야\.\s*/, "");
     lines[j] = fixFutureNow(ensureTwoSentences(stripped || lines[j], label), ym, asOfYm);
   }
