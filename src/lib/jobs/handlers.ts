@@ -1,3 +1,4 @@
+import { maybeSpawnDevAudit } from "../dev-audit";
 import { generateCore, generateSection } from "../ai/generate";
 import {
   getSectionJob,
@@ -290,6 +291,8 @@ export async function handleSend(
   }
 
   await markSent(orderId, ALL_SECTION_KEYS);
+  // 개발 환경: 감사 + 비문 탐지를 자동으로 돌려 docs/audit/<id>.md에 저장(운영·MOCK에서는 실행 안 함)
+  maybeSpawnDevAudit(orderId);
   console.log("job send done (placeholder)", orderId, "completedAt", new Date().toISOString());
   return { ok: true };
 }

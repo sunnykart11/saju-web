@@ -23,6 +23,8 @@ type Props = {
   productTitle: string;
   preview: PreviewResult;
   onBack: () => void;
+  /** 개발 환경 전용: 결제 대신 바로 리포트 생성을 시작한다 */
+  onDevPay?: () => void | Promise<void>;
 };
 
 function isValidEmail(value: string): boolean {
@@ -33,7 +35,7 @@ function formatPrice(n: number): string {
   return n.toLocaleString("ko-KR");
 }
 
-export function Checkout({ product, character, productTitle, preview, onBack }: Props) {
+export function Checkout({ product, character, productTitle, preview, onBack, onDevPay }: Props) {
   const { theme } = product;
   const [email, setEmail] = useState("");
   const [emailConfirm, setEmailConfirm] = useState("");
@@ -47,6 +49,11 @@ export function Checkout({ product, character, productTitle, preview, onBack }: 
 
   function handlePay() {
     if (!canPay) return;
+    if (onDevPay) {
+      setNotice("개발 모드: 결제 없이 리포트 생성을 시작해");
+      void onDevPay();
+      return;
+    }
     setNotice("결제 준비 중");
   }
 

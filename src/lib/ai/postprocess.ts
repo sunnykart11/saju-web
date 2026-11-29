@@ -15,7 +15,7 @@ import { mapJobSegments, stripBalanceForJob, stripDisallowedMarkers, stripEviden
 import { stripConflictingBestMonth } from "../report/timing";
 import { shapeIntro } from "../report/intro";
 import { fixThreeYearsMonthBlocks } from "../report/three-years";
-import { fixCommonTypos, fixEvidenceMonthHanja } from "../report/typos";
+import { fixCommonTypos, fixEvidenceMonthHanja, fixRedundantEndings } from "../report/typos";
 import { getSectionJob } from "./sections";
 import { nameWithAYa } from "../saju/name";
 import { SECTION_ORDER, sectionTitle } from "../saju/preview";
@@ -972,6 +972,7 @@ export function postprocessSection(
     text = shapeIntro(text, { mainYear: opts.mainYear, reviewYear: opts.mainYear - 1, hookLines: opts.hookLines ?? [] });
   }
   text = fixCommonTypos(text);
+  text = fixRedundantEndings(text);
   if (opts?.jobId === "threeYears" && opts.asOf) {
     text = fixThreeYearsMonthBlocks(text, new Date(opts.asOf).toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }).slice(0, 7));
   }

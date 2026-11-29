@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { computeChart, type ComputeInput } from "@/lib/saju/compute";
 import { getIljuProfile } from "@/lib/saju/ilju";
 import { buildPreview } from "@/lib/saju/preview";
+import { devNowOverride } from "@/lib/now";
 
 const GENDERS = new Set(["M", "F"]);
 const CALENDARS = new Set(["solar", "lunar"]);
@@ -39,8 +40,11 @@ function parseInput(body: unknown): ComputeInput | null {
     return null;
   }
 
-  const asOf =
-    typeof b.asOf === "string" && !Number.isNaN(Date.parse(b.asOf))
+  // 개발 환경의 DEV_NOW가 있으면 클라이언트가 보낸 시각보다 우선한다(운영에서는 무시)
+  const devNow = devNowOverride();
+  const asOf = devNow
+    ? devNow.toISOString()
+    : typeof b.asOf === "string" && !Number.isNaN(Date.parse(b.asOf))
       ? b.asOf
       : new Date().toISOString();
 

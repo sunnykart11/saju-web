@@ -5,6 +5,7 @@ import { computeChart, type ComputeInput } from "@/lib/saju/compute";
 import { getIljuProfile } from "@/lib/saju/ilju";
 import { buildPreview } from "@/lib/saju/preview";
 import { getReportYears } from "@/lib/years";
+import { reportNow } from "@/lib/now";
 import {
   createViewToken,
   initReport,
@@ -30,7 +31,7 @@ export async function POST(request: Request) {
   const asOfRaw =
     typeof body.asOf === "string" && body.asOf
       ? body.asOf
-      : process.env.REPORT_AS_OF || new Date().toISOString();
+      : process.env.DEV_NOW || process.env.REPORT_AS_OF || reportNow().toISOString();
   const asOf = new Date(asOfRaw);
   if (Number.isNaN(asOf.getTime())) {
     return NextResponse.json({ error: "invalid_asOf" }, { status: 400 });

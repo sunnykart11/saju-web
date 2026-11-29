@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { ProductFlow } from "@/components/ProductFlow";
 import { ProductShellFallback } from "@/components/ProductShell";
 import { PRODUCTS, type ProductId } from "@/config/products";
+import { reportNow } from "@/lib/now";
 import { getReportYears } from "@/lib/years";
 
 type Props = {
@@ -15,7 +16,7 @@ async function ProductFlowLoader({ params }: Props) {
   const { productId } = await params;
   const product = PRODUCTS[productId as ProductId];
   if (!product || !product.enabled) notFound();
-  const years = getReportYears(new Date());
+  const years = getReportYears(reportNow());
   return <ProductFlow productId={product.id as ProductId} years={years} />;
 }
 

@@ -28,3 +28,16 @@ export function fixEvidenceMonthHanja(markdown: string): string {
     .map((line) => (line.includes("📜") ? line.replace(/月/g, "월") : line))
     .join("\n");
 }
+
+/**
+ * "~수 있었을 수도 있어"처럼 '수'가 겹치는 어미를 줄인다.
+ * "갈 수 있었을 수도 있어" → "갈 수도 있었어", "할 수 있을 수도 있어" → "할 수도 있어"
+ */
+export function fixRedundantEndings(markdown: string): string {
+  return markdown
+    .replace(/수\s*있었을\s*수도\s*있었?어/g, "수도 있었어")
+    .replace(/수\s*있을\s*수도\s*있어/g, "수도 있어");
+}
+
+/** 감사(참고)용: 고치기 전 형태 */
+export const REDUNDANT_ENDING_RE = /수\s*있[었을]*\s*수도\s*있/g;

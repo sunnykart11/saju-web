@@ -16,8 +16,9 @@ import { BirthForm } from "./BirthForm";
 import { Checkout } from "./Checkout";
 import { Landing } from "./Landing";
 import { Preview } from "./Preview";
+import { ReportView } from "./ReportView";
 
-type Step = "landing" | "form" | "analyzing" | "preview" | "checkout";
+type Step = "landing" | "form" | "analyzing" | "preview" | "checkout" | "report";
 
 type Props = {
   productId: ProductId;
@@ -56,6 +57,7 @@ export function ProductFlow({ productId, years }: Props) {
   const [previewBody, setPreviewBody] = useState<unknown>(null);
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [devOrder, setDevOrder] = useState<{ orderId: string; viewToken: string } | null>(null);
 
   useEffect(() => {
     scrollToTop();
@@ -85,6 +87,27 @@ export function ProductFlow({ productId, years }: Props) {
     setPreviewBody(body);
     setError(null);
     setStep("analyzing");
+  }
+
+  /** 개발 환경 전용: 결제 단계 대신 입력값으로 바로 리포트 생성을 시작한다(/api/dev/start). 운영에서는 이 함수를 쓰지 않는다 */
+  async function handleDevPay() {
+    if (!previewBody || typeof previewBody !== "object") return;
+    // asOf는 서버가 정한다(DEV_NOW가 있으면 그 시각)
+    const { asOf: _omit, ...rest } = previewBody as Record<string, unknown>;
+    void _omit;
+    try {
+      const res = await fetch("/api/dev/start", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(rest),
+      });
+      if (!res.ok) throw new Error("start failed");
+      const data = (await res.json()) as { orderId: string; viewToken: string };
+      setDevOrder({ orderId: data.orderId, viewToken: data.viewToken });
+      setStep("report");
+    } catch {
+      setError("리포트 생성을 시작하지 못했어.");
+    }
   }
 
   function handlePreviewDone(data: unknown) {
@@ -160,7 +183,12 @@ export function ProductFlow({ productId, years }: Props) {
             productTitle={productTitle}
             preview={preview}
             onBack={() => setStep("preview")}
+            onDevPay={process.env.NODE_ENV !== "production" ? handleDevPay : undefined}
           />
+        ) : null}
+
+        {step === "report" && devOrder ? (
+          <ReportView orderId={devOrder.orderId} viewToken={devOrder.viewToken} />
         ) : null}
       </div>
     </div>

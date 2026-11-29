@@ -491,3 +491,45 @@ describe("9차(마지막 정리): 조사·연도 문맥", () => {
     assert.equal(out.includes("2026년"), false);
   });
 });
+
+import { devNowOverride, reportNow } from "../src/lib/now.ts";
+import { getReportYears } from "../src/lib/years.ts";
+import { shouldAutoAudit } from "../src/lib/dev-audit.ts";
+import { fixRedundantEndings, REDUNDANT_ENDING_RE } from "../src/lib/report/typos.ts";
+
+describe("10차: DEV_NOW·자동 감사·어미 중복", () => {
+  it("DEV_NOW가 개발 환경에서만 결제 시각을 바꾸고 getReportYears가 따른다", () => {
+    const dev = { NODE_ENV: "development", DEV_NOW: "2026-03-15T12:00:00+09:00" };
+    const at = reportNow(dev);
+    assert.deepEqual(getReportYears(at), { review: 2025, main: 2026 });
+    const dev2 = { NODE_ENV: "development", DEV_NOW: "2026-11-18T12:00:00+09:00" };
+    assert.deepEqual(getReportYears(reportNow(dev2)), { review: 2026, main: 2027 });
+    // 운영에서는 무시, 잘못된 값도 무시
+    assert.equal(devNowOverride({ NODE_ENV: "production", DEV_NOW: "2026-03-15" }), null);
+    assert.equal(devNowOverride({ NODE_ENV: "development", DEV_NOW: "엉터리" }), null);
+    assert.equal(devNowOverride({ NODE_ENV: "development" }), null);
+    // 6월 30일 / 7월 1일 경계
+    assert.deepEqual(getReportYears(new Date("2026-06-30T12:00:00+09:00")), { review: 2025, main: 2026 });
+    assert.deepEqual(getReportYears(new Date("2026-07-01T12:00:00+09:00")), { review: 2026, main: 2027 });
+  });
+
+  it("자동 감사는 next dev에서만 켜진다", () => {
+    assert.equal(shouldAutoAudit({ NODE_ENV: "development" }), true);
+    assert.equal(shouldAutoAudit({ NODE_ENV: "production" }), false);
+    assert.equal(shouldAutoAudit({}), false);
+    assert.equal(shouldAutoAudit({ NODE_ENV: "development", MOCK_AI: "1" }), false);
+    assert.equal(shouldAutoAudit({ NODE_ENV: "development", DEV_AUTO_AUDIT: "0" }), false);
+    assert.equal(shouldAutoAudit({ NODE_ENV: "development", NODE_TEST_CONTEXT: "child" }), false);
+  });
+
+  it("'수 있었을 수도 있어' 중복 어미를 줄이고 감사 패턴이 원형을 잡는다", () => {
+    assert.equal(fixRedundantEndings("9월에 더 좋은 자리로 갈 수 있었을 수도 있어."), "9월에 더 좋은 자리로 갈 수도 있었어.");
+    assert.equal(fixRedundantEndings("할 수 있을 수도 있어."), "할 수도 있어.");
+    REDUNDANT_ENDING_RE.lastIndex = 0;
+    assert.ok(REDUNDANT_ENDING_RE.test("갈 수 있었을 수도 있어"));
+    REDUNDANT_ENDING_RE.lastIndex = 0;
+    assert.equal(REDUNDANT_ENDING_RE.test("갈 수도 있었어"), false);
+    const out = postprocessSection("그때 정리했다면 9월에 더 좋은 자리로 갈 수 있었을 수도 있어.", 36, { jobId: "answer_futureLetters" }).markdown;
+    assert.ok(out.includes("갈 수도 있었어."));
+  });
+});

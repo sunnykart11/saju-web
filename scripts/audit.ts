@@ -49,7 +49,7 @@ import { estimateUsd } from "../src/lib/ai/pricing";
 import { isForbiddenIntroSentence, isHandoffSentence, lastSentence } from "../src/lib/report/intro";
 import { buildDaewoonPromptItems } from "../src/lib/ai/prompts";
 import { parseBestYm } from "../src/lib/report/timing";
-import { TYPO_AUDIT_RES } from "../src/lib/report/typos";
+import { REDUNDANT_ENDING_RE, TYPO_AUDIT_RES } from "../src/lib/report/typos";
 import { replaceRelativeYears } from "../src/lib/ai/postprocess";
 import { getIljuProfile } from "../src/lib/saju/ilju";
 import { isWeaknessRestatement } from "../src/lib/report/balance";
@@ -89,13 +89,39 @@ type Loaded = {
   birth: { y: number; m: number; d: number } | null;
   /** 일부 장만 생성한 번들이면 없는 장 때문에 생기는 검사는 건너뛴다 */
   partial?: boolean;
+  /** 실제 주문의 비용·생성 시간(Redis 원장) */
+  runMeta?: { costUsd: number; durationSec: number | null; sonnetCalls: number; haikuCalls: number };
 };
+
+/** 로그·파일에 이름·생년월일·질문을 남기지 않기 위한 마스킹(결과 파일과 콘솔 모두) */
+let MASKS: [RegExp, string][] = [];
+function esc(t: string): string {
+  return t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function buildMasks(L: Loaded) {
+  const m: [RegExp, string][] = [];
+  const q = (L.chart as { question?: string | null }).question?.trim();
+  if (q) m.push([new RegExp(esc(q), "g"), "(질문)"]);
+  if (L.birth) {
+    const { y, m: mo, d } = L.birth;
+    m.push([new RegExp(`${y}년\\s*${mo}월\\s*${d}일`, "g"), "(생일)"]);
+    m.push([new RegExp(`${y}-0?${mo}-0?${d}`, "g"), "(생일)"]);
+  }
+  const name = L.chart.name?.trim();
+  if (name) m.push([new RegExp(esc(name), "g"), "(이름)"]);
+  MASKS = m;
+}
+function mask(t: string): string {
+  let out = t;
+  for (const [re, to] of MASKS) out = out.replace(re, to);
+  return out;
+}
 
 const ROOT = path.resolve(__dirname, "..");
 const findings: Finding[] = [];
 
 function add(sev: Sev, code: string, section: string, line: number, snippet: string, note?: string) {
-  findings.push({ sev, code, section, line, snippet: snippet.replace(/\s+/g, " ").trim().slice(0, 110), note });
+  findings.push({ sev, code, section, line, snippet: mask(snippet.replace(/\s+/g, " ").trim()).slice(0, 110), note: note ? mask(note) : note });
 }
 
 /* ------------------------------------------------------------------ 로드 */
@@ -169,7 +195,34 @@ async function loadOrder(arg: string): Promise<Loaded> {
   } catch {
     /* 입력값 만료·키 없음 */
   }
-  return { id: arg, source: `Redis order:${orderId} (status=${order.status})`, chart: report.chart, core: report.core, stored, birth };
+  // 비용·생성 시간: 호출 원장과 주문 시각
+  let costUsd = 0;
+  let sonnetCalls = 0;
+  let haikuCalls = 0;
+  for (const e of report.usageLedger ?? []) {
+    const model = e.model ?? (e.phase === "rewrite" || e.jobId === "core" ? "claude-haiku-5-5" : "claude-sonnet-5-5");
+    if (model === "claude-haiku-5-5") haikuCalls += 1;
+    else sonnetCalls += 1;
+    costUsd += estimateUsd({
+      model,
+      inputTokens: e.inputTokens ?? 0,
+      outputTokens: e.outputTokens ?? 0,
+      cacheCreationInputTokens: e.cacheCreationInputTokens ?? 0,
+      cacheReadInputTokens: e.cacheReadInputTokens ?? 0,
+    });
+  }
+  const t0 = Date.parse(order.createdAt);
+  const t1 = order.sentAt ? Date.parse(order.sentAt) : NaN;
+  const durationSec = Number.isNaN(t0) || Number.isNaN(t1) ? null : Math.round((t1 - t0) / 1000);
+  return {
+    id: arg,
+    source: `Redis order:${orderId.slice(0, 8)} (status=${order.status})`,
+    chart: report.chart,
+    core: report.core,
+    stored,
+    birth,
+    runMeta: { costUsd, durationSec, sonnetCalls, haikuCalls },
+  };
 }
 
 /* ------------------------------------------------------------------ 유틸 */
@@ -967,6 +1020,8 @@ function checkReference(L: Loaded, secs: Record<string, string>) {
         for (const m of body.matchAll(re)) add("N", "존댓말", sid, ln.no, body, `"${m[0]}"`);
       }
       if (/미리보기/.test(body)) add("N", "미리보기 언급", sid, ln.no, body);
+      REDUNDANT_ENDING_RE.lastIndex = 0;
+      for (const m of body.matchAll(REDUNDANT_ENDING_RE)) add("N", "어미 중복", sid, ln.no, body, `"${m[0]}" — '수'가 겹침`);
       if (sid === "daewoon" && /결정하지|이직|퇴사|옮기지|옮겨/.test(body)) add("N", "대운 장 결정 조언", sid, ln.no, body, "이직·결정 조언은 질문 답 장 담당");
       if (sid !== "gaewoon") for (const w of gwWords) if (body.includes(w) && /색|쪽|방향|곁에|입|두면/.test(body)) add("N", "개운 목록 분산", sid, ln.no, body, `"${w}"`);
       const rep = /(\S{2,})\s+\1(?=[\s.,!?])/.exec(body);
@@ -995,6 +1050,9 @@ function render(L: Loaded, secs: Record<string, string>): string {
   out.push(`- 출처: ${L.source}`);
   out.push(`- 연도: 복기 ${L.chart.yearRoles.review} / 신년 ${L.chart.yearRoles.main} · 결제 기준 ${L.chart.asOf}`);
   out.push(`- 장 ${Object.keys(secs).length}개, 총 ${Object.values(secs).reduce((a, s) => a + s.length, 0).toLocaleString()}자`);
+  if (L.runMeta) {
+    out.push(`- 비용 $${L.runMeta.costUsd.toFixed(4)}(공식 단가, Sonnet ${L.runMeta.sonnetCalls}회·Haiku ${L.runMeta.haikuCalls}회) · 생성 시간 ${L.runMeta.durationSec == null ? "알 수 없음" : `${L.runMeta.durationSec}초`}`);
+  }
   out.push(`- **치명 ${F.length}건 / 참고 ${N.length}건**`);
   out.push("");
   out.push("## 요약");
@@ -1100,6 +1158,7 @@ async function main() {
     process.exit(2);
   }
   const L = arg === "golden" ? loadGolden() : arg.startsWith("bundle:") ? loadBundle(arg.slice(7)) : await loadOrder(arg);
+  buildMasks(L);
   const secs = assembleTocSections(L.stored, L.chart.yearRoles.main);
   checkFacts(L, secs);
   checkParticles(L, secs);
@@ -1129,7 +1188,9 @@ async function main() {
       ...r.issues.map((i) => `- \`${i.section}\` ${i.sentence} — _${i.reason}_`),
       "",
     ];
-    fs.writeFileSync(path.join(dir, `${L.id}.proofread.md`), lines.join("\n"), "utf8");
+    const maskedLines = lines.map((l) => mask(l));
+    fs.writeFileSync(path.join(dir, `${L.id}.proofread.md`), maskedLines.join("\n"), "utf8");
+    fs.appendFileSync(file, `\n## 비문 의심 문장(Haiku, 수정 없음 · 건수에 포함하지 않음)\n\n${maskedLines.slice(2).join("\n")}\n`, "utf8");
     console.log(`proofread ${L.id}: 의심 ${r.issues.length}건, 호출 ${r.calls}회, $${r.usd.toFixed(4)} → docs/audit/${L.id}.proofread.md`);
   }
   process.exit(F > 0 ? 1 : 0);
