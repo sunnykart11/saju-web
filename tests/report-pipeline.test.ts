@@ -13,6 +13,7 @@ import {
   buildCoreUserPrompt,
   buildDaewoonPromptItems,
   buildSectionUserPrompt,
+  sanitizePreviewForPrompt,
   chartForPrompt,
   SYSTEM_PROMPT,
 } from "../src/lib/ai/prompts.ts";
@@ -133,7 +134,7 @@ describe("report pipeline constants", () => {
   it("장별 글자 목표·max_tokens는 브리프 값이고, 합계는 약 32,000자", () => {
     let sum = 0;
     for (const job of SECTION_JOBS) {
-      assert.ok(job.outline.items.length >= 2);
+      assert.ok(job.outline.items.length >= 1);
       const brief = getBrief(job.jobId);
       assert.equal(job.targetChars, brief.targetChars);
       assert.equal(job.maxTokens, brief.maxTokens);
@@ -185,7 +186,7 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
     const preview = buildPreview(chart, ilju);
     const month = findLowestEnergyMonth(chart);
     const corePrompt = buildCoreUserPrompt(chart, ilju, `${preview.previewText}\n물길까지 D-278`);
-    assert.ok(corePrompt.includes(preview.previewText));
+    assert.ok(corePrompt.includes(sanitizePreviewForPrompt(preview.previewText)));
     assert.ok(corePrompt.includes(`${chart.yearRoles.review}년 ${month}월`));
     assert.ok(corePrompt.includes("미리보기 문장:"));
     assert.ok(corePrompt.includes("사주 데이터:"));
@@ -243,7 +244,8 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
     // 고객용 목차 제목 목록 및 규칙 누출·추천 시기 제한·용신 대운·계절 포함
     assert.match(sectionPrompt, /고객용 목차 제목 목록:/);
     assert.match(sectionPrompt, /\[장별 브리프\]/);
-    assert.match(sectionPrompt, /현재\(36세\) 이후 처음 물 기운이 들어오는 대운: 2047년 57세 \(丁亥\)/);
+    assert.doesNotMatch(sectionPrompt, /물 기운이 들어오는 대운/); // 용신 대운 자료는 대운 장에만
+    assert.doesNotMatch(sectionPrompt, /오행 개수\(이 값만\)/);
     assert.match(sectionPrompt, /태어난 달 계절: 巳월\(초여름\)/);
     assert.doesNotMatch(sectionPrompt, /"sinsal"/);
     assert.doesNotMatch(sectionPrompt, /화개/);
@@ -274,6 +276,7 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
       job: daewoonJob,
     });
     assert.match(daewoonPrompt, /구체 시기\(이직 월·날짜 등\)는 이 장에 쓰지 마/);
+    assert.match(daewoonPrompt, /현재\(36세\) 이후 처음 물 기운이 들어오는 대운: 2047년 57세 \(丁亥\)/);
     assert.match(daewoonPrompt, /대운 시점은 정확한 나이와 연도로만 말해/);
     assert.match(daewoonPrompt, /이 장에서만 대운을 '27세 대운'처럼/);
     assert.doesNotMatch(daewoonPrompt, /이동 최적 2027년 4월 전후/);

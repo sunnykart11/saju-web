@@ -1,5 +1,5 @@
 import type { ChartFacts } from "../saju/compute";
-import type { IljuProfile } from "../saju/ilju";
+import { getIljuProfile, type IljuProfile } from "../saju/ilju";
 import {
   CORE_INSIGHT_JSON_SCHEMA,
   formatValidationIssues,
@@ -334,7 +334,7 @@ export async function generateCore(args: {
   const user = [
     buildCoreUserPrompt(args.chart, args.ilju, args.previewText),
     "",
-    "months는 ym·tag·grade만(숫자 점수 금지). line 넣지 마. oneLine은 짧게. 출력은 structured JSON만.",
+    "months는 ym·tag·grade만(숫자 점수 금지). line 넣지 마. oneLine은 짧게(월·날짜·시기는 쓰지 마, 코드가 정한다). 출력은 structured JSON만.",
   ].join("\n");
 
   const first = await anthropicMessages({
@@ -667,6 +667,7 @@ export async function generateSection(args: {
     cautionYms,
     questionTiming: sanitizedCore.questionTiming,
     allowedSectionIds: args.job.sectionIds,
+    weakness: getIljuProfile(args.chart.ilju).weakness,
   };
   const processed = postprocessSection(markdown, args.chart.age, styleOpts);
   const rawBody = processed.markdown;
@@ -769,6 +770,7 @@ export async function reprocessStoredSection(args: {
     cautionYms,
     questionTiming: sanitizedCore.questionTiming,
     allowedSectionIds: args.job.sectionIds,
+    weakness: getIljuProfile(args.chart.ilju).weakness,
   };
 
   const processed = postprocessSection(args.rawMarkdown, args.chart.age, styleOpts);

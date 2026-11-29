@@ -69,10 +69,8 @@ function fieldItems(total: number): OutlineItem[] {
   ]);
 }
 
-const INTRO_ITEMS: OutlineItem[] = [
-  { heading: "한 줄로 보면", minChars: 60, maxChars: 100 },
-  { heading: "이야기", minChars: 1400, maxChars: 1750 },
-];
+/** 첫마디는 소제목 없이 이어지는 글 하나(heading 빈 문자열). 1,800자 안팎 */
+const INTRO_ITEMS: OutlineItem[] = [{ heading: "", minChars: 1550, maxChars: 1950 }];
 
 const MYEONGSIK_ITEMS: OutlineItem[] = scaled(4400, [
   ["한 줄로 보면", 0],
@@ -182,6 +180,12 @@ function evidenceRuleLine(jobId?: string): string {
   if (jobId && NO_EVIDENCE_JOB_IDS.has(jobId)) {
     return "각 장 끝은 제목이 아니라 본문 줄로 `✅ 아씨의 한마디:` 만 달아라. 이 장에는 `📜 근거:` 줄을 쓰지 마라.";
   }
+  if (jobId === "intro_letter") {
+    return "첫마디에는 소제목(###)·`📜 근거:`·`✅ 아씨의 한마디:` 줄을 모두 쓰지 마라. 제목 아래 이어지는 글 하나로 끝낸다.";
+  }
+  if (jobId === "answer_futureLetters") {
+    return "질문에 대한 답 끝에는 `📜 근거:` 와 `✅ 아씨의 한마디:` 를 단다. 두 통의 편지에는 `📜 근거:`·`✅ 아씨의 한마디:` 줄을 쓰지 마라(편지 본문만).";
+  }
   if (jobId === "people_gaewoon") {
     return "각 장 끝은 제목이 아니라 본문 줄로 달아라. 인간관계는 `✅ 아씨의 한마디:` 만(`📜 근거:` 금지), 개운법은 `📜 근거:` 와 `✅ 아씨의 한마디:` 를 단다.";
   }
@@ -222,11 +226,19 @@ export function formatOutlineForPrompt(outline: SectionOutline, jobId?: string):
     }
   } else {
     for (const it of outline.items) {
-      lines.push(`${i}. ### ${it.heading} — ${it.minChars}~${it.maxChars}자`);
+      lines.push(
+        it.heading
+          ? `${i}. ### ${it.heading} — ${it.minChars}~${it.maxChars}자`
+          : `${i}. 소제목 없이 이어지는 글 하나 — ${it.minChars}~${it.maxChars}자`,
+      );
       i += 1;
     }
   }
 
+  if (outline.items.every((it) => !it.heading)) {
+    lines.push("이 장은 소제목(###)을 하나도 쓰지 말고 ## 제목 아래 이어지는 글 하나로 쓴다. 총량을 넘기지 마.");
+    return lines.join("\n");
+  }
   lines.push(
     "소제목을 빼거나 순서를 바꾸지 마. 각 소제목은 범위 안에서 끝내고 다음으로 넘어가. 총량을 넘기지 마.",
   );

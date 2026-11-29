@@ -280,7 +280,8 @@ const CAUTION_CUE_RE = /피해|피하|조심|주의|금지|보류/;
 const RECOMMEND_CUE_RE = /차선|추천|좋아|좋은\s*달|움직여|최적/;
 
 /** "3월의 긴장이 풀리며"처럼 지나간 부담을 가리키는 달 언급은 그 달을 추천하는 말이 아니다 */
-const PAST_STRAIN_REF_RE = /\d{1,2}\s*월의\s*(?:긴장|부담|여파|무게|피로|압박|갈등|후유증|불안|충돌|여운)/g;
+const PAST_STRAIN_REF_RE =
+  /\d{1,2}\s*월의\s*(?:긴장|부담|여파|무게|피로|압박|갈등|후유증|불안|충돌|여운)|\d{1,2}\s*월\s*까지(?:는|도)?/g;
 
 function extractMonthNumbersInSegment(seg0: string): number[] {
   const seg = seg0.replace(PAST_STRAIN_REF_RE, "");
@@ -379,3 +380,21 @@ export function inspectReportMonthConflicts(
 }
 
 export { isBalanceSentence } from "./balance";
+
+/** "2027년인 2027년", "2026년(2026년)", "2027년 2027년"처럼 같은 연도가 바로 이어지는 비문 */
+export const SAME_YEAR_RUN_RE = /(\d{4})년(?:은|는|이|가|의|인|이란|이라는|이라고)?\s*\(?\s*\1년/g;
+
+/** 물음표·느낌표·마침표와 닫는 따옴표 사이의 빈칸(「…될까? 」, “…될까? ”, "아직이야? "라는) */
+export const QUOTE_GAP_RES: RegExp[] = [
+  /[?!.…][ \t]+[”’」』]/g,
+  /[?!.…][ \t]+(?=["'](?:라는|라고|라며|이라|이란))/g,
+];
+
+/**
+ * 한 문장 안에서 "달 이름을 붙인 달 목록"(예: "11월인 지금과 12월은 다지기 달")의 달들을 모두 찾는다.
+ * 달 사이에 과·와·및·랑·하고·쉼표·가운뎃점이 있고, 달 뒤에 짧은 수식(인 지금)이 올 수 있다.
+ */
+export const MONTH_RUN_BEFORE_LABEL_RE =
+  /((?:\d{1,2}\s*월(?:은|는|이|가|도|을|를|인\s*[가-힣]{1,4})?\s*(?:과|와|및|랑|하고|,|·)?\s*)+)[^\d월,]{0,16}$/;
+
+export { bestMonthClaim } from "./timing";

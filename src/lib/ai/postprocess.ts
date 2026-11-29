@@ -12,6 +12,7 @@ import {
   type StyleIssue,
 } from "./forbidden-phrases";
 import { stripBalanceForJob, stripDisallowedMarkers, stripEvidenceForJob } from "./section-split";
+import { stripConflictingBestMonth } from "../report/timing";
 import { getSectionJob } from "./sections";
 import { nameWithAYa } from "../saju/name";
 import { SECTION_ORDER, sectionTitle } from "../saju/preview";
@@ -556,13 +557,41 @@ export function deduplicateNearSentences(
       prevSent = s;
       kept.push(s);
     }
-    const rebuilt = kept.join(" ").trim();
+    // 지운 문장이 없으면 원문 줄을 그대로 둔다(공백 재조립 금지)
+    if (kept.length === parts.filter((p) => p.trim()).length) {
+      outLines.push(rawLine);
+      return;
+    }
+    const rebuilt = joinSentences(kept);
     if (rebuilt || evPart) {
       outLines.push(evPart ? `${rebuilt}${rebuilt ? " " : ""}${evPart}` : rebuilt);
     }
   });
 
   return { markdown: outLines.join("\n"), removed };
+}
+
+/**
+ * 물음표·느낌표·마침표와 닫는 따옴표 사이의 빈칸을 없앤다(「올해 이직해도 될까? 」, "아직이야? "라는).
+ * 곧은 따옴표(")는 뒤에 라는·라고 같은 인용 조사가 붙을 때만 닫는 따옴표로 본다.
+ */
+export function fixQuoteSpacing(markdown: string): string {
+  return markdown
+    .replace(/([?!.…])[ \t]+([”’」』])/g, "$1$2")
+    .replace(/([?!.…])[ \t]+(?=["'](?:라는|라고|라며|이라|이란|고\s|[.,]))/g, "$1");
+}
+
+/** 문장을 공백 한 칸으로 이어 붙이되, 닫는 따옴표·괄호로 시작하는 조각은 앞 문장에 붙인다("될까? ”라는" 방지) */
+export function joinSentences(parts: string[]): string {
+  let out = "";
+  for (const p of parts) {
+    const t = p.trim();
+    if (!t) continue;
+    if (!out) out = t;
+    else if (/^[”’」』)\]"']/.test(t)) out += t;
+    else out += ` ${t}`;
+  }
+  return out;
 }
 
 /** 문장 유사도 0.8 이상인 문장 쌍을 near_duplicate 경고로 잡는다. */
@@ -854,6 +883,8 @@ export function postprocessSection(
     gaewoon?: GaewoonFacts;
     cautionYms?: readonly string[];
     questionTiming?: string;
+    /** 일주 약점 문장(사주명식풀이 밖 장에서 다시 설명하면 지운다) */
+    weakness?: readonly string[];
     /** 지정 시 단일 장은 표식 전부 제거, 다중 장은 허용 id 표식만 유지 */
     allowedSectionIds?: readonly string[];
   },
@@ -866,11 +897,14 @@ export function postprocessSection(
   const evJob = opts?.jobId ? getSectionJob(opts.jobId) : undefined;
   if (evJob) text = stripEvidenceForJob(text, evJob.sectionIds);
   // 오행 균형 설명은 사주명식풀이 전담(개운법은 한 문장). 모델이 다른 장에 쓰면 코드가 지운다
-  if (evJob) text = stripBalanceForJob(text, evJob.sectionIds);
+  if (evJob) text = stripBalanceForJob(text, evJob.sectionIds, opts?.weakness ?? []);
+  // 코드가 정한 최적 달이 아닌 달을 "최적·가장 유리"라 말하는 문장은 지운다(장마다 최적 달이 다르면 안 된다)
+  text = stripConflictingBestMonth(text, opts?.questionTiming);
   text = cleanInlineScrollPrefix(text);
   text = splitInlineEvidence(text);
   text = stripInternalNames(text);
   text = stripMetaRuleSentences(text);
+  text = fixQuoteSpacing(text);
   // 모델이 자주 흘리는 전문어는 교정(AI)에 맡기지 않고 코드로 바꾼다 (F 단계 감사에서 교정이 못 고친 사례)
   text = replaceTermWithJosa(text, "원국", "타고난 명식");
   text = replaceTermWithJosa(text, "일간", "중심 글자");

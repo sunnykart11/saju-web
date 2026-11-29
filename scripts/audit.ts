@@ -29,7 +29,11 @@ import {
 } from "../src/lib/ai/postprocess";
 import {
   inspectDaewoonAgeMismatches,
+  bestMonthClaim,
   isBalanceSentence,
+  MONTH_RUN_BEFORE_LABEL_RE,
+  QUOTE_GAP_RES,
+  SAME_YEAR_RUN_RE,
   inspectDaewoonLabelAgeMismatches,
   inspectDaewoonMismatches,
   inspectGaewoonMismatches,
@@ -38,10 +42,15 @@ import {
 } from "../src/lib/report/audit-checks";
 import { assembleTocSections } from "../src/lib/ai/section-split";
 import { estimateUsd } from "../src/lib/ai/pricing";
+import { getIljuProfile } from "../src/lib/saju/ilju";
+import { isWeaknessRestatement } from "../src/lib/report/balance";
+import { sectionTitle } from "../src/lib/saju/preview";
 import {
   BALANCE_ONE_SENTENCE_SECTION_ID,
   BALANCE_OWNER_SECTION_ID,
+  NO_ADVICE_SECTION_IDS,
   NO_EVIDENCE_SECTION_IDS,
+  NO_SUBHEADING_SECTION_IDS,
 } from "../src/lib/report/briefs";
 import { SECTION_JOBS, sectionStorageKey } from "../src/lib/ai/sections";
 import type { CoreInsight } from "../src/lib/ai/types";
@@ -450,7 +459,7 @@ function checkFacts(L: Loaded, secs: Record<string, string>) {
     [/조심할\s*달|주의\s*달/g, new Set(["주의"]), "조심할 달"],
     [/쉬어\s*가는\s*달|쉬어가는\s*달|휴식\s*달/g, new Set(["휴식"]), "쉬어 가는 달"],
     [/다지기\s*달/g, new Set(["다지기"]), "다지기 달"],
-    [/좋은\s*달|기회\s*달|재물\s*달|귀인\s*달|연애\s*달/g, new Set(["기회", "귀인", "재물", "연애"]), "좋은 달"],
+    [/좋은\s*달|기회\s*달|재물\s*달|귀인\s*달|연애\s*달|기회가\s*(?:열리는|열린|오는|들어오는|들어온)\s*달|기회의\s*달/g, new Set(["기회", "귀인", "재물", "연애"]), "좋은 달"],
   ];
   const mm2 = (y: number, m: number) => tagBy.get(`${y}-${String(m).padStart(2, "0")}`);
   for (const [sid, md] of Object.entries(secs)) {
@@ -492,7 +501,8 @@ function checkFacts(L: Loaded, secs: Record<string, string>) {
           let m: RegExpExecArray | null;
           while ((m = re.exec(s)) !== null) {
             const pre = s.slice(Math.max(0, m.index - 36), m.index);
-            const run = /((?:\d{1,2}\s*월(?:은|는|이|가|도|과|와)?[\s,·]*(?:및\s*)?)+)[^\d월,]{0,16}$/.exec(pre);
+            // "11월인 지금과 12월은 다지기 달"처럼 달 두 개를 한 번에 말한 문장도 모든 달을 검사한다
+            const run = MONTH_RUN_BEFORE_LABEL_RE.exec(pre);
             if (!run) continue;
             const mos = monthsIn(run[1]);
             const yy = [...s.slice(0, m.index).matchAll(/(\d{4})\s*년/g)].map((x) => Number(x[1])).pop();
@@ -541,7 +551,7 @@ function checkParticles(L: Loaded, secs: Record<string, string>) {
     [/(올해|내년|작년)(?:인|이라는|이란)?\s*\d{4}년/g, "상대연도+연도 병기"],
   ];
   // "2027년인 2027년", "2026년(2026년)", "2027년 2027년"처럼 같은 연도가 바로 이어지는 비문
-  const sameYearRun = /(\d{4})년(?:은|는|이|가|의|인|이란|이라는|이라고)?\s*\(?\s*\1년/g;
+  const sameYearRun = SAME_YEAR_RUN_RE;
   // 단위 뒤 조사 (받침 규칙)
   const unitRules: { unit: string; wrong: string[] }[] = [
     { unit: "년", wrong: ["는", "가", "를", "와", "로"] },
@@ -557,6 +567,12 @@ function checkParticles(L: Loaded, secs: Record<string, string>) {
       for (const [re, why] of bad) {
         re.lastIndex = 0;
         for (const m of text.matchAll(re)) add("F", "깨진 조사", sid, ln.no, text.slice(Math.max(0, (m.index ?? 0) - 12), (m.index ?? 0) + m[0].length + 8), why);
+      }
+      for (const re of QUOTE_GAP_RES) {
+        re.lastIndex = 0;
+        for (const m of ln.raw.matchAll(re)) {
+          add("F", "따옴표 앞 빈칸", sid, ln.no, ln.raw.slice(Math.max(0, (m.index ?? 0) - 14), (m.index ?? 0) + m[0].length + 8), "물음표·느낌표와 닫는 따옴표 사이 공백");
+        }
       }
       sameYearRun.lastIndex = 0;
       for (const m of text.matchAll(sameYearRun)) {
@@ -615,13 +631,76 @@ function checkForbidden(L: Loaded, secs: Record<string, string>) {
   }
 }
 
-function checkOwnership(secs: Record<string, string>) {
+/** 구조: 목차에 없는(삭제된) ## 제목, 소제목 없는 장의 ###, 한마디 줄 금지 장의 ✅ */
+function checkStructure(L: Loaded, secs: Record<string, string>) {
+  const main = L.chart.yearRoles.main;
+  for (const [sid, md] of Object.entries(secs)) {
+    const title = sectionTitle(sid, main);
+    for (const ln of toLines(md)) {
+      if (/^##\s+(?!#)/.test(ln.raw) && ln.raw.replace(/^##\s+/, "").trim() !== title) {
+        add("F", "목차에 없는 제목", sid, ln.no, ln.raw, `이 장의 제목은 "${title}"`);
+      }
+      if (NO_SUBHEADING_SECTION_IDS.has(sid) && /^###/.test(ln.raw)) add("F", "소제목 없는 장의 소제목", sid, ln.no, ln.raw);
+      if (NO_ADVICE_SECTION_IDS.has(sid) && /^\s*✅/.test(ln.raw)) add("F", "한마디 금지 장", sid, ln.no, ln.raw);
+    }
+  }
+}
+
+/** 질문 시기: 모든 장이 코드가 정한 같은 최적 달을 말해야 한다. 대운 교체 달은 최적이 될 수 없다 */
+function checkTiming(L: Loaded, secs: Record<string, string>) {
+  const qt = L.core.questionTiming ?? "";
+  const best = /최적\s*(\d{4})년\s*(\d{1,2})월/.exec(qt);
+  if (!best) return;
+  const bestYear = Number(best[1]);
+  const bestMonth = Number(best[2]);
+  const changeYm = L.chart.nextDaewoonDate?.slice(0, 7);
+  if (changeYm && changeYm === `${bestYear}-${String(bestMonth).padStart(2, "0")}`) {
+    add("F", "질문 시기 불일치", "core", 0, qt, "대운 교체 달이 최적 달로 정해짐");
+  }
+  const bad = (m: { year: number | null; month: number }) => m.month !== bestMonth || (m.year !== null && m.year !== bestYear);
+  // 핵심 한 줄의 월도 같은 달이어야 한다
+  for (const m of stripQuotes(L.core.oneLine ?? "").matchAll(/(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월/g)) {
+    if (bad({ year: m[1] ? Number(m[1]) : null, month: Number(m[2]) })) add("F", "질문 시기 불일치", "core", 0, L.core.oneLine, `핵심 한 줄의 "${m[0]}"가 코드가 정한 최적 ${bestYear}년 ${bestMonth}월과 다름`);
+  }
+  for (const [sid, md] of Object.entries(secs)) {
+    for (const ln of toLines(md)) {
+      if (ln.isHeading || /^\s*[📜]/.test(ln.raw)) continue;
+      for (const s of sentences(stripQuotes(ln.body))) {
+        const claim = bestMonthClaim(s);
+        if (claim && bad(claim)) add("F", "질문 시기 불일치", sid, ln.no, s, `최적 달이 ${bestYear}년 ${bestMonth}월이 아님`);
+      }
+    }
+    // 장마다 한 줄 요약(### 한 줄로 보면 바로 아래)의 시기 월도 같은 달이어야 한다
+    const lines = toLines(md);
+    lines.forEach((ln, i) => {
+      if (!ln.isHeading || !/한 줄로 보면/.test(ln.raw)) return;
+      const next = lines[i + 1]?.body ?? "";
+      for (const m of stripQuotes(next).matchAll(/이직|옮기|퇴사|결정/g)) {
+        void m;
+        for (const mm of stripQuotes(next).matchAll(/(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월/g)) {
+          if (bad({ year: mm[1] ? Number(mm[1]) : null, month: Number(mm[2]) })) add("F", "질문 시기 불일치", sid, lines[i + 1].no, next, "한 줄 요약의 이직·결정 시기가 최적 달과 다름");
+        }
+        break;
+      }
+    });
+  }
+}
+
+function checkOwnership(L: Loaded, secs: Record<string, string>) {
+  const weakness = getIljuProfile(L.chart.ilju).weakness;
   for (const [sid, md] of Object.entries(secs)) {
     // 근거 줄을 쓰지 않는 장에 📜 줄이 남아 있으면 안 된다(조립 단계가 지우므로 보통 0건)
     if (NO_EVIDENCE_SECTION_IDS.has(sid)) {
       for (const ln of toLines(md)) if (ln.evidence) add("F", "근거 줄 금지 장", sid, ln.no, ln.raw);
     }
     if (sid === BALANCE_OWNER_SECTION_ID) continue;
+    // 일주 약점은 사주명식풀이만 설명한다
+    for (const ln of toLines(md)) {
+      if (ln.isHeading || !ln.body.trim() || /^\s*-\s/.test(ln.body)) continue;
+      for (const sent of sentences(ln.body)) {
+        if (isWeaknessRestatement(sent, weakness)) add("F", "약점 재설명", sid, ln.no, sent, "일주 약점 설명은 사주명식풀이 전담");
+      }
+    }
     const hits: { no: number; s: string }[] = [];
     for (const ln of toLines(md)) {
       if (ln.isHeading || !ln.body.trim() || /^\s*-\s/.test(ln.body)) continue;
@@ -896,7 +975,9 @@ async function main() {
   checkFacts(L, secs);
   checkParticles(L, secs);
   checkForbidden(L, secs);
-  checkOwnership(secs);
+  checkStructure(L, secs);
+  checkTiming(L, secs);
+  checkOwnership(L, secs);
   checkLeaks(secs, L.stored);
   checkDuplicates(secs);
   checkReference(L, secs);

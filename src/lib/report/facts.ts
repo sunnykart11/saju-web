@@ -7,7 +7,7 @@ import { EVIDENCE_TEN_GOD_MAP } from "../ai/postprocess";
 import type { CoreInsight } from "../ai/types";
 import type { ChartFacts } from "../saju/compute";
 import { monthTagToCustomerLabel } from "../saju/month-scores";
-export { buildQuestionTiming, formatQuestionTiming, planQuestionTiming } from "../saju/month-scores";
+export { buildQuestionTiming, daewoonChangeYms, formatQuestionTiming, planQuestionTiming } from "../saju/month-scores";
 import { sectionTitle } from "../saju/preview";
 
 const STEMS = "甲乙丙丁戊己庚辛壬癸";

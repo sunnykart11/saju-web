@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { computeChart } from "../src/lib/saju/compute.ts";
 import {
   buildFixedCoreMonths,
+  daewoonChangeYms,
   fortuneRawToStar,
   fortuneRawToTag,
   planQuestionTiming,
@@ -100,7 +101,7 @@ describe("month-scores · scoreMonthFortune 고정", () => {
     // 3) questionTiming은 AI 값이 아니라 코드가 정한다: 범위 표현(전후·~) 없음, 최적·차선은 조심할 달이 아님
     const qt = sanitized.questionTiming;
     assert.ok(!/전후|쯤|무렵|d~d/.test(qt), qt);
-    const plan = planQuestionTiming(sanitized.months, mainYear);
+    const plan = planQuestionTiming(sanitized.months, mainYear, daewoonChangeYms(chart));
     assert.ok(plan.best);
     assert.ok(![plan.best, ...plan.second].some((ym) => cautionMain.includes(ym!)));
     assert.ok(qt.includes(`최적 ${Number(plan.best!.slice(5, 7))}월`) || qt.includes(`최적 ${plan.best!.slice(0, 4)}년 ${Number(plan.best!.slice(5, 7))}월`));

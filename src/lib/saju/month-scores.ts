@@ -95,9 +95,15 @@ export type QuestionTimingPlan = {
  * - 차선: 같은 후보에서 다음 2개(시간순). 조심할 달·쉬어 가는 달은 절대 넣지 않는다
  * - "전후·쯤"처럼 범위를 넓히는 표현은 쓰지 않는다
  */
-export function planQuestionTiming(months: CoreInsight["months"], mainYear: number): QuestionTimingPlan {
+export function planQuestionTiming(
+  months: CoreInsight["months"],
+  mainYear: number,
+  /** 대운이 바뀌는 달(예: 2027-08)은 이직·결정 최적·차선 후보에서 뺀다 */
+  excludeYms: readonly string[] = [],
+): QuestionTimingPlan {
+  const excluded = new Set(excludeYms);
   const pool = months
-    .filter((m) => m.ym.startsWith(`${mainYear}-`) && (GOOD_TAGS.has(m.tag) || m.tag === "다지기"))
+    .filter((m) => m.ym.startsWith(`${mainYear}-`) && !excluded.has(m.ym) && (GOOD_TAGS.has(m.tag) || m.tag === "다지기"))
     .sort(
       (a, b) =>
         (TAG_RANK[b.tag] ?? 0) - (TAG_RANK[a.tag] ?? 0) || b.score - a.score || a.ym.localeCompare(b.ym),
@@ -122,8 +128,32 @@ export function formatQuestionTiming(plan: QuestionTimingPlan): string {
   return parts.join(", ") || "뚜렷한 최적 달 없음";
 }
 
-export function buildQuestionTiming(months: CoreInsight["months"], mainYear: number): string {
-  return formatQuestionTiming(planQuestionTiming(months, mainYear));
+export function buildQuestionTiming(
+  months: CoreInsight["months"],
+  mainYear: number,
+  excludeYms: readonly string[] = [],
+): string {
+  return formatQuestionTiming(planQuestionTiming(months, mainYear, excludeYms));
+}
+
+/** 대운 교체가 있는 달(ym). 없으면 빈 배열 */
+export function daewoonChangeYms(chart: ChartFacts): string[] {
+  return chart.nextDaewoonDate ? [chart.nextDaewoonDate.slice(0, 7)] : [];
+}
+
+/**
+ * 핵심 한 줄에 AI가 쓴 월·시기 표현을 코드가 정한 최적 달 하나로 맞춘다("4월 이후" 같은 다른 시기가 남지 않게).
+ * 월 표현이 없으면 그대로 둔다.
+ */
+export function unifyOneLineTiming(oneLine: string, bestYm: string | null): string {
+  if (!bestYm) return oneLine;
+  const label = `${bestYm.slice(0, 4)}년 ${Number(bestYm.slice(5, 7))}월`;
+  return oneLine
+    .replace(/(?:\d{4}년\s*)?\d{1,2}월(?:\s*(?:이후|전후|쯤|무렵|경|부터|중심))?/g, label)
+    .replace(/대운\s*전환(?:\s*(?:기|시점))?\s*전후/g, "")
+    .replace(new RegExp(`(${label})(?:\\s*${label})+`, "g"), label)
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+([,.])/g, "$1");
 }
 
 
@@ -197,10 +227,12 @@ export function sanitizeCoreMonthConflicts(chart: ChartFacts, core: CoreInsight)
   );
 
   // 질문 시기는 AI가 아니라 코드가 한 달로 고정한다("전후" 같은 범위 표현 없음, 차선은 좋은 달·다지기 달만)
-  const questionTiming = buildQuestionTiming(fixedMonths, mainYear);
+  const timingPlan = planQuestionTiming(fixedMonths, mainYear, daewoonChangeYms(chart));
+  const questionTiming = formatQuestionTiming(timingPlan);
 
   return {
     ...core,
+    oneLine: unifyOneLineTiming(core.oneLine, timingPlan.best),
     months: fixedMonths,
     peakMoneyYm,
     cautionYms: mergedCaution,

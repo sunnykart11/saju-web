@@ -4,7 +4,7 @@
  */
 import { SECTION_ORDER, sectionTitle } from "../saju/preview";
 import { balanceAllowance, stripBalanceSentences } from "../report/balance";
-import { NO_EVIDENCE_SECTION_IDS } from "../report/briefs";
+import { NO_ADVICE_SECTION_IDS, NO_EVIDENCE_SECTION_IDS, NO_SUBHEADING_SECTION_IDS } from "../report/briefs";
 import { ANY_SECTION_MARKER_RE, SECTION_MARKER_RE, sectionMarker } from "./section-markers";
 import { SECTION_JOBS, type SectionJob } from "./sections";
 
@@ -178,9 +178,10 @@ export function dedupeAcrossSections(
 /**
  * 📜 근거 줄을 모두 지운다(줄 맨 앞 또는 줄 중간의 📜 이후). 근거 줄을 쓰지 않는 장의 안전장치.
  */
-export function stripEvidenceLines(markdown: string): string {
+export function stripEvidenceLines(markdown: string, opts: { advice?: boolean } = {}): string {
   const out: string[] = [];
   for (const line of markdown.split("\n")) {
+    if (opts.advice && /^\s*✅/.test(line)) continue;
     const i = line.indexOf("📜");
     if (i < 0) {
       out.push(line);
@@ -193,18 +194,46 @@ export function stripEvidenceLines(markdown: string): string {
 }
 
 /**
- * 잡 원문(표식 포함 가능)에서 근거 줄을 쓰지 않는 장(NO_EVIDENCE_SECTION_IDS)의 근거 줄만 지운다.
+ * 장별 안전장치: 근거 줄(📜)·한마디 줄(✅)을 쓰지 않는 장은 코드로 지우고,
+ * 소제목 없는 장은 소제목 줄을 지운다(첫 ## 제목은 유지).
+ */
+export function stripSectionExtras(sectionId: string, markdown: string): string {
+  let text = markdown;
+  if (NO_ADVICE_SECTION_IDS.has(sectionId)) text = stripEvidenceLines(text, { advice: true });
+  else if (NO_EVIDENCE_SECTION_IDS.has(sectionId)) text = stripEvidenceLines(text);
+  if (NO_SUBHEADING_SECTION_IDS.has(sectionId)) {
+    let seenTitle = false;
+    text = text
+      .split("\n")
+      .filter((line) => {
+        if (!/^\s*#{1,6}\s/.test(line)) return true;
+        if (!seenTitle && /^\s*##\s/.test(line)) {
+          seenTitle = true;
+          return true;
+        }
+        return false;
+      })
+      .join("\n")
+      .replace(/\n{3,}/g, "\n\n");
+  }
+  return text;
+}
+
+/**
+ * 잡 원문(표식 포함 가능)에서 근거·한마디·소제목을 쓰지 않는 장의 해당 줄만 지운다.
  * 다중 장 잡은 <<<SAJU:id>>> 표식으로 구간을 나눠 해당 구간에서만 지운다.
  */
 export function stripEvidenceForJob(markdown: string, sectionIds: readonly string[]): string {
-  if (sectionIds.every((id) => !NO_EVIDENCE_SECTION_IDS.has(id))) return markdown;
-  if (sectionIds.length === 1) return stripEvidenceLines(markdown);
+  const touched = (id: string) =>
+    NO_EVIDENCE_SECTION_IDS.has(id) || NO_ADVICE_SECTION_IDS.has(id) || NO_SUBHEADING_SECTION_IDS.has(id);
+  if (sectionIds.every((id) => !touched(id))) return markdown;
+  if (sectionIds.length === 1) return stripSectionExtras(sectionIds[0], markdown);
   const out: string[] = [];
   let current: string | null = null;
   let buf: string[] = [];
   const flush = () => {
     const text = buf.join("\n");
-    out.push(current && NO_EVIDENCE_SECTION_IDS.has(current) ? stripEvidenceLines(text) : text);
+    out.push(current ? stripSectionExtras(current, text) : text);
     buf = [];
   };
   for (const line of markdown.split("\n")) {
@@ -223,10 +252,14 @@ export function stripEvidenceForJob(markdown: string, sectionIds: readonly strin
  * 잡 원문에서 오행 균형 설명 문장을 목차 id별 허용 수(사주명식풀이 제한 없음, 개운법 1, 나머지 0)만 남기고 지운다.
  * 다중 장 잡은 <<<SAJU:id>>> 표식으로 구간을 나눈다.
  */
-export function stripBalanceForJob(markdown: string, sectionIds: readonly string[]): string {
+export function stripBalanceForJob(
+  markdown: string,
+  sectionIds: readonly string[],
+  weakness: readonly string[] = [],
+): string {
   const apply = (id: string | null, text: string): string => {
     const allow = balanceAllowance(id ?? sectionIds[0]);
-    return allow === null ? text : stripBalanceSentences(text, allow).markdown;
+    return allow === null ? text : stripBalanceSentences(text, allow, weakness).markdown;
   };
   if (sectionIds.length === 1) return apply(sectionIds[0], markdown);
   const out: string[] = [];
@@ -261,7 +294,7 @@ export function assembleTocSections(
     for (const id of job.sectionIds) {
       let body = parts[id]?.trim() ?? "";
       // 안전장치: 근거 줄을 쓰지 않는 장은 저장본에 있어도 화면·메일에서 지운다
-      if (body && NO_EVIDENCE_SECTION_IDS.has(id)) body = stripEvidenceLines(body).trim();
+      if (body) body = stripSectionExtras(id, body).trim();
       if (!body) continue;
       const title = sectionTitle(id, mainYear);
       if (/^\s*##\s+/.test(body)) sections[id] = body;

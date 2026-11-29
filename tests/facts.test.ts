@@ -8,6 +8,7 @@ import {
   buildDaewoonListBlock,
   buildGaewoonListBlock,
   buildQuestionTiming,
+  daewoonChangeYms,
   injectFactBlocks,
   mainYearMonthYms,
   planQuestionTiming,
@@ -72,9 +73,9 @@ describe("질문 시기 — 코드가 한 달로 고정", () => {
   it("전후·범위 표현이 없고, 최적·차선은 좋은 달·다지기 달만, 조심할 달은 결정 보류로 따로", async () => {
     const { chart, core } = await setup();
     const main = chart.yearRoles.main;
-    const qt = buildQuestionTiming(core.months, main);
+    const qt = buildQuestionTiming(core.months, main, daewoonChangeYms(chart));
     assert.doesNotMatch(qt, /전후|쯤|무렵|\d~\d/);
-    const plan = planQuestionTiming(core.months, main);
+    const plan = planQuestionTiming(core.months, main, daewoonChangeYms(chart));
     const tagBy = new Map(core.months.map((m) => [m.ym, m.tag]));
     assert.ok(plan.best);
     for (const ym of [plan.best!, ...plan.second]) {

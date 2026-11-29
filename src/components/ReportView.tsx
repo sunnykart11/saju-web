@@ -361,9 +361,12 @@ export function ReportView({
                   ? "조금 늦어지고 있어. 완성되면 바로 메일로 보낼게."
                   : `아씨가 네 리포트를 쓰는 중 (${data?.completedJobs ?? 0}/${data?.totalJobs ?? 12}장)`}
           </p>
-          <span className="shrink-0 text-xs text-white/50" aria-live="polite">
-            {terminal ? `총 ${elapsedSec}s` : `${elapsedSec}s`}
-          </span>
+          {/* 소요 시간은 고객 화면에 보이지 않는다(dev 화면에서만) */}
+          {(showTimings || showDevDiagnostics) && (
+            <span className="shrink-0 text-xs text-white/50" aria-live="polite">
+              {terminal ? `총 ${elapsedSec}s` : `${elapsedSec}s`}
+            </span>
+          )}
         </div>
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
           <div

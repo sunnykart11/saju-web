@@ -127,6 +127,8 @@ export function buildUsefulDaewoonSummary(chart: ChartFacts): {
 export function sanitizePreviewForPrompt(previewText: string): string {
   return previewText
     .replaceAll("자리와 이름이 자리 잡는 해", "자리와 이름이 굳어지는 해")
+    // 잠금 티저의 꼬리("둘 다 여기에 적어 뒀다")는 고객 문장이 아니라 안내라 본문으로 새지 않게 바꾼다
+    .replace(/\s*[—-]\s*둘\s*다\s*여기에\s*적어\s*뒀다\.?/g, " (미리보기가 약속한 내용이니 해당 장에서 구체적인 달로 풀 것)")
     .split("\n")
     .map((line) =>
       line
@@ -208,7 +210,7 @@ export function buildCurrentDaewoonLabel(chart: ChartFacts): string {
  * - 월지 계절(birthSeason) 포함
  * - 신살(sinsal) 이름은 제외
  */
-export function chartForPrompt(chart: ChartFacts): Record<string, unknown> {
+export function chartForPrompt(chart: ChartFacts, jobId?: string): Record<string, unknown> {
   const customerReason =
     chart.usefulElementReason.customerSummary ||
     formatUsefulElementCustomerReason({
@@ -224,7 +226,7 @@ export function chartForPrompt(chart: ChartFacts): Record<string, unknown> {
   const { usefulElementDaewoonList, nextUsefulElementDaewoon } = buildUsefulDaewoonSummary(chart);
   const birthSeason = MONTH_BRANCH_SEASON[chart.pillars.month.branch] ?? "";
 
-  return {
+  const full = {
     ...chartWithoutSinsal,
     currentAgeLabel: `현재 나이 ${chart.age}세`,
     currentDaewoonLabel: buildCurrentDaewoonLabel(chart),
@@ -234,6 +236,52 @@ export function chartForPrompt(chart: ChartFacts): Record<string, unknown> {
     nextUsefulElementDaewoon,
     usefulElementReason: customerReason,
   };
+  return jobId ? filterChartForJob(full, jobId) : full;
+}
+
+/** 오행 개수·균형 설명 자료는 사주명식풀이·개운법 담당에게만, 대운 목록은 대운 장에만 준다 */
+export const BALANCE_FACT_JOB_IDS: ReadonlySet<string> = new Set(["myeongsik", "people_gaewoon"]);
+
+function filterChartForJob(full: Record<string, unknown>, jobId: string): Record<string, unknown> {
+  const out = { ...full };
+  const keepBalance = BALANCE_FACT_JOB_IDS.has(jobId);
+  const keepDaewoon = jobId === "daewoon";
+  if (!keepBalance) {
+    delete out.elementCount;
+    delete out.usefulElementReason;
+    if (!keepDaewoon) delete out.usefulElement;
+  }
+  if (!keepDaewoon) {
+    delete out.daewoon;
+    delete out.usefulElementDaewoonList;
+    delete out.nextUsefulElementDaewoon;
+  }
+  return out;
+}
+
+/** 일주 약점 목록은 사주명식풀이에만, 미리보기 문구 원문(hookLines)은 담당 장 미리보기로만 준다 */
+export function iljuForJob(ilju: IljuProfile, jobId: string): Record<string, unknown> {
+  const { weakness, hookLines, loveStyle, workStyle, ...rest } = ilju;
+  void hookLines;
+  const out: Record<string, unknown> = { ...rest };
+  if (jobId === "myeongsik") out.weakness = weakness;
+  if (jobId === "love" || jobId === "marriage" || jobId === "people_gaewoon") out.loveStyle = loveStyle;
+  if (jobId === "career" || jobId === "money") out.workStyle = workStyle;
+  return out;
+}
+
+/** 핵심 결론 JSON도 균형 자료(쓰임 기운·강약)·개운 값은 담당 장에만 */
+function coreSharedForJob(core: CoreInsight, jobId: string): Record<string, unknown> {
+  const { questionTiming: _qt, ...shared } = coreForPrompt(core) as Record<string, unknown> & { questionTiming?: string };
+  void _qt;
+  if (!BALANCE_FACT_JOB_IDS.has(jobId) && jobId !== "daewoon") delete shared.usefulElement;
+  if (!BALANCE_FACT_JOB_IDS.has(jobId)) delete shared.strength;
+  if (jobId !== "people_gaewoon") {
+    delete shared.luckyColor;
+    delete shared.luckyNumber;
+    delete shared.luckyDirection;
+  }
+  return shared;
 }
 
 /** PRD 8-1 시스템 프롬프트 */
@@ -256,13 +304,13 @@ export const SYSTEM_PROMPT = `[역할]
 6. 사주 데이터의 고민(concern)을 관련 장에서 최소 2번 직접 언급한다.
 7. 사주 데이터의 tense를 따른다. past인 달은 회고적 해석으로 쓴다. 복기 연도는 단정하지 않는다. “~았/었/였/했/졌/왔/겼/렸을 거야” 대신 “~였을 수 있어”, “~했을 수도 있어”로 쓴다. current는 ‘지금’. future(신년 달)는 단정하지 않는다. “~할 거야”, “~돼”, “~하는 달이야” 대신 “~하기 쉬워”, “~하기 좋은 달이야”, “~흐름이 강해”로 쓴다. 날짜를 보고 시제를 스스로 판단하지 않는다. yearRoles의 review 해는 '복기'(결제 승인일 이전 달은 회고적 해석, 이후 남은 달은 미래 운세 — 한 문단 안에서 시제를 섞지 않는다), main(신년운세) 해는 총운 + 12개월 월별 상세 풀이를 빠짐없이 쓴다. 복기·신년 두 해만 다룬다.
 8. “올해”는 결제 시점 연도(asOf의 연도)만 가리킨다. 신년(yearRoles.main)은 “내년” 또는 “{main}년”으로 쓴다. 신년 달을 “올해”라고 쓰지 마.
-9. 장마다 요약은 한 번만(### 한 줄로 보면 또는 맨 위 굵은 한 줄 중 하나만). 맨 끝 “✅ 아씨의 한마디:” 실천 조언 1~2개. 이름 호칭(민준아 등)은 장마다 최대 2번.
+9. 장마다 요약은 한 번만(### 한 줄로 보면 또는 맨 위 굵은 한 줄 중 하나만). 맨 끝 “✅ 아씨의 한마디:” 실천 조언 1~2개(첫마디·두 통의 편지는 쓰지 않는다). 이름 호칭(민준아 등)은 장마다 최대 2번.
 10. 나이대에 맞춘다: 40대 이상은 ‘썸’ 대신 ‘인연’, 60대 이상은 부모를 단정하지 않는다. maritalStatus가 married면 연애운은 부부 관계로 쓴다.
 11. 출생시가 없으면 시주를 언급하지 않는다.
 12. 같은 단락에서 같은 표현(“이런”, “~수 있어” 등)을 반복하지 않는다. 어미·지시어를 바꿔 쓴다.
 13. 핵심 결론의 한 줄 요약·질문 시기 결론과 모순되는 조언을 쓰지 않는다. 같은 달을 추천과 주의에 동시에 쓰지 마.
 14. 대운의 오행은 사주 데이터 daewoon의 라벨만 쓰고 스스로 추측하지 마. ‘물이 처음 들어온다’ 같은 말도 이 포함 여부와 nextUsefulElementDaewoon으로만 판단해. 대운 시점은 ‘40대 후반’ 같은 어림말 대신 정확한 나이와 연도로만 말해. 한 줄 요약도 이 값을 따라. "27세 대운"·"N세 구간"처럼 나이로 대운을 부르는 말은 대운 장(평생 대운 흐름)에서만 쓴다(시작 나이만, 현재 나이로 부르지 마). 다른 장에서는 "2017년에 시작한 대운", "2027년 8월 31일부터의 다음 대운"처럼 시작 연도·날짜로만 불러라.
-15. 반복 줄이기: 개운 색·방향·숫자·계절의 구체 목록은 ‘개운법’ 장에서만 쓴다. 다른 장에서는 “물 기운을 채우면 좋아” 같은 말도 쓰지 않는다. 고객 질문의 구체 시기(이직 월·날짜 등)는 첫마디·복기·신년운·직업·성취운·아씨에게 물은 한 가지에서만 쓴다. 나머지 장(재물·연애·결혼·건강·인간관계·개운법 등)에는 그 날짜를 쓰지 말고, 필요하면 “이직 시기는 ‘아씨에게 물은 한 가지’에서 따로 짚었어” 한 문장만 허용한다. 고객 질문의 추천 시기는 허용 장에서도 본문 1번 + 마무리 1번까지만 써라.
+15. 반복 줄이기: 개운 색·방향·숫자·계절의 구체 목록은 ‘개운법’ 장에서만 쓴다. 다른 장에서는 “물 기운을 채우면 좋아” 같은 말도 쓰지 않는다. 고객 질문의 구체 시기(이직 월·날짜 등)는 첫마디·복기·신년운·직업·성취운·아씨에게 물은 한 가지에서만 쓴다. 나머지 장(재물·연애·결혼·건강·인간관계·개운법 등)에는 그 날짜를 쓰지 말고, 다른 장을 가리키는 “이직 시기는 ‘아씨에게 물은 한 가지’에서 따로 짚었어” 같은 안내 문장도 쓰지 않는다. 고객 질문의 추천 시기는 허용 장에서도 본문 1번 + 마무리 1번까지만 써라.
 16. 다른 장을 언급할 때는 프롬프트에 준 고객용 목차 제목으로만 불러라(예: ‘개운법’에서). ‘질문 답 장’, ‘개운 장’ 같은 내부 이름은 쓰지 말고, 다른 장 언급은 장마다 최대 1번만 허용한다.
 17. 달 이름은 반드시 ‘조심할 달’, ‘쉬어 가는 달’, ‘다지기 달’, ‘좋은 달’ 4가지만 써라(‘주의 달’, ‘휴식 달’ 금지). 복기·신년운의 열두 달 제목(달 이름·별점)과 월 근거 줄, 대운 목록, 개운 목록은 코드가 장에 붙인다. 이 내용을 직접 쓰지 말고 풀이만 써라. 일반 근거 줄에서도 십신 이름 대신 쉬운 말(비견·겁재→나와 같은 기운, 식신·상관→표현·재능 기운, 편재·정재→재물 기운, 편관·정관→책임·자리 기운, 편인·정인→도움·배움 기운)을 써라.
 18. 분량이나 규칙을 본문에서 말하지 마(“한 문단만”, “이 장에서 기억할 건”, “여기서 ~ 짚을게” 금지). 분량은 고정 구조(소제목·글자 범위)로만 맞춘다. 소제목에는 글자 수·작업용 문구를 넣지 마.
@@ -296,7 +344,9 @@ function paymentYear(chart: ChartFacts): number {
 /** 고객 질문의 구체 시기(이직 4월·8월 등)를 직접 쓸 수 있는 잡 목록 */
 export const QUESTION_TIMING_ALLOWED_JOBS = QUESTION_TIMING_JOB_IDS;
 
-function coreConclusionBlock(core: CoreInsight, chart: ChartFacts): string {
+function coreConclusionBlock(core: CoreInsight, chart: ChartFacts, jobId: string): string {
+  const balanceFacts = BALANCE_FACT_JOB_IDS.has(jobId);
+  const daewoonFacts = jobId === "daewoon";
   const peak = core.peakMoneyYm;
   const fixedMonths = core.months.length > 0 ? core.months : buildFixedCoreMonths(chart);
   const recommendedYms = getRecommendedYms(fixedMonths, chart.yearRoles.main);
@@ -334,15 +384,17 @@ function coreConclusionBlock(core: CoreInsight, chart: ChartFacts): string {
     `주의 달(조심할 달): ${cautionStr}`,
     "같은 달을 추천과 주의에 동시에 쓰지 마. 달 이름은 조심할 달·쉬어 가는 달·다지기 달·좋은 달 4가지만 써.",
     `현재 대운 = ${buildCurrentDaewoonLabel(chart)} / 현재 나이 ${chart.age}세 (대운 장 밖에서는 시작 연도로 부르고 "N세 대운"이라 쓰지 마)`,
-    `용신(${usefulWord}) 포함 대운 목록: ${usefulDaewoonText}`,
-    `현재(${chart.age}세) 이후 처음 ${usefulWord} 기운이 들어오는 대운: ${nextUsefulText}`,
+    daewoonFacts ? `용신(${usefulWord}) 포함 대운 목록: ${usefulDaewoonText}` : null,
+    daewoonFacts ? `현재(${chart.age}세) 이후 처음 ${usefulWord} 기운이 들어오는 대운: ${nextUsefulText}` : null,
     `태어난 달 계절: ${chart.pillars.month.branch}월(${birthSeason})`,
     `고민/질문 축: ${chart.concern}${chart.question ? ` / 질문: ${chart.question}` : ""}`,
     `"올해"=${payY}년(결제). 신년=${chart.yearRoles.main}년 → "내년" 또는 "${chart.yearRoles.main}년".`,
-    `오행 개수(이 값만): ${JSON.stringify(chart.elementCount)}`,
-    `쓰임 기운·이유(이 값만): ${chart.usefulElement} · ${customerReason}`,
+    balanceFacts ? `오행 개수(이 값만): ${JSON.stringify(chart.elementCount)}` : null,
+    balanceFacts ? `쓰임 기운·이유(이 값만): ${chart.usefulElement} · ${customerReason}` : null,
     "월별·분야별 조언은 위 추천 달·주의 달·개운 안에서만 써라.",
-  ].join("\n");
+  ]
+    .filter((l): l is string => l !== null)
+    .join("\n");
 }
 
 export function buildCoreUserPrompt(chart: ChartFacts, ilju: IljuProfile, previewText: string): string {
@@ -407,20 +459,19 @@ export function buildSectionUserPrompt(args: {
   const isThreeYears = job.jobId === "threeYears";
 
   // ── 공유 부분 (장과 무관) ──
-  const { questionTiming: _qt, ...coreShared } = coreForPrompt(core);
-  void _qt;
+  // 장마다 브리프의 allowedFacts에 있는 자료만 준다(오행 개수·균형, 일주 약점, 미리보기 문구는 담당 장에만)
   const shared = [
-    "[공유 자료 — 모든 장 공통]",
-    coreConclusionBlock(core, chart),
+    "[이 장에 필요한 자료]",
+    coreConclusionBlock(core, chart, job.jobId),
     "",
     "사주 데이터:",
-    JSON.stringify(chartForPrompt(chart)),
+    JSON.stringify(chartForPrompt(chart, job.jobId)),
     "",
     "핵심 결론 (months는 tag·grade만, 점수 숫자 없음):",
-    JSON.stringify(coreShared),
+    JSON.stringify(coreSharedForJob(core, job.jobId)),
     "",
     "일주론 자료:",
-    JSON.stringify(ilju),
+    JSON.stringify(iljuForJob(ilju, job.jobId)),
   ];
 
   // ── 장별 브리프 ──
@@ -437,7 +488,7 @@ export function buildSectionUserPrompt(args: {
     );
   } else {
     extra.push(
-      "고객 질문의 구체 시기(이직 월·날짜 등)는 이 장에 쓰지 마. 필요하면 \"이직 시기는 '아씨에게 물은 한 가지'에서 따로 짚었어\" 한 문장만 허용해.",
+      "고객 질문의 구체 시기(이직 월·날짜 등)는 이 장에 쓰지 마. \"이직 시기는 …에서 따로 짚었어\" 같은 다른 장 안내 문장도 쓰지 마.",
     );
   }
   if (job.jobId === "daewoon") {
@@ -452,7 +503,7 @@ export function buildSectionUserPrompt(args: {
   if (job.jobId === "intro_letter") {
     extra.push(INTRO_FUTURE_RULE);
     extra.push(
-      "첫마디 장 하나만 쓴다. 장 끝에 별도의 맺음 장을 더 만들지 마. 첫마디는 첫인상·핵심 키워드·두 해의 큰 그림과 마무리 당부로 끝낸다.",
+      "첫마디 장 하나만 쓴다. 장 끝에 별도의 맺음 장을 더 만들지 마. 첫마디는 첫인상(겉과 속)·핵심 키워드 3개·고민과 두 해의 큰 그림만 소제목 없이 이어서 쓰고 거기서 끝낸다. “한 가지만 더”처럼 따로 당부를 붙이거나 맺음말을 덧붙이지 마.",
     );
   }
   if (job.jobId === "people_gaewoon") {
@@ -488,7 +539,7 @@ export function buildSectionUserPrompt(args: {
     `시제·연도는 사주 데이터 yearly/monthly의 tense와 yearRoles만 따른다. 복기 달=${chart.yearRoles.review}년 ${reviewMonth}월. yearly·monthly는 복기·신년 2개 연도뿐이다.`,
     `고객용 목차 제목 목록: ${allTocTitles.join(" · ")}`,
     "다른 장을 언급할 때는 위 고객용 목차 제목으로만 불러라(예: '개운법'에서). 장마다 최대 1번만 허용해. '질문 답 장', '개운 장' 같은 내부 이름 금지.",
-    isThreeYears ? null : "요약은 ### 한 줄로 보면 한 번만 (굵은 요약 줄과 중복 금지).",
+    isThreeYears || job.jobId === "intro_letter" ? null : "요약은 ### 한 줄로 보면 한 번만 (굵은 요약 줄과 중복 금지).",
     assignedPreview ? "" : null,
     assignedPreview ? "이 장 담당 미리보기 문장 (이 장에서만 원문 그대로 활용):" : null,
     assignedPreview || null,

@@ -33,10 +33,19 @@ export const NO_EVIDENCE_SECTION_IDS: ReadonlySet<string> = new Set([
   "marriage",
   "health",
   "people",
+  // 첫마디·두 통의 편지는 글 하나로 이어지므로 근거 줄·한마디 줄을 달지 않는다
+  "intro",
+  "futureLetters",
 ]);
 
+/** ✅ 아씨의 한마디 줄을 쓰지 않는 장 */
+export const NO_ADVICE_SECTION_IDS: ReadonlySet<string> = new Set(["intro", "futureLetters"]);
+
+/** 소제목(###) 없이 글 하나로 쓰는 장 */
+export const NO_SUBHEADING_SECTION_IDS: ReadonlySet<string> = new Set(["intro"]);
+
 /** 장 전체가 근거 줄 없는 잡(단일 장 잡) */
-export const NO_EVIDENCE_JOB_IDS: ReadonlySet<string> = new Set(["money", "career", "love", "marriage", "health"]);
+export const NO_EVIDENCE_JOB_IDS: ReadonlySet<string> = new Set(["intro_letter", "money", "career", "love", "marriage", "health"]);
 
 /** 오행 균형 설명("쇠·불 기운이 많고 물이 없다")과 약점 설명을 전담하는 장 */
 export const BALANCE_OWNER_SECTION_ID = "myeongsik";
@@ -55,9 +64,9 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
   intro_letter: {
     jobId: "intro_letter",
     targetChars: 1800,
-    promptChars: 2100,
-    maxTokens: 2700,
-    topics: ["첫인상과 핵심 키워드 3개", "두 해의 큰 그림과 마무리 당부"],
+    promptChars: 2200,
+    maxTokens: 2900,
+    topics: ["첫인상(겉과 속)", "핵심 키워드 3개", "고민과 두 해의 큰 그림"],
     allowedFacts: ["oneLine", "keywords", "questionTiming", "concern", "추천 달·조심할 달"],
     questionTimingDates: true,
     otherChapterTopics: ["월별 상세는 '복기·신년운'", "개운 목록은 '개운법'", "오행 균형·약점 설명은 '사주명식풀이'"],
@@ -233,10 +242,17 @@ export function formatBriefForPrompt(jobId: string): string {
         : "결혼·가정운은 배우자 상 · 결혼 시기 · 결혼 후 생활 · 부모·자녀 등 가족 관계 · 집과 살림만 다룬다. 끌리는 사람·만나는 방식·연애 패턴은 쓰지 마(연애운 담당). maritalStatus가 married면 배우자 상은 지금 배우자와 맞는 방식으로, 결혼 시기는 관계의 전환점으로 바꿔 쓴다.",
     );
   }
+  if (jobId === "answer_futureLetters") {
+    lines.push("두 통의 편지 부분에는 📜 근거 줄과 ✅ 아씨의 한마디 줄을 쓰지 마라. 편지 본문만 쓴다(질문 답 부분은 그대로).");
+  }
   if (jobId === "people_gaewoon") {
     lines.push("인간관계 부분에는 📜 근거 줄을 쓰지 마라(✅ 아씨의 한마디만). 개운법 부분의 근거 줄은 유지한다.");
   } else if (NO_EVIDENCE_JOB_IDS.has(jobId)) {
-    lines.push("이 장에는 📜 근거 줄을 쓰지 마라. ✅ 아씨의 한마디만 단다.");
+    lines.push(
+      jobId === "intro_letter"
+        ? "이 장에는 소제목(###)·📜 근거 줄·✅ 아씨의 한마디 줄을 모두 쓰지 마라. 제목 아래 소제목 없이 이어지는 글 하나로 쓴다."
+        : "이 장에는 📜 근거 줄을 쓰지 마라. ✅ 아씨의 한마디만 단다.",
+    );
   }
   if (b.codeBlocks.length) {
     lines.push(`코드가 장에 직접 붙이는 블록: ${b.codeBlocks.join(", ")}. 이 내용을 목록처럼 되풀이하지 말고 해설·의미만 써라.`);
