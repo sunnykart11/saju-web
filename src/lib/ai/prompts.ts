@@ -84,18 +84,30 @@ export type DaewoonPromptItem = {
   skyElement: string;
   earthElement: string;
   includesUsefulElement: boolean;
+  /** 이 대운이 이미 많은 기운(과다 오행)을 더하는가 */
+  addsExcessElement: boolean;
   label: string;
+  /** 코드가 계산한 해석 방향: 부족한 기운 들어옴(도움) / 이미 많은 기운 더해짐(과열·과다 주의). AI는 반대로 풀지 않는다 */
+  effectLabel: string;
 };
 
 /** 대운마다 시작 나이·시작일·하늘/땅 오행·용신 오행 포함 여부를 한국어 단어로 계산 */
 export function buildDaewoonPromptItems(chart: ChartFacts): DaewoonPromptItem[] {
   const usefulKo = normalizeElementKo(chart.usefulElement) ?? "토";
   const usefulWord = ELEMENT_KO_WORD[usefulKo];
+  const excessWords = (chart.excessElements ?? [])
+    .map((e) => normalizeElementKo(e))
+    .filter((e): e is ElementKo => !!e)
+    .map((e) => ELEMENT_KO_WORD[e]);
   return chart.daewoon.map((d) => {
     const sky = STEM_ELEMENT_WORD[d.stem] ?? "";
     const earth = BRANCH_ELEMENT_WORD[d.branch] ?? "";
     const includesUseful = sky === usefulWord || earth === usefulWord;
     const startDate = d.startDate ?? `${d.startYear}-01-01`;
+    const addedExcess = [...new Set([sky, earth].filter((w) => excessWords.includes(w)))];
+    const effects: string[] = [];
+    if (includesUseful) effects.push(`부족한 기운(${usefulWord}) 들어옴 → 도움`);
+    if (addedExcess.length > 0) effects.push(`이미 많은 기운(${addedExcess.join("·")}) 더해짐 → 과열·과다 주의`);
     return {
       startAge: d.startAge,
       startYear: d.startYear,
@@ -105,6 +117,8 @@ export function buildDaewoonPromptItems(chart: ChartFacts): DaewoonPromptItem[] 
       skyElement: sky,
       earthElement: earth,
       includesUsefulElement: includesUseful,
+      addsExcessElement: addedExcess.length > 0,
+      effectLabel: effects.join(" / ") || "특별히 더해지는 기운 없음 → 무난",
       label: `${d.stem}${d.branch} → 하늘 ${sky} · 땅 ${earth} · ${includesUseful ? `${usefulWord} 기운 들어옴` : `${usefulWord} 기운 없음`}`,
     };
   });
@@ -330,7 +344,7 @@ export const SYSTEM_PROMPT = `[역할]
 11. 출생시가 없으면 시주를 언급하지 않는다.
 12. 같은 단락에서 같은 표현(“이런”, “~수 있어” 등)을 반복하지 않는다. 어미·지시어를 바꿔 쓴다.
 13. 핵심 결론의 한 줄 요약·질문 시기 결론과 모순되는 조언을 쓰지 않는다. 같은 달을 추천과 주의에 동시에 쓰지 마.
-14. 대운의 오행은 사주 데이터 daewoon의 라벨만 쓰고 스스로 추측하지 마. ‘물이 처음 들어온다’ 같은 말도 이 포함 여부와 nextUsefulElementDaewoon으로만 판단해. 대운 시점은 ‘40대 후반’ 같은 어림말 대신 정확한 나이와 연도로만 말해. 한 줄 요약도 이 값을 따라. "27세 대운"·"N세 구간"처럼 나이로 대운을 부르는 말은 대운 장(평생 대운 흐름)에서만 쓴다(시작 나이만, 현재 나이로 부르지 마). 다른 장에서는 "2017년에 시작한 대운", "2027년 8월 31일부터의 다음 대운"처럼 시작 연도·날짜로만 불러라.
+14. 대운의 오행은 사주 데이터 daewoon의 라벨만 쓰고 스스로 추측하지 마. 각 대운의 effectLabel(코드가 계산)과 반대로 해석하지 마: '이미 많은 기운 더해짐 → 과열·과다 주의'인 대운을 '따뜻하고 안정'처럼 좋게 풀지 말고, '부족한 기운 들어옴'은 도움으로 풀어라. ‘물이 처음 들어온다’ 같은 말도 이 포함 여부와 nextUsefulElementDaewoon으로만 판단해. 대운 시점은 ‘40대 후반’ 같은 어림말 대신 정확한 나이와 연도로만 말해. 한 줄 요약도 이 값을 따라. "27세 대운"·"N세 구간"처럼 나이로 대운을 부르는 말은 대운 장(평생 대운 흐름)에서만 쓴다(시작 나이만, 현재 나이로 부르지 마). 다른 장에서는 "2017년에 시작한 대운", "2027년 8월 31일부터의 다음 대운"처럼 시작 연도·날짜로만 불러라.
 15. 반복 줄이기: 개운 색·방향·숫자·계절의 구체 목록은 ‘개운법’ 장에서만 쓴다. 다른 장에서는 “물 기운을 채우면 좋아” 같은 말도 쓰지 않는다. 고객 질문의 구체 시기(이직 월·날짜 등)는 첫마디·복기·신년운·직업·성취운·아씨에게 물은 한 가지에서만 쓴다. 나머지 장(재물·연애·결혼·건강·인간관계·개운법 등)에는 그 날짜를 쓰지 말고, 다른 장을 가리키는 “이직 시기는 ‘아씨에게 물은 한 가지’에서 따로 짚었어” 같은 안내 문장도 쓰지 않는다. 고객 질문의 추천 시기는 허용 장에서도 본문 1번 + 마무리 1번까지만 써라.
 16. 다른 장을 언급할 때는 프롬프트에 준 고객용 목차 제목으로만 불러라(예: ‘개운법’에서). ‘질문 답 장’, ‘개운 장’ 같은 내부 이름은 쓰지 말고, 다른 장 언급은 장마다 최대 1번만 허용한다.
 17. 달 이름은 반드시 ‘조심할 달’, ‘쉬어 가는 달’, ‘다지기 달’, ‘좋은 달’ 4가지만 써라(‘주의 달’, ‘휴식 달’ 금지). 복기·신년운의 열두 달 제목(달 이름·별점)과 월 근거 줄, 대운 목록, 개운 목록은 코드가 장에 붙인다. 이 내용을 직접 쓰지 말고 풀이만 써라. 일반 근거 줄에서도 십신 이름 대신 쉬운 말(비견·겁재→나와 같은 기운, 식신·상관→표현·재능 기운, 편재·정재→재물 기운, 편관·정관→책임·자리 기운, 편인·정인→도움·배움 기운)을 써라.
@@ -546,7 +560,7 @@ export function buildSectionUserPrompt(args: {
   }
   if (job.sectionIds.includes("futureLetters")) {
     extra.push(
-      `미래 편지 장: 편지 A·B 각 700자 이상. 둘 다 "${chart.yearRoles.main}년 12월 31일의 내가"로 시작하고, 끝까지 1인칭(나/내/내가)만 써. 아씨에게 말하는 "네/네가" 섞지 마. 질문 시기 결론·기회·주의 달을 구체적으로. B는 절망적이지 않게 "아직 늦지 않았어"로 한 번만 끝(반복 금지).`,
+      `미래 편지 장: 편지 A·B 각 700자 이상. 편지를 쓰는 때는 ${chart.yearRoles.main}년 12월 31일이고, 리포트를 읽는 지금은 ${payY}년 ${Number(chart.asOf.slice(5, 7))}월이다. 편지 안의 연도는 "올해·작년·내년" 대신 반드시 숫자 연도(${payY}년·${chart.yearRoles.main}년 등)로 쓰고, ${payY}년보다 이른 연도는 쓰지 마. 두 편지의 첫 문장은 "${chart.yearRoles.main}년 12월 31일의 내가 ${payY}년 ${Number(chart.asOf.slice(5, 7))}월의 나에게 편지를 써."로 정확히 쓴다("쓴다" 금지). 둘 다 "${chart.yearRoles.main}년 12월 31일의 내가"로 시작하고, 끝까지 1인칭(나/내/내가)만 써. 아씨에게 말하는 "네/네가" 섞지 마. 질문 시기 결론·기회·주의 달을 구체적으로. B는 절망적이지 않게 "아직 늦지 않았어"로 한 번만 끝(반복 금지).`,
     );
     extra.push(
       `출력 순서: ${sectionMarker("answer")} → ## ${sectionTitle("answer", chart.yearRoles.main)} → … → ${sectionMarker("futureLetters")} → ## ${sectionTitle("futureLetters", chart.yearRoles.main)} → ….`,

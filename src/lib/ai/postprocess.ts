@@ -11,7 +11,7 @@ import {
   SCORE_LEAK,
   type StyleIssue,
 } from "./forbidden-phrases";
-import { stripBalanceForJob, stripDisallowedMarkers, stripEvidenceForJob } from "./section-split";
+import { mapJobSegments, stripBalanceForJob, stripDisallowedMarkers, stripEvidenceForJob } from "./section-split";
 import { stripConflictingBestMonth } from "../report/timing";
 import { shapeIntro } from "../report/intro";
 import { fixThreeYearsMonthBlocks } from "../report/three-years";
@@ -127,6 +127,17 @@ export function replaceRelativeYears(markdown: string, asOfIso: string): string 
   return fixBrokenYearParticles(text);
 }
 
+/**
+ * 두 통의 편지는 결제 연도보다 이른 연도를 쓰지 않는다. 예전 저장본에 "작년"이 "2025년"으로 잘못 치환돼 남아 있으면
+ * (편지 시점 기준 작년 = 결제 연도) 결제 연도로 되돌린다.
+ */
+export function fixLetterEarlyYears(markdown: string, asOfIso: string): string {
+  const at = new Date(asOfIso);
+  if (Number.isNaN(at.getTime())) return markdown;
+  const payYear = seoulYearOf(at);
+  return markdown.replace(/(?<![0-9])(\d{4})년/g, (m, y: string) => (Number(y) < payYear ? `${payYear}년` : m));
+}
+
 /** 문단 맨 앞의 "📜 근거로 보면" 같은 섞인 표시는 이모지와 '근거로 보면'을 지운다. */
 export function cleanInlineScrollPrefix(markdown: string): string {
   return markdown
@@ -166,16 +177,26 @@ const ELEMENT_HANJA_KO: Record<string, string> = {
  * - 단독 木火土金水 → 나무·불·흙·쇠·물
  */
 export function normalizeElementHanja(markdown: string): string {
+  // 바로 붙은 조사는 바뀐 한글 말의 받침에 맞춘다 ("水가" → "물이", "木과 水는" → "나무와 물은")
+  const alt = ALTERNATING_PARTICLES.join("|");
+  const josa = (word: string, particle: string | undefined) =>
+    particle ? adjustParticle(word, particle) : "";
   return markdown
     .replace(
-      /([甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥])([木火土金水])/g,
-      (_, gz: string, el: string) => `${gz}(${ELEMENT_HANJA_KO[el] ?? el})`,
+      new RegExp(`([甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥])([木火土金水])(?:(${alt})(?![가-힣]))?`, "g"),
+      (_, gz: string, el: string, p?: string) => {
+        const ko = ELEMENT_HANJA_KO[el] ?? el;
+        return `${gz}(${ko})${josa(ko, p)}`;
+      },
     )
     .replace(
-      /([甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥])([목화토금수])(?![가-힣])/g,
+      new RegExp(`([甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥])([목화토금수])(?![가-힣])`, "g"),
       (_, gz: string, el: string) => `${gz}(${ELEMENT_HANJA_KO[el] ?? el})`,
     )
-    .replace(/[木火土金水]/g, (ch) => ELEMENT_HANJA_KO[ch] ?? ch);
+    .replace(new RegExp(`([木火土金水])(?:(${alt})(?![가-힣]))?`, "g"), (_, ch: string, p?: string) => {
+      const ko = ELEMENT_HANJA_KO[ch] ?? ch;
+      return `${ko}${josa(ko, p)}`;
+    });
 }
 
 export const EVIDENCE_TEN_GOD_MAP: Record<string, string> = {
@@ -946,17 +967,37 @@ export function postprocessSection(
   text = replaceTermWithJosa(text, "원국", "타고난 명식");
   text = replaceTermWithJosa(text, "일간", "중심 글자");
   // "속으로 점수를 깎아 두고" 같은 일상 표현의 '점수'는 내부 점수 노출로 오해되므로 '평가'로 바꾼다
-  text = text.replace(/점수를(\s*)(깎|매기|따|잃|주)/g, "평가를$1$2");
+  text = text.replace(/점수를(\s*(?:더|많이|좀)?\s*)(따)/g, "성과를$1$2");
+  text = text.replace(/점수를(\s*(?:더|많이|좀)?\s*)(깎|매기|잃|주)/g, "평가를$1$2");
   text = normalizeMonthLabels(text);
   text = normalizeElementHanja(text);
   text = rewriteEvidenceTenGods(text);
   // 질문 원문 인용은 고객이 쓴 그대로 「」로 감싼다(연도 치환 전에 보호)
   if (opts?.question?.trim()) text = normalizeQuestionQuote(text, opts.question.trim(), opts.asOf);
   if (opts?.asOf) {
-    text = replaceRelativeYears(text, opts.asOf);
+    const asOf = opts.asOf;
+    // 두 통의 편지는 신년 12월 31일 시점의 글이라 올해·작년·내년을 결제 시점 기준 연도로 바꾸지 않는다
+    const sectionIds = evJob?.sectionIds ?? ["_"];
+    text = mapJobSegments(text, sectionIds, (id, seg) =>
+      id === "futureLetters" ? fixLetterEarlyYears(fixBrokenYearParticles(seg), asOf) : replaceRelativeYears(seg, asOf),
+    );
   } else {
     text = fixBrokenYearParticles(text);
   }
+  // "'올해'는 2026년이고, 이 해의 테마는…" 같은 정의 문장은 "2026년의 테마는…"으로 매끄럽게
+  text = text.replace(/(\d{4})년이고,\s*이\s*해의/g, "$1년의");
+  // 이미 한글이 된 오행 말 뒤의 받침 안 맞는 조사 보정("나무과 물는" → "나무와 물은"). "물가·불가"처럼 다른 낱말일 수 있는 것은 건드리지 않는다
+  text = text.replace(
+    /(?<![가-힣])(나무|쇠)(은|이|을|과)(?![가-힣])|(?<![가-힣])(불|흙|물)(는|를|와)(?![가-힣])/g,
+    (m, a?: string, p1?: string, b?: string, p2?: string) => {
+      const noun = a ?? b ?? "";
+      const p = p1 ?? p2 ?? "";
+      const fixed = adjustParticle(noun, p);
+      return `${noun}${fixed}`;
+    },
+  );
+  // 편지의 첫 문장은 "…편지를 써."로 고정한다("쓴다"로 나오는 것 보정)
+  text = text.replace(/(\d{4}년\s*12월\s*31일의\s*내가[^.!?\n]{0,40}편지를)\s*쓴다/g, "$1 써");
   // 같은 문장이 한 장 안에서 되풀이되면(미리보기 문구를 처음과 끝에 반복 등) 뒤쪽을 지운다. 편지 여는 문장은 예외
   text = deduplicateSentences(text).markdown;
   const nearDedup = deduplicateNearSentences(text);

@@ -399,7 +399,7 @@ describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
     );
     assert.equal(
       normalizeElementHanja("📜 근거: 庚金 일주에 辰土가 앉고 水가 없어."),
-      "📜 근거: 庚(쇠) 일주에 辰(흙)가 앉고 물가 없어.",
+      "📜 근거: 庚(쇠) 일주에 辰(흙)이 앉고 물이 없어.",
     );
     assert.equal(
       cleanInlineScrollPrefix("📜 근거로 보면, 네 중심 기운은 단단해.\n📜 근거: 庚辰 일주"),

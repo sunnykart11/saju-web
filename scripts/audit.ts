@@ -30,7 +30,10 @@ import {
 import {
   inspectDaewoonAgeMismatches,
   bestMonthClaim,
+  inspectMonthCountContradictions,
   inspectPillarCounts,
+  POSITIVE_DAEWOON_WORDS,
+  CAUTION_DAEWOON_WORDS,
   isBalanceSentence,
   MONTH_RUN_BEFORE_LABEL_RE,
   QUOTE_GAP_RES,
@@ -44,6 +47,7 @@ import {
 import { assembleTocSections } from "../src/lib/ai/section-split";
 import { estimateUsd } from "../src/lib/ai/pricing";
 import { isForbiddenIntroSentence, isHandoffSentence, lastSentence } from "../src/lib/report/intro";
+import { buildDaewoonPromptItems } from "../src/lib/ai/prompts";
 import { parseBestYm } from "../src/lib/report/timing";
 import { TYPO_AUDIT_RES } from "../src/lib/report/typos";
 import { replaceRelativeYears } from "../src/lib/ai/postprocess";
@@ -787,6 +791,43 @@ function checkExtras(L: Loaded, secs: Record<string, string>) {
       const last = lastSentence(md);
       if (!isHandoffSentence(last)) add("F", "첫마디 마지막 문장", sid, 0, last, "다음 장(사주명식풀이)으로 넘기는 문장이어야 함");
     }
+  }
+  // 두 통의 편지: 결제 연도보다 이른 연도는 쓰지 않는다(편지는 신년 12월 31일 시점, 읽는 때는 결제 시점)
+  const letters = secs.futureLetters;
+  if (letters) {
+    const payYear = Number(chart.asOf.slice(0, 4));
+    for (const ln of toLines(letters)) {
+      if (ln.isHeading) continue;
+      for (const m of stripQuotes(ln.raw).matchAll(/(?<!\d)(19\d{2}|20\d{2})\s*년/g)) {
+        if (Number(m[1]) < payYear) add("F", "편지 연도", "futureLetters", ln.no, ln.raw, `"${m[0]}"는 ${payYear}년보다 이름`);
+      }
+      for (const m of ln.raw.matchAll(/\d{4}년\s*12월\s*31일의\s*내가[^.!?\n]{0,40}편지를\s*쓴다/g)) {
+        add("F", "편지 첫 문장", "futureLetters", ln.no, m[0], '"…편지를 써."로 시작해야 함');
+      }
+    }
+  }
+  // 대운 해석 방향: 이미 많은 기운이 더해지는 대운을 '따뜻하고 안정'처럼 좋게만 풀면 안 된다
+  if (secs.daewoon) {
+    for (const ln of toLines(secs.daewoon)) {
+      if (ln.isHeading || /^\s*-\s/.test(ln.body)) continue;
+      const sents = sentences(stripQuotes(ln.body));
+      for (let si = 0; si < sents.length; si++) {
+        const sent = sents[si];
+        // 대운 이름은 앞 문장에서 말하고 다음 문장에서 풀이하는 경우가 많아 앞 문장까지 함께 본다
+        const ctx = `${sents[si - 1] ?? ""} ${sent}`;
+        for (const it of buildDaewoonPromptItems(chart)) {
+          const mentions = ctx.includes(`${it.stem}${it.branch}`) || ctx.includes(`${it.startYear}년`) || new RegExp(`(?<![0-9])${it.startAge}세`).test(ctx);
+          if (!mentions) continue;
+          if (it.addsExcessElement && !it.includesUsefulElement && POSITIVE_DAEWOON_WORDS.test(sent) && !CAUTION_DAEWOON_WORDS.test(sent)) {
+            add("F", "대운 해석 방향", "daewoon", ln.no, sent, `${it.stem}${it.branch}: ${it.effectLabel} 인데 좋게만 풀었음`);
+          }
+        }
+      }
+    }
+  }
+  // 달 개수 숫자 모순: "조심할 달이 하나 있어" 뒤에 두 달 나열
+  for (const [sid, md] of Object.entries(secs)) {
+    for (const c of inspectMonthCountContradictions(md.split("\n"))) add("F", "숫자 모순", sid, c.line, c.text, `달 ${c.declared}개라 해 놓고 ${c.listed}개를 나열`);
   }
   // 질문 원문: 답 장은 「원문」 그대로, 연도·표현을 바꾼 인용은 금지
   if (q && secs.answer) {

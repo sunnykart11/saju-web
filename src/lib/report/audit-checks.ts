@@ -423,3 +423,46 @@ export function inspectPillarCounts(
   const claimed = COUNT_WORD[m[1]] ?? Number(m[1]);
   return claimed === actual ? null : { claimed, actual, element, part };
 }
+
+const COUNT_WORDS: Record<string, number> = { 하나: 1, 한: 1, 둘: 2, 두: 2, 셋: 3, 세: 3, 넷: 4, 네: 4, 다섯: 5 };
+
+/**
+ * "조심해야 할 달이 하나 있어" 뒤에 두 달을 나열하는 식의 숫자 모순을 찾는다.
+ * 선언한 개수와, 같은 줄 나머지·바로 다음 줄에 나열된 서로 다른 달의 수가 다르면 불일치.
+ */
+export function inspectMonthCountContradictions(
+  lines: readonly string[],
+): { line: number; declared: number; listed: number; text: string }[] {
+  const out: { line: number; declared: number; listed: number; text: string }[] = [];
+  const decl = /(?:달|월)[이가은는]?\s*(하나|한\s*개|둘|두\s*개|셋|세\s*개|넷|네\s*개|다섯)\s*(?:있|야|이야|정도|뿐)/;
+  lines.forEach((line, i) => {
+    if (/^\s*(?:#{1,6}\s|📜|✅|\*\*)/.test(line)) return;
+    const parts = line.match(/[^.!?。…]+[.!?。…]*/g) ?? [];
+    parts.forEach((part, pi) => {
+      const m = decl.exec(part);
+      if (!m || !/조심|좋은|쉬어|다지기|기회|결정|움직/.test(part)) return;
+      const declared = COUNT_WORDS[m[1].replace(/\s*개/, "")] ?? 0;
+      if (!declared) return;
+      // 같은 줄의 뒤 문장 + 바로 다음 비어 있지 않은 줄에서 나열된 달
+      let rest = parts.slice(pi + 1).join(" ");
+      let j = i + 1;
+      while (j < lines.length && !lines[j].trim()) j++;
+      if (!rest.trim() && j < lines.length && !/^\s*(?:#{1,6}\s|📜|✅|\*\*)/.test(lines[j])) rest = lines[j];
+      const listed = new Set<string>();
+      for (const mm of rest.matchAll(/(?<!\d)(\d{1,2})\s*월/g)) listed.add(mm[1]);
+      // 첫 문장(개수를 말한 바로 뒤 한 문장)에 나열된 달만 본다
+      const firstSentence = (rest.match(/[^.!?。…]+[.!?。…]*/) ?? [""])[0];
+      const firstListed = new Set<string>();
+      for (const mm of firstSentence.matchAll(/(?<!\d)(\d{1,2})\s*월/g)) firstListed.add(mm[1]);
+      if (firstListed.size > 0 && firstListed.size !== declared) {
+        out.push({ line: i + 1, declared, listed: firstListed.size, text: `${part.trim()} ${firstSentence.trim()}` });
+      }
+      void listed;
+    });
+  });
+  return out;
+}
+
+/** 대운 간지(한자 또는 한글)가 한 문장에 나올 때, 해당 대운의 effectLabel과 반대로 풀었는지(과열·과다 대운을 좋게 풂) */
+export const POSITIVE_DAEWOON_WORDS = /따뜻하고\s*안정|따뜻하고\s*편안|편안하게\s*풀|안정되는\s*쪽|순탄|훨씬\s*편해|부드럽게\s*풀/;
+export const CAUTION_DAEWOON_WORDS = /과열|과다|넘치|주의|조심|지나치|치우|식혀|경계/;

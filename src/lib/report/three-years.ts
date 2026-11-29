@@ -190,7 +190,7 @@ export function threeYearsJsonGuide(chart: ChartFacts): string {
     "[출력 형식 — JSON만. 스키마를 그대로 따른다]",
     "oneLine 60~100자. review(복기 한 해) text 350~500자, reviewHeavy(복기에서 특히 무거운 달) text 400~550자, main(신년 한 해) text 350~500자, summary(두 해 한눈에 해설) text 250~350자.",
     "각 part의 evidence는 명식 근거 한 줄(쉬운 말, 십신 이름·오행 한자 금지), advice는 실천 조언 1~2문장. '📜 근거:'·'✅ 아씨의 한마디:' 접두어는 코드가 붙인다.",
-    `months는 정확히 12개, ym은 ${yms}. 각 text는 반드시 2~3문장(마침표로 끝나는 문장 최소 2개, 100~130자). 아직 오지 않은 달에는 "지금은"·"지금"을 쓰지 말고 "이 달은"으로 써. 달 이름 줄·별점·📜 근거는 쓰지 마(코드가 제목·달 이름·별점·근거를 붙인다). 각 달 text에는 다른 달(예: 3월·5월)의 이름을 쓰지 마(그 달은 자기 줄에서만 말한다). 그 달의 달 이름은 사주 데이터의 월별 목록(조심할 달·쉬어 가는 달·다지기 달·좋은 달)과 같은 말로만 부를 수 있다.`,
+    `months는 정확히 12개, ym은 ${yms}. 각 text는 반드시 2~3문장(마침표로 끝나는 문장 최소 2개, 100~130자). 아직 오지 않은 달에는 "지금은"·"지금"을 쓰지 말고 "이 달은"으로 쓰되, 제목에 이미 있는 "이 달은 좋은 달이야."처럼 달 이름만 되풀이하는 문장은 쓰지 마(달마다 그 달만의 내용으로 시작). 달 이름 줄·별점·📜 근거는 쓰지 마(코드가 제목·달 이름·별점·근거를 붙인다). 각 달 text에는 다른 달(예: 3월·5월)의 이름을 쓰지 마(그 달은 자기 줄에서만 말한다). 그 달의 달 이름은 사주 데이터의 월별 목록(조심할 달·쉬어 가는 달·다지기 달·좋은 달)과 같은 말로만 부를 수 있다.`,
     "monthsAdvice는 열두 달 전체 마무리 조언 1~2문장.",
     "복기는 '~였을 수 있어', 신년 미래 달은 '~하기 쉬워'/'~흐름이 강해'. 두 해 요약 표는 코드가 붙이니 summary.text는 그 표를 풀어 주는 해설만.",
   ].join("\n");
@@ -211,7 +211,9 @@ export function fixThreeYearsMonthBlocks(markdown: string, asOfYm: string): stri
     let j = i + 1;
     while (j < lines.length && !lines[j].trim()) j++;
     if (j >= lines.length || /^\s*(?:📜|\*\*|#)/.test(lines[j])) continue;
-    lines[j] = fixFutureNow(ensureTwoSentences(lines[j], label), ym, asOfYm);
+    // "이 달은 좋은 달이야."처럼 제목의 달 이름만 되풀이하는 첫 문장은 지운다(여러 달에서 같은 문장이 반복됨)
+    const stripped = lines[j].replace(/^\s*(?:이 달은|지금은)\s*(?:좋은|다지기|조심할|쉬어 가는)\s*달이야\.\s*/, "");
+    lines[j] = fixFutureNow(ensureTwoSentences(stripped || lines[j], label), ym, asOfYm);
   }
   return lines.join("\n");
 }

@@ -249,6 +249,35 @@ export function stripEvidenceForJob(markdown: string, sectionIds: readonly strin
 }
 
 /**
+ * 잡 원문(표식 포함 가능)을 목차 id 구간별로 나눠 fn을 적용하고 다시 합친다.
+ * 단일 장 잡은 전체가 그 장 하나다. 표식 앞의 글은 첫 장으로 본다.
+ */
+export function mapJobSegments(
+  markdown: string,
+  sectionIds: readonly string[],
+  fn: (sectionId: string, text: string) => string,
+): string {
+  if (sectionIds.length === 1) return fn(sectionIds[0], markdown);
+  const out: string[] = [];
+  let current = sectionIds[0];
+  let buf: string[] = [];
+  const flush = () => {
+    out.push(fn(current, buf.join("\n")));
+    buf = [];
+  };
+  for (const line of markdown.split("\n")) {
+    const m = /^\s*<<<\s*SAJU\s*:([^>\n]+)>>>\s*$/.exec(line);
+    if (m && sectionIds.includes(m[1].trim())) {
+      flush();
+      current = m[1].trim();
+    }
+    buf.push(line);
+  }
+  flush();
+  return out.join("\n");
+}
+
+/**
  * 잡 원문에서 오행 균형 설명 문장을 목차 id별 허용 수(사주명식풀이 제한 없음, 개운법 1, 나머지 0)만 남기고 지운다.
  * 다중 장 잡은 <<<SAJU:id>>> 표식으로 구간을 나눈다.
  */

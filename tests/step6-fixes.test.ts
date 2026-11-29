@@ -360,3 +360,77 @@ describe("7차 후속: 범위 달·겹친 연도·열두 달 한 문장", () => 
     assert.equal(out.includes("지금은"), false);
   });
 });
+
+import { normalizeElementHanja, fixLetterEarlyYears } from "../src/lib/ai/postprocess.ts";
+import { buildDaewoonPromptItems, SYSTEM_PROMPT } from "../src/lib/ai/prompts.ts";
+import { inspectMonthCountContradictions } from "../src/lib/report/audit-checks.ts";
+
+describe("8차: 한자 조사·편지 연도·대운 라벨·달 개수", () => {
+  const asOf = "2026-11-18T03:00:00.000Z";
+  it("오행 한자를 한글로 바꿀 때 뒤 조사를 받침에 맞춘다", () => {
+    assert.equal(normalizeElementHanja("水가 부족해."), "물이 부족해.");
+    assert.equal(normalizeElementHanja("木과 水는 서로 도와."), "나무와 물은 서로 도와.");
+    assert.equal(normalizeElementHanja("火를 식히고 金이 강해."), "불을 식히고 쇠가 강해.");
+    assert.equal(normalizeElementHanja("庚金이 강해."), "庚(쇠)가 강해.");
+    assert.equal(normalizeElementHanja("土로 막아."), "흙으로 막아.");
+    // 조사 뒤에 한글이 이어지면 조사로 보지 않는다
+    assert.equal(normalizeElementHanja("水가지"), "물가지");
+  });
+
+  it("편지 장은 올해·작년·내년을 결제 시점 연도로 바꾸지 않는다", () => {
+    const md = [
+      "<<<SAJU:answer>>>",
+      "## 아씨에게 물은 한 가지",
+      "올해는 쉬어.",
+      "<<<SAJU:futureLetters>>>",
+      "## 편지",
+      "2027년 12월 31일의 내가 2026년 11월의 나에게 편지를 쓴다. 작년 이맘때 올해 내년이 떠올라.",
+    ].join("\n");
+    const out = postprocessSection(md, 36, { jobId: "answer_futureLetters", asOf, allowedSectionIds: ["answer", "futureLetters"] }).markdown;
+    assert.ok(out.includes("2026년은 쉬어."));
+    assert.ok(out.includes("작년 이맘때 올해 내년"));
+    assert.ok(out.includes("편지를 써."));
+    assert.equal(out.includes("2025년"), false);
+  });
+
+  it("예전 저장본의 '2025년'은 편지에서 결제 연도로 되돌린다", () => {
+    assert.equal(fixLetterEarlyYears("2025년 이맘때의 내가 2026년과 2027년을 봐.", asOf), "2026년 이맘때의 내가 2026년과 2027년을 봐.");
+  });
+
+  it("대운 라벨: 이미 많은 기운이 더해지면 과열·과다 주의, 부족한 기운이면 도움", () => {
+    const items = buildDaewoonPromptItems(golden.chart);
+    const by = new Map(items.map((d) => [`${d.stem}${d.branch}`, d]));
+    assert.match(by.get("丙戌")!.effectLabel, /이미 많은 기운\(불\) 더해짐 → 과열·과다 주의/);
+    assert.equal(by.get("丙戌")!.addsExcessElement, true);
+    assert.match(by.get("丁亥")!.effectLabel, /부족한 기운\(물\) 들어옴 → 도움/);
+    assert.match(by.get("丁亥")!.effectLabel, /이미 많은 기운\(불\)/);
+    const p = buildSectionUserPrompt({ chart: golden.chart, core: golden.core, ilju: getIljuProfile(golden.chart.ilju), previewText: "", job: SECTION_JOBS.find((j) => j.jobId === "daewoon")! });
+    assert.match(p, /effectLabel/);
+    assert.match(SYSTEM_PROMPT, /effectLabel\(코드가 계산\)과 반대로 해석하지 마/);
+  });
+
+  it("달 개수 숫자 모순: '달이 하나 있어' 뒤에 두 달 나열", () => {
+    const bad = inspectMonthCountContradictions(["그런데 조심해야 할 달이 하나 있어. 2027년 3월과 2027년 6월은 큰 결정을 미뤄."]);
+    assert.equal(bad.length, 1);
+    assert.equal(bad[0].declared, 1);
+    assert.equal(bad[0].listed, 2);
+    assert.equal(inspectMonthCountContradictions(["조심해야 할 달이 둘 있어. 2027년 3월과 2027년 6월이야."]).length, 0);
+    assert.equal(inspectMonthCountContradictions(["조심해야 할 달이 하나 있어. 2027년 6월이야."]).length, 0);
+  });
+});
+
+describe("8차 후속: 이미 한글인 오행 말의 조사·정의 문장", () => {
+  it("나무과 물는 → 나무와 물은, 흙를 → 흙을, 물가·불가는 그대로", () => {
+    const out = postprocessSection("쇠와 불에 기운이 쏠렸고, 나무과 물는 명식에 없어. 흙를 채워. 물가가 올라. 불가능해.", 36, { jobId: "myeongsik" }).markdown;
+    assert.ok(out.includes("나무와 물은 명식에 없어"));
+    assert.ok(out.includes("흙을 채워"));
+    assert.ok(out.includes("물가가 올라"));
+    assert.ok(out.includes("불가능해"));
+  });
+
+  it("'2026년이고, 이 해의 테마는'을 '2026년의 테마는'으로", () => {
+    const out = postprocessSection("올해는 2026년이고, 이 해의 테마는 '기준 점검'이야.", 36, { jobId: "intro_letter", asOf: "2026-11-18T03:00:00.000Z", mainYear: 2027 }).markdown;
+    assert.ok(out.includes("2026년의 테마는"));
+    assert.equal(out.includes("2026년이고"), false);
+  });
+});
