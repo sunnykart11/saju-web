@@ -45,6 +45,7 @@ import {
   inspectSectionMonthConflicts,
 } from "../src/lib/report/audit-checks";
 import { assembleTocSections } from "../src/lib/ai/section-split";
+import { checkDepth } from "../src/lib/report/audit-depth";
 import { estimateUsd } from "../src/lib/ai/pricing";
 import { proofreadSections } from "../src/lib/ai/proofread";
 import { isolatedParagraphs } from "../src/lib/report/fragments";
@@ -790,7 +791,7 @@ function checkOwnership(L: Loaded, secs: Record<string, string>) {
       for (const sent of sentences(ln.body)) if (isBalanceSentence(sent)) hits.push({ no: ln.no, s: sent });
     }
     // 개운법은 이유 한 문장만 허용. 나머지 장은 0건이어야 한다
-    const allowed = sid === BALANCE_ONE_SENTENCE_SECTION_ID ? 1 : 0;
+    const allowed = sid === BALANCE_ONE_SENTENCE_SECTION_ID ? 1 : sid === "health" ? 2 : 0;
     for (const h of hits.slice(allowed)) {
       add("F", "오행 균형 설명 중복", sid, h.no, h.s, sid === BALANCE_ONE_SENTENCE_SECTION_ID ? "개운법은 한 문장만 허용" : "오행 균형 설명은 사주명식풀이 전담");
     }
@@ -1198,6 +1199,7 @@ async function main() {
   buildMasks(L);
   const secs = assembleTocSections(L.stored, L.chart.yearRoles.main);
   checkFacts(L, secs);
+  for (const f of checkDepth(L.chart, secs, { partial: L.partial })) add(f.sev, f.code, f.section, f.line, f.snippet, f.note);
   checkParticles(L, secs);
   checkForbidden(L, secs);
   checkStructure(L, secs);

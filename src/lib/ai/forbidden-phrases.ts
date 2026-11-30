@@ -4,18 +4,11 @@
  * 그 외는 경고만 (또는 교정 실패로 원문 유지).
  */
 
-/** 신살 이름 — 본문·근거 줄 모두 금지 */
-export const SINSAL_TERMS = [
-  "화개",
-  "역마",
-  "도화",
-  "양인",
-  "귀인",
-  "천을귀인",
-  "백호",
-  "괴강",
-  "공망",
-] as const;
+/** 신살: 해석 엔진이 계산한 것만 본문 허용(계산 없는 신살 언급은 감사 치명). 양인·괴강은 조건부 */
+export const ALLOWED_SINSAL = ["화개", "역마", "도화", "양인", "귀인", "천을귀인", "문창귀인", "괴강"] as const;
+/** 신살 중 어떤 경우에도 본문·근거 줄 금지 */
+export const FORBIDDEN_SINSAL = ["백호", "공망"] as const;
+export const SINSAL_TERMS = [...ALLOWED_SINSAL, ...FORBIDDEN_SINSAL] as const;
 
 /** 십신·용신·신살·묶음 용어 — 본문 금지 */
 export const BODY_JARGON = [
@@ -34,7 +27,7 @@ export const BODY_JARGON = [
   "정관",
   "편인",
   "정인",
-  ...SINSAL_TERMS,
+  ...FORBIDDEN_SINSAL,
   "관성",
   "인성",
   "재성",
@@ -55,7 +48,7 @@ export const EVIDENCE_JARGON = [
   "정관",
   "편인",
   "정인",
-  ...SINSAL_TERMS,
+  ...FORBIDDEN_SINSAL,
 ] as const;
 
 /** 오행 한자+오행 표기 (巳火, 癸水). 반만 바뀐 庚금 포함. 월 이름(계사월)은 허용 */
@@ -203,6 +196,7 @@ const JARGON_FALSE_POSITIVES = /습관성|상관(?=없|있|이\s*없|이\s*있|�
 
 /** 본문 한 줄/문장에서 실제로 노출된 전문어 목록 (일상어 오탐 제외) */
 export function findBodyJargon(text: string): string[] {
-  const cleaned = text.replace(JARGON_FALSE_POSITIVES, "");
+  // 십신 이름은 쉬운 말 뒤 괄호 안에서만 허용한다("꾸준히 쌓는 돈(정재)")
+  const cleaned = text.replace(JARGON_FALSE_POSITIVES, "").replace(/\((?:비견|겁재|식신|상관|편재|정재|편관|정관|편인|정인)\)/g, "");
   return BODY_JARGON.filter((t) => cleaned.includes(t));
 }

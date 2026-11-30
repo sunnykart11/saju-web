@@ -166,16 +166,54 @@ const WINTER = new Set(["亥", "子", "丑"]);
 
 type Tier = -2 | -1 | 0 | 1 | 2;
 
+/** 전왕(비겁만)·종강(인성 포함): 일간 오행과 그를 낳는 오행이 가중 85% 이상(또는 겉 글자 전부+가중 70% 이상)이고 극하는 오행의 뿌리가 없다 */
+function detectSpecial(positions: Position[], dayEl: El): { kind: "전왕" | "종강"; yong: El; other: El | null } | null {
+  const inEl = groupElement(dayEl, "인성");
+  const gwanEl = groupElement(dayEl, "관성");
+  const ew = elementWeights(positions);
+  const total = EL_ORDER.reduce((s, e) => s + ew[e], 0);
+  const weighted = (ew[dayEl] + ew[inEl]) / total;
+  const outer = positions.filter((p) => p.element === dayEl || p.element === inEl).length / positions.length;
+  const rooted = positions.some((p) => (p.type === "stem" ? p.element === gwanEl : p.hidden.some((h) => h.role !== "여기" && stemEl(h.stem) === gwanEl)));
+  // 가중 85% 이상이거나, 겉 글자(천간·지지 본기)가 전부 그 두 오행이고 가중 70% 이상(巳 속 庚·戊 같은 잡기운 때문에 가중만으론 85%에 못 미치는 경우)
+  if (rooted || !(weighted >= 0.85 || (outer === 1 && weighted >= 0.7))) return null;
+  const inPresent = ew[inEl] >= 1;
+  const yong = inPresent && ew[inEl] > ew[dayEl] ? inEl : dayEl;
+  const other = yong === dayEl ? (inPresent ? inEl : null) : dayEl;
+  return { kind: inPresent ? "종강" : "전왕", yong, other };
+}
+
 function pickYongshin(
   input: AnalysisInput,
   verdict: "신강" | "신약",
   weights: Record<Group, number>,
   counts: Record<Group, number>,
+  positions: Position[],
 ): Yongshin {
   const dayEl = stemEl(input.pillars.day.stem);
   const ec = elementCounts(input);
   const mb = input.pillars.month.branch;
   const tier: Record<El, Tier> = { 목: 0, 화: 0, 토: 0, 금: 0, 수: 0 };
+
+  // 0단계 전왕·종강: 한쪽으로 크게 쏠리면 그 흐름을 따른다(식상으로 설기해 흘려보냄)
+  const special = detectSpecial(positions, dayEl);
+  if (special) {
+    const sikEl = groupElement(dayEl, "식상");
+    tier[special.yong] = 2;
+    if (special.other) tier[special.other] = 1;
+    tier[sikEl] = 1;
+    tier[groupElement(dayEl, "재성")] = -1;
+    tier[groupElement(dayEl, "관성")] = -2;
+    return {
+      element: special.yong,
+      stage: "종강",
+      group: null,
+      tier,
+      hee: EL_ORDER.filter((e) => tier[e] === 1),
+      gi: [groupElement(dayEl, "관성")],
+      note: `${special.kind}: 일간 오행과 그를 낳는 오행이 한쪽으로 크게 쏠리고 극하는 기운의 뿌리가 없음 → 그 흐름(${special.yong})을 따름`,
+    };
+  }
 
   // 1단계 조후 (여름은 식히고 겨울은 데운다 — 궁통보감의 기본 원리)
   if (SUMMER.has(mb) && (ec.화 >= 3 || ec.수 === 0)) {
@@ -217,18 +255,16 @@ function pickYongshin(
     groupTier.식상 = -1;
     groupTier.관성 = weights.관성 >= 1.5 && biggestDrain ? -2 : -1;
   } else {
-    if (counts.인성 > counts.비겁) {
+    // 지나친 쪽에 따라: 인성 과다 → 재성(재극인), 비겁 과다 → 식상 또는 관성(군겁쟁재라 재성은 쓰지 않는다)
+    if (weights.인성 > weights.비겁) {
       yong = "재성";
-      note = `신강 · 도움(${counts.인성}) > 내 편(${counts.비겁}) → 돈 기운으로 눌러 줌`;
-    } else if (weights.관성 >= 3) {
-      yong = "식상";
-      note = `신강 · 책임 기운 가중 ${weights.관성.toFixed(1)} → 재주 기운으로 풀어 줌`;
-    } else if (counts.재성 < counts.식상) {
-      yong = "재성";
-      note = `신강 · 돈 기운(${counts.재성}) < 재주(${counts.식상}) → 돈 기운`;
+      note = `신강 · 도움 기운 과다(가중 ${weights.인성.toFixed(1)} > 내 편 ${weights.비겁.toFixed(1)}) → 돈 기운으로 눌러 줌`;
+    } else if (weights.관성 < weights.식상) {
+      yong = "관성";
+      note = `신강 · 내 편 기운 과다 · 책임 기운(${weights.관성.toFixed(1)})이 재주(${weights.식상.toFixed(1)})보다 약함 → 책임 기운으로 다스림`;
     } else {
       yong = "식상";
-      note = `신강 · 재주(${counts.식상}) ≤ 돈 기운(${counts.재성}) → 재주 기운`;
+      note = `신강 · 내 편 기운 과다 · 재주(${weights.식상.toFixed(1)}) ≤ 책임(${weights.관성.toFixed(1)}) → 재주 기운으로 풀어 줌`;
     }
     const chain: Record<string, Group> = { 식상: "재성", 재성: "식상", 관성: "재성" };
     groupTier[yong] = 2;
@@ -276,8 +312,25 @@ export function analyzeStrength(input: AnalysisInput, positions: Position[]): St
   if (points >= 3) verdict = "신강";
   else if (points <= 1) verdict = "신약";
   else verdict = balance >= 0 ? "신강" : "신약";
-  const yongshin = pickYongshin(input, verdict, weights, counts);
-  return { verdict, deukryeong, deukji, deukse, points, balance, weights, counts, neutralish: points === 2, yongshin };
+  const yongshin = pickYongshin(input, verdict, weights, counts, positions);
+  const total = help + drain;
+  const hasRoot = positions.some((p) => p.type === "branch" && p.hidden.some((h) => h.role !== "여기" && (h.group === "비겁" || h.group === "인성")));
+  const special = yongshin.stage === "종강" ? (weights.인성 >= 1 ? "종강" : "전왕") : undefined;
+  return {
+    verdict,
+    deukryeong,
+    deukji,
+    deukse,
+    points,
+    balance,
+    weights,
+    counts,
+    neutralish: points === 2,
+    borderline: points === 2 || Math.abs(balance) < 0.8,
+    jonggyeokCandidate: !special && total > 0 && help / total < 0.12 && !hasRoot,
+    ...(special ? { special: special as "전왕" | "종강" } : {}),
+    yongshin,
+  };
 }
 
 /* ---------------------------------------------------------------- 1-3 격 */

@@ -88,7 +88,7 @@ describe("pickUsefulElement · 조후 → 억부", () => {
       pillars: [
         { stem: "甲", branch: "子" },
         { stem: "甲", branch: "子" },
-        { stem: "甲", branch: "寅" },
+        { stem: "甲", branch: "申" },
         { stem: "乙", branch: "亥" },
       ],
     };
@@ -104,7 +104,7 @@ describe("pickUsefulElement · 조후 → 억부", () => {
         { stem: "乙", branch: "卯" }, // 비겁 + 비겁
         { stem: "甲", branch: "寅" }, // 비겁 + 비겁×2(월)
         { stem: "甲", branch: "辰" }, // (일간 skip) + 재성(戊)
-        { stem: "壬", branch: "子" }, // 인성 + 인성
+        { stem: "壬", branch: "申" }, // 인성 + 관성(금 뿌리: 전왕 아님)
       ],
     };
     const r = pick(input);
@@ -112,8 +112,8 @@ describe("pickUsefulElement · 조후 → 억부", () => {
     assert.equal(r.reason.strength, "신강");
     assert.ok(r.reason.strengthScore > 0);
     assert.ok(r.reason.categoryCounts.인성 <= r.reason.categoryCounts.비겁);
-    // 신강·인성≤비겁·관성 0 · 식상(0)≤재성(1) → 식상 = 화
-    assert.equal(r.element, "화");
+    // 신강·내 편 기운 과다(군겁쟁재 → 재성 아님) · 책임(관성)이 재주(식상)보다 약함 → 관성 = 금
+    assert.equal(r.element, "금");
   });
 
   it("가을생·1단계 미해당 신약 → 2단계 억부(인성)", () => {
@@ -266,7 +266,7 @@ describe("pickUsefulElement · 조후 → 억부", () => {
       pillars: [
         { stem: "甲", branch: "子" },
         { stem: "甲", branch: "子" },
-        { stem: "甲", branch: "寅" },
+        { stem: "甲", branch: "申" },
         { stem: "乙", branch: "亥" },
       ],
     });

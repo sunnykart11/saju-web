@@ -8,8 +8,6 @@ import path from "node:path";
 import { analyzeChart, DAEUN_USED, inputFromChart } from "../src/lib/saju/analysis/index";
 import type { AnalysisInput, ChartAnalysis, Evidence } from "../src/lib/saju/analysis/types";
 import { EL_EASY, ganjiKo, PALACES, PALACE_SHORT, type ChapterId } from "../src/lib/saju/analysis/tables";
-import { fortuneRawToTag, starForTag as oldStar } from "../src/lib/saju/month-scores";
-import { scoreMonthFortune } from "../src/lib/saju/preview";
 import type { ChartFacts } from "../src/lib/saju/compute";
 
 const ROOT = path.resolve(__dirname, "..");
@@ -26,6 +24,22 @@ function loadEnv() {
 const ko = (it: { src: string }) => (it.src === "daeun" ? "대운" : it.src === "seun" ? "세운" : it.src === "wolun" ? "월운" : PALACE_SHORT[it.src as keyof typeof PALACE_SHORT]);
 const place = (ws: string[]) => (ws.length ? ws.map((w) => PALACE_SHORT[w as keyof typeof PALACE_SHORT] ?? w).join("·") : "-");
 const LABEL: Record<string, string> = { 기회: "좋은 달", 재물: "좋은 달", 귀인: "좋은 달", 연애: "좋은 달", 다지기: "다지기 달", 휴식: "쉬어 가는 달", 주의: "조심할 달" };
+
+const CHANGES3 = `## 변경 요약 (3차 수정)
+
+| # | 고친 것 |
+| --- | --- |
+| 1 | 일간·일지가 걸린 충은 희기와 무관하게 "크게 흔들려"가 먼저, 희기는 방향만("흔들린 끝에 정리되는 쪽" / "흔들리고 부담이 남는 쪽"). 겁재→재성은 "돈이 나가거나 나눠야 할 일", 일간→재성은 "내가 직접 감당하느라 지치는 쪽" |
+| 2 | 세운 이유 최대 4개·월운 2개, 우선순위 ①일간·일지 ②용신 합·충 ③삼합·방합 ④나머지 ⑤오행 줄. 2026 丙午 합거, 2027 丁未 일간 충이 문장에 들어감 |
+| 3 | 신강 용신: 인성 과다 → 재성, 비겁 과다 → 식상/관성(재성 아님) |
+| 4 | 전왕·종강(丙午 丁巳 丙午 丁巳 → 화), 종격 후보(희기 중립) |
+| 5 | 경계 사주(점수 2 또는 |도움−소모| < 0.8)는 관계 희기를 중립으로 |
+| 6 | gaewoon 샘플 강약 계산(12절) |
+| 7 | 문장: 궁위 "겉과 속 모두", kin:parents " / " 제거, 배우자 별 월지 우선, health:clash-state 삭제→걸린 자리를 구체적으로, 쉼표 이은 문장 정리 |
+| 대운 | 지금·다음 대운 2~3문장, 지난 대운·58세 이후 1문장 |
+| ③ | 장별 근거 재료 프롬프트, 월운 점수·미리보기 점수 엔진 교체, 신살 허용 용어 정책, 깊이 감사, golden MOCK 재작성 |
+
+`;
 
 const CHANGES = `## 변경 요약 (2차 수정)
 
@@ -59,7 +73,7 @@ export function renderAnalysis(chart: ChartFacts, id: string): string {
   const L: string[] = [];
   const p = chart.pillars;
   const eight = [p.year, p.month, p.day, p.hour].map((x) => (x ? `${x.stem}${x.branch}` : "--")).join(" ");
-  L.push(`# 해석 엔진 결과 — ${id}`, "", CHANGES, `- 8글자(년 월 일 시): ${eight} · 성별 ${chart.gender === "F" ? "여" : "남"}`, `- 리포트 연도: 복기 ${chart.yearRoles.review} / 신년 ${chart.yearRoles.main}`, "- 이름·생년월일·질문은 싣지 않았다. AI 호출 없음.", "");
+  L.push(`# 해석 엔진 결과 — ${id}`, "", CHANGES3, CHANGES, `- 8글자(년 월 일 시): ${eight} · 성별 ${chart.gender === "F" ? "여" : "남"}`, `- 리포트 연도: 복기 ${chart.yearRoles.review} / 신년 ${chart.yearRoles.main}`, "- 이름·생년월일·질문은 싣지 않았다. AI 호출 없음.", "");
 
   L.push("## 1. 자리별 십신(지장간 포함)", "", "| 자리 | 천간 | 십신 | 지지 | 본기 십신 | 지장간(여기→중기→본기, 십신, ✓=천간에 투출) |", "| --- | --- | --- | --- | --- | --- |");
   for (const pal of PALACES) {
@@ -112,16 +126,13 @@ export function renderAnalysis(chart: ChartFacts, id: string): string {
   L.push("", `★ = 본문에 짚는 해(최소 4점, 상위 최대 4개, 동점은 가장 센 단일 신호 → 최근 해): ${a.pastYears.map((e) => e.key.slice(5)).join(", ") || "없음"}`);
   for (const e of a.pastYears) L.push(`- ${e.plain}  (장: ${e.chapters.join("·")})`);
 
-  L.push("", "## 9. 리포트 2년 월운", "", "길흉 점수(raw) · 변동 강도(vol) · 상대 순위 달 이름. ⚠ = 움직임 큰 달(별점 ≤3). 기존 = 옛 방식(십신 에너지 점수).", "", "| 월 | 월건 | 길흉 | 변동 | 순위 | 새 달 이름 | 새 별점 | 기존 달 이름 | 기존 별점 | 이유(가장 센 2개) |", "| --- | --- | ---: | ---: | ---: | --- | --- | --- | --- | --- |");
+  L.push("", "## 9. 리포트 2년 월운", "", "길흉 점수(raw) · 변동 강도(vol) · 상대 순위 달 이름. ⚠ = 움직임 큰 달(별점 ≤3). ", "", "| 월 | 월건 | 길흉 | 변동 | 순위 | 달 이름 | 별점 | 이유(가장 센 것) |", "| --- | --- | ---: | ---: | ---: | --- | --- | --- |");
   const dist: Record<string, number> = {};
   for (const w of a.wolun) {
     const ym = w.id.slice(6);
     const t = a.monthTags.find((r) => r.ym === ym)!;
-    const old = chart.monthly.find((m) => m.ym === ym)!;
-    const oraw = scoreMonthFortune(old.tenGod);
-    const otag = fortuneRawToTag(oraw);
     dist[LABEL[t.tag]] = (dist[LABEL[t.tag]] ?? 0) + 1;
-    L.push(`| ${ym} | ${w.stem}${w.branch} | ${w.raw} | ${w.volatility}${w.moving ? " ⚠" : ""} | ${t.rank} | ${LABEL[t.tag]}${t.capped ? "(상한으로 낮춤)" : ""} | ${t.star} | ${LABEL[otag]} | ${oldStar(otag, oraw)} | ${w.reasons.join(" / ") || "-"} |`);
+    L.push(`| ${ym} | ${w.stem}${w.branch} | ${w.raw} | ${w.volatility}${w.moving ? " ⚠" : ""} | ${t.rank} | ${LABEL[t.tag]}${t.capped ? "(상한으로 낮춤)" : ""} | ${t.star} ${w.reasons.join(" / ") || "-"} |`);
   }
   L.push("", `새 달 이름 분포: ${Object.entries(dist).map(([k, v]) => `${k} ${v}`).join(" · ")}`);
 
@@ -176,6 +187,36 @@ export function renderSamples(samples: Sample[]): string {
   return L.join("\n");
 }
 
+/** gaewoon 테스트 샘플(1995-08-12 10:00 남): 옛 방식은 신약, 새 엔진은 신강(중화)으로 나온 사주의 득령·득지·득세 계산 */
+export async function renderGaewoonSample(): Promise<string> {
+  const { computeChart } = await import("../src/lib/saju/compute");
+  const { buildPositions, analyzeStrength } = await import("../src/lib/saju/analysis/core");
+  const { hiddenShares } = await import("../src/lib/saju/analysis/tables");
+  const c = computeChart({ name: "t", gender: "M", calendar: "solar", year: 1995, month: 8, day: 12, hour: 10, minute: 0, concern: "방향", question: null, maritalStatus: "single", asOf: "2026-11-18T03:00:00.000Z" });
+  const input = inputFromChart(c);
+  const pos = buildPositions(input);
+  const st = analyzeStrength(input, pos);
+  const p = c.pillars;
+  const L: string[] = ["", "## 12. gaewoon 샘플의 강약 계산 (옛 신약 → 새 신강)", "", `- 8글자: ${[p.year, p.month, p.day, p.hour!].map((x) => `${x.stem}${x.branch}`).join(" ")} · 남`, `- 일간 ${p.day.stem}(나)`, "", "| 자리 | 천간 | 천간 십신 | 지지 | 지장간(몫, 십신·묶음) |", "| --- | --- | --- | --- | --- |"];
+  for (const pal of PALACES) {
+    const sp = pos.find((x) => x.slot === `${pal}Stem`)!;
+    const bp = pos.find((x) => x.slot === `${pal}Branch`)!;
+    const sh = hiddenShares(bp.char);
+    L.push(`| ${PALACE_SHORT[pal]} | ${sp.char} | ${sp.isDayMaster ? "나" : `${sp.tenGod}(${sp.group})`} | ${bp.char} | ${bp.hidden.map((h, i) => `${h.stem} ${h.role} ${sh[i].share} ${h.tenGod}(${h.group})`).join(" / ")} |`);
+  }
+  const mb = pos.find((x) => x.slot === "monthBranch")!;
+  const db = pos.find((x) => x.slot === "dayBranch")!;
+  const help = (b: typeof mb) => hiddenShares(b.char).reduce((acc, h, i) => acc + (b.hidden[i].group === "비겁" || b.hidden[i].group === "인성" ? h.share : 0), 0);
+  L.push("", `- **득령** ${st.deukryeong ? "○" : "×"}: 월지 ${mb.char}의 도움(비겁+인성) 몫 ${help(mb).toFixed(2)} (기준 0.5 이상)`);
+  L.push(`- **득지** ${st.deukji ? "○" : "×"}: 일지 ${db.char}의 도움 몫 ${help(db).toFixed(2)} (기준 0.5 이상)`);
+  L.push(`- **득세** ${st.deukse ? "○" : "×"}: 월지·일지를 뺀 나머지(년간·월간·시간, 년지·시지)의 도움 ≥ 소모 (천간 1, 지지는 자리 힘 1 × 지장간 몫)`);
+  L.push(`- 점수 = 득령 2 + 득지 1 + 득세 1 = **${st.points}/4** → ${st.points === 2 ? "중화(경계): 도움−소모 부호로 정함" : st.verdict}`);
+  L.push(`- 도움 − 소모 = ${st.balance.toFixed(2)} (십성 가중: ${Object.entries(st.weights).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(" · ")}) → **${st.verdict}**, 경계 사주=${st.borderline ? "예(관계 희기는 중립)" : "아니오"}`);
+  L.push(`- 용신: ${st.yongshin.element} · ${st.yongshin.stage} · ${st.yongshin.note}`);
+  L.push("- 옛 방식(본기만, 월지 ×2, 동점이면 득령): 도움 4 − 소모 4 = 0 → 동점 → 월지 본기 庚(정관)이라 신약 → 용신 수. 새 방식은 지장간 중기·여기와 일지(득지)를 반영해 도움이 조금 앞선다.");
+  return L.join("\n");
+}
+
 async function main() {
   loadEnv();
   const prefix = process.argv[2];
@@ -203,7 +244,7 @@ async function main() {
   samples.push(syn("합성: 한 오행이 아주 많음(불)", "丙午", "丁巳", "丙午", "丁巳"));
   const out = path.join(ROOT, "docs", "analysis", `${main.id}.md`);
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, `${renderAnalysis(main.chart, main.id)}\n${renderSamples(samples)}\n`, "utf8");
+  fs.writeFileSync(out, `${renderAnalysis(main.chart, main.id)}\n${renderSamples(samples)}\n${await renderGaewoonSample()}\n`, "utf8");
   console.log(`wrote docs/analysis/${main.id}.md (샘플 ${samples.length}개${other ? "" : ", 66d6f2d4 없음"})`);
   process.exit(0);
 }

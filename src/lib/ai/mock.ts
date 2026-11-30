@@ -1,6 +1,11 @@
 import { mainYearMonthYms } from "../report/facts";
 import type { ThreeYearsData } from "../report/three-years";
 import type { ChartFacts } from "../saju/compute";
+import { analysisOf } from "../saju/analysis/chart-analysis";
+import { withJosa } from "../saju/analysis/josa";
+import { TEN_GOD_EASY } from "../saju/analysis/tables";
+import { NO_ADVICE_SECTION_IDS, NO_EVIDENCE_SECTION_IDS } from "../report/briefs";
+import { firstSentences, materialsForJob } from "../report/materials";
 import { buildFixedCoreMonths } from "../saju/month-scores";
 import { findLowestEnergyMonth, sectionTitle } from "../saju/preview";
 import { sectionMarker } from "./section-markers";
@@ -25,16 +30,10 @@ function clampScore(n: number): 1 | 2 | 3 | 4 | 5 {
 
 export async function mockCoreInsight(chart: ChartFacts): Promise<CoreInsight> {
   await sleep(mockDelayMs(`core:${chart.ilju}`));
-  const reviewMonth = findLowestEnergyMonth(chart);
   const months = buildFixedCoreMonths(chart);
 
   const peak = [...months].sort((a, b) => b.score - a.score || a.ym.localeCompare(b.ym))[0];
-  const caution = months
-    .filter((m) => m.score <= 2)
-    .slice(0, 3)
-    .map((m) => m.ym);
-  const reviewYm = `${chart.yearRoles.review}-${String(reviewMonth).padStart(2, "0")}`;
-  if (!caution.includes(reviewYm)) caution.unshift(reviewYm);
+  const caution = months.filter((m) => m.tag === "주의").map((m) => m.ym);
 
   return {
     oneLine: `${chart.ilju} 일주의 너, ${chart.concern} 고민이 사주에 그대로 드러나.`,
@@ -53,7 +52,7 @@ export async function mockCoreInsight(chart: ChartFacts): Promise<CoreInsight> {
     })),
     months,
     peakMoneyYm: peak?.ym ?? months[0]?.ym ?? `${chart.yearRoles.main}-03`,
-    cautionYms: caution.slice(0, 4),
+    cautionYms: caution,
     questionTiming: `${chart.concern} 최적 ${chart.yearRoles.main}년 4월 전후, 차선 6~7월, 8월 결정 금지`,
     luckyColor: chart.gaewoon.colors[0] ?? "남색",
     luckyNumber: chart.gaewoon.numbers[0] ?? 1,
@@ -61,81 +60,126 @@ export async function mockCoreInsight(chart: ChartFacts): Promise<CoreInsight> {
   };
 }
 
-function fakeBody(title: string, chart: ChartFacts, lines: number, unique: string): string {
-  const bits = [
-    `**${chart.name}, ${chart.concern} 얘기부터 할게.**`,
-    "",
-    `${chart.ilju} 일주, 네 중심 글자는 ${chart.dayMaster.stem}(${chart.dayMaster.element}). 겉으로는 담담해 보여도 속으로는 계산이 많은 편이야.`,
-    "",
-    `📜 근거: 일간 ${chart.dayMaster.stem}, 월주 ${chart.pillars.month.stem}${chart.pillars.month.branch}`,
-    "",
-    `시제는 CHART.tense만 따라. yearRoles는 복기 ${chart.yearRoles.review} / 신년 ${chart.yearRoles.main}. [${unique}]`,
-    "",
-  ];
-  for (let i = 0; i < lines; i++) {
-    bits.push(
-      `${i + 1}. ${title} 가짜 본문 문단(${unique}) — MOCK_AI 모드. 미리보기와 모순되지 않게 적어 둔 자리야.`,
-    );
-    bits.push("");
-  }
-  bits.push("✅ 아씨의 한마디: 조급해하지 말고, 네 템포로 한 가지만 골라 실행해라.");
-  return bits.join("\n");
-}
-
 export async function mockThreeYearsDelay(chart: ChartFacts): Promise<void> {
   await sleep(mockDelayMs(`section:threeYears:${chart.ilju}`));
 }
 
-/** MOCK: threeYears JSON 자리 (제목·달 이름·별점·근거는 코드가 조립) */
+/** MOCK: threeYears JSON 자리 (제목·달 이름·별점·근거는 코드가 조립). 문장은 엔진 근거를 뜻만 풀어 쓴다 */
 export function mockThreeYearsData(chart: ChartFacts): ThreeYearsData {
-  const part = (label: string) => ({
-    text: `${label} 가짜 본문 문단 — MOCK_AI 모드. ${chart.name}, ${chart.concern} 얘기를 이어 가는 자리야.`,
-    evidence: `${chart.pillars.month.stem}${chart.pillars.month.branch}월이 이 흐름의 바탕이야`,
-    advice: "조급해하지 말고 한 가지만 골라 실행해.",
+  const seenPairs = new Set<string>();
+  let frameCounter = 0;
+  const a = analysisOf(chart);
+  const seunPlain = (year: number) => firstSentences(a.evidenceIndex[`seun:${year}`]?.plain ?? "", 2).replace(/^\d{4}년은 /, "");
+  const worst = [...a.monthTags].filter((t) => t.ym.startsWith(`${chart.yearRoles.review}-`)).sort((x, y) => y.rank - x.rank)[0];
+  const worstEffect = a.wolun.find((w) => w.id === `wolun:${worst?.ym}`);
+  const part = (text: string, evidence: string) => ({
+    text: text || "이 시기는 큰 부딪힘 없이 흘러가는 흐름이야.",
+    evidence,
+    advice: "큰 결정은 좋은 달에 몰아서 하고, 움직임이 큰 달에는 일정을 느슨하게 잡아.",
   });
+  const gz = (y: number) => a.seun.find((s) => s.id === `seun:${y}`);
+  const ev = (y: number) => {
+    const s = gz(y);
+    return s ? `${s.stem}${s.branch}년 기운이 타고난 명식과 만나는 자리가 이 흐름의 바탕이야` : "이 해의 기운이 이 흐름의 바탕이야";
+  };
   return {
     oneLine: `${chart.yearRoles.review}년은 정리, ${chart.yearRoles.main}년은 자리를 잡는 해야.`,
-    review: part("복기 한 해"),
-    reviewHeavy: part("복기에서 무거운 달"),
-    main: part("신년 한 해"),
-    months: mainYearMonthYms(chart).map((ym) => ({ ym, text: `${ym} 가짜 월별 풀이야. 그 달의 흐름을 가볍게 짚어 줘.` })),
+    review: part(`${chart.yearRoles.review}년은 ${seunPlain(chart.yearRoles.review)}`, ev(chart.yearRoles.review)),
+    reviewHeavy: part(
+      worstEffect ? `${chart.yearRoles.review}년 ${Number(worst.ym.slice(5, 7))}월은 ${firstSentences(worstEffect.reasons[0] ?? "", 2)}` : "",
+      ev(chart.yearRoles.review),
+    ),
+    main: part(`${chart.yearRoles.main}년은 ${seunPlain(chart.yearRoles.main)}`, ev(chart.yearRoles.main)),
+    months: mainYearMonthYms(chart).map((ym) => {
+      const pairKey = (() => { const x = a.wolun.find((q) => q.id === `wolun:${ym}`); return x ? `${x.stemGod}/${x.branchGod}` : ym; })();
+      const seenBefore = seenPairs.has(pairKey);
+      seenPairs.add(pairKey);
+      const w = a.wolun.find((x) => x.id === `wolun:${ym}`);
+      const tagWord = ((t) => (t === "기회" || t === "재물" ? "힘이 붙는 달" : t === "다지기" ? "차분히 다지는 달" : t === "휴식" ? "숨을 고르는 달" : "살펴 가야 하는 달"))(a.monthTags.find((x) => x.ym === ym)?.tag ?? "다지기");
+      const sg = w ? TEN_GOD_EASY[w.stemGod] : "";
+      const bg = w ? TEN_GOD_EASY[w.branchGod] : "";
+      const frames = [
+        `${tagWord}이야. 겉에는 '${sg}'이 서고 속에서는 '${bg}'이 받쳐 줘`,
+        `'${sg}'이 앞에 나서고 '${bg}'이 뒤에서 받치는, ${tagWord}이야`,
+        `${tagWord}이라서 겉으로 '${sg}', 안으로 '${bg}'의 결이 흘러`,
+        `이 달의 겉결은 '${sg}'이라 ${tagWord}로 읽혀`,
+        `속에서 '${bg}'이 움직이고 겉으로 '${sg}'이 드러나는 ${tagWord}이야`,
+        `${tagWord}이고 '${bg}'의 결이 깔려 있어`,
+      ];
+      const flow = w ? frames[frameCounter++ % frames.length] : "큰 부딪힘 없이 흘러가는 흐름이야";
+      const mo = Number(ym.slice(5, 7));
+      const god = w ? withJosa(`'${TEN_GOD_EASY[w.branchGod]}'`, "을") : "생활 흐름을";
+      const seconds = [
+        `${mo}월에는 ${god} 먼저 챙기면 돼.`,
+        `이 달은 ${god} 앞세워 움직이면 무리가 없어.`,
+        `${mo}월 한 달은 ${god} 차분히 살피는 쪽이 맞아.`,
+        `서두르지 말고 ${god} 기준으로 일정을 정해 봐.`,
+      ];
+      const season = ["", "한겨울", "이른 봄", "봄", "늦봄", "초여름", "한여름", "늦여름", "초가을", "가을", "늦가을", "초겨울", "겨울"][mo];
+      const second = `${season}에는 ${seconds[mo % seconds.length]}`;
+      return { ym, text: `${w?.moving ? "움직임이 큰 달이야. " : ""}${seenBefore ? `앞선 달과 비슷한 결이지만 ${Number(ym.slice(5, 7))}월 몫의 일은 따로 챙겨야 해` : flow}. ${second}` };
+    }),
     monthsAdvice: "큰 결정은 좋은 달에 몰아서 해.",
-    summary: part("두 해 한눈에"),
+    summary: part(`두 해를 이어 보면 ${chart.yearRoles.review}년의 정리가 ${chart.yearRoles.main}년의 자리 잡기로 이어져.`, `${chart.yearRoles.main}년 기운이 이 흐름의 바탕이야`),
   };
 }
 
-export async function mockSectionMarkdown(
-  chart: ChartFacts,
-  job: SectionJob,
-): Promise<string> {
+const MOCK_ADVICE = "✅ 아씨의 한마디: 조급해하지 말고, 네 템포로 한 가지만 골라 실행해.";
+
+/** 근거 한 개를 문단으로: 뜻은 그대로, 문장 앞에 짧은 연결어를 붙인다(MOCK 전용) */
+function mockParagraph(plain: string, i: number, chapter = ""): string {
+  const leads = ["", "특히 ", "여기서 눈여겨볼 건 ", "이어서 보면 "];
+  const sents = plain.split(/(?<=[.!?])\s+/);
+  return sents.map((x, k) => (k === 0 && /^\d{4}년/.test(x) ? (chapter && chapter !== "intro" ? x.replace("무렵", "즈음") : x) : k === 0 ? `${leads[i % leads.length]}${x}` : x)).join(" ");
+}
+
+export async function mockSectionMarkdown(chart: ChartFacts, job: SectionJob): Promise<string> {
   await sleep(mockDelayMs(`section:${job.jobId}:${chart.ilju}`));
   const parts: string[] = [];
 
   if (job.jobId === "threeYears") {
     const month = findLowestEnergyMonth(chart);
     const title = sectionTitle("threeYears", chart.yearRoles.main);
-    parts.push(`## ${title}`);
-    parts.push("");
-    parts.push(`**${chart.yearRoles.review}년 복기 — ${month}월이 가장 기운이 낮았을 수 있어.**`);
-    parts.push("");
-    parts.push(fakeBody(`${chart.yearRoles.review} 복기·${chart.yearRoles.main} 신년`, chart, 8, job.jobId));
-    parts.push("");
-    parts.push("### 두 해 한눈에");
-    parts.push("");
-    parts.push(
-      `${chart.yearRoles.review}는 정리·복기, ${chart.yearRoles.main}는 실행·신년 흐름이야. CORE 기회·주의 달을 기준으로 움직이면 돼.`,
-    );
-  } else {
-    for (const id of job.sectionIds) {
-      const title = sectionTitle(id, chart.yearRoles.main);
-      if (job.sectionIds.length > 1) parts.push(sectionMarker(id));
-      parts.push(`## ${title}`);
-      parts.push("");
-      parts.push(fakeBody(title, chart, 6, id));
-      parts.push("");
-    }
+    parts.push(`## ${title}`, "", `**${chart.yearRoles.review}년 복기 — ${chart.yearRoles.review}년 ${month}월이 가장 기운이 낮았을 수 있어.**`, "");
+    const d = mockThreeYearsData(chart);
+    parts.push(d.review.text, "", d.main.text, "", "### 두 해 한눈에", "", d.summary.text);
+    return parts.join("\n").trim();
   }
 
+  const mats = materialsForJob(chart, job.jobId);
+  for (const id of job.sectionIds) {
+    let pastShown = false;
+    const items = mats.find((m) => m.chapter === id)?.items ?? [];
+    const title = sectionTitle(id, chart.yearRoles.main);
+    if (job.sectionIds.length > 1) parts.push(sectionMarker(id));
+    parts.push(`## ${title}`, "");
+    if (id === "answer" && chart.question) parts.push(`「${chart.question}」`, "");
+    const headings = job.outline.items.filter((it) => !it.sectionId || it.sectionId === id).map((it) => it.heading);
+    if (job.jobId === "intro_letter" || headings.length === 0) {
+      parts.push(items.map((e, i) => mockParagraph(firstSentences(e.plain, e.kind === "pastYear" ? 1 : 3), i, id)).join("\n\n"), "");
+    } else {
+      const body = headings.filter((h) => h !== "한 줄로 보면");
+      headings.forEach((h) => {
+        parts.push(`### ${h}`, "");
+        if (h === "한 줄로 보면") {
+          parts.push(`${chart.concern} 고민에 닿는 길은 아래 근거들이 차례로 보여 줘.`, "");
+          return;
+        }
+        const k = body.indexOf(h);
+        const mine = items.filter((e, i) => {
+          if (i % Math.max(1, body.length) !== k) return false;
+          if (e.kind !== "pastYear") return true;
+          if (pastShown) return false; // 같은 장에 과거 연도 문장이 비슷하게 겹치지 않게 하나만
+          pastShown = true;
+          return true;
+        });
+        const picked = mine.length ? mine : items.slice(0, 1);
+        parts.push(picked.map((e, i) => mockParagraph(firstSentences(e.plain, e.kind === "pastYear" ? 1 : 3), i, id)).join("\n\n") || "이 항목은 근거가 적어 짧게 짚고 넘어가.", "");
+        if (!NO_EVIDENCE_SECTION_IDS.has(id) && picked[0]?.chars) parts.push(`📜 근거: ${picked[0].chars.join("·")}가 만나는 자리야.`, "");
+      });
+    }
+    if (!NO_ADVICE_SECTION_IDS.has(id)) parts.push(MOCK_ADVICE, "");
+  }
   return parts.join("\n").trim();
 }
 

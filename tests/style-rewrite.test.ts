@@ -59,15 +59,15 @@ describe("style-rewrite", () => {
     assert.equal(isAcceptableRewrite(before, copiedPrev, "", prev), false);
   });
 
-  it("신살 본문 문장은 교정 후보지만 내부 장 이름·주의 달 충돌(코드·감사 담당)은 후보에서 뺀다", () => {
+  it("금지 신살(백호) 본문 문장은 교정 후보지만 내부 장 이름·주의 달 충돌(코드·감사 담당)은 후보에서 뺀다", () => {
     const md = [
       "자세한 이야기는 질문 답 장에서 이어서 볼게.",
-      "화개 기운이 강해서 혼자 생각할 시간이 많아.",
+      "백호 기운이 강해서 혼자 생각할 시간이 많아.",
       "차선은 6~7월로 잡으면 좋아.",
     ].join("\n");
     const sentences = collectCorrectableSentences(md, { cautionYms: ["2027-06"] });
     assert.equal(sentences.length, 1);
-    assert.match(sentences[0].text, /화개/);
+    assert.match(sentences[0].text, /백호/);
   });
 
   it("프롬프트에 규칙·앞뒤 문맥이 들어간다", () => {

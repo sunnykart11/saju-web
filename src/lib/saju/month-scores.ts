@@ -1,45 +1,23 @@
 /**
- * 월별 점수·태그는 scoreMonthFortune만 사용 (Haiku가 정하지 않음).
- * 미리보기 별점·CoreInsight.months·본문이 같은 값.
+ * 월별 점수·태그는 해석 엔진(analysis)만 정한다 (Haiku가 정하지 않음).
+ * 미리보기 별점·CoreInsight.months·본문이 같은 값. 달 이름은 24개월 상대 순위, 움직임 큰 달은 별점 ≤3.
  */
 import type { ChartFacts } from "./compute";
-import { scoreMonthFortune } from "./preview";
+import { analysisOf } from "./analysis/chart-analysis";
+import { starForTag } from "./analysis/month-tags";
 import type { CoreInsight } from "../ai/types";
 import { classifyQuestion, questionFocus } from "../report/question-type";
 
 export type MonthScoreTag = CoreInsight["months"][number]["tag"];
-
-/** raw(scoreMonthFortune) → 1~5 별점 */
-export function fortuneRawToStar(raw: number): 1 | 2 | 3 | 4 | 5 {
-  if (raw >= 14) return 5;
-  if (raw >= 11) return 4;
-  if (raw >= 8) return 3;
-  if (raw >= 5) return 2;
-  return 1;
-}
-
-/** 별 개수 규칙은 analysis/month-tags.ts 한 곳에 있다 */
-import { starForTag } from "./analysis/month-tags";
 export { starForTag };
-
-export function fortuneRawToTag(raw: number): MonthScoreTag {
-  if (raw >= 12) return "기회";
-  if (raw >= 10) return "재물";
-  if (raw >= 8) return "다지기";
-  if (raw >= 6) return "휴식";
-  return "주의";
-}
 
 /** ChartFacts.monthly → CoreInsight.months (결정적) */
 export function buildFixedCoreMonths(chart: ChartFacts): CoreInsight["months"] {
+  const tags = analysisOf(chart).monthTags;
   return chart.monthly.map((m) => {
-    const raw = scoreMonthFortune(m.tenGod);
-    const tag = fortuneRawToTag(raw);
-    return {
-      ym: m.ym,
-      score: starForTag(tag, raw),
-      tag,
-    };
+    const t = tags.find((x) => x.ym === m.ym);
+    if (!t) throw new Error(`month tag missing: ${m.ym}`);
+    return { ym: m.ym, score: t.star, tag: t.tag };
   });
 }
 

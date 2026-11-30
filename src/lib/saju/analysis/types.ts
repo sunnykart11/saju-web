@@ -62,7 +62,7 @@ export type Position = {
 
 export type Yongshin = {
   element: El;
-  stage: "조후" | "억부";
+  stage: "조후" | "억부" | "종강";
   /** 억부일 때 용신 십성 묶음 */
   group: Group | null;
   /** 오행별 등급: +2 용신, +1 희신, 0 한신, -1 구신, -2 기신 */
@@ -87,6 +87,12 @@ export type StrengthResult = {
   /** 천간·지지 본기 개수 (일간 제외) */
   counts: Record<Group, number>;
   neutralish: boolean;
+  /** 신강/신약 경계에 가까움(점수 2 또는 |도움−소모| < 0.8) — 관계 희기를 중립으로 둔다 */
+  borderline: boolean;
+  /** 일간 뿌리가 없고 비겁·인성이 거의 없는 종격 후보(표시만, 희기는 중립으로 낮춘다) */
+  jonggyeokCandidate: boolean;
+  /** 한 기운에 크게 쏠린 전왕(비겁만)·종강(인성 포함) */
+  special?: "전왕" | "종강";
   yongshin: Yongshin;
 };
 

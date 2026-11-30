@@ -1,3 +1,4 @@
+import { analysisOf } from "../src/lib/saju/analysis/chart-analysis.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { computeChart, type ComputeInput } from "../src/lib/saju/compute.ts";
@@ -8,7 +9,6 @@ import {
   findLowestEnergyMonth,
   getLastDaewoonChangeAge,
   REVIEW_TEASER_TEMPLATE,
-  scoreMonthFortune,
   YEAR_TEN_GOD_THEMES,
 } from "../src/lib/saju/preview.ts";
 
@@ -144,10 +144,10 @@ describe("복기 최저 월 — 절입 지난 달만", () => {
     assert.ok(past.every((m) => Number(m.ym.slice(5, 7)) <= 11));
     assert.ok(past.some((m) => m.ym === `2026-${String(month).padStart(2, "0")}`));
 
-    // 고른 달이 후보 중 최저 점수
-    const picked = past.find((m) => m.ym === `2026-${String(month).padStart(2, "0")}`)!;
-    const minScore = Math.min(...past.map((m) => scoreMonthFortune(m.tenGod)));
-    assert.equal(scoreMonthFortune(picked.tenGod), minScore);
+    // 고른 달이 후보 중 엔진 상대 순위가 가장 낮은 달
+    const tags = analysisOf(chart).monthTags;
+    const worst = Math.max(...past.map((m) => tags.find((t) => t.ym === m.ym)!.rank));
+    assert.equal(tags.find((t) => t.ym === `2026-${String(month).padStart(2, "0")}`)!.rank, worst);
   });
 
   it("2027-03-01이면 복기 2026 전체(1~12월)에서 고른다", () => {
@@ -166,8 +166,8 @@ describe("복기 최저 월 — 절입 지난 달만", () => {
     });
     assert.equal(past.length, 12);
 
-    const picked = past.find((m) => m.ym === `2026-${String(month).padStart(2, "0")}`)!;
-    const minScore = Math.min(...past.map((m) => scoreMonthFortune(m.tenGod)));
-    assert.equal(scoreMonthFortune(picked.tenGod), minScore);
+    const tags = analysisOf(chart).monthTags;
+    const worst = Math.max(...past.map((m) => tags.find((t) => t.ym === m.ym)!.rank));
+    assert.equal(tags.find((t) => t.ym === `2026-${String(month).padStart(2, "0")}`)!.rank, worst);
   });
 });

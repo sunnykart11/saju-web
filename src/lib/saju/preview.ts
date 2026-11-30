@@ -1,4 +1,5 @@
 import type { Concern } from "../birth";
+import { analysisOf } from "./analysis/chart-analysis";
 import type { ReportYears } from "../years";
 import type { ChartFacts } from "./compute";
 import type { IljuProfile } from "./ilju";
@@ -42,23 +43,6 @@ const LOCK_BLUR_LINES = [
   "이 구간에 자세한 풀이가 이어진다.",
   "결제한 뒤에만 본문이 열린다.",
 ] as const;
-
-/**
- * 월운 에너지 점수 (미리보기·본 리포트 공통).
- * 낮을수록 기운이 가라앉는 흐름. 천간 십신 가중 + 지지 십신 보조.
- */
-const STEM_ENERGY: Record<string, number> = {
-  정인: 5,
-  편인: 4,
-  비견: 4,
-  식신: 3,
-  정재: 3,
-  정관: 3,
-  편재: 2,
-  겁재: 2,
-  상관: 1,
-  편관: 1,
-};
 
 const TEN_YEARS_DAYS = 3650;
 
@@ -110,13 +94,6 @@ export function formatReviewTeaser(reviewYear: number): string {
   return REVIEW_TEASER_TEMPLATE.replace("{review}", String(reviewYear));
 }
 
-/** 월운 점수. 미리보기·리포트가 같은 함수를 쓴다. */
-export function scoreMonthFortune(tenGod: [string, string]): number {
-  const stem = STEM_ENERGY[tenGod[0]] ?? 3;
-  const branch = STEM_ENERGY[tenGod[1]] ?? 3;
-  return stem * 2 + branch;
-}
-
 function seoulYmdParts(at: Date): { y: number; m: number; d: number } {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Seoul",
@@ -152,15 +129,10 @@ export function findLowestEnergyMonth(chart: ChartFacts, reviewYear?: number): n
   const past = inYear.filter((m) => ymdToUtcDay(m.jieqiDate) <= asOfDay);
   const pool = past.length > 0 ? past : inYear;
 
-  let best = pool[0];
-  let bestScore = scoreMonthFortune(best.tenGod);
-  for (let i = 1; i < pool.length; i++) {
-    const score = scoreMonthFortune(pool[i].tenGod);
-    if (score < bestScore) {
-      best = pool[i];
-      bestScore = score;
-    }
-  }
+  // 해석 엔진의 상대 순위가 가장 낮은(가장 기운이 가라앉는) 달. 순위는 겹치지 않는다
+  const tags = analysisOf(chart).monthTags;
+  const rank = (ym: string) => tags.find((t) => t.ym === ym)?.rank ?? 0;
+  const best = pool.reduce((acc, m) => (rank(m.ym) > rank(acc.ym) ? m : acc), pool[0]);
   return Number(best.ym.slice(5, 7));
 }
 
@@ -182,14 +154,12 @@ export function findNextOpportunityMonth(chart: ChartFacts): { ym: string; jieqi
   const asOfDay = ymdToUtcDay(asOfSeoulYmd(chart.asOf));
   const upcoming = chart.monthly.filter((m) => ymdToUtcDay(m.jieqiDate) >= asOfDay);
   const pool = upcoming.length > 0 ? upcoming : chart.monthly;
-  let bestScore = scoreMonthFortune(pool[0].tenGod);
-  for (let i = 1; i < pool.length; i++) {
-    bestScore = Math.max(bestScore, scoreMonthFortune(pool[i].tenGod));
-  }
-  const top = pool
-    .filter((m) => scoreMonthFortune(m.tenGod) === bestScore)
-    .sort((a, b) => a.jieqiDate.localeCompare(b.jieqiDate));
-  const pick = top[0];
+  // 해석 엔진 상대 순위가 가장 높은 달(움직임 큰 달은 순위가 높아도 좋은 달이 아니므로 뺀다)
+  const tags = analysisOf(chart).monthTags;
+  const usable = pool.filter((m) => !tags.find((t) => t.ym === m.ym)?.moving);
+  const from = usable.length > 0 ? usable : pool;
+  const rank = (ym: string) => tags.find((t) => t.ym === ym)?.rank ?? 99;
+  const pick = from.reduce((acc, m) => (rank(m.ym) < rank(acc.ym) ? m : acc), from[0]);
   return { ym: pick.ym, jieqiDate: pick.jieqiDate };
 }
 

@@ -4,15 +4,13 @@ import { computeChart } from "../src/lib/saju/compute.ts";
 import {
   buildFixedCoreMonths,
   daewoonChangeYms,
-  fortuneRawToStar,
-  fortuneRawToTag,
   starForTag,
   planQuestionTiming,
   getCautionYms,
   getRecommendedYms,
   sanitizeCoreMonthConflicts,
 } from "../src/lib/saju/month-scores.ts";
-import { scoreMonthFortune } from "../src/lib/saju/preview.ts";
+import { analysisOf } from "../src/lib/saju/analysis/chart-analysis.ts";
 
 const sampleInput = {
   name: "테스트",
@@ -29,17 +27,18 @@ const sampleInput = {
   asOf: "2026-11-18T03:00:00.000Z",
 };
 
-describe("month-scores · scoreMonthFortune 고정", () => {
-  it("24개월이고 scoreMonthFortune과 별점·태그가 일치한다", () => {
+describe("month-scores · 해석 엔진 고정", () => {
+  it("24개월이고 엔진의 상대 순위 태그·별점과 일치한다", () => {
     const chart = computeChart(sampleInput);
     const months = buildFixedCoreMonths(chart);
+    const tags = analysisOf(chart).monthTags;
     assert.equal(months.length, 24);
     assert.equal(chart.monthly.length, 24);
     for (let i = 0; i < 24; i++) {
-      const raw = scoreMonthFortune(chart.monthly[i].tenGod);
       assert.equal(months[i].ym, chart.monthly[i].ym);
-      assert.equal(months[i].score, starForTag(fortuneRawToTag(raw), raw));
-      assert.equal(months[i].tag, fortuneRawToTag(raw));
+      assert.equal(months[i].tag, tags[i].tag);
+      assert.equal(months[i].score, tags[i].star);
+      assert.equal(months[i].score, starForTag(tags[i].tag, tags[i].raw));
     }
   });
 
@@ -49,17 +48,27 @@ describe("month-scores · scoreMonthFortune 고정", () => {
     assert.deepEqual(a, b);
   });
 
-  it("별점·태그 경계가 결정적이다", () => {
-    assert.equal(fortuneRawToStar(14), 5);
-    assert.equal(fortuneRawToStar(11), 4);
-    assert.equal(fortuneRawToStar(8), 3);
-    assert.equal(fortuneRawToStar(5), 2);
-    assert.equal(fortuneRawToStar(4), 1);
-    assert.equal(fortuneRawToTag(12), "기회");
-    assert.equal(fortuneRawToTag(10), "재물");
-    assert.equal(fortuneRawToTag(8), "다지기");
-    assert.equal(fortuneRawToTag(6), "휴식");
-    assert.equal(fortuneRawToTag(5), "주의");
+  it("달 이름은 24개월 상대 순위(좋은 25·다지기 25·쉬어 30·조심 20%)이고 움직임 큰 달은 별점 3 이하", () => {
+    const chart = computeChart(sampleInput);
+    const tags = analysisOf(chart).monthTags;
+    const kind = (t: string) => (t === "기회" || t === "재물" ? "좋은" : t === "다지기" ? "다지기" : t === "휴식" ? "쉬어" : "조심");
+    const c: Record<string, number> = {};
+    for (const t of tags) c[kind(t.tag)] = (c[kind(t.tag)] ?? 0) + 1;
+    const capped = tags.filter((t) => t.capped).length;
+    assert.equal((c["좋은"] ?? 0) + capped, 6);
+    assert.equal(c["쉬어"], 7);
+    assert.equal(c["조심"], 5);
+    for (const t of tags.filter((x) => x.moving)) assert.ok(t.star <= 3);
+  });
+
+  it("별 개수 규칙: 좋은 달 4+, 다지기 3, 쉬어 가는 달·조심할 달 2 이하", () => {
+    assert.equal(starForTag("기회", 14), 5);
+    assert.equal(starForTag("기회", 12), 4);
+    assert.equal(starForTag("재물", 10), 4);
+    assert.equal(starForTag("다지기", 8), 3);
+    assert.equal(starForTag("휴식", 6), 2);
+    assert.equal(starForTag("주의", 4), 1);
+    assert.equal(starForTag("주의", 6), 2);
   });
 
   it("추천 달(peakMoneyYm·questionTiming)에 주의 태그 달이 들어가면 코드에서 빼고 교체한다", () => {

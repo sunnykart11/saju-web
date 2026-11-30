@@ -195,6 +195,8 @@ export type RelCtx = {
   dayStem: string;
   /** 오행별 용신 등급(+2 용신 … −2 기신) */
   tier: Record<El, number>;
+  /** 신강/신약 경계이거나 종격 후보면 true — 희기를 단정하지 않고 중립으로 둔다 */
+  neutral?: boolean;
   /** 대운 글자를 부르는 말. 지금 지나는 대운이면 "지금 지나는 대운", 아니면 "그 대운" */
   daeunName?: string;
 };
@@ -216,7 +218,18 @@ const TAGS: Record<string, { name: string; plain: string }> = {
   "비겁>재성": { name: "비겁제재", plain: "내 힘이 돈 기운을 눌러 감당하게 해 주는 힘이야." },
 };
 
+/** 충에서 상극으로 누르는 쪽과 눌리는 쪽(같은 오행끼리면 null) */
+function attackerVictim(rel: Rel): [Item, Item] | null {
+  const [a, b] = rel.items;
+  const ea = itemEl(a);
+  const eb = itemEl(b);
+  if (CONTROLS[ea] === eb) return [a, b];
+  if (CONTROLS[eb] === ea) return [b, a];
+  return null;
+}
+
 export function judgeRel(rel: Rel, ctx: RelCtx): Judgement {
+  if (ctx.neutral) return { verdict: "중립", good: [], bad: [] };
   const its = rel.items;
   const tiers = its.map((i) => ctx.tier[itemEl(i)]);
   const none: Judgement = { verdict: "중립", good: [], bad: [] };
@@ -346,22 +359,35 @@ export function relationPlain(r: Rel, ctx: RelCtx): string {
     case "육충":
     case "천간충": {
       const directional = j.good.length > 0 && j.bad.length > 0;
-      if (j.verdict === "이로움" && directional) {
-        const good = godLabel(slotItem(j.good[0]), ctx);
-        const bad = godLabel(slotItem(j.bad[0]), ctx);
-        s1 = `${withJosa(good, "이")} ${withJosa(bad, "을")} 눌러 줘.`;
+      const core = r.items.some((i) => i.slot === "dayStem" || i.slot === "dayBranch");
+      const av = attackerVictim(r);
+      let extra = "";
+      if (av) {
+        const ga = itemGroup(av[0], ctx.dayStem);
+        const gv = itemGroup(av[1], ctx.dayStem);
+        if (av[0].slot === "dayStem" && gv === "재성") extra = " 내가 직접 감당하느라 지치는 쪽이기도 해.";
+        else if (ga === "비겁" && gv === "재성") extra = " 돈이 나가거나 나눠야 할 일도 따라와.";
+      }
+      const goodL = directional ? godLabel(slotItem(j.good[0]), ctx) : "";
+      const badL = directional ? godLabel(slotItem(j.bad[0]), ctx) : "";
+      if (core) {
+        // 일간·일지가 걸린 충은 희기와 상관없이 '흔들림'이 먼저다. 희기는 방향만 정한다
+        s1 = `${withJosa(A, "과")} ${withJosa(B, "이")} 정면으로 부딪혀 크게 흔들려.`;
+        if (j.verdict === "이로움" && directional) s2 = `${domain} ${gmPair} 흔들린 끝에 ${withJosa(goodL, "이")} ${withJosa(badL, "을")} 눌러 정리되는 쪽이야.`;
+        else if (j.verdict === "해로움" && directional) s2 = `${domain} ${gmPair} 흔들리고 부담이 남는 쪽이야. ${withJosa(badL, "이")} ${withJosa(goodL, "을")} 흔들어 놓아.`;
+        else s2 = `${domain} ${gmPair} 밀고 당기며 크게 흔들려.`;
+      } else if (j.verdict === "이로움" && directional) {
+        s1 = `${withJosa(goodL, "이")} ${withJosa(badL, "을")} 눌러 줘.`;
         s2 = `${domain} ${gmPair} 부딪히며 정리되고, 해로운 쪽이 풀리는 방향이야.`;
       } else if (j.verdict === "해로움" && directional) {
-        const good = godLabel(slotItem(j.good[0]), ctx);
-        const bad = godLabel(slotItem(j.bad[0]), ctx);
-        s1 = `${withJosa(bad, "이")} ${withJosa(good, "을")} 정면으로 흔들어 놓아.`;
+        s1 = `${withJosa(badL, "이")} ${withJosa(goodL, "을")} 정면으로 흔들어 놓아.`;
         s2 = `${domain} ${gmPair} 부딪혀서, 바뀌고 흔들리기 쉬워.`;
       } else {
         s1 = `${withJosa(A, "과")} ${withJosa(B, "이")} 정면으로 맞서.`;
         s2 = `${domain} ${gmPair} 밀고 당기며 ${j.verdict === "해로움" ? "필요한 기운이 흔들려 부담이 되기 쉬워" : "흔들리기 쉬워"}.`;
       }
-      const tag = j.tag && directional ? TAGS[`${itemGroup(slotItem(j.good[0]), ctx.dayStem)}>${itemGroup(slotItem(j.bad[0]), ctx.dayStem)}`] : undefined;
-      return tag ? `${s1} ${s2} ${tag.plain}` : `${s1} ${s2}`;
+      const tag = j.tag && directional && j.verdict === "이로움" && !incoming ? TAGS[`${itemGroup(slotItem(j.good[0]), ctx.dayStem)}>${itemGroup(slotItem(j.bad[0]), ctx.dayStem)}`] : undefined;
+      return `${s1} ${s2}${extra}${tag ? ` ${tag.plain}` : ""}`;
     }
     case "삼형":
       s1 = `${names.join(", ")}이 서로 엉켜 마찰을 일으켜.`;
@@ -380,7 +406,14 @@ export function relationPlain(r: Rel, ctx: RelCtx): string {
       s2 = `${domain} ${withJosa(gA, "을")} 스스로 몰아붙이거나 되풀이하기 쉬워.`;
       break;
     case "육합":
-    case "천간합":
+    case "천간합": {
+      // 필요한 기운(용신)이 합으로 묶이고 짝은 용신이 아니면 합거: 제 힘을 못 쓴다
+      const bound = r.items.filter((i) => ctx.tier[itemEl(i)] === 2);
+      if (bound.length === 1 && j.verdict !== "이로움" && !ctx.neutral) {
+        s1 = `${withJosa(A, "과")} ${withJosa(B, "이")} 서로 끌려 묶이는데, 필요한 기운인 ${withJosa(godLabel(bound[0], ctx), "이")} 묶여 제 힘을 쓰기 어려워져.`;
+        s2 = `${domain} ${gmPair} 얽혀서 필요한 힘이 잠깐 가려지기 쉬워.`;
+        break;
+      }
       if (j.verdict === "이로움") {
         s1 = `${withJosa(A, "과")} ${withJosa(B, "이")} 서로 끌려 묶여, 필요한 기운이 힘을 얻어.`;
         s2 = `${domain} ${gmPair} 서로 힘을 보태기 쉬워.`;
@@ -392,6 +425,7 @@ export function relationPlain(r: Rel, ctx: RelCtx): string {
         s2 = `${domain} ${gmPair} 얽혀 붙어 다니기 쉬워.`;
       }
       break;
+    }
     case "삼합":
       s1 = `${names.join(", ")}이 하나로 모여 ${el} 기운이 한쪽으로 크게 쏠려.`;
       s2 = `${domain} ${j.verdict === "이로움" ? "필요한 기운이라 힘이 붙어." : j.verdict === "해로움" ? "부담이 되는 기운이라 쏠림이 짐이 돼." : "그 기운이 도드라져 보이기 쉬워."}`;

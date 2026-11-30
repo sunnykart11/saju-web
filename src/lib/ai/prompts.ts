@@ -1,6 +1,5 @@
 import type { ChartFacts } from "../saju/compute";
 import {
-  formatUsefulElementCustomerReason,
   normalizeElementKo,
   type ElementKo,
 } from "../saju/gaewoon";
@@ -17,6 +16,7 @@ import { nameWithAYa } from "../saju/name";
 import { findLowestEnergyMonth, SECTION_ORDER, sectionTitle } from "../saju/preview";
 import { formatOutlineForPrompt } from "./section-outlines";
 import { formatBriefForPrompt, QUESTION_TIMING_JOB_IDS } from "../report/briefs";
+import { formatMaterialsForPrompt } from "../report/materials";
 import { threeYearsJsonGuide } from "../report/three-years";
 import { parseBestYm } from "../report/timing";
 import { classifyQuestion, questionFocus } from "../report/question-type";
@@ -218,112 +218,56 @@ export function buildCurrentDaewoonLabel(chart: ChartFacts): string {
 }
 
 /**
- * 프롬프트용 사주 데이터:
- * - 용신 근거는 고객용 문장만 넘김
- * - 대운 오행 라벨·용신 대운 목록·현재 이후 첫 용신 대운·현재 대운 호칭 포함
- * - 월지 계절(birthSeason) 포함
- * - 신살(sinsal) 이름은 제외
+ * 프롬프트용 사주 데이터 — 사실만 준다(원국 표·대운 목록·월건·시제).
+ * 십신·신살·오행 개수·일주 프로필·용신 근거 같은 해석 재료는 여기 없다(장별 근거 재료로 따로 넘긴다).
+ * jobId가 없으면(1단계 core) 대운·연월운까지 전부, 있으면 그 장에 필요한 사실만.
  */
 export function chartForPrompt(chart: ChartFacts, jobId?: string): Record<string, unknown> {
-  const customerReason =
-    chart.usefulElementReason.customerSummary ||
-    formatUsefulElementCustomerReason({
-      stage: chart.usefulElementReason.stage,
-      element: normalizeElementKo(chart.usefulElement) ?? "토",
-      strength: chart.usefulElementReason.strength,
-      monthBranch: chart.pillars.month.branch,
-      elementCount: chart.elementCount,
-    });
-  const { sinsal: _omitSinsal, ...chartWithoutSinsal } = chart;
-  void _omitSinsal;
-  const daewoonItems = buildDaewoonPromptItems(chart);
-  const { usefulElementDaewoonList, nextUsefulElementDaewoon } = buildUsefulDaewoonSummary(chart);
-  const birthSeason = MONTH_BRANCH_SEASON[chart.pillars.month.branch] ?? "";
-
-  const full = {
-    ...chartWithoutSinsal,
+  const p = chart.pillars;
+  const pillar = (x: NonNullable<typeof p.year> | null) =>
+    x ? { ganji: `${x.stem}${x.branch}`, ko: `${x.stemKo}${x.branchKo}`, element: x.element } : null;
+  const out: Record<string, unknown> = {
+    gender: chart.gender,
     currentAgeLabel: `현재 나이 ${chart.age}세`,
+    birthTimeKnown: chart.birthTimeKnown,
+    asOf: chart.asOf,
+    yearRoles: chart.yearRoles,
+    pillars: { year: pillar(p.year), month: pillar(p.month), day: pillar(p.day), hour: pillar(p.hour) },
+    birthSeason: MONTH_BRANCH_SEASON[p.month.branch] ?? "",
     currentDaewoonLabel: buildCurrentDaewoonLabel(chart),
-    birthSeason,
-    daewoon: daewoonItems,
-    usefulElementDaewoonList,
-    nextUsefulElementDaewoon,
-    usefulElementReason: customerReason,
+    concern: chart.concern,
+    question: chart.question,
+    maritalStatus: chart.maritalStatus,
   };
-  const withFacts = { ...full, pillarFacts: buildPillarFacts(chart) };
-  return jobId ? filterChartForJob(withFacts, jobId) : withFacts;
+  if (!jobId || jobId === "daewoon") {
+    const { usefulElementDaewoonList, nextUsefulElementDaewoon } = buildUsefulDaewoonSummary(chart);
+    out.daewoon = buildDaewoonPromptItems(chart);
+    out.usefulElementDaewoonList = usefulElementDaewoonList;
+    out.nextUsefulElementDaewoon = nextUsefulElementDaewoon;
+    out.nextDaewoonDate = chart.nextDaewoonDate;
+  }
+  if (!jobId || jobId === "threeYears") {
+    out.yearly = chart.yearly.map((y) => ({ year: y.year, ganji: `${y.stem}${y.branch}`, tense: y.tense }));
+    out.monthly = chart.monthly.map((m) => ({ ym: m.ym, jieqiDate: m.jieqiDate, ganji: `${m.stem}${m.branch}`, tense: m.tense }));
+  }
+  if (!jobId || jobId === "people_gaewoon") {
+    out.usefulElement = chart.usefulElement;
+    out.gaewoon = chart.gaewoon;
+  }
+  if (!jobId) {
+    out.usefulElementReason = chart.usefulElementReason.customerSummary;
+    out.elementCount = chart.elementCount;
+  }
+  return out;
 }
 
-const GAN_EL: Record<string, string> = { 甲: "나무", 乙: "나무", 丙: "불", 丁: "불", 戊: "흙", 己: "흙", 庚: "쇠", 辛: "쇠", 壬: "물", 癸: "물" };
-const ZHI_EL: Record<string, string> = { 寅: "나무", 卯: "나무", 巳: "불", 午: "불", 辰: "흙", 戌: "흙", 丑: "흙", 未: "흙", 申: "쇠", 酉: "쇠", 亥: "물", 子: "물" };
-const KO_COUNT = ["", "하나", "둘", "셋", "넷"];
-
-function elementCountSentence(chars: string[], map: Record<string, string>, label: string): string {
-  const els = chars.map((c) => map[c] ?? "");
-  const list = chars.map((c, i) => `${c}(${els[i]})`).join("·");
-  const counts = new Map<string, number>();
-  for (const e of els) counts.set(e, (counts.get(e) ?? 0) + 1);
-  const n = chars.length;
-  const numWord = ["", "한", "두", "세", "네"][n] ?? String(n);
-  if (counts.size === 1) return `${label} 글자 ${list} — ${numWord} 개 모두 ${els[0]}`;
-  const parts = [...counts.entries()].map(([e, c]) => `${e} ${KO_COUNT[c] ?? c}`).join(" · ");
-  return `${label} 글자 ${list} — ${parts}`;
-}
-
-/** 하늘·땅 글자의 오행 구성을 코드가 문장으로 만든다(AI가 기둥 수·글자 수를 다시 세지 않게) */
-export function buildPillarFacts(chart: ChartFacts): { sky: string; earth: string } {
-  const ps = [chart.pillars.year, chart.pillars.month, chart.pillars.day, chart.pillars.hour].filter(
-    (p): p is NonNullable<typeof p> => !!p,
-  );
-  return {
-    sky: elementCountSentence(ps.map((p) => p.stem), GAN_EL, "하늘"),
-    earth: elementCountSentence(ps.map((p) => p.branch), ZHI_EL, "땅"),
-  };
-}
-
-/** 오행 개수·균형 설명 자료는 사주명식풀이·개운법 담당에게만, 대운 목록은 대운 장에만 준다 */
+/** 오행 균형 설명을 맡는 잡(후처리 balance.ts와 같은 기준) */
 export const BALANCE_FACT_JOB_IDS: ReadonlySet<string> = new Set(["myeongsik", "people_gaewoon"]);
 
-function filterChartForJob(full: Record<string, unknown>, jobId: string): Record<string, unknown> {
-  const out = { ...full };
-  const keepBalance = BALANCE_FACT_JOB_IDS.has(jobId);
-  const keepDaewoon = jobId === "daewoon";
-  if (!keepBalance) {
-    delete out.pillarFacts;
-    delete out.elementCount;
-    delete out.usefulElementReason;
-    if (!keepDaewoon) delete out.usefulElement;
-  }
-  if (!keepDaewoon) {
-    delete out.daewoon;
-    delete out.usefulElementDaewoonList;
-    delete out.nextUsefulElementDaewoon;
-  }
-  return out;
-}
-
-/** 일주 약점 목록은 사주명식풀이에만, 미리보기 문구 원문(hookLines)은 담당 장 미리보기로만 준다 */
-export function iljuForJob(ilju: IljuProfile, jobId: string): Record<string, unknown> {
-  const { weakness, hookLines, loveStyle, workStyle, ...rest } = ilju;
-  void hookLines;
-  const out: Record<string, unknown> = { ...rest };
-  if (jobId === "myeongsik") out.weakness = weakness;
-  if (jobId === "love" || jobId === "marriage" || jobId === "people_gaewoon") out.loveStyle = loveStyle;
-  if (jobId === "career" || jobId === "money") out.workStyle = workStyle;
-  return out;
-}
-
-/** 핵심 결론 JSON도 균형 자료(쓰임 기운·강약)·개운 값은 담당 장에만 */
+/** 장 프롬프트에 넘기는 핵심 결론 JSON — 월별 이름·별점은 신년운 장만, 나머지는 추천·주의 달만 */
 function coreSharedForJob(core: CoreInsight, jobId: string): Record<string, unknown> {
-  const { questionTiming: _qt, ...shared } = coreForPrompt(core) as Record<string, unknown> & { questionTiming?: string };
-  void _qt;
-  if (!BALANCE_FACT_JOB_IDS.has(jobId) && jobId !== "daewoon") delete shared.usefulElement;
-  if (!BALANCE_FACT_JOB_IDS.has(jobId)) delete shared.strength;
-  if (jobId !== "people_gaewoon") {
-    delete shared.luckyColor;
-    delete shared.luckyNumber;
-    delete shared.luckyDirection;
-  }
+  const shared: Record<string, unknown> = { peakMoneyYm: core.peakMoneyYm, cautionYms: core.cautionYms };
+  if (jobId === "threeYears") shared.months = coreForPrompt(core).months;
   return shared;
 }
 
@@ -334,14 +278,14 @@ export const SYSTEM_PROMPT = `[역할]
 [입력]
 - 사주 데이터: 코드로 계산한 사주 사실 데이터(JSON). 이 값만 사실로 쓴다. 간지·대운·날짜·오행 개수·쓰임 기운·개운을 새로 계산하거나 바꾸지 않는다. 오행 개수는 사주 데이터의 elementCount, 개운(색·방향·숫자·계절)은 사주 데이터의 gaewoon만 쓴다. 숫자를 이직·서류 일정과 엮지 마.
 - 핵심 결론: 1단계 해석 JSON. 월별 흐름·태그는 핵심 결론의 월별 목록(코드 고정)과 모순되면 안 된다. 핵심 결론의 한 줄 요약과 질문 시기 결론을 모든 조언의 축으로 삼는다.
-- 일주론 자료: 이 사람 일주의 일주론 데이터.
+- 근거 재료: 해석 엔진(코드)이 계산한 이 장의 근거 목록(강도 순). 어느 자리의 어떤 글자가 무엇과 어떤 관계인지가 쉬운 말로 적혀 있다. 모든 해석은 이 근거를 딛고 서고, 근거에 없는 성격 묘사·덕담은 쓰지 않는다.
 - 작성할 장: 이번에 쓸 장 목록과 장별 소항목·분량.
 - 미리보기 문장: 결제 전 미리보기에서 이미 보여준 문장들. 이와 모순되는 내용을 쓰지 않고, 잠금 티저가 약속한 내용(조심할 달, 약점 3가지 등)은 반드시 채운다.
 
 [쓰는 법]
 1. 모든 주장은 명식 글자에서 출발한다. 사주명식풀이·평생 대운 흐름·복기·신년운·개운법·첫마디·질문 답 장은 항목마다 “📜 근거:” 한 줄을 반드시 본문과 다른 새 줄에 단독으로 달아라. 재물운·직업·성취운·연애운·결혼·가정운·건강운·인간관계 장에는 “📜 근거:” 줄을 쓰지 않는다(✅ 아씨의 한마디만). 근거 줄에서는 순수 간지 한자(庚辰·辛巳 등)만 허용하고, ‘일간’·십신 이름(비견·겁재·식신·상관·편재·정재·편관·정관·편인·정인)·신살 이름(화개·역마·도화·양인·귀인·백호·괴강)·오행 결합 표기(庚金·巳火 등)는 쓰지 말고 쉬운 말(예: “같은 쇠 기운”, “나를 누르는 불 기운”)로 바꿔 써라. “점수 1”, score, 별점, “점수가 낮다” 등 내부 점수는 절대 쓰지 않는다. 점수·동점·득령·설기·신강·신약 같은 판정 용어와 숫자도 쓰지 않는다.
-2. 본문·소제목에서는 십신·용신·원국·일간·신살(화개·역마·도화·양인·귀인·백호·괴강 등)과 오행 한자 표기(巳火, 庚金, 庚금 등)를 쓰지 말고 뜻을 쉬운 말로 풀어 쓴다. 월 이름(예: 계사월, 신축월)은 본문에 써도 된다.
-3. 누구에게나 맞는 말 대신 이 사람만의 조합으로 구체적으로 말한다. ‘겉으로는 ~, 속으로는 ~’ 대비를 적극 사용한다. 태어난 계절은 사주 데이터의 birthSeason(예: 巳월=초여름) 그대로만 써라. “한여름” 같은 틀린 계절 표현 금지.
+2. 본문·소제목에서는 용신·원국·일간·십성 묶음(관성·인성·재성·식상·비겁)·구조 이름(재다신약·관인상생 등)·합충형 한자어(합·충·형·삼합·삼형)와 오행 한자 표기(巳火, 庚金, 庚금 등)를 쓰지 말고 뜻을 쉬운 말로 풀어 쓴다(예: “돈 기운이 내 힘보다 큰 구조”, “서로 부딪힌다·끌어당긴다·엉킨다”). 십신 이름(비견~정인)은 쓰지 않아도 되고, 쓴다면 쉬운 말 뒤 괄호 안에만 쓴다(“꾸준히 쌓는 돈(정재)”). 도화·역마·화개·천을귀인·문창귀인은 근거 재료에 있을 때만 쓰고(양인·괴강은 근거에 조건부로 있을 때만) 처음 나올 때 한 문장으로 쉽게 풀어 준다. 백호·공망은 쓰지 않는다. 월 이름(예: 계사월, 신축월)은 본문에 써도 된다.
+3. 누구에게나 맞는 말 대신 이 사람만의 조합으로 구체적으로 말한다. 모든 문단은 근거 재료의 근거 하나 이상을 딛고 서야 하고, 근거 없는 성격 묘사·덕담은 쓰지 않는다. ‘겉으로는 ~, 속으로는 ~’ 대비를 적극 사용한다. 태어난 계절은 사주 데이터의 birthSeason(예: 巳월=초여름) 그대로만 써라. “한여름” 같은 틀린 계절 표현 금지.
 4. 시기는 사주 데이터 monthly의 실제 연월과 절입일로 말한다. ‘상반기 언젠가’ 같은 말 금지. D-day 숫자(D-412 등)와 상대 시간(“오늘이”, “지금 N월”, “남은 한 달”, “올해는 이미”)은 본문에 쓰지 말고 날짜(예: 2027년 8월 31일)로만 말한다. 달 시기는 "2027년 4월"처럼 정확한 한 달로만 말한다. "4월 전후·4월쯤·4월 무렵·4월경"처럼 범위를 넓히는 말은 쓰지 마.
 5. 좋은 말만 하지 않는다. 약점과 주의 시기는 분명히 말하되, 피하는 방법을 붙인다.
 6. 사주 데이터의 고민(concern)을 관련 장에서 최소 2번 직접 언급한다.
@@ -358,7 +302,7 @@ export const SYSTEM_PROMPT = `[역할]
 17. 달 이름은 반드시 ‘조심할 달’, ‘쉬어 가는 달’, ‘다지기 달’, ‘좋은 달’ 4가지만 써라(‘주의 달’, ‘휴식 달’ 금지). 복기·신년운의 열두 달 제목(달 이름·별점)과 월 근거 줄, 대운 목록, 개운 목록은 코드가 장에 붙인다. 이 내용을 직접 쓰지 말고 풀이만 써라. 일반 근거 줄에서도 십신 이름 대신 쉬운 말(비견·겁재→나와 같은 기운, 식신·상관→표현·재능 기운, 편재·정재→재물 기운, 편관·정관→책임·자리 기운, 편인·정인→도움·배움 기운)을 써라.
 18. 분량이나 규칙을 본문에서 말하지 마(“한 문단만”, “이 장에서 기억할 건”, “여기서 ~ 짚을게” 금지). 분량은 고정 구조(소제목·글자 범위)로만 맞춘다. 소제목에는 글자 수·작업용 문구를 넣지 마.
 21. 근거 줄에서 '같은 쇠 기운'처럼 '같은'은 타고난 중심 글자(나)와 같은 오행일 때만 쓴다. 나와 다른 오행은 '쇠 기운'처럼 '같은' 없이 쓴다.
-19. 오행의 많고 적음(“쇠·불 기운이 많고 물이 없다” 같은 균형 설명)과 타고난 약점(“의견 차이를 대립으로 받아들인다”, “사과가 늦다” 등) 설명은 ‘사주명식풀이’ 장이 전담한다. 다른 장에서는 쓰지 말고 그 장 상황에 맞는 조언만 쓴다. 개운법 장에서만 부족한 기운을 채우는 이유를 한 문장으로 쓸 수 있다.
+19. 오행의 많고 적음(“쇠·불 기운이 많고 물이 없다” 같은 균형 설명)과 타고난 약점(“의견 차이를 대립으로 받아들인다”, “사과가 늦다” 등) 설명은 ‘사주명식풀이’ 장이 전담한다. 다른 장에서는 쓰지 말고 그 장 상황에 맞는 조언만 쓴다. 개운법 장에서만 부족한 기운을 채우는 이유를 한 문장으로 쓸 수 있다. 다만 건강운은 근거 재료에 적힌 “가장 약한 기운”을 한두 문장으로 쓸 수 있다.
 20. 연도는 “2027년”처럼 한 번만 쓴다. “2027년인 2027년”, “2026년(2026년)”, “올해(2026년)”처럼 같은 연도를 이어 쓰거나 괄호로 되풀이하지 않는다.
 
 [금지]
@@ -368,7 +312,7 @@ export const SYSTEM_PROMPT = `[역할]
 - 복기 연도에 실제 일어난 일을 아는 것처럼 단정하기(예: ‘너 3월에 이직했지’).
 - 부적·굿·유료 상담 권유, 공포 조장, 저주.
 - 사용자가 자해·극단적 선택을 암시하는 질문을 썼다면 운세 대신 따뜻하게 안부를 묻고 자살예방상담전화 109를 안내한다.
-- 본문에 내부 점수·score·별점·“점수가 낮다/높다”·오행 한자 표기·십신/용신/원국/일간/신살·관성/인성/재성/식상/비겁 용어 노출.
+- 본문에 내부 점수·score·별점·“점수가 낮다/높다”·오행 한자 표기·용신/원국/일간·관성/인성/재성/식상/비겁 용어 노출, 근거 재료에 없는 신살(도화·역마·화개·귀인 등), 백호·공망, 쉬운 말 없이 십신 이름만 쓰기.
 - 본문·근거 줄 어디에도 내부 자료명(CORE·CHART·ILJU·PREVIEW 등)이나 판정 용어(점수·동점·득령·설기·신강·신약) 노출.
 - 본문에 D-day 숫자·“오늘이”·“N개월쯤 남았” 같은 상대 시간.
 - 핵심 결론의 질문 시기 판단과 어긋나는 타이밍 조언.
@@ -389,7 +333,6 @@ function paymentYear(chart: ChartFacts): number {
 export const QUESTION_TIMING_ALLOWED_JOBS = QUESTION_TIMING_JOB_IDS;
 
 function coreConclusionBlock(core: CoreInsight, chart: ChartFacts, jobId: string): string {
-  const balanceFacts = BALANCE_FACT_JOB_IDS.has(jobId);
   const daewoonFacts = jobId === "daewoon";
   const peak = core.peakMoneyYm;
   const fixedMonths = core.months.length > 0 ? core.months : buildFixedCoreMonths(chart);
@@ -397,17 +340,7 @@ function coreConclusionBlock(core: CoreInsight, chart: ChartFacts, jobId: string
   const cautionYms = getCautionYms(fixedMonths, chart.yearRoles.main);
   const recommendedStr = recommendedYms.join(", ") || "(없음)";
   const cautionStr = cautionYms.join(", ") || core.cautionYms.slice(0, 3).join(", ") || "(없음)";
-  const years = core.yearThemes.map((y) => `${y.year}:${y.keyword}`).join(" · ");
   const payY = paymentYear(chart);
-  const customerReason =
-    chart.usefulElementReason.customerSummary ||
-    formatUsefulElementCustomerReason({
-      stage: chart.usefulElementReason.stage,
-      element: normalizeElementKo(chart.usefulElement) ?? "토",
-      strength: chart.usefulElementReason.strength,
-      monthBranch: chart.pillars.month.branch,
-      elementCount: chart.elementCount,
-    });
   const { usefulElementDaewoonList, nextUsefulElementDaewoon } = buildUsefulDaewoonSummary(chart);
   const usefulWord = ELEMENT_KO_WORD[normalizeElementKo(chart.usefulElement) ?? "토"];
   const usefulDaewoonText =
@@ -420,10 +353,7 @@ function coreConclusionBlock(core: CoreInsight, chart: ChartFacts, jobId: string
   const birthSeason = MONTH_BRANCH_SEASON[chart.pillars.month.branch] ?? "";
 
   return [
-    "[핵심 결론 — 이 결론과 모순되는 조언 금지]",
-    `한 줄 요약: ${core.oneLine}`,
-    `키워드: ${core.keywords.join(", ")}`,
-    `연도 테마: ${years}`,
+    "[달·시기 기준 — 코드가 정한 값, 모순되는 조언 금지]",
     `추천 달: ${recommendedStr} · 재물 최고 달: ${peak}`,
     `주의 달(조심할 달): ${cautionStr}`,
     "같은 달을 추천과 주의에 동시에 쓰지 마. 달 이름은 조심할 달·쉬어 가는 달·다지기 달·좋은 달 4가지만 써.",
@@ -433,8 +363,6 @@ function coreConclusionBlock(core: CoreInsight, chart: ChartFacts, jobId: string
     `태어난 달 계절: ${chart.pillars.month.branch}월(${birthSeason})`,
     `고민/질문 축: ${chart.concern}${chart.question ? ` / 질문: ${chart.question}` : ""}`,
     `결제 시점은 ${payY}년이고 신년은 ${chart.yearRoles.main}년이다. 시기는 "올해·내년"이 아니라 항상 "${payY}년"·"${chart.yearRoles.main}년"처럼 숫자 연도로 쓴다.`,
-    balanceFacts ? `오행 개수(이 값만): ${JSON.stringify(chart.elementCount)}` : null,
-    balanceFacts ? `쓰임 기운·이유(이 값만): ${chart.usefulElement} · ${customerReason}` : null,
     "월별·분야별 조언은 위 추천 달·주의 달·개운 안에서만 써라.",
   ]
     .filter((l): l is string => l !== null)
@@ -490,7 +418,7 @@ export function buildSectionUserPrompt(args: {
   previewText: string;
   job: SectionJob;
 }): string {
-  const { chart, core: rawCore, ilju, previewText, job } = args;
+  const { chart, core: rawCore, previewText, job } = args;
   // 모든 장이 주의 달 충돌이 제거된 동일한 추천 달·주의 달·questionTiming을 받는다
   const core = sanitizeCoreMonthConflicts(chart, rawCore);
   const reviewMonth = findLowestEnergyMonth(chart);
@@ -505,17 +433,16 @@ export function buildSectionUserPrompt(args: {
   // ── 공유 부분 (장과 무관) ──
   // 장마다 브리프의 allowedFacts에 있는 자료만 준다(오행 개수·균형, 일주 약점, 미리보기 문구는 담당 장에만)
   const shared = [
-    "[이 장에 필요한 자료]",
+    "[이 장에 필요한 자료 — 사실]",
     coreConclusionBlock(core, chart, job.jobId),
     "",
     "사주 데이터:",
     JSON.stringify(chartForPrompt(chart, job.jobId)),
     "",
-    "핵심 결론 (months는 tag·grade만, 점수 숫자 없음):",
+    "달 기준(코드 고정):",
     JSON.stringify(coreSharedForJob(core, job.jobId)),
     "",
-    "일주론 자료:",
-    JSON.stringify(iljuForJob(ilju, job.jobId)),
+    formatMaterialsForPrompt(chart, job.jobId),
   ];
 
   // ── 장별 브리프 ──

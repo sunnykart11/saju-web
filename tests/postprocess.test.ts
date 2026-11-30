@@ -321,19 +321,19 @@ describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
     assert.ok(singleConflicts.some((i) => i.kind === "month_conflict" && i.match === "6월"));
   });
 
-  it("신살 이름(화개·역마·도화 등)과 근거 줄 오행 결합 한자('庚金')·내부 장 이름을 감지한다", () => {
+  it("금지 신살 이름(백호·공망)과 근거 줄 오행 결합 한자('庚金')·내부 장 이름을 감지한다", () => {
     const md = [
-      "화개와 역마가 겹쳐서 이동이 잦아.",
+      "백호와 공망이 겹쳐서 이동이 잦아.",
       "자세한 내용은 질문 답 장과 개운 장에서 볼게.",
-      "📜 근거: 庚金과 巳火가 겹치고 화개·도화 기운이 있어.",
+      "📜 근거: 庚金과 巳火가 겹치고 백호·도화 기운이 있어.",
     ].join("\n");
     const issues = inspectSectionIssues(md);
-    assert.ok(issues.some((i) => i.kind === "body_jargon" && i.match === "화개"));
-    assert.ok(issues.some((i) => i.kind === "body_jargon" && i.match === "역마"));
+    assert.ok(issues.some((i) => i.kind === "body_jargon" && i.match === "백호"));
+    assert.ok(issues.some((i) => i.kind === "body_jargon" && i.match === "공망"));
     assert.ok(issues.some((i) => i.kind === "internal_name" && i.match === "질문 답 장"));
     assert.ok(issues.some((i) => i.kind === "internal_name" && i.match === "개운 장"));
     assert.ok(issues.some((i) => i.kind === "evidence_jargon" && i.match === "庚金"));
-    assert.ok(issues.some((i) => i.kind === "evidence_jargon" && i.match === "화개"));
+    assert.ok(issues.some((i) => i.kind === "evidence_jargon" && i.match === "백호"));
   });
 
   it("다른 장 목차 제목 2회 이상 언급(cross_section_overuse) 및 추천 시기 과다 반복(timing_overuse)을 경고한다", () => {
@@ -498,5 +498,16 @@ describe("조사 함수(adjustParticle)·상대 연도 치환", () => {
   it("이미 연도가 붙은 표현은 중복 없이 한 번만 남긴다", () => {
     const asOf = "2026-11-18T12:00:00+09:00";
     assert.equal(replaceRelativeYears("올해(2026년)는 길었고 내년 2027년은 달라.", asOf), "2026년은 길었고 2027년은 달라.");
+  });
+});
+
+describe("계산된 신살(도화·역마·화개 등)은 본문·근거 줄에서 허용", () => {
+  it("본문에 도화·역마·화개가 있어도 용어 경고가 아니다", () => {
+    const issues = inspectSectionIssues("사람 눈길을 끄는 도화 기운과 움직임이 잦은 역마 기운, 혼자 파고드는 화개 기운이 있어.");
+    assert.ok(!issues.some((i) => i.kind === "body_jargon"));
+  });
+  it("십신 이름은 쉬운 말 뒤 괄호 안에서만 허용한다", () => {
+    assert.ok(!inspectSectionIssues("꾸준히 쌓는 돈(정재)이 속마음 자리에 있어.").some((i) => i.kind === "body_jargon"));
+    assert.ok(inspectSectionIssues("정재가 속마음 자리에 있어.").some((i) => i.kind === "body_jargon" && i.match === "정재"));
   });
 });

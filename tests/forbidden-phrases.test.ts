@@ -10,8 +10,8 @@ import {
 import { inspectSectionIssues } from "../src/lib/ai/postprocess.ts";
 
 describe("forbidden-phrases 목록", () => {
-  it("십신·용신·원국·일간·신살 용어가 BODY_JARGON에 있다", () => {
-    for (const term of ["상관", "용신", "원국", "일간", "화개", "정인", "비견"] as const) {
+  it("십신·용신·원국·일간·백호·공망이 BODY_JARGON에 있고, 계산된 신살(도화·역마·화개 등)은 허용 목록에 있다", () => {
+    for (const term of ["상관", "용신", "원국", "일간", "백호", "정인", "비견"] as const) {
       assert.ok((BODY_JARGON as readonly string[]).includes(term));
     }
   });

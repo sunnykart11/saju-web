@@ -67,7 +67,7 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
     promptChars: 2200,
     maxTokens: 2900,
     topics: ["첫인상(겉과 속)", "핵심 키워드 3개", "고민과 두 해의 큰 그림"],
-    allowedFacts: ["oneLine", "keywords", "questionTiming", "concern", "추천 달·조심할 달"],
+    allowedFacts: ["근거 재료(가장 강한 근거 3개 + 과거 연도 1개)", "questionTiming", "concern", "추천 달·조심할 달"],
     questionTimingDates: true,
     otherChapterTopics: ["월별 상세는 '복기·신년운'", "개운 목록은 '개운법'", "오행 균형·약점 설명은 '사주명식풀이'"],
     phraseOwner: ["첫 문장 hook"],
@@ -79,7 +79,7 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
     promptChars: 5300,
     maxTokens: 6600,
     topics: ["중심 글자와 타고난 성격", "기운의 균형(오행 많고 적음 설명은 이 장 전담)", "겉과 속", "강점", "약점과 주의(약점 설명은 이 장 전담)", "앞으로의 과제"],
-    allowedFacts: ["pillars", "elementCount", "usefulElementReason(쉬운 말)", "birthSeason"],
+    allowedFacts: ["pillars", "근거 재료(중심 글자·격·십신 구조·궁위·강약)", "birthSeason"],
     questionTimingDates: false,
     otherChapterTopics: ["대운 구간은 '평생 대운 흐름'", "월별·연도별 흐름은 '복기·신년운'", "개운 목록은 '개운법'"],
     phraseOwner: ["약점"],
@@ -91,7 +91,7 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
     promptChars: 3600,
     maxTokens: 4500,
     topics: ["평생 흐름 지도", "지금 지나는 구간", "지나온 전환점", "앞으로의 흐름", "지금 할 일"],
-    allowedFacts: ["daewoon", "currentDaewoonIndex", "nextDaewoonDate", "nextUsefulElementDaewoon"],
+    allowedFacts: ["daewoon", "nextDaewoonDate", "nextUsefulElementDaewoon", "근거 재료(대운별 작용·이동·생활 라벨 연도)"],
     questionTimingDates: false,
     otherChapterTopics: ["월별 흐름은 '복기·신년운'", "개운 목록은 '개운법'", "이직·결정 조언('8월에 결정하지 마' 등)은 '아씨에게 물은 한 가지'"],
     phraseOwner: ["살 무렵 적중 문구", "물길이 바뀌는 시기"],
@@ -103,7 +103,7 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
     promptChars: 4400,
     maxTokens: 5800,
     topics: ["복기 한 해", "복기에서 특히 무거운 달", "신년 한 해", "신년 열두 달", "두 해 한눈에"],
-    allowedFacts: ["yearly", "monthly", "yearRoles", "months(달 이름·별점은 코드)", "questionTiming"],
+    allowedFacts: ["yearly", "monthly", "yearRoles", "months(달 이름·별점은 코드)", "근거 재료(두 해 세운·열두 달 이유)", "questionTiming"],
     questionTimingDates: true,
     otherChapterTopics: ["명식 전체 해설은 '사주명식풀이'", "대운 구간 해설은 '평생 대운 흐름'", "개운 목록은 '개운법'"],
     phraseOwner: ["연도 테마", "복기 가장 낮은 달", "월별 운세 달력"],
@@ -115,7 +115,7 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
     promptChars: 2650,
     maxTokens: 3400,
     topics: ["돈 그릇과 새는 구멍", "기회와 강점", "주의할 점", "돈이 움직이는 시기", "지금 할 일"],
-    allowedFacts: ["peakMoneyYm", "재물 달", "elementCount(한 번만)"],
+    allowedFacts: ["peakMoneyYm", "재물 달", "근거 재료(재성 위치·구조·돈 라벨 연도)"],
     questionTimingDates: false,
     otherChapterTopics: COMMON_OTHER,
     phraseOwner: ["재물이 가장 크게 움직이는 시기"],
@@ -127,7 +127,7 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
     promptChars: 2900,
     maxTokens: 3700,
     topics: ["일하는 스타일", "기회와 강점", "주의할 점", "이직·성취 시기", "지금 할 일"],
-    allowedFacts: ["questionTiming", "추천 달·조심할 달", "concern"],
+    allowedFacts: ["questionTiming", "추천 달·조심할 달", "concern", "근거 재료(관성·인성·식상·역마·문창·일 라벨 연도)"],
     questionTimingDates: true,
     otherChapterTopics: COMMON_OTHER,
     phraseOwner: [],
@@ -139,7 +139,7 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
     promptChars: 2900,
     maxTokens: 3700,
     topics: ["끌리는 사람", "만나는 방식", "연애할 때의 패턴", "인연이 들어오는 시기", "지금 할 일"],
-    allowedFacts: ["maritalStatus", "연애 태그 달", "age"],
+    allowedFacts: ["maritalStatus", "age", "근거 재료(일지·도화·일지와 합하는 글자·끌리는 사람)"],
     questionTimingDates: false,
     otherChapterTopics: [
       "배우자 상·결혼 시기·결혼 후 생활·가족·집과 살림은 '결혼·가정운'",
@@ -154,7 +154,7 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
     promptChars: 3200,
     maxTokens: 4000,
     topics: ["배우자 상", "결혼 시기", "결혼 후 생활", "부모·자녀 등 가족 관계", "집과 살림", "지금 할 일"],
-    allowedFacts: ["maritalStatus", "age", "birthTimeKnown"],
+    allowedFacts: ["maritalStatus", "age", "birthTimeKnown", "근거 재료(배우자 별·일지 충형·년월주·시주)"],
     questionTimingDates: false,
     otherChapterTopics: [
       "끌리는 사람·만나는 방식·연애할 때의 패턴·인연이 들어오는 시기는 '연애운'",
@@ -169,7 +169,7 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
     promptChars: 2450,
     maxTokens: 3100,
     topics: ["컨디션 습관", "기회와 강점", "주의할 점", "조심할 시기", "지금 할 일"],
-    allowedFacts: ["cautionYms(고객용 달 이름)", "elementCount(한 번만)"],
+    allowedFacts: ["cautionYms(고객용 달 이름)", "근거 재료(가장 약한 기운·충형 걸린 자리·몸 라벨 연도)"],
     questionTimingDates: false,
     otherChapterTopics: COMMON_OTHER,
     phraseOwner: [],
@@ -181,7 +181,7 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
     promptChars: 3300,
     maxTokens: 4200,
     topics: ["사람과 인연의 흐름", "시기와 할 일", "개운 습관(오행 부족 이유는 한 문장만)", "일상에서 지키는 법"],
-    allowedFacts: ["gaewoon(표는 코드)", "usefulElement"],
+    allowedFacts: ["gaewoon(표는 코드)", "usefulElement", "근거 재료(비겁·년월주·귀인, 용신·희신·기신)"],
     questionTimingDates: false,
     otherChapterTopics: ["명식 개요는 '사주명식풀이'", "월별 나열은 '복기·신년운'"],
     phraseOwner: [],
@@ -193,7 +193,7 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
     promptChars: 3500,
     maxTokens: 4400,
     topics: ["질문에 대한 직답", "아씨 말대로 산 나의 편지", "그냥 흘러간 나의 편지"],
-    allowedFacts: ["question", "questionTiming", "기회·조심할 달", "concern"],
+    allowedFacts: ["question", "questionTiming", "기회·조심할 달", "concern", "근거 재료(질문 분류에 맞는 근거·두 해 세운)"],
     questionTimingDates: true,
     otherChapterTopics: ["명식 해설은 '사주명식풀이'", "월별 나열은 '복기·신년운'", "개운 목록은 '개운법'"],
     phraseOwner: ["질문 인용"],
@@ -232,6 +232,10 @@ export function formatBriefForPrompt(jobId: string): string {
   } else if (jobId === "people_gaewoon") {
     lines.push(
       "오행의 많고 적음 설명과 타고난 약점 설명은 '사주명식풀이'가 전담한다. 인간관계 부분에서는 쓰지 말고, 개운법 부분에서만 부족한 기운을 채우는 이유를 딱 한 문장으로 쓸 수 있다. 약점은 다시 설명하지 말고 이 장 상황에 맞는 조언만 써라.",
+    );
+  } else if (jobId === "health") {
+    lines.push(
+      "오행 개수·균형 설명(예: '쇠·불 기운이 많고 물이 없다')은 '사주명식풀이'가 전담한다. 건강운은 근거 재료에 적힌 '가장 약한 기운'(지장간까지 따진 값)과 그 컨디션 습관만 한두 문장으로 쓰고, 오행 개수를 나열하지 마.",
     );
   } else {
     lines.push(

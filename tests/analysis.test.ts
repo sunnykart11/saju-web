@@ -108,7 +108,7 @@ describe("강약·격", () => {
     assert.ok(Object.values(y.tier).includes(-2));
   });
   it("조후: 여름에 불이 많으면 물이 용신", () => {
-    const input = chart(["丙", "午"], ["丁", "巳"], ["丙", "午"], ["丙", "午"]);
+    const input = chart(["丙", "午"], ["丁", "巳"], ["丙", "申"], ["丙", "午"]);
     const y = analyzeStrength(input, buildPositions(input)).yongshin;
     assert.equal(y.stage, "조후");
     assert.equal(y.element, "수");

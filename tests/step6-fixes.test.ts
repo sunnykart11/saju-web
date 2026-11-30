@@ -9,7 +9,7 @@ import {
   joinSentences,
   postprocessSection,
 } from "../src/lib/ai/postprocess.ts";
-import { buildSectionUserPrompt, iljuForJob } from "../src/lib/ai/prompts.ts";
+import { buildSectionUserPrompt } from "../src/lib/ai/prompts.ts";
 import { assembleTocSections, stripSectionExtras } from "../src/lib/ai/section-split.ts";
 import { SECTION_JOBS } from "../src/lib/ai/sections.ts";
 import { META_RULE_LEAK } from "../src/lib/ai/forbidden-phrases.ts";
@@ -118,28 +118,20 @@ describe("장별 자료 걸러 주기", () => {
       job: SECTION_JOBS.find((j) => j.jobId === jobId)!,
     });
 
-  it("오행 개수·쓰임 기운 이유는 사주명식풀이·개운법 장에만 들어간다", () => {
+  it("오행 개수 JSON·쓰임 기운 이유는 어느 장 공유 자료에도 들어가지 않는다(해석은 근거 재료로만)", () => {
     const counts = JSON.stringify(chart.elementCount);
-    for (const id of ["money", "career", "love", "marriage", "health", "intro_letter", "threeYears", "answer_futureLetters", "daewoon"]) {
-      const p = prompt(id);
-      assert.equal(p.includes(counts), false, `${id}에 elementCount가 들어감`);
-      assert.equal(p.includes('"elementCount"'), false, `${id}에 elementCount 키`);
-      assert.equal(p.includes("오행 개수(이 값만)"), false, id);
-    }
-    for (const id of ["myeongsik", "people_gaewoon"]) {
-      assert.ok(prompt(id).includes('"elementCount"'), id);
+    for (const j of SECTION_JOBS) {
+      const p = prompt(j.jobId);
+      assert.equal(p.includes(counts), false, `${j.jobId}에 elementCount가 들어감`);
+      assert.equal(p.includes('"elementCount"'), false, `${j.jobId}에 elementCount 키`);
+      assert.equal(p.includes('"usefulElementReason"'), false, j.jobId);
     }
   });
 
-  it("일주 약점 목록은 사주명식풀이에만 들어간다", () => {
+  it("일주 프로필(약점 목록·약점 문구)은 어느 장 프롬프트에도 들어가지 않는다", () => {
     for (const w of ilju.weakness) {
-      for (const id of ["money", "career", "love", "marriage", "health", "intro_letter", "people_gaewoon", "answer_futureLetters"]) {
-        assert.equal(prompt(id).includes(w), false, `${id}에 약점 "${w}"`);
-      }
-      assert.ok(prompt("myeongsik").includes(w));
+      for (const j of SECTION_JOBS) assert.equal(prompt(j.jobId).includes(w), false, `${j.jobId}에 약점 "${w}"`);
     }
-    assert.equal("weakness" in iljuForJob(ilju, "money"), false);
-    assert.equal("hookLines" in iljuForJob(ilju, "myeongsik"), false);
   });
 
   it("미리보기 문구 원문(hookLines)은 어느 장 공유 자료에도 들어가지 않는다", () => {
@@ -247,7 +239,6 @@ describe("최적 달이 다른 문장 제거·'N월까지' 오탐", () => {
   });
 });
 
-import { buildPillarFacts } from "../src/lib/ai/prompts.ts";
 import { normalizeQuestionQuote, replaceRelativeYears } from "../src/lib/ai/postprocess.ts";
 import { normalizeTrailingLines } from "../src/lib/ai/section-split.ts";
 import { INTRO_HANDOFF_SENTENCE, isForbiddenIntroSentence, isHandoffSentence, shapeIntro } from "../src/lib/report/intro.ts";
@@ -257,12 +248,6 @@ import { inspectPillarCounts } from "../src/lib/report/audit-checks.ts";
 
 describe("7차: 사실·인용·구조", () => {
   const asOf = "2026-11-18T03:00:00.000Z";
-  it("하늘 글자 오행 구성을 코드가 문장으로 준다", () => {
-    const facts = buildPillarFacts(golden.chart);
-    assert.match(facts.sky, /^하늘 글자 庚\(쇠\)·辛\(쇠\)·庚\(쇠\)·辛\(쇠\) — 네 개 모두 쇠$/);
-    assert.match(facts.earth, /^땅 글자 /);
-  });
-
   it("기둥 수가 실제와 다르면 잡는다(세 기둥 vs 실제 네 기둥)", () => {
     const pillars = [{ stem: "庚", branch: "午" }, { stem: "辛", branch: "巳" }, { stem: "庚", branch: "辰" }, { stem: "辛", branch: "巳" }];
     const bad = inspectPillarCounts("네 기둥 가운데 세 기둥의 위쪽 글자가 모두 쇠야.", pillars);

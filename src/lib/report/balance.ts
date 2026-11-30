@@ -110,5 +110,7 @@ export function stripBalanceSentences(
 export function balanceAllowance(sectionId: string): number | null {
   if (sectionId === BALANCE_OWNER_SECTION_ID) return null;
   if (sectionId === BALANCE_ONE_SENTENCE_SECTION_ID) return 1;
+  // 건강운: 근거 재료의 "가장 약한 기운" 한두 문장
+  if (sectionId === "health") return 2;
   return 0;
 }

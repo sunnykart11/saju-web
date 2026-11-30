@@ -220,7 +220,8 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
     assert.ok(sectionPrompt.includes("모순 금지"));
     assert.ok(sectionPrompt.includes(`${month}월`));
     assert.ok(sectionPrompt.includes("고정 구조"));
-    assert.ok(sectionPrompt.includes("핵심 결론"));
+    assert.ok(sectionPrompt.includes("달·시기 기준"));
+    assert.ok(sectionPrompt.includes("근거 재료"));
     assert.ok(sectionPrompt.includes("사주 데이터:"));
     assert.doesNotMatch(sectionPrompt, /^CORE:/m);
     assert.doesNotMatch(sectionPrompt, /^CHART:/m);
@@ -229,7 +230,7 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
     assert.match(sectionPrompt, /미래 단정 금지/);
     assert.match(sectionPrompt, /할 거야/);
     assert.match(sectionPrompt, /하는 편이 좋은 달이야/);
-    assert.match(sectionPrompt, /tag·grade|grade만/);
+    assert.match(sectionPrompt, /근거 재료/);
     assert.match(sectionPrompt, /같은 달을 추천과 주의에 동시에 쓰지 마/);
     assert.match(sectionPrompt, /대운의 오행·시점은 사주 데이터 daewoon의 라벨만 따르고 추측하지 마/);
     assert.match(sectionPrompt, /현재 대운 = 2017년에 시작한 대운\(2017년~2027년 8월 31일\)/);
@@ -247,7 +248,6 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
     assert.doesNotMatch(sectionPrompt, /오행 개수\(이 값만\)/);
     assert.match(sectionPrompt, /태어난 달 계절: 巳월\(초여름\)/);
     assert.doesNotMatch(sectionPrompt, /"sinsal"/);
-    assert.doesNotMatch(sectionPrompt, /화개/);
     // 주의 달 6월은 추천 달 및 질문 시기 결론에서 제외됨
     assert.doesNotMatch(sectionPrompt, /차선 6~7월/);
     assert.match(sectionPrompt, /주의 달\(조심할 달\):.*2027-06/);
@@ -285,9 +285,13 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
     const mainMonths = selectMainYearMonths(fixedMonths, chart.yearRoles.main);
     assert.equal(mainMonths.length, 12);
     assert.ok(mainMonths.every((m) => m.ym.startsWith("2027-")));
-    const aug2027 = mainMonths.find((m) => m.ym === "2027-08")!;
-    assert.equal(monthTagToCustomerLabel(aug2027.tag), "좋은 달");
-    assert.ok(aug2027.score >= 4);
+    // 달 이름과 별점은 엔진의 상대 순위가 정한다: 좋은 달 4+, 다지기 3, 쉬어 가는 달·조심할 달 2 이하
+    for (const m of mainMonths) {
+      const label = monthTagToCustomerLabel(m.tag);
+      if (label === "좋은 달") assert.ok(m.score >= 4, m.ym);
+      else if (label === "다지기 달") assert.equal(m.score, 3, m.ym);
+      else assert.ok(m.score <= 2, m.ym);
+    }
   });
 
   it("chartForPrompt 대운 라벨: 庚午·辛巳·庚辰·辛巳 차트의 壬午·癸未·丁亥·戊子가 물 포함으로 나온다", () => {
@@ -342,7 +346,6 @@ describe("MOCK_AI", () => {
     assert.equal(core.months.length, chart.monthly.length);
     const md = await mockSectionMarkdown(chart, SECTION_JOBS[0]);
     assert.match(md, /^## /m);
-    assert.match(md, /MOCK_AI/);
     delete process.env.MOCK_AI_FAST;
   });
 });

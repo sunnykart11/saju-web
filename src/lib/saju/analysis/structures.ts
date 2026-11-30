@@ -258,7 +258,7 @@ const ATTRACT: Record<Group, string> = {
 };
 const MEET: Record<Palace, string> = {
   year: "어릴 때부터 알던 환경이나 집안 쪽으로 인연이 닿기 쉬워",
-  month: "일터나 사회 활동 속에서 만나기 쉬워",
+  month: "일터·사회 활동이나 소개로 닿는 인연이 먼저야",
   day: "내 속마음 바로 곁에 두고 가까이에서 자리 잡는 편이야",
   hour: "늦게 정해지거나 나이가 들수록 안정되는 편이야",
 };
@@ -314,8 +314,8 @@ export function buildFacets(
       "strength",
       ["month", "day"],
       st.verdict === "신강"
-        ? `내 힘이 센 편이야. ${parts.join(", ")}, 쓰지 않으면 힘이 안에서 맴돌아 답답해져.`
-        : `내 힘이 주변 기운보다 약한 편이야. ${parts.join(", ")}, 그래서 혼자 다 떠안기보다 기댈 곳을 만들어야 오래 가.`,
+        ? `내 힘이 센 편이야. ${parts.join(", ")}. 쓰지 않으면 힘이 안에서 맴돌아 답답해져.`
+        : `내 힘이 주변 기운보다 약한 편이야. ${parts.join(", ")}. 그래서 혼자 다 떠안기보다 기댈 곳을 만들어야 오래 가.`,
       ["myeongsik"],
       3,
       [st.verdict === "신강" ? "힘이 센" : "힘이 약한"],
@@ -357,7 +357,7 @@ export function buildFacets(
         mate ? `palace:${pal}+${mate}` : `palace:${pal}`,
         "palace",
         mate ? [pal, mate] : [pal],
-        `${label}에는 겉으로 ${stemTxt}, 속으로 ${withJosa(TEN_GOD_EASY[br.tenGod as TenGod], "을")} 중심에 두고 ${hid.slice(0, -1).length ? `${hid.slice(0, -1).join("·")}도 품고 ` : ""}있어.`,
+        `${label}에는 ${!stem.isDayMaster && stem.tenGod === br.tenGod ? `겉과 속 모두 ${withJosa(TEN_GOD_EASY[br.tenGod as TenGod], "을")}` : `겉으로 ${stemTxt}, 속으로 ${withJosa(TEN_GOD_EASY[br.tenGod as TenGod], "을")}`} 중심에 두고 ${[...new Set(hid.slice(0, -1))].length ? `${[...new Set(hid.slice(0, -1))].join("·")}도 품고 ` : ""}있어.`,
         ["myeongsik"],
         pal === "day" || pal === "month" || mate ? 2 : 1,
         [PALACE_SHORT[pal]],
@@ -434,7 +434,7 @@ export function buildFacets(
         `social:${pals.join("+")}`,
         "palace",
         pals,
-        `${label}에 ${gs.map((g) => GROUP_SHORT[g]).join("과 ")}이 있어서, ${gs.slice(0, 2).map((g) => GROUP_PEOPLE[g]).join(", 그리고 ")}.`,
+        `${label}에 ${gs.map((g) => GROUP_SHORT[g]).join("과 ")}이 있어서 ${GROUP_PEOPLE[gs[0]]}.${gs[1] ? ` 또한 ${GROUP_PEOPLE[gs[1]]}.` : ""}`,
         ["people"],
         2,
         gs.map((g) => GROUP_SHORT[g]),
@@ -499,7 +499,9 @@ export function buildFacets(
   const mixed = sGod.every((g) => nGod(positions, g) > 0);
   let spouseText: string;
   if (sv.length) {
-    spouseText = `인연을 보여 주는 ${spouseName}이 ${placesText(sv)}에 있어. ${MEET[sv[0]]}.${mixed ? " 반듯한 쪽과 거센 쪽이 섞여 있어서 마음이 한쪽으로 쉽게 정해지지 않아." : ""}`;
+    // 일터(월지)에 있으면 일터·사회·소개로 닿는 인연을 먼저, 년지에만 있으면 어릴 때부터 알던 환경을 말한다
+    const lead = (["month", "day", "hour", "year"] as Palace[]).find((x) => sv.includes(x)) ?? sv[0];
+    spouseText = `인연을 보여 주는 ${spouseName}이 ${placesText(sv)}에 있어. ${MEET[lead]}.${mixed ? " 반듯한 쪽과 거센 쪽이 섞여 있어서 마음이 한쪽으로 쉽게 정해지지 않아." : ""}`;
   } else if (sh.length) {
     spouseText = `인연을 보여 주는 ${spouseName}이 겉에는 없고 ${placesText(sh)} 속에만 숨어 있어. 처음엔 눈에 안 띄다가 가까워진 뒤에야 마음이 정해지는 편이야.`;
   } else {
@@ -522,19 +524,20 @@ export function buildFacets(
     ),
   );
   const parentGroups = [...new Set(positions.filter((p) => (p.palace === "year" || p.palace === "month") && !p.isDayMaster && p.group).map((p) => p.group as Group))];
-  const PARENT: Record<Group, string> = {
-    비겁: "형제·친구처럼 가까운 집안 분위기",
-    식상: "말과 표현이 자유로운 집안 분위기",
-    재성: "현실과 돈 이야기가 일찍부터 오가던 집안 분위기",
-    관성: "규칙과 책임을 일찍 배운 집안 분위기",
-    인성: "챙겨 주고 배움을 중시하는 집안 분위기",
+  const PARENT: Record<Group, [string, string]> = {
+    비겁: ["형제·친구처럼 가깝고", "형제·친구처럼 가까운"],
+    식상: ["말과 표현이 자유롭고", "말과 표현이 자유로운"],
+    재성: ["현실과 돈 이야기가 일찍부터 오가고", "현실과 돈 이야기가 일찍부터 오가는"],
+    관성: ["규칙과 책임을 일찍 배우고", "규칙과 책임을 일찍 배우는"],
+    인성: ["챙겨 주고 배움을 중시하고", "챙겨 주고 배움을 중시하는"],
   };
+  const parentText = parentGroups.map((g, i) => (i === parentGroups.length - 1 ? PARENT[g][1] : PARENT[g][0])).join(" ");
   out.push(
     ev(
       "kin:parents",
       "kin",
       ["year", "month"],
-      `어린 시절·일터 자리에 ${parentGroups.map((g) => GROUP_SHORT[g]).join("·")}이 있어서, ${parentGroups.map((g) => PARENT[g]).join(" / ")}에서 자란 흔적이 있어.`,
+      `어린 시절·일터 자리에 ${parentGroups.map((g) => GROUP_SHORT[g]).join("·")}이 있어서, ${parentText} 집안 분위기에서 자란 흔적이 있어.`,
       ["marriage"],
       2,
       parentGroups.map((g) => GROUP_SHORT[g]),
@@ -598,20 +601,29 @@ export function buildFacets(
   for (const e of lack.filter((x) => !weakest.includes(x))) {
     out.push(ev(`element:lack:${e}`, "element", [], `${EL_EASY[e]} 기운이 겉에는 없어서, ${ELEMENT_BODY[e]}에서 쉽게 균형이 깨져.`, ["health"], 2, [EL_EASY[e]]));
   }
-  const bodyClash = rels.filter((r) => ["육충", "형(일부)", "삼형", "상형", "자형"].includes(r.kind));
-  out.push(
-    ev(
-      "health:clash-state",
-      "relation",
-      [...new Set(bodyClash.flatMap((r) => r.items.map((i) => i.src as Palace)))],
-      bodyClash.length
-        ? "사주 안에서 서로 부딪히거나 엉킨 자리가 있어서, 그 자리가 걸린 일이 쌓이면 몸이 먼저 신호를 보내기 쉬워."
-        : "사주 안에서 서로 부딪히는 자리가 없어서, 몸의 바탕은 크게 흔들리지 않는 편이야.",
-      ["health"],
-      bodyClash.length ? 2 : 1,
-      ["신호", "바탕"],
-    ),
-  );
+  // 원국에서 서로 부딪히거나 엉킨 자리: 있을 때만, 어느 자리가 걸렸는지 구체적으로
+  const bodyClash = rels.filter((r) => ["육충", "형(일부)", "삼형", "상형", "자형"].includes(r.kind) && r.bodyUse);
+  const seen = new Set<string>();
+  for (const r of bodyClash) {
+    const ps = [...new Set(r.items.map((i) => i.src as Palace))];
+    const key = `${r.kind}:${ps.join("+")}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const names = ps.map((x) => PALACE_SHORT[x]);
+    const verb = r.kind === "육충" ? "서로 부딪혀" : "서로 맞물려 삐걱거려";
+    const subject = names.length === 1 ? `${names[0]} 안에서` : `${withJosa(names[0], "과")} ${names[1]}${names.length > 2 ? "까지" : ""}`;
+    out.push(
+      ev(
+        `health:clash:${key}`,
+        "relation",
+        ps,
+        `${subject} ${verb} 있어서, 이 자리가 걸린 일이 쌓이면 몸이 먼저 신호를 보내기 쉬워.`,
+        ["health"],
+        r.far ? 1 : 2,
+        ["신호"],
+      ),
+    );
+  }
   out.push(
     ev(
       "health:stress",

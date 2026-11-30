@@ -57,6 +57,7 @@ export function makeContext(input: AnalysisInput, positions: Position[], strengt
 export const relCtxOf = (ctx: LuckContext, daeunName?: string): RelCtx => ({
   dayStem: ctx.dayStem,
   tier: ctx.strength.yongshin.tier,
+  neutral: ctx.strength.borderline || ctx.strength.jonggyeokCandidate,
   daeunName,
 });
 
@@ -190,17 +191,21 @@ export function effectOf(
   const raw = scoreRaw(src, stemGod, branchGod, stemTier, branchTier, relations);
   const volatility = volatilityOf(src, relations);
 
-  // 이유: 가장 센 것 2개만
-  const cands: { power: number; text: string }[] = [];
+  // 이유 선택. 우선순위: ① 일간·일지가 걸린 관계 ② 용신이 합·충으로 묶이거나 깨짐 ③ 삼합·방합 완성 ④ 나머지 관계 ⑤ 겉/속 오행 줄.
+  // 관계가 하나라도 있으면 오행 줄보다 관계 줄을 먼저 고른다. 세운은 최대 4개, 월운·대운은 2개.
+  const maxReasons = src === "seun" ? 4 : 2;
+  const cands: { cls: number; power: number; text: string }[] = [];
   const tierPower = Math.max(W.stemTier * Math.abs(stemTier), W.branchTier * Math.abs(branchTier));
-  if (tierPower >= 0.8) cands.push({ power: tierPower, text: tierSentence(stemGod, branchGod, stemEl(stem), branchEl(branch), stemTier, branchTier) });
+  if (tierPower >= 0.8) cands.push({ cls: 5, power: tierPower, text: tierSentence(stemGod, branchGod, stemEl(stem), branchEl(branch), stemTier, branchTier) });
   for (const r of relations) {
-    const p = relationPower(r, src);
-    cands.push({ power: r.judge?.verdict === "이로움" && r.kind === "육충" ? Math.max(p, 0.5) : p, text: relationPlain(r, rc) });
+    const core = r.items.some((i) => i.slot === "dayStem" || i.slot === "dayBranch");
+    const breaksYong = ["천간합", "육합", "육충", "천간충"].includes(r.kind) && r.items.some((i) => tier[i.type === "stem" ? stemEl(i.char) : branchEl(i.char)] === 2);
+    const cls = core ? 1 : breaksYong ? 2 : r.kind === "삼합" || r.kind === "방합" ? 3 : 4;
+    cands.push({ cls, power: relationPower(r, src), text: relationPlain(r, rc) });
   }
   const reasons = cands
-    .sort((a, b) => b.power - a.power)
-    .slice(0, 2)
+    .sort((a, b) => a.cls - b.cls || b.power - a.power)
+    .slice(0, maxReasons)
     .map((c) => c.text);
   return {
     id,
@@ -419,6 +424,6 @@ export function daeunSentences(ctx: LuckContext, e: LuckEffect, current: boolean
   const rc = relCtxOf(ctx, current ? "지금 지나는 대운" : "그 대운");
   const out = [tierSentence(e.stemGod, e.branchGod, stemEl(e.stem), branchEl(e.branch), e.stemTier, e.branchTier)];
   const top = [...e.relations].sort((a, b) => relationPower(b, "daeun") - relationPower(a, "daeun"))[0];
-  if (top) out.push(relationPlain(top, rc).split(/(?<=[.!?])\s+/)[0]);
+  if (top) out.push(relationPlain(top, rc));
   return out;
 }

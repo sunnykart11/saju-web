@@ -20,7 +20,7 @@ export type GaewoonFacts = {
 export type TenGodCategory = "비겁" | "식상" | "재성" | "관성" | "인성";
 
 export type UsefulElementReason = {
-  stage: "조후" | "억부";
+  stage: "조후" | "억부" | "종강";
   element: ElementKo;
   /** 억부 득세 기준. 조후만으로 골라도 참고용으로 같이 계산 */
   strength: "신강" | "신약";
@@ -55,7 +55,7 @@ function elementSubjectParticle(el: ElementKo): "이" | "가" {
  * 점수, 동점, 득령, 설기, 신강·신약 같은 판정 용어와 숫자를 쓰지 않는다.
  */
 export function formatUsefulElementCustomerReason(args: {
-  stage: "조후" | "억부";
+  stage: "조후" | "억부" | "종강";
   element: ElementKo;
   strength: "신강" | "신약";
   monthBranch: string;
@@ -76,6 +76,9 @@ export function formatUsefulElementCustomerReason(args: {
       }
       return `겨울(${args.monthBranch}월)에 태어나 물 기운이 강해, 차가움을 녹여 줄 ${hanja}${p} 필요해`;
     }
+  }
+  if (args.stage === "종강") {
+    return `타고난 기운이 한쪽으로 크게 쏠려 있어 그 흐름을 따라 줄 ${hanja}${p} 필요해`;
   }
   if (args.strength === "신강") {
     return `타고난 힘이 강한 편이라 그 힘을 덜어 줄 ${hanja}${p} 필요해`;

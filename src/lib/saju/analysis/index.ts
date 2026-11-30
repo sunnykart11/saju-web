@@ -56,7 +56,7 @@ function luckEvidence(e: LuckEffect, extra: { key: string; chapters: ChapterId[]
     plain: parts.join(" ").trim(),
     chapters: extra.chapters,
     strength: extra.strength,
-    keywords: [extra.head.split(" ")[0]],
+    keywords: [extra.head.split(" ")[0].replace(/(은|는)$/, "").replace(/무렵$/, "")],
     chars: [e.stem, e.branch],
   };
 }
@@ -106,15 +106,21 @@ export function analyzeChart(input0: AnalysisInput): ChartAnalysis {
 
   // 운 근거 항목
   const luckEv: Evidence[] = [];
+  const cur = input.currentDaewoonIndex ?? -1;
   daeun.forEach((d) => {
     const age = input.daewoon?.[d.index].startAge;
+    // 지금·다음 대운은 2~3문장, 지난 대운과 58세 이후 대운은 1문장, 그 사이는 2문장
+    const all2 = daeunSentences(ctx, d, d.index === cur);
+    const long = d.index === cur || d.index === cur + 1;
+    const short = d.index < cur || (age != null && age >= 58);
+    const sentences = long ? all2 : short ? all2.slice(0, 1) : all2.map((t, i) => (i === 1 ? t.split(/(?<=[.!?])\s+/)[0] : t));
     luckEv.push(
       luckEvidence(d, {
         key: `daeun:${d.index}`,
         chapters: ["daewoon"],
         head: `${age != null ? `${age}세 무렵` : `${d.startYear}년`}부터 10년 대운은`,
-        strength: d.index === (input.currentDaewoonIndex ?? -1) ? 3 : 2,
-        sentences: daeunSentences(ctx, d, d.index === (input.currentDaewoonIndex ?? -1)),
+        strength: d.index === cur ? 3 : 2,
+        sentences,
       }),
     );
   });

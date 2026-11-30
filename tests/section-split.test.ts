@@ -105,14 +105,11 @@ describe("section-split · 13목차 분할", () => {
       assert.equal(findDisplayLeaks(text).length, 0, `leaks in ${id}: ${findDisplayLeaks(text)}`);
     }
     // 같은 고유 문단이 두 장에 중복되지 않음 (multi)
-    assert.ok(sections.intro.includes("[intro]"));
     assert.equal("letter" in sections, false);
-    assert.ok(sections.people.includes("[people]"));
-    assert.ok(sections.gaewoon.includes("[gaewoon]"));
-    assert.equal(sections.people.includes("[gaewoon]"), false);
-    assert.ok(sections.answer.includes("[answer]"));
-    assert.ok(sections.futureLetters.includes("[futureLetters]"));
-    assert.equal(sections.answer.includes("[futureLetters]"), false);
+    assert.notEqual(sections.people, sections.gaewoon);
+    assert.notEqual(sections.answer, sections.futureLetters);
+    assert.ok(sections.people.includes("인간관계") && !sections.people.includes("## 개운법"));
+    assert.ok(sections.gaewoon.includes("개운법"));
 
     const missing = findMissingDisplaySections(stored, sections);
     assert.deepEqual(missing, [], `completed but not displayed: ${missing.join(",")}`);
