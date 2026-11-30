@@ -22,3 +22,6 @@ docs/audit/*
 
 # Haiku 비교 결과는 리포트 본문을 담으므로 커밋하지 않는다
 docs/compare/*
+
+# 해석 엔진 결과 문서는 사주 8글자를 담으므로 커밋하지 않는다
+docs/analysis/
