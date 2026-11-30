@@ -19,15 +19,11 @@ import {
   type Palace,
   type TenGod,
 } from "./tables";
-import { elementCounts } from "./core";
+import { elementCounts, elementWeights } from "./core";
+import { withCopula, withJosa } from "./josa";
 import type { AnalysisInput } from "./types";
 
 /* ---------------------------------------------------------------- 도우미 */
-
-const josa = (w: string, a: string, b: string): string => {
-  const c = w.charCodeAt(w.length - 1);
-  return w + (c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 !== 0 ? a : b);
-};
 
 /** 겉(천간·지지 본기)에 있는 자리들 */
 function visiblePalaces(positions: Position[], g: Group): Palace[] {
@@ -326,21 +322,44 @@ export function buildFacets(
     ),
   );
 
-  // 궁위 네 자리
+  // 같은 기둥이 이웃해 두 번 나오면 궁위·사회 문장을 하나로 합치고 독립 근거를 만든다
+  const same = (a: Palace, b: Palace) => {
+    const pa = input.pillars[a];
+    const pb = input.pillars[b];
+    return !!pa && !!pb && pa.stem === pb.stem && pa.branch === pb.branch;
+  };
+  const mergedPairs: [Palace, Palace][] = ([["year", "month"], ["month", "day"], ["day", "hour"]] as [Palace, Palace][]).filter(([a, b]) => same(a, b));
+  const mergedAway = new Set<Palace>(mergedPairs.map(([, b]) => b));
+  const SAME_TEXT: Record<string, string> = {
+    "year+month": "어린 시절 자리와 일터 자리에 똑같은 기둥이 두 번 앉아 있어서, 어릴 때 몸에 밴 성향이 사회생활까지 그대로 이어져. 환경이 바뀌어도 일하는 방식과 사람을 대하는 태도가 크게 달라지지 않아.",
+    "month+day": "일터 자리와 속마음 자리에 똑같은 기둥이 앉아 있어서, 밖에서 보이는 모습과 속마음이 거의 같아. 일할 때와 혼자 있을 때의 차이가 적어.",
+    "day+hour": "속마음 자리와 말년 자리에 똑같은 기둥이 앉아 있어서, 지금의 속마음이 말년까지 그대로 이어지기 쉬워.",
+  };
+  for (const [a, b] of mergedPairs) {
+    const pa = input.pillars[a]!;
+    out.push(
+      ev(`samepillar:${a}+${b}`, "palace", [a, b], SAME_TEXT[`${a}+${b}`], ["myeongsik", "people"], 3, ["같은 기둥", "그대로 이어"], [pa.stem, pa.branch]),
+    );
+  }
+
+  // 궁위 네 자리(같은 기둥이면 합쳐서 하나)
   for (const pal of PALACES) {
+    if (mergedAway.has(pal)) continue;
     const stem = positions.find((p) => p.slot === `${pal}Stem`);
     const br = positions.find((p) => p.slot === `${pal}Branch`);
     if (!stem || !br) continue;
+    const mate = mergedPairs.find(([a]) => a === pal)?.[1];
     const stemTxt = stem.isDayMaster ? "나 자신" : TEN_GOD_EASY[stem.tenGod as TenGod];
     const hid = br.hidden.map((h) => TEN_GOD_EASY[h.tenGod]);
+    const label = mate ? `${withJosa(PALACE_PLAIN[pal], "과")} ${PALACE_PLAIN[mate]}` : PALACE_PLAIN[pal];
     out.push(
       ev(
-        `palace:${pal}`,
+        mate ? `palace:${pal}+${mate}` : `palace:${pal}`,
         "palace",
-        [pal],
-        `${PALACE_PLAIN[pal]}에는 겉으로 ${stemTxt}, 속으로 ${josa(TEN_GOD_EASY[br.tenGod as TenGod], "을", "를")} 중심에 두고 ${hid.slice(0, -1).length ? `${hid.slice(0, -1).join("·")}도 품고 ` : ""}있어.`,
+        mate ? [pal, mate] : [pal],
+        `${label}에는 겉으로 ${stemTxt}, 속으로 ${withJosa(TEN_GOD_EASY[br.tenGod as TenGod], "을")} 중심에 두고 ${hid.slice(0, -1).length ? `${hid.slice(0, -1).join("·")}도 품고 ` : ""}있어.`,
         ["myeongsik"],
-        pal === "day" || pal === "month" ? 2 : 1,
+        pal === "day" || pal === "month" || mate ? 2 : 1,
         [PALACE_SHORT[pal]],
         [stem.char, br.char],
       ),
@@ -356,8 +375,8 @@ export function buildFacets(
     const where = vis.length ? placesText(vis) : "";
     const body =
       lvl === "없음"
-        ? `${josa(GROUP_EASY[g], "이", "가")} 사주 어디에도 없어.`
-        : `${josa(GROUP_EASY[g], "은", "는")} ${where ? `${where}에 있고` : "지장간 속에만 숨어 있고"}, 전체 중 ${lvl === "많음" ? "많은" : lvl === "보통" ? "보통" : "약한"} 편이야.`;
+        ? `${withJosa(GROUP_EASY[g], "이")} 사주 어디에도 없어.`
+        : `${withJosa(GROUP_EASY[g], "은")} ${where ? `${where}에 있고` : "지장간 속에만 숨어 있고"}, 전체 중 ${lvl === "많음" ? "많은" : lvl === "보통" ? "보통" : "약한"} 편이야.`;
     out.push(ev(`group:${g}`, "position", vis, body, [owner], lvl === "많음" ? 3 : lvl === "보통" ? 2 : 1, [GROUP_SHORT[g]]));
   }
 
@@ -404,16 +423,18 @@ export function buildFacets(
     ),
   );
 
-  // 인간관계: 년주·월주 사회
-  for (const pal of ["year", "month"] as const) {
-    const gs = [...new Set(positions.filter((p) => p.palace === pal && !p.isDayMaster && p.group).map((p) => p.group as Group))];
+  // 인간관계: 년주·월주 사회(년주=월주 같은 기둥이면 하나로)
+  const socialPals: Palace[][] = same("year", "month") ? [["year", "month"]] : [["year"], ["month"]];
+  for (const pals of socialPals) {
+    const gs = [...new Set(positions.filter((p) => pals.includes(p.palace) && !p.isDayMaster && p.group).map((p) => p.group as Group))];
     if (!gs.length) continue;
+    const label = pals.length > 1 ? `${withJosa(PALACE_SHORT.year, "과")} ${PALACE_SHORT.month}` : PALACE_SHORT[pals[0]];
     out.push(
       ev(
-        `social:${pal}`,
+        `social:${pals.join("+")}`,
         "palace",
-        [pal],
-        `${PALACE_SHORT[pal]}에 ${gs.map((g) => GROUP_SHORT[g]).join("과 ")}이 있어서, ${gs.slice(0, 2).map((g) => GROUP_PEOPLE[g]).join(", 그리고 ")}.`,
+        pals,
+        `${label}에 ${gs.map((g) => GROUP_SHORT[g]).join("과 ")}이 있어서, ${gs.slice(0, 2).map((g) => GROUP_PEOPLE[g]).join(", 그리고 ")}.`,
         ["people"],
         2,
         gs.map((g) => GROUP_SHORT[g]),
@@ -429,7 +450,7 @@ export function buildFacets(
       "love:day-branch",
       "position",
       ["day"],
-      `속마음 자리에는 ${josa(TEN_GOD_EASY[dayBr.tenGod as TenGod], "이", "가")} 중심에 앉아 있어. 가까운 사람 앞에서 드러나는 내 모습이 여기서 나와.`,
+      `속마음 자리에는 ${withJosa(TEN_GOD_EASY[dayBr.tenGod as TenGod], "이")} 중심에 앉아 있어. 가까운 사람 앞에서 드러나는 내 모습이 여기서 나와.`,
       ["love"],
       2,
       [TEN_GOD_EASY[dayBr.tenGod as TenGod]],
@@ -448,8 +469,24 @@ export function buildFacets(
       dayBr.hidden.map((h) => h.stem),
     ),
   );
-  const dayHap = rels.some((r) => (r.kind === "육합" || r.kind === "삼합" || r.kind === "반합") && r.items.some((i) => i.slot === "dayBranch"));
-  if (!dayHap) {
+  const dayHap = rels.find((r) => (r.kind === "육합" || r.kind === "삼합" || r.kind === "반합") && r.items.some((i) => i.slot === "dayBranch"));
+  if (dayHap) {
+    const mate = dayHap.items.find((i) => i.slot !== "dayBranch")!;
+    const g = positions.find((p) => p.slot === mate.slot)?.group ?? null;
+    const where = mate.src === "year" || mate.src === "month" || mate.src === "day" || mate.src === "hour" ? PALACE_SHORT[mate.src] : "다른 자리";
+    out.push(
+      ev(
+        "love:hap-partner",
+        "relation",
+        ["day", ...(mate.src === "year" || mate.src === "month" || mate.src === "hour" ? [mate.src as Palace] : [])],
+        `속마음 자리가 ${where}의 '${g ? TEN_GOD_EASY[(positions.find((p) => p.slot === mate.slot)!.tenGod) as TenGod] : "나 자신"}'과 서로 끌려 묶여 있어서, ${g ? ATTRACT[g] : "나와 닮은 사람"} 쪽에 마음이 쉽게 열려.`,
+        ["love"],
+        2,
+        ["끌려", "마음이 쉽게"],
+        dayHap.chars,
+      ),
+    );
+  } else {
     out.push(ev("love:no-hap", "relation", ["day"], "속마음 자리와 끌어당기는 글자가 원국 안에 없어서, 인연은 밖에서 들어오는 시기(운)에 움직여.", ["love"], 1, ["밖에서", "시기"]));
   }
 
@@ -513,7 +550,7 @@ export function buildFacets(
         "kin:children",
         "kin",
         ["hour"],
-        `자녀·말년 자리에 ${hourStem.tenGod === hourBr.tenGod ? `${josa(TEN_GOD_EASY[hourStem.tenGod as TenGod], "이", "가")} 겉과 속에 모두` : `${josa(TEN_GOD_EASY[hourStem.tenGod as TenGod], "과", "와")} ${josa(TEN_GOD_EASY[hourBr.tenGod as TenGod], "이", "가")}`} 앉아 있어. ${has ? `자녀 인연을 보여 주는 ${gender === "F" ? "재주" : "책임"} 기운이 바로 이 자리에 있어서 자녀와 말년에 마음을 많이 쓰는 편이야.` : "자녀를 보여 주는 기운은 이 자리 밖에 있어서, 자녀와의 인연은 운이 들어올 때 선명해져."}`,
+        `자녀·말년 자리에 ${hourStem.tenGod === hourBr.tenGod ? `${withJosa(TEN_GOD_EASY[hourStem.tenGod as TenGod], "이")} 겉과 속에 모두` : `${withJosa(TEN_GOD_EASY[hourStem.tenGod as TenGod], "과")} ${withJosa(TEN_GOD_EASY[hourBr.tenGod as TenGod], "이")}`} 앉아 있어. ${has ? `자녀 인연을 보여 주는 ${gender === "F" ? "재주" : "책임"} 기운이 바로 이 자리에 있어서 자녀와 말년에 마음을 많이 쓰는 편이야.` : "자녀를 보여 주는 기운은 이 자리 밖에 있어서, 자녀와의 인연은 운이 들어올 때 선명해져."}`,
         ["marriage"],
         1,
         ["말년"],
@@ -522,27 +559,44 @@ export function buildFacets(
     );
   }
 
-  // 건강: 오행
+  // 건강: 오행 — 겉 글자 개수(동률 처리)와 지장간 가중 기준 가장 약한 기운
   const ec = elementCounts(input);
+  const ew = elementWeights(positions);
   const excess = EL_ORDER.filter((e) => ec[e] >= 3);
   const lack = EL_ORDER.filter((e) => ec[e] === 0);
-  const maxEl = [...EL_ORDER].sort((a, b) => ec[b] - ec[a])[0];
+  const maxCount = Math.max(...EL_ORDER.map((e) => ec[e]));
+  const tops = EL_ORDER.filter((e) => ec[e] === maxCount);
+  const minW = Math.min(...EL_ORDER.map((e) => ew[e]));
+  const weakest = EL_ORDER.filter((e) => ew[e] - minW < 0.05);
   out.push(
     ev(
       "element:overview",
       "element",
       [],
-      `${EL_EASY[maxEl]} 기운이 가장 많고(${ec[maxEl]}글자), ${lack.length ? `${lack.map((e) => EL_EASY[e]).join("·")} 기운은 하나도 없어` : "빠진 기운은 없어"}.`,
+      `겉으로 드러난 글자는 ${tops.map((e) => EL_EASY[e]).join("·")} 기운이 ${tops.length > 1 ? `${maxCount}글자씩으로` : `${maxCount}글자로`} 가장 많아. ${lack.length ? `${lack.map((e) => EL_EASY[e]).join("·")} 기운은 겉에 하나도 없어.` : "겉에 빠진 기운은 없어."}`,
       ["health"],
       2,
-      [EL_EASY[maxEl]],
+      tops.map((e) => EL_EASY[e]),
     ),
   );
+  for (const e of weakest) {
+    out.push(
+      ev(
+        `element:weakest:${e}`,
+        "element",
+        [],
+        `속(지장간)까지 힘을 따져 보면 ${EL_EASY[e]} 기운이 가장 약해. ${ELEMENT_BODY[e]}에서 컨디션이 가장 먼저 흔들리기 쉬워.`,
+        ["health"],
+        3,
+        [EL_EASY[e]],
+      ),
+    );
+  }
   for (const e of excess) {
     out.push(ev(`element:excess:${e}`, "element", [], `${EL_EASY[e]} 기운이 넘쳐서, ${ELEMENT_BODY[e]}이 컨디션 습관으로 나타나기 쉬워.`, ["health"], 2, [EL_EASY[e]]));
   }
-  for (const e of lack) {
-    out.push(ev(`element:lack:${e}`, "element", [], `${EL_EASY[e]} 기운이 부족해서, ${ELEMENT_BODY[e]}에서 쉽게 균형이 깨져.`, ["health"], 2, [EL_EASY[e]]));
+  for (const e of lack.filter((x) => !weakest.includes(x))) {
+    out.push(ev(`element:lack:${e}`, "element", [], `${EL_EASY[e]} 기운이 겉에는 없어서, ${ELEMENT_BODY[e]}에서 쉽게 균형이 깨져.`, ["health"], 2, [EL_EASY[e]]));
   }
   const bodyClash = rels.filter((r) => ["육충", "형(일부)", "삼형", "상형", "자형"].includes(r.kind));
   out.push(
@@ -572,7 +626,7 @@ export function buildFacets(
 
   // 개운: 용신·희신·기신
   const y = st.yongshin;
-  out.push(ev("yongshin", "strength", [], `나에게 가장 필요한 기운은 ${EL_EASY[y.element]}이야(${y.stage === "조후" ? "계절 온도를 맞추는 쪽" : "내 힘의 균형을 맞추는 쪽"}).`, ["gaewoon"], 3, [EL_EASY[y.element]]));
+  out.push(ev("yongshin", "strength", [], `나에게 가장 필요한 기운은 ${withCopula(EL_EASY[y.element])}(${y.stage === "조후" ? "계절 온도를 맞추는 쪽" : "내 힘의 균형을 맞추는 쪽"}).`, ["gaewoon"], 3, [EL_EASY[y.element]]));
   out.push(ev("heesin", "strength", [], y.hee.length ? `${y.hee.map((e) => EL_EASY[e]).join("·")} 기운은 필요한 기운을 거들어 줘.` : "필요한 기운을 직접 거드는 기운은 뚜렷하지 않아.", ["gaewoon"], 2, y.hee.map((e) => EL_EASY[e])));
   out.push(ev("gisin", "strength", [], y.gi.length ? `${y.gi.map((e) => EL_EASY[e]).join("·")} 기운은 균형을 깨기 쉬워서 많이 접하면 지쳐.` : "균형을 깨는 기운은 뚜렷하지 않아.", ["gaewoon"], 2, y.gi.map((e) => EL_EASY[e])));
   return out;

@@ -120,6 +120,22 @@ function branchHelpShare(p: Position): number {
   return p.hidden.reduce((s, h, i) => s + (isHelp(h.group) ? shares[i].share : 0), 0);
 }
 
+/** 오행별 가중 합(일간 포함). 천간은 자리당 1, 지지는 자리 힘을 지장간 몫으로 나눠 그 지장간 오행에 더한다 */
+export function elementWeights(positions: Position[]): Record<El, number> {
+  const w: Record<El, number> = { 목: 0, 화: 0, 토: 0, 금: 0, 수: 0 };
+  for (const p of positions) {
+    if (p.type === "stem") {
+      w[p.element] += 1;
+      continue;
+    }
+    const shares = hiddenShares(p.char);
+    p.hidden.forEach((h, i) => {
+      w[stemEl(h.stem)] += BRANCH_POWER[p.palace] * shares[i].share;
+    });
+  }
+  return w;
+}
+
 export function elementCounts(input: AnalysisInput): Record<El, number> {
   const c: Record<El, number> = { 목: 0, 화: 0, 토: 0, 금: 0, 수: 0 };
   for (const p of pillarList(input)) {

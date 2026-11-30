@@ -1,12 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { computeChart, type ComputeInput } from "../src/lib/saju/compute.ts";
-import {
-  buildGaewoon,
-  GAEWOON_BY_ELEMENT,
-  pickUsefulElement,
-  type UsefulElementInput,
-} from "../src/lib/saju/gaewoon.ts";
+import { buildGaewoon, GAEWOON_BY_ELEMENT } from "../src/lib/saju/gaewoon.ts";
+import { pickUsefulElement } from "../src/lib/saju/analysis/useful.ts";
+import type { AnalysisInput } from "../src/lib/saju/analysis/types.ts";
+
+/** 옛 테스트 입력([년,월,일,시] 배열)을 새 엔진 입력으로 */
+type UsefulElementInput = { pillars: { stem: string; branch: string }[] };
+function toInput(i: UsefulElementInput): AnalysisInput {
+  const [year, month, day, hour] = i.pillars;
+  return { gender: "F", pillars: { year, month, day, hour: hour ?? null }, reviewYear: 2026, mainYear: 2027 };
+}
+function pick(i: UsefulElementInput) {
+  return pickUsefulElement(toInput(i));
+}
 
 const asOf = "2026-11-18T03:00:00.000Z";
 
@@ -78,17 +85,14 @@ describe("pickUsefulElement · 조후 → 억부", () => {
 
   it("월지 子, 화 0개 → 화 (1단계 조후)", () => {
     const input: UsefulElementInput = {
-      dayStem: "甲",
-      monthBranch: "子",
-      elementCount: { wood: 2, fire: 0, earth: 2, metal: 2, water: 2 },
       pillars: [
         { stem: "甲", branch: "子" },
-        { stem: "丙", branch: "子" },
+        { stem: "甲", branch: "子" },
         { stem: "甲", branch: "寅" },
         { stem: "乙", branch: "亥" },
       ],
     };
-    const r = pickUsefulElement(input);
+    const r = pick(input);
     assert.equal(r.element, "화");
     assert.equal(r.reason.stage, "조후");
   });
@@ -96,9 +100,6 @@ describe("pickUsefulElement · 조후 → 억부", () => {
   it("봄생·1단계 미해당 신강 → 2단계 억부(식상)", () => {
     // [년,월,일,시]. 월지 寅(봄). 일간 천간은 세지 않음. 비겁 많아 신강·인성≤비겁
     const input: UsefulElementInput = {
-      dayStem: "甲",
-      monthBranch: "寅",
-      elementCount: { wood: 4, fire: 1, earth: 1, metal: 1, water: 1 },
       pillars: [
         { stem: "乙", branch: "卯" }, // 비겁 + 비겁
         { stem: "甲", branch: "寅" }, // 비겁 + 비겁×2(월)
@@ -106,7 +107,7 @@ describe("pickUsefulElement · 조후 → 억부", () => {
         { stem: "壬", branch: "子" }, // 인성 + 인성
       ],
     };
-    const r = pickUsefulElement(input);
+    const r = pick(input);
     assert.equal(r.reason.stage, "억부");
     assert.equal(r.reason.strength, "신강");
     assert.ok(r.reason.strengthScore > 0);
@@ -118,17 +119,14 @@ describe("pickUsefulElement · 조후 → 억부", () => {
   it("가을생·1단계 미해당 신약 → 2단계 억부(인성)", () => {
     // [년,월,일,시]. 월지 酉(가을). 관성·설기 많게 → 신약
     const input: UsefulElementInput = {
-      dayStem: "甲",
-      monthBranch: "酉",
-      elementCount: { wood: 1, fire: 1, earth: 2, metal: 3, water: 1 },
       pillars: [
         { stem: "庚", branch: "申" }, // 관성 + 관성
-        { stem: "辛", branch: "酉" }, // 관성 + 관성×2(월)
-        { stem: "戊", branch: "辰" }, // (일간≠戊이지만 index2 stem skip) + 재성
+        { stem: "辛", branch: "酉" }, // 관성 + 관성(월지 가중)
+        { stem: "甲", branch: "辰" }, // 일간 + 재성
         { stem: "甲", branch: "寅" }, // 비겁 + 비겁
       ],
     };
-    const r = pickUsefulElement(input);
+    const r = pick(input);
     assert.equal(r.reason.stage, "억부");
     assert.equal(r.reason.strength, "신약");
     assert.ok(r.reason.strengthScore <= 0);
@@ -210,108 +208,18 @@ describe("pickUsefulElement · 조후 → 억부", () => {
     assert.equal(chart.usefulElement, "화");
   });
 
-  it("동점→득령: 辛巳·庚寅·丁卯·庚子 → 금", () => {
-    const chart = computeChart(
-      baseInput({ year: 2001, month: 3, day: 5, hour: 0, minute: 20 }),
-    );
-    assert.equal(
-      [chart.pillars.year, chart.pillars.month, chart.pillars.day, chart.pillars.hour!]
-        .map((p) => p.stem + p.branch)
-        .join("·"),
-      "辛巳·庚寅·丁卯·庚子",
-    );
-    assert.equal(chart.usefulElementReason.strengthScore, 0);
-    assert.equal(chart.usefulElementReason.strengthTieBreak, "득령");
-    assert.equal(chart.usefulElementReason.strength, "신강");
-    assert.match(chart.usefulElementReason.detail, /동점 → 득령 기준/);
-    assert.equal(chart.usefulElement, "금");
-  });
-
-  it("동점→득령: 辛巳·辛卯·丁卯·辛亥 → 금", () => {
-    const chart = computeChart(
-      baseInput({ year: 2001, month: 3, day: 5, hour: 23, minute: 10 }),
-    );
-    assert.equal(
-      [chart.pillars.year, chart.pillars.month, chart.pillars.day, chart.pillars.hour!]
-        .map((p) => p.stem + p.branch)
-        .join("·"),
-      "辛巳·辛卯·丁卯·辛亥",
-    );
-    assert.equal(chart.usefulElementReason.strengthScore, 0);
-    assert.equal(chart.usefulElementReason.strengthTieBreak, "득령");
-    assert.equal(chart.usefulElementReason.strength, "신강");
-    assert.equal(chart.usefulElement, "금");
-  });
-
-  it("동점→득령: 丙申·辛卯·丙辰·丙申 → 토", () => {
-    const chart = computeChart(
-      baseInput({
-        name: "테스트",
-        gender: "F",
-        year: 2016,
-        month: 4,
-        day: 4,
-        hour: 16,
-        minute: 0,
-      }),
-    );
-    assert.equal(
-      [chart.pillars.year, chart.pillars.month, chart.pillars.day, chart.pillars.hour!]
-        .map((p) => p.stem + p.branch)
-        .join("·"),
-      "丙申·辛卯·丙辰·丙申",
-    );
-    assert.equal(chart.usefulElementReason.strengthScore, 0);
-    assert.equal(chart.usefulElementReason.strengthTieBreak, "득령");
-    assert.equal(chart.usefulElementReason.strength, "신강");
-    assert.equal(chart.usefulElement, "토");
-  });
-
-  it("동점→득령이라도 월지 비득령이면 신약 유지: 乙亥·甲申·乙亥·辛巳 → 수", () => {
-    const chart = computeChart(
-      baseInput({ year: 1995, month: 8, day: 12, hour: 10, minute: 0 }),
-    );
-    assert.equal(
-      [chart.pillars.year, chart.pillars.month, chart.pillars.day, chart.pillars.hour!]
-        .map((p) => p.stem + p.branch)
-        .join("·"),
-      "乙亥·甲申·乙亥·辛巳",
-    );
-    assert.equal(chart.usefulElementReason.strengthScore, 0);
-    assert.equal(chart.usefulElementReason.strengthTieBreak, "득령");
-    assert.equal(chart.usefulElementReason.strength, "신약");
-    assert.equal(chart.usefulElement, "수");
-  });
-
-  it("동점→득령이라도 월지 비득령이면 신약 유지: 壬申·庚戌·癸未 → 금", () => {
-    const chart = computeChart(
-      baseInput({
-        year: 1992,
-        month: 11,
-        day: 3,
-        hour: null,
-        minute: null,
-      }),
-    );
-    assert.equal(
-      [chart.pillars.year, chart.pillars.month, chart.pillars.day]
-        .map((p) => p.stem + p.branch)
-        .join("·"),
-      "壬申·庚戌·癸未",
-    );
-    assert.equal(chart.pillars.hour, null);
-    assert.equal(chart.usefulElementReason.strengthScore, 0);
-    assert.equal(chart.usefulElementReason.strengthTieBreak, "득령");
-    assert.equal(chart.usefulElementReason.strength, "신약");
-    assert.equal(chart.usefulElement, "금");
+  it("중화(득령·득지·득세 2점)는 도움−소모의 부호로 신강/신약을 정한다", () => {
+    const strong = pick({ pillars: [{ stem: "丙", branch: "寅" }, { stem: "甲", branch: "戌" }, { stem: "丁", branch: "卯" }, { stem: "庚", branch: "子" }] });
+    assert.equal(strong.reason.neutralish, true);
+    assert.equal(strong.reason.strength, "신강");
+    const weak = pick({ pillars: [{ stem: "丙", branch: "寅" }, { stem: "甲", branch: "子" }, { stem: "丁", branch: "卯" }, { stem: "庚", branch: "子" }] });
+    assert.equal(weak.reason.neutralish, true);
+    assert.equal(weak.reason.strength, "신약");
   });
 
   it("같은 입력이면 항상 같은 결과", () => {
     const chart = computeChart(baseInput({ year: 1990, month: 5, day: 15 }));
-    const a = pickUsefulElement({
-      dayStem: chart.dayMaster.stem,
-      monthBranch: chart.pillars.month.branch,
-      elementCount: chart.elementCount,
+    const a = pick({
       pillars: [
         chart.pillars.year,
         chart.pillars.month,
@@ -319,10 +227,7 @@ describe("pickUsefulElement · 조후 → 억부", () => {
         chart.pillars.hour!,
       ].map((p) => ({ stem: p.stem, branch: p.branch })),
     });
-    const b = pickUsefulElement({
-      dayStem: chart.dayMaster.stem,
-      monthBranch: chart.pillars.month.branch,
-      elementCount: chart.elementCount,
+    const b = pick({
       pillars: [
         chart.pillars.year,
         chart.pillars.month,
@@ -357,13 +262,10 @@ describe("pickUsefulElement · 조후 → 억부", () => {
     assert.doesNotMatch(summer.usefulElementReason.customerSummary, forbidden);
 
     // 조후 겨울(子월, 화 0)
-    const winter = pickUsefulElement({
-      dayStem: "甲",
-      monthBranch: "子",
-      elementCount: { wood: 2, fire: 0, earth: 2, metal: 2, water: 2 },
+    const winter = pick({
       pillars: [
         { stem: "甲", branch: "子" },
-        { stem: "丙", branch: "子" },
+        { stem: "甲", branch: "子" },
         { stem: "甲", branch: "寅" },
         { stem: "乙", branch: "亥" },
       ],
@@ -382,12 +284,9 @@ describe("pickUsefulElement · 조후 → 억부", () => {
     );
     assert.doesNotMatch(strong.usefulElementReason.customerSummary, forbidden);
 
-    // 억부 신약
-    const weak = computeChart(baseInput({ year: 1995, month: 8, day: 12, hour: 10, minute: 0 }));
-    assert.equal(
-      weak.usefulElementReason.customerSummary,
-      "타고난 힘이 약한 편이라 받쳐 줄 水가 필요해",
-    );
-    assert.doesNotMatch(weak.usefulElementReason.customerSummary, forbidden);
+    // 억부 신약 (새 엔진 기준 합성 명식)
+    const weak = pick({ pillars: [{ stem: "庚", branch: "申" }, { stem: "辛", branch: "酉" }, { stem: "甲", branch: "辰" }, { stem: "甲", branch: "寅" }] });
+    assert.equal(weak.reason.customerSummary, "타고난 힘이 약한 편이라 받쳐 줄 水가 필요해");
+    assert.doesNotMatch(weak.reason.customerSummary, forbidden);
   });
 });

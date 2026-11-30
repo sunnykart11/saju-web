@@ -18,26 +18,9 @@ export function fortuneRawToStar(raw: number): 1 | 2 | 3 | 4 | 5 {
   return 1;
 }
 
-/**
- * 별 개수는 달 이름(태그)과 맞춘다: 좋은 달(기회·재물 등) 4개 이상, 다지기 3개, 쉬어 가는 달·조심할 달 2개 이하.
- * 맨 위 별점과 열두 달 제목이 같은 값(core.months.score)을 쓴다.
- */
-export function starForTag(tag: MonthScoreTag, raw: number): 1 | 2 | 3 | 4 | 5 {
-  switch (tag) {
-    case "기회":
-      return raw >= 14 ? 5 : 4;
-    case "재물":
-    case "귀인":
-    case "연애":
-      return 4;
-    case "다지기":
-      return 3;
-    case "휴식":
-      return 2;
-    default:
-      return raw >= 5 ? 2 : 1;
-  }
-}
+/** 별 개수 규칙은 analysis/month-tags.ts 한 곳에 있다 */
+import { starForTag } from "./analysis/month-tags";
+export { starForTag };
 
 export function fortuneRawToTag(raw: number): MonthScoreTag {
   if (raw >= 12) return "기회";

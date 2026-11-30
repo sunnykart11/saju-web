@@ -1,4 +1,5 @@
 import type { ChapterId, El, Group, HiddenRole, Palace, Source, TenGod } from "./tables";
+import type { MonthTagRow } from "./month-tags";
 
 export type PillarIn = { stem: string; branch: string };
 
@@ -28,6 +29,8 @@ export type Evidence = {
   /** 이 근거를 주재료로 쓰는 장 (최대 2개, 첫째가 담당) */
   chapters: ChapterId[];
   strength: 1 | 2 | 3;
+  /** 보조로만 쓰는 장(주재료 장 수 한도에 넣지 않는다) */
+  assist?: ChapterId[];
   /** 감사가 본문 반영 여부를 볼 때 쓰는 낱말 */
   keywords: string[];
   /** 글자(한자) — 근거 줄 전용, 본문에는 쓰지 않는다 */
@@ -110,6 +113,16 @@ export type RelKind =
 
 export type Item = { slot: string; src: Source; char: string; type: "stem" | "branch" };
 
+/** 관계가 나에게 이로운지: 용신 쪽 글자가 기신 쪽을 누르면 이로움, 반대면 해로움 */
+export type Judgement = {
+  verdict: "이로움" | "해로움" | "중립" | "복합";
+  /** 이로운 쪽·해로운 쪽 글자(slot) */
+  good: string[];
+  bad: string[];
+  /** 쉬운 말 풀이가 붙는 대표 형태(예: 상관패인) */
+  tag?: string;
+};
+
 export type Rel = {
   kind: RelKind;
   chars: string[];
@@ -119,6 +132,9 @@ export type Rel = {
   complete: boolean;
   /** false면 계산만 하고 본문에는 쓰지 않는다(파·해) */
   bodyUse: boolean;
+  /** 원국 안에서 떨어진 자리끼리(년-일, 월-시, 년-시)이면 true — 강도를 한 단계 낮춘다 */
+  far?: boolean;
+  judge?: Judgement;
 };
 
 export type SinsalName = "도화" | "역마" | "화개" | "천을귀인" | "문창귀인" | "양인" | "괴강";
@@ -148,9 +164,13 @@ export type LuckEffect = {
   /** 원국에서 영향받는 궁위 */
   palaces: Palace[];
   sinsal: { name: SinsalName; basis: SinsalHit["basis"]; target: string }[];
-  /** 월운 점수(3~15, 기존 별점·태그 규칙과 같은 눈금) */
+  /** 길흉 점수(3~15, 기존 별점·태그 규칙과 같은 눈금) */
   raw: number;
-  /** 쉬운 말 이유 */
+  /** 변동 강도(일지 충·삼형 완성·대운과의 충 등). 길흉과 별개 축 */
+  volatility: number;
+  /** 변동 강도가 높아 "움직임 큰 달"로 표시하는가(별점 최대 3) */
+  moving: boolean;
+  /** 쉬운 말 이유 — 가장 센 것 2개 */
   reasons: string[];
 };
 
@@ -164,6 +184,10 @@ export type PastYearScore = {
   signals: { code: string; points: number; note: string }[];
   labels: PastYearLabel[];
   good: boolean;
+  /** 그해의 나이(출생 연도를 알 때) */
+  age: number | null;
+  /** 가장 센 단일 신호 점수 — 동점일 때 먼저 */
+  maxSignal: number;
 };
 
 export type ChartAnalysis = {
@@ -183,6 +207,10 @@ export type ChartAnalysis = {
   pastYears: Evidence[];
   /** 장별 배정 근거 key */
   chapterPlan: Record<ChapterId, string[]>;
+  /** 보조로만 쓰는 근거 key */
+  assistPlan: Record<ChapterId, string[]>;
+  /** 월운 24개월(또는 입력된 달)의 상대 순위 달 이름·별점 */
+  monthTags: MonthTagRow[];
   /** key → 근거 */
   evidenceIndex: Record<string, Evidence>;
 };

@@ -1,23 +1,26 @@
 /**
  * 운의 작용(1-7), 월운 점수(1-8), 과거 연도 스캔(1-9).
- * 들어오는 천간·지지 하나마다 ① 십신 ② 원국 각 자리·현재 대운과의 합충형 ③ 용신/기신 여부 ④ 영향받는 궁위를 계산한다.
+ * 들어오는 천간·지지 하나마다 ① 십신 ② 원국 각 자리·현재 대운과의 합충형(희기 포함) ③ 용신/기신 여부 ④ 영향받는 궁위를 계산한다.
+ * 대운·세운·월운은 모두 같은 관계 판정(relationsFromIncoming)을 쓴다.
+ *   - 월운은 원국 + 그 해의 대운만 상대한다(세운은 상대하지 않는다: 세운↔월운은 같은 해 안의 흐름이라 별도 축으로 두지 않았다).
+ * 점수는 길흉(raw)과 변동 강도(volatility) 두 축이다.
  */
-import type {
-  AnalysisInput,
-  Evidence,
-  Item,
-  LuckEffect,
-  PastYearLabel,
-  PastYearScore,
-  Position,
-  Rel,
-  StrengthResult,
-} from "./types";
-import { baseItems, incomingItems, relationPlain, relationsFromIncoming } from "./relations";
+import type { AnalysisInput, Evidence, Item, LuckEffect, PastYearLabel, PastYearScore, Position, Rel, StrengthResult } from "./types";
+import {
+  annotateRels,
+  baseItems,
+  incomingItems,
+  relationPlain,
+  relationPower,
+  relationsFromIncoming,
+  type RelCtx,
+} from "./relations";
+import { withJosa } from "./josa";
 import { luckSinsalOf } from "./sinsal";
 import {
   EL_EASY,
   PALACE_SHORT,
+  TEN_GOD_EASY,
   branchEl,
   mainStemOf,
   stemEl,
@@ -51,6 +54,12 @@ export function makeContext(input: AnalysisInput, positions: Position[], strengt
   };
 }
 
+export const relCtxOf = (ctx: LuckContext, daeunName?: string): RelCtx => ({
+  dayStem: ctx.dayStem,
+  tier: ctx.strength.yongshin.tier,
+  daeunName,
+});
+
 /** 사길신(정관·정인·정재·식신)은 +, 사흉신(편관·상관·겁재·편인)은 − (자평 일반 분류) */
 const INTRINSIC: Record<TenGod, number> = {
   정관: 1, 정인: 1, 정재: 1, 식신: 1,
@@ -58,7 +67,7 @@ const INTRINSIC: Record<TenGod, number> = {
   편관: -1, 상관: -1, 겁재: -1, 편인: -1,
 };
 
-/** 월운 점수 가중치 — 명리 근거는 docs/PLAN-rewrite.md 4절 */
+/** 월운 점수 가중치 — 명리 근거는 docs/PLAN-rewrite.md 2-7 */
 export const W = {
   base: 9,
   stemTier: 1.2,
@@ -66,6 +75,8 @@ export const W = {
   stemIntrinsic: 0.4,
   branchIntrinsic: 0.2,
   chung: { day: 1.5, month: 1.2, year: 0.8, hour: 0.8, daeun: 1.0 },
+  /** 충의 희기 계수: 이로운 충은 감점 없음, 해로운 충은 전액, 중립·복합은 70% */
+  chungFactor: { 이로움: 0, 해로움: 1, 중립: 0.7, 복합: 0.7 },
   samhyeong: 1.5,
   hyeong: 0.7,
   jahyeong: 0.4,
@@ -74,47 +85,93 @@ export const W = {
   hapCap: 1.2,
 } as const;
 
-function chungWeight(r: Rel, incoming: "daeun" | "seun" | "wolun"): number {
-  // 들어오는 글자가 아닌 쪽(대상)의 자리
-  const hit = r.items.find((i) => i.src !== incoming);
-  if (!hit) return 0;
-  return hit.src === "daeun" ? W.chung.daeun : W.chung[hit.src as Palace];
+/** 변동 강도 가중치(길흉과 별개) */
+export const VOL = {
+  chung: { day: 3, month: 2, year: 1, hour: 1, daeun: 2 },
+  samhyeong: 3,
+  hyeong: 1,
+  jahyeong: 0.5,
+  /** 이 이상이면 "움직임 큰 달" */
+  moving: 3,
+} as const;
+
+type Src = "daeun" | "seun" | "wolun";
+
+function targetOf(r: Rel, incoming: Src): Item | undefined {
+  return r.items.find((i) => i.src !== incoming);
 }
 
-function scoreRaw(src: "daeun" | "seun" | "wolun", stemGod: TenGod, branchGod: TenGod, stemTier: number, branchTier: number, rels: Rel[]): number {
+function chungWeight(r: Rel, incoming: Src): number {
+  const hit = targetOf(r, incoming);
+  if (!hit) return 0;
+  const base = hit.src === "daeun" ? W.chung.daeun : W.chung[hit.src as Palace];
+  return base * W.chungFactor[r.judge?.verdict ?? "중립"];
+}
+
+function scoreRaw(src: Src, stemGod: TenGod, branchGod: TenGod, stemTier: number, branchTier: number, rels: Rel[]): number {
   let raw = W.base + W.stemTier * stemTier + W.branchTier * branchTier + W.stemIntrinsic * INTRINSIC[stemGod] + W.branchIntrinsic * INTRINSIC[branchGod];
+  // 같은 글자가 여러 자리를 치면 가장 큰 것만 온전히(일불충이), 나머지는 절반
   const chungs = rels.filter((r) => r.kind === "육충").map((r) => chungWeight(r, src)).sort((a, b) => b - a);
   chungs.forEach((w, i) => {
     raw -= i === 0 ? w : w / 2;
   });
   let hap = 0;
+  let stemChung = 0;
+  const hyeongCount = rels.filter((x) => x.kind === "형(일부)" || x.kind === "상형").length;
   for (const r of rels) {
     if (r.kind === "삼형") raw -= W.samhyeong;
-    else if (r.kind === "형(일부)" || r.kind === "상형") raw -= W.hyeong;
+    else if (r.kind === "형(일부)" || r.kind === "상형") raw -= W.hyeong / (hyeongCount > 1 ? 2 : 1);
     else if (r.kind === "자형") raw -= W.jahyeong;
-    else if (r.kind === "천간충") raw -= W.stemChung;
+    else if (r.kind === "천간충") stemChung = Math.max(stemChung, W.stemChung * W.chungFactor[r.judge?.verdict ?? "중립"]);
     else if (r.kind in W.hap) hap += W.hap[r.kind as keyof typeof W.hap];
   }
+  raw -= stemChung;
   raw += Math.min(hap, W.hapCap);
   return Math.max(3, Math.min(15, Math.round(raw)));
 }
 
-function tierPhrase(el: El, tier: number, where: "겉" | "속"): string | null {
-  const w = where === "겉" ? "겉으로" : "속으로";
-  if (tier >= 2) return `나에게 가장 필요한 ${EL_EASY[el]} 기운이 ${w} 들어와서 힘이 붙어`;
-  if (tier === 1) return `필요한 기운을 거드는 ${EL_EASY[el]} 기운이 ${w} 들어와서 도움이 돼`;
-  if (tier === -1) return `부담이 되는 ${EL_EASY[el]} 기운이 ${w} 들어와서 힘이 빠져`;
-  if (tier <= -2) return `균형을 깨기 쉬운 ${EL_EASY[el]} 기운이 ${w} 들어와서 부담이 커`;
-  return null;
+function volatilityOf(src: Src, rels: Rel[]): number {
+  const chungs = rels
+    .filter((r) => r.kind === "육충")
+    .map((r) => {
+      const hit = targetOf(r, src);
+      return hit ? (hit.src === "daeun" ? VOL.chung.daeun : VOL.chung[hit.src as Palace]) : 0;
+    })
+    .sort((a, b) => b - a);
+  let v = chungs.reduce<number>((s, w, i) => s + (i === 0 ? w : w / 2), 0);
+  if (rels.some((r) => r.kind === "삼형")) v += VOL.samhyeong;
+  else if (rels.some((r) => r.kind === "형(일부)" || r.kind === "상형")) v += VOL.hyeong;
+  else if (rels.some((r) => r.kind === "자형")) v += VOL.jahyeong;
+  return v;
+}
+
+const EFFECT: Record<number, [string, string]> = {
+  2: ["필요한 기운이라 힘이 붙고", "필요한 기운이라 힘이 붙어"],
+  1: ["필요한 기운을 거들어 도움이 되고", "필요한 기운을 거들어 도움이 돼"],
+  0: ["큰 영향은 없고", "큰 영향은 없어"],
+  [-1]: ["부담이 되어 힘이 빠지고", "부담이 되어 힘이 빠져"],
+  [-2]: ["균형을 깨서 부담이 커지고", "균형을 깨서 부담이 커져"],
+};
+
+export function tierSentence(stemGod: TenGod, branchGod: TenGod, stemEle: El, branchEle: El, st: number, bt: number): string {
+  const a = `'${TEN_GOD_EASY[stemGod]}'`;
+  const b = `'${TEN_GOD_EASY[branchGod]}'`;
+  if (stemEle === branchEle && st === bt) {
+    // 겉과 속이 같은 오행·같은 등급이면 한 번에 말한다
+    return stemGod === branchGod
+      ? `겉과 속 모두 ${withJosa(a, "로")} ${EL_EASY[stemEle]} 기운이 들어와 ${EFFECT[st][1]}.`
+      : `겉으로는 ${withJosa(a, "로")}, 속으로는 ${withJosa(b, "로")} 같은 ${EL_EASY[stemEle]} 기운이 들어와 ${EFFECT[st][1]}.`;
+  }
+  return `겉으로는 ${withJosa(a, "로")} ${EL_EASY[stemEle]} 기운이 들어와 ${EFFECT[st][0]}, 속으로는 ${withJosa(b, "로")} ${EL_EASY[branchEle]} 기운이 들어와 ${EFFECT[bt][1]}.`;
 }
 
 export function effectOf(
   ctx: LuckContext,
-  src: "daeun" | "seun" | "wolun",
+  src: Src,
   id: string,
   stem: string,
   branch: string,
-  withDaeun?: { stem: string; branch: string } | null,
+  withDaeun?: { stem: string; branch: string; index?: number } | null,
 ): LuckEffect {
   const stemGod = tenGodOf(ctx.dayStem, stem);
   const branchGod = tenGodOf(ctx.dayStem, mainStemOf(branch));
@@ -123,19 +180,45 @@ export function effectOf(
   const branchTier = tier[branchEl(branch)];
   let base = ctx.base;
   if (withDaeun) base = [...base, ...incomingItems("daeun", withDaeun.stem, withDaeun.branch)];
-  const relations = relationsFromIncoming(base, incomingItems(src, stem, branch)).filter((r) => r.bodyUse);
+  const current = withDaeun != null && withDaeun.index != null && withDaeun.index === (ctx.input.currentDaewoonIndex ?? -2);
+  const rc = relCtxOf(ctx, current ? "지금 지나는 대운" : "그 대운");
+  const relations = annotateRels(relationsFromIncoming(base, incomingItems(src, stem, branch)).filter((r) => r.bodyUse), rc);
   const palaces = [
     ...new Set(relations.flatMap((r) => r.items.map((i) => i.src)).filter((s): s is Palace => s === "year" || s === "month" || s === "day" || s === "hour")),
   ];
   const sinsal = luckSinsalOf(branch, ctx.dayStem, ctx.dayBranch, ctx.yearBranch);
   const raw = scoreRaw(src, stemGod, branchGod, stemTier, branchTier, relations);
-  const reasons: string[] = [];
-  const a = tierPhrase(stemEl(stem), stemTier, "겉");
-  const b = tierPhrase(branchEl(branch), branchTier, "속");
-  if (a) reasons.push(a);
-  if (b) reasons.push(b);
-  for (const r of relations) reasons.push(relationPlain(r));
-  return { id, src, stem, branch, stemGod, branchGod, stemTier, branchTier, relations, palaces, sinsal, raw, reasons };
+  const volatility = volatilityOf(src, relations);
+
+  // 이유: 가장 센 것 2개만
+  const cands: { power: number; text: string }[] = [];
+  const tierPower = Math.max(W.stemTier * Math.abs(stemTier), W.branchTier * Math.abs(branchTier));
+  if (tierPower >= 0.8) cands.push({ power: tierPower, text: tierSentence(stemGod, branchGod, stemEl(stem), branchEl(branch), stemTier, branchTier) });
+  for (const r of relations) {
+    const p = relationPower(r, src);
+    cands.push({ power: r.judge?.verdict === "이로움" && r.kind === "육충" ? Math.max(p, 0.5) : p, text: relationPlain(r, rc) });
+  }
+  const reasons = cands
+    .sort((a, b) => b.power - a.power)
+    .slice(0, 2)
+    .map((c) => c.text);
+  return {
+    id,
+    src,
+    stem,
+    branch,
+    stemGod,
+    branchGod,
+    stemTier,
+    branchTier,
+    relations,
+    palaces,
+    sinsal,
+    raw,
+    volatility,
+    moving: volatility >= VOL.moving,
+    reasons,
+  };
 }
 
 /** 대운 목록에서 해당 연도에 걸린 대운 */
@@ -153,18 +236,31 @@ export function daeunAtYear(input: AnalysisInput, year: number): { stem: string;
 const PAST_WINDOW = 15;
 const MIN_SCORE = 4;
 const MAX_PICK = 4;
+/** 만 22세 미만이면 일·돈 라벨을 학업·집안 말로 바꾼다 */
+const ADULT_AGE = 22;
 
 const LABEL_ORDER: PastYearLabel[] = ["이동·생활", "일", "돈", "몸", "관계"];
 
-const LABEL_CLAUSE: Record<PastYearLabel, string> = {
+const CLAUSE_ADULT: Record<PastYearLabel, string> = {
   "이동·생활": "생활 터전이 바뀌거나 자리를 옮기는 변화가 컸을 수 있어",
   일: "일·직장 환경이 크게 흔들리거나 바뀌는 변화가 있었을 수 있어",
   돈: "돈이 크게 들고 나는 변화가 있었을 수 있어",
   몸: "몸을 돌봐야 할 일이 생겼을 수 있어",
   관계: "가까운 사람과의 관계 모양이 달라지는 변화가 있었을 수 있어",
 };
+const CLAUSE_YOUNG: Record<PastYearLabel, string> = {
+  "이동·생활": "이사나 전학처럼 생활 터전이 바뀌는 변화가 컸을 수 있어",
+  일: "학업이나 진로의 방향이 흔들리거나 바뀌는 변화가 있었을 수 있어",
+  돈: "집안 형편이 크게 달라지는 변화가 있었을 수 있어",
+  몸: "몸을 돌봐야 할 일이 생겼을 수 있어",
+  관계: "가족이나 친구 관계의 모양이 달라지는 변화가 있었을 수 있어",
+};
 
-/** 한 해의 점수. 규칙표는 docs/PLAN-rewrite.md 5절 */
+export function pastClause(label: PastYearLabel, age: number | null): string {
+  return (age != null && age < ADULT_AGE ? CLAUSE_YOUNG : CLAUSE_ADULT)[label];
+}
+
+/** 한 해의 점수. 규칙표는 docs/PLAN-rewrite.md 2-8 */
 export function scoreYear(ctx: LuckContext, year: number): PastYearScore {
   const gz = yearGanzhi(year);
   const dae = daeunAtYear(ctx.input, year);
@@ -177,12 +273,12 @@ export function scoreYear(ctx: LuckContext, year: number): PastYearScore {
   };
   const posOf = (slot: string) => ctx.positions.find((p) => p.slot === slot);
 
-  // A. 지지 충 — 가장 큰 하나는 만점, 나머지는 절반(같은 글자가 여러 자리를 치는 경우)
+  // A. 지지 충 — 가장 큰 하나는 만점, 나머지는 절반(일불충이: 한 글자가 같은 글자 둘을 온전히 치지 못한다)
   const chungs = eff.relations
     .filter((r) => r.kind === "육충")
     .map((r) => {
       const t = r.items.find((i) => i.src !== "seun")!;
-      const w = t.src === "day" ? 4 : t.src === "month" ? 3 : t.src === "daeun" ? 2 : 2;
+      const w = t.src === "day" ? 4 : t.src === "month" ? 3 : 2;
       return { r, t, w };
     })
     .sort((a, b) => b.w - a.w);
@@ -209,20 +305,19 @@ export function scoreYear(ctx: LuckContext, year: number): PastYearScore {
     }
   });
 
-  // B. 형
-  for (const r of eff.relations) {
-    if (r.kind === "삼형") {
-      const withDaeun = r.items.some((i) => i.src === "daeun");
-      sig("삼형완성", withDaeun ? 3 : 4, withDaeun ? "삼형이 대운과 함께 완성" : "삼형 완성");
-      lab.몸 += 3;
-      lab.일 += 1;
-    } else if (r.kind === "형(일부)" || r.kind === "상형") {
-      sig("형일부", 2, "형이 걸림");
-      lab.몸 += 1;
-    } else if (r.kind === "자형") {
-      sig("자형", 1, "같은 글자가 겹침(자형)");
-      lab.몸 += 1;
-    }
+  // B. 형 — 가장 센 하나만
+  const sam = eff.relations.find((r) => r.kind === "삼형");
+  if (sam) {
+    const withDaeun = sam.items.some((i) => i.src === "daeun");
+    sig("삼형완성", withDaeun ? 3 : 4, withDaeun ? "삼형이 대운과 함께 완성" : "삼형 완성");
+    lab.몸 += 3;
+    lab.일 += 1;
+  } else if (eff.relations.some((r) => r.kind === "형(일부)" || r.kind === "상형")) {
+    sig("형일부", 2, "형이 걸림");
+    lab.몸 += 1;
+  } else if (eff.relations.some((r) => r.kind === "자형")) {
+    sig("자형", 1, "같은 글자가 겹침(자형)");
+    lab.몸 += 1;
   }
 
   // C. 합 (기쁜 변화 쪽) — 최대 +2
@@ -268,11 +363,13 @@ export function scoreYear(ctx: LuckContext, year: number): PastYearScore {
   }
 
   const score = signals.reduce((s, x) => s + x.points, 0);
+  const maxSignal = signals.reduce((m, x) => Math.max(m, x.points), 0);
   const labels = LABEL_ORDER.filter((l) => lab[l] > 0)
     .sort((a, b) => lab[b] - lab[a] || LABEL_ORDER.indexOf(a) - LABEL_ORDER.indexOf(b))
     .filter((l, i) => i === 0 || lab[l] >= 2)
     .slice(0, 2);
-  return { year, stem: gz.stem, branch: gz.branch, score, signals, labels, good: goodPoints > 0 && score - goodPoints < MIN_SCORE };
+  const age = ctx.input.birthYear != null ? year - ctx.input.birthYear : null;
+  return { year, stem: gz.stem, branch: gz.branch, score, signals, labels, good: goodPoints > 0 && score - goodPoints < MIN_SCORE, age, maxSignal };
 }
 
 export function scanPastYears(ctx: LuckContext): PastYearScore[] {
@@ -284,8 +381,8 @@ export function scanPastYears(ctx: LuckContext): PastYearScore[] {
     if (y < floor) continue;
     out.push(scoreYear(ctx, y));
   }
-  // 점수 내림차순, 동점이면 최근 해
-  return out.sort((a, b) => b.score - a.score || b.year - a.year);
+  // 점수 내림차순 → 가장 센 단일 신호 → 최근 해
+  return out.sort((a, b) => b.score - a.score || b.maxSignal - a.maxSignal || b.year - a.year);
 }
 
 const LABEL_CHAPTER: Record<PastYearLabel, ChapterId> = {
@@ -303,7 +400,7 @@ export function pastYearEvidence(scan: PastYearScore[]): Evidence[] {
     const label = l1 ?? "이동·생활";
     let chapter = LABEL_CHAPTER[label];
     if (label === "관계" && s.signals.some((x) => x.code.startsWith("도화") || x.code.startsWith("합:") || x.code === "충:day")) chapter = "love";
-    const text = `${s.year}년 무렵 ${LABEL_CLAUSE[label]}.${l2 ? ` 같은 시기에 ${LABEL_CLAUSE[l2]}.` : ""}`;
+    const text = `${s.year}년 무렵 ${pastClause(label, s.age)}.${l2 ? ` 같은 시기에 ${pastClause(l2, s.age)}.` : ""}`;
     const chapters: ChapterId[] = i === 0 ? ["intro", chapter] : [chapter];
     return {
       key: `past:${s.year}`,
@@ -315,4 +412,13 @@ export function pastYearEvidence(scan: PastYearScore[]): Evidence[] {
       keywords: [`${s.year}년`],
     };
   });
+}
+
+/** 대운 한 칸의 핵심 문장: 용신 등급 문장 + 가장 센 관계 하나 */
+export function daeunSentences(ctx: LuckContext, e: LuckEffect, current: boolean): string[] {
+  const rc = relCtxOf(ctx, current ? "지금 지나는 대운" : "그 대운");
+  const out = [tierSentence(e.stemGod, e.branchGod, stemEl(e.stem), branchEl(e.branch), e.stemTier, e.branchTier)];
+  const top = [...e.relations].sort((a, b) => relationPower(b, "daeun") - relationPower(a, "daeun"))[0];
+  if (top) out.push(relationPlain(top, rc).split(/(?<=[.!?])\s+/)[0]);
+  return out;
 }

@@ -1,11 +1,7 @@
 import { Lunar, Solar } from "lunar-javascript";
 import { getReportYears } from "../years.ts";
-import {
-  buildGaewoon,
-  pickUsefulElement,
-  type GaewoonFacts,
-  type UsefulElementReason,
-} from "./gaewoon.ts";
+import { buildGaewoon, type GaewoonFacts, type UsefulElementReason } from "./gaewoon.ts";
+import { pickUsefulElement } from "./analysis/useful.ts";
 import { addMinutes, birthClocks, type WallTime } from "./korea-dst.ts";
 
 export type Pillar = {
@@ -456,19 +452,17 @@ export function computeChart(input: ComputeInput): ChartFacts {
     missingElements,
     excessElements,
     ...(() => {
-      const pillarsForYong = [
-        { stem: yearPillar.stem, branch: yearPillar.branch },
-        { stem: monthPillar.stem, branch: monthPillar.branch },
-        { stem: dayPillar.stem, branch: dayPillar.branch },
-        ...(hourPillar
-          ? [{ stem: hourPillar.stem, branch: hourPillar.branch }]
-          : []),
-      ];
+      // 용신은 해석 엔진 한 곳에서만 정한다(analysis/useful.ts)
       const picked = pickUsefulElement({
-        dayStem,
-        pillars: pillarsForYong,
-        monthBranch: monthPillar.branch,
-        elementCount,
+        gender: input.gender,
+        pillars: {
+          year: { stem: yearPillar.stem, branch: yearPillar.branch },
+          month: { stem: monthPillar.stem, branch: monthPillar.branch },
+          day: { stem: dayPillar.stem, branch: dayPillar.branch },
+          hour: hourPillar ? { stem: hourPillar.stem, branch: hourPillar.branch } : null,
+        },
+        reviewYear: yearRoles.review,
+        mainYear: yearRoles.main,
       });
       return {
         usefulElement: picked.element,

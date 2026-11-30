@@ -1,0 +1,71 @@
+/**
+ * 월운 달 이름·별점. 그 사람의 24개월 안에서 상대 순위로 매긴다.
+ * 좋은 달 25% · 다지기 달 25% · 쉬어 가는 달 30% · 조심할 달 20%.
+ * "움직임 큰 달"(변동 강도 높음)은 별점 최대 3 — 좋은 달 자리에 들어가도 다지기 달로 낮춘다(상한이 우선).
+ */
+
+export type MonthTag = "기회" | "귀인" | "재물" | "연애" | "주의" | "휴식" | "다지기";
+
+export type MonthTagRow = {
+  ym: string;
+  raw: number;
+  volatility: number;
+  moving: boolean;
+  tag: MonthTag;
+  star: 1 | 2 | 3 | 4 | 5;
+  /** 상대 순위(1이 가장 좋음) */
+  rank: number;
+  /** 순위로는 좋은 달이었지만 움직임이 커서 낮춘 달 */
+  capped: boolean;
+};
+
+/**
+ * 별 개수는 달 이름(태그)과 맞춘다: 좋은 달(기회·재물 등) 4개 이상, 다지기 3개, 쉬어 가는 달·조심할 달 2개 이하.
+ * (기존 month-scores.starForTag 규칙 그대로. month-scores는 이 함수를 다시 내보낸다.)
+ */
+export function starForTag(tag: MonthTag, raw: number): 1 | 2 | 3 | 4 | 5 {
+  switch (tag) {
+    case "기회":
+      return raw >= 14 ? 5 : 4;
+    case "재물":
+    case "귀인":
+    case "연애":
+      return 4;
+    case "다지기":
+      return 3;
+    case "휴식":
+      return 2;
+    default:
+      return raw >= 5 ? 2 : 1;
+  }
+}
+
+export const MONTH_SHARE = { good: 0.25, steady: 0.25, rest: 0.3, caution: 0.2 } as const;
+
+export function assignMonthTags(
+  months: { ym: string; raw: number; volatility: number; moving: boolean }[],
+): MonthTagRow[] {
+  const n = months.length;
+  const good = Math.round(n * MONTH_SHARE.good);
+  const steady = Math.round(n * MONTH_SHARE.steady);
+  const rest = Math.round(n * MONTH_SHARE.rest);
+  // 점수 높은 순, 같으면 조용한 달 먼저, 그다음 이른 달
+  const order = [...months].sort((a, b) => b.raw - a.raw || a.volatility - b.volatility || a.ym.localeCompare(b.ym));
+  const rows = new Map<string, MonthTagRow>();
+  order.forEach((m, i) => {
+    let tag: MonthTag;
+    let capped = false;
+    if (i < good) {
+      // 좋은 달 안에서도 앞쪽 절반은 기회, 나머지는 재물(기존 두 이름 모두 고객에게는 "좋은 달")
+      tag = i < Math.ceil(good / 2) ? "기회" : "재물";
+      if (m.moving) {
+        tag = "다지기";
+        capped = true;
+      }
+    } else if (i < good + steady) tag = "다지기";
+    else if (i < good + steady + rest) tag = "휴식";
+    else tag = "주의";
+    rows.set(m.ym, { ym: m.ym, raw: m.raw, volatility: m.volatility, moving: m.moving, tag, star: starForTag(tag, m.raw), rank: i + 1, capped });
+  });
+  return months.map((m) => rows.get(m.ym)!);
+}

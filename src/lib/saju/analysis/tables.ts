@@ -194,3 +194,15 @@ export function yearGanzhi(year: number): { stem: string; branch: string } {
   const n = (((year - 4) % 60) + 60) % 60;
   return { stem: STEMS[n % 10], branch: BRANCHES[n % 12] };
 }
+
+/**
+ * 달력 연·월 → 월건 간지(절입 기준 ym 표기와 같은 규칙: 1월=전해 입춘 주기의 丑월).
+ * 오호둔: 甲己년 丙寅월, 乙庚 戊寅, 丙辛 庚寅, 丁壬 壬寅, 戊癸 甲寅.
+ */
+export function monthGanzhi(year: number, month: number): { stem: string; branch: string } {
+  const cycleYear = month === 1 ? year - 1 : year;
+  const ys = yearGanzhi(cycleYear).stem;
+  const startStem = [2, 4, 6, 8, 0][stemIdx(ys) % 5]; // 丙 戊 庚 壬 甲
+  const offset = month === 1 ? 11 : month - 2; // 寅=0 … 子=10, 丑=11
+  return { stem: STEMS[(startStem + offset) % 10], branch: BRANCHES[(2 + offset) % 12] };
+}
