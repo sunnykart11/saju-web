@@ -41,3 +41,44 @@ export function fixRedundantEndings(markdown: string): string {
 
 /** 감사(참고)용: 고치기 전 형태 */
 export const REDUNDANT_ENDING_RE = /수\s*있[었을]*\s*수도\s*있/g;
+
+const DAY_WORD: Record<string, string> = { 목: "나무", 화: "불", 토: "흙", 금: "쇠", 수: "물" };
+
+/** 일간(중심 글자) 오행을 한글 낱말로 (금 → 쇠) */
+export function dayElementWord(element: string | undefined): string | undefined {
+  return element ? (DAY_WORD[element] ?? element) : undefined;
+}
+
+/**
+ * "같은 쇠 기운"은 타고난 중심 글자(나)와 같은 오행일 때만 맞는 말이다.
+ * 일간과 다른 오행이면 "쇠 기운"으로 고친다(예: 일간이 물인데 "같은 쇠 기운인 庚申" → "쇠 기운인 庚申").
+ */
+export function fixSameElementWord(markdown: string, dayWord: string | undefined): string {
+  if (!dayWord) return markdown;
+  return markdown.replace(/같은\s*(나무|불|흙|쇠|물)(\s*기운)/g, (m, el: string, rest: string) => (el === dayWord ? m : `${el}${rest}`));
+}
+
+/** 감사용: 남아 있으면 치명인 "일간과 다른 오행을 같은 기운이라 부름" */
+export function wrongSameElement(text: string, dayWord: string | undefined): string[] {
+  if (!dayWord) return [];
+  return [...text.matchAll(/같은\s*(나무|불|흙|쇠|물)\s*기운/g)].filter((m) => m[1] !== dayWord).map((m) => m[0]);
+}
+
+/** 대운 장에서 나이를 말로 어림한 표현(어릴 때부터 서른 후반까지 등). 나이는 코드가 준 ageRange 숫자만 쓴다 */
+export const VAGUE_AGE_RE =
+  /(?:어릴\s*때|젊은\s*시절|청년기|중년|노년|스물|서른|마흔|쉰|예순)\s*(?:초반|중반|후반)?\s*(?:까지|부터)|(?:스물|서른|마흔|쉰|예순)\s*(?:초|중|후)반|[1-9]0대\s*(?:초|중|후)반/;
+
+/** 대운 장: 말로 어림한 나이 표현이 든 문장을 지운다 */
+export function stripVagueAgeSentences(markdown: string): string {
+  const SENT = /[^.!?。…]+(?:[.!?。…]+|$)/g;
+  return markdown
+    .split("\n")
+    .map((line) => {
+      if (!line.trim() || /^\s*(?:#|📜|✅|-\s|\*\*)/.test(line)) return line;
+      const parts = line.match(SENT) ?? [line];
+      const kept = parts.filter((p) => !VAGUE_AGE_RE.test(p));
+      return kept.length === parts.length ? line : kept.join("").replace(/[ \t]{2,}/g, " ").trim();
+    })
+    .filter((l, i, arr) => !(l === "" && arr.length > 1 && i > 0 && arr[i - 1] === ""))
+    .join("\n");
+}

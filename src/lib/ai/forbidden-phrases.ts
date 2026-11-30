@@ -67,7 +67,7 @@ export const ELEMENT_HANJA =
  * "점수" 단어 자체 금지 (점수만 보면 / 점수로 치면 등 우회 포함).
  */
 export const SCORE_LEAK = [
-  /점수/g,
+  /점수(?!표|판)/g,
   /score\s*[:=]?\s*\d+/gi,
   /\bscore\b/gi,
   /\b[1-5]\s*점(?!\s*만점)/g,

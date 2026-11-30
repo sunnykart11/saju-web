@@ -195,7 +195,7 @@ describe("고정 문장·첫마디", () => {
     const pv = "2027년은 자리와 약속이 굳어지는 해. 그런데 조심해야 할 달이 하나 있어.\n다른 줄";
     assert.equal(sanitizePreviewForPrompt(pv).includes("조심해야 할 달이"), false);
     assert.ok(META_RULE_LEAK.some((re) => ((re.lastIndex = 0), re.test("그런데 조심해야 할 달이 하나 있어."))));
-    const out = postprocessSection("2027년은 참았던 말이 터지는 해야. 그런데 조심해야 할 달이 하나 있어. 다음 이야기야.", 36, { jobId: "threeYears" }).markdown;
+    const out = postprocessSection("2027년은 참았던 말이 터지는 해야. 그런데 조심해야 할 달이 하나 있어. 다음 이야기야. 둘째 이야기야. 셋째 이야기야.", 36, { jobId: "threeYears" }).markdown;
     assert.equal(out.includes("조심해야 할 달이"), false);
     assert.ok(out.includes("다음 이야기야."));
   });

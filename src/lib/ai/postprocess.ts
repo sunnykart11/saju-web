@@ -15,8 +15,9 @@ import { mapJobSegments, stripBalanceForJob, stripDisallowedMarkers, stripEviden
 import { parseBestYm, stripConflictingBestMonth } from "../report/timing";
 import { normalizeNameUsage, repairOrphanParticles } from "../report/name-usage";
 import { shapeIntro } from "../report/intro";
+import { dropPrunedFragments } from "../report/fragments";
 import { fixThreeYearsMonthBlocks } from "../report/three-years";
-import { fixCommonTypos, fixEvidenceMonthHanja, fixRedundantEndings } from "../report/typos";
+import { fixCommonTypos, fixEvidenceMonthHanja, fixRedundantEndings, fixSameElementWord, stripVagueAgeSentences } from "../report/typos";
 import { getSectionJob } from "./sections";
 import { nameWithAYa } from "../saju/name";
 import { SECTION_ORDER, sectionTitle } from "../saju/preview";
@@ -169,6 +170,11 @@ export function fixLetterEarlyYears(markdown: string, asOfIso: string): string {
   if (Number.isNaN(at.getTime())) return markdown;
   const payYear = seoulYearOf(at);
   return markdown.replace(/(?<![0-9])(\d{4})년/g, (m, y: string) => (Number(y) < payYear ? `${payYear}년` : m));
+}
+
+/** 문장 삭제 규칙을 적용하고, 삭제로 한두 문장만 남은 문단(말이 끊긴 조각)은 문단째 지운다 */
+function pruneAfter(text: string, fn: (t: string) => string): string {
+  return dropPrunedFragments(text, fn(text));
 }
 
 /** 문단 맨 앞의 "📜 근거로 보면" 같은 섞인 표시는 이모지와 '근거로 보면'을 지운다. */
@@ -921,6 +927,8 @@ export function postprocessSection(
     questionTiming?: string;
     /** 일주 미리보기 문구(첫마디에서 금지) */
     hookLines?: readonly string[];
+    /** 일간(중심 글자) 오행의 한글 낱말(쇠·물…). "같은 X 기운" 검증용 */
+    dayElementWord?: string;
     /** 고객이 쓴 질문 원문 — 인용은 「원문」 그대로 */
     question?: string;
     /** 일주 약점 문장(사주명식풀이 밖 장에서 다시 설명하면 지운다) */
@@ -937,9 +945,9 @@ export function postprocessSection(
   const evJob = opts?.jobId ? getSectionJob(opts.jobId) : undefined;
   if (evJob) text = stripEvidenceForJob(text, evJob.sectionIds);
   // 오행 균형 설명은 사주명식풀이 전담(개운법은 한 문장). 모델이 다른 장에 쓰면 코드가 지운다
-  if (evJob) text = stripBalanceForJob(text, evJob.sectionIds, opts?.weakness ?? []);
+  if (evJob) text = pruneAfter(text, (t) => stripBalanceForJob(t, evJob.sectionIds, opts?.weakness ?? []));
   // 코드가 정한 최적 달이 아닌 달을 "최적·가장 유리"라 말하는 문장은 지운다(장마다 최적 달이 다르면 안 된다)
-  text = stripConflictingBestMonth(text, opts?.questionTiming);
+  text = pruneAfter(text, (t) => stripConflictingBestMonth(t, opts?.questionTiming));
   // 첫마디: 이직 시기는 최적 한 문장, 차선·조심할 달·두 해 정리·미리보기 문구는 지우고 마지막은 다음 장으로 넘기는 문장
   if (opts?.jobId === "intro_letter" && opts.mainYear) {
     text = shapeIntro(text, {
@@ -951,6 +959,10 @@ export function postprocessSection(
   }
   text = fixCommonTypos(text);
   text = fixRedundantEndings(text);
+  // 일간과 다른 오행을 "같은 쇠 기운"이라 부르지 않는다
+  text = fixSameElementWord(text, opts?.dayElementWord);
+  // 대운 장: 나이는 코드가 준 구간 숫자만(어릴 때부터 서른 후반까지 같은 어림말 문장은 지운다)
+  if (opts?.jobId === "daewoon") text = pruneAfter(text, stripVagueAgeSentences);
   if (opts?.jobId === "threeYears" && opts.asOf) {
     text = fixThreeYearsMonthBlocks(text, new Date(opts.asOf).toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }).slice(0, 7));
   }
@@ -960,7 +972,7 @@ export function postprocessSection(
   text = cleanInlineScrollPrefix(text);
   text = splitInlineEvidence(text);
   text = stripInternalNames(text);
-  text = stripMetaRuleSentences(text);
+  text = pruneAfter(text, stripMetaRuleSentences);
   text = fixQuoteSpacing(text);
   // 모델이 자주 흘리는 전문어는 교정(AI)에 맡기지 않고 코드로 바꾼다 (F 단계 감사에서 교정이 못 고친 사례)
   text = replaceTermWithJosa(text, "원국", "타고난 명식");
@@ -1006,9 +1018,8 @@ export function postprocessSection(
   // 편지의 첫 문장은 "…편지를 써."로 고정한다("쓴다"로 나오는 것 보정)
   text = text.replace(/(\d{4}년\s*12월\s*31일의\s*내가[^.!?\n]{0,40}편지를)\s*쓴다/g, "$1 써");
   // 같은 문장이 한 장 안에서 되풀이되면(미리보기 문구를 처음과 끝에 반복 등) 뒤쪽을 지운다. 편지 여는 문장은 예외
-  text = deduplicateSentences(text).markdown;
-  const nearDedup = deduplicateNearSentences(text);
-  text = nearDedup.markdown;
+  text = pruneAfter(text, (t) => deduplicateSentences(t).markdown);
+  text = pruneAfter(text, (t) => deduplicateNearSentences(t).markdown);
   if (opts?.name?.trim()) {
     text = limitNameVocative(text, opts.name, 2);
   }

@@ -1,5 +1,6 @@
 import type { ChartFacts } from "../saju/compute";
 import { getIljuProfile, type IljuProfile } from "../saju/ilju";
+import { dayElementWord } from "../report/typos";
 import {
   CORE_INSIGHT_JSON_SCHEMA,
   formatValidationIssues,
@@ -671,6 +672,7 @@ export async function generateSection(args: {
     weakness: getIljuProfile(args.chart.ilju).weakness,
     question: args.chart.question ?? undefined,
     hookLines: getIljuProfile(args.chart.ilju).hookLines,
+    dayElementWord: dayElementWord(args.chart.dayMaster?.element),
   };
   const processed = postprocessSection(markdown, args.chart.age, styleOpts);
   const rawBody = processed.markdown;
@@ -776,6 +778,7 @@ export async function reprocessStoredSection(args: {
     weakness: getIljuProfile(args.chart.ilju).weakness,
     question: args.chart.question ?? undefined,
     hookLines: getIljuProfile(args.chart.ilju).hookLines,
+    dayElementWord: dayElementWord(args.chart.dayMaster?.element),
   };
 
   const processed = postprocessSection(args.rawMarkdown, args.chart.age, styleOpts);

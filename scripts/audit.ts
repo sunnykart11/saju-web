@@ -46,6 +46,9 @@ import {
 } from "../src/lib/report/audit-checks";
 import { assembleTocSections } from "../src/lib/ai/section-split";
 import { estimateUsd } from "../src/lib/ai/pricing";
+import { proofreadSections } from "../src/lib/ai/proofread";
+import { isolatedParagraphs } from "../src/lib/report/fragments";
+import { dayElementWord, VAGUE_AGE_RE, wrongSameElement } from "../src/lib/report/typos";
 import { allowsJobChangeTalk, classifyQuestion } from "../src/lib/report/question-type";
 import { nameVocativeParticleRe, ORPHAN_PARTICLE_RES } from "../src/lib/report/name-usage";
 import { isForbiddenIntroSentence, isHandoffSentence, lastSentence } from "../src/lib/report/intro";
@@ -572,6 +575,8 @@ function checkFacts(L: Loaded, secs: Record<string, string>) {
           re.lastIndex = 0;
           let m: RegExpExecArray | null;
           while ((m = re.exec(s)) !== null) {
+            // "…하면 조심할 달인 2027년 4월"처럼 라벨이 뒤에 오는 달을 꾸미면 앞의 달과 짝짓지 않는다
+            if (/^\s*(?:인|이던|이라는|이었던)\s*(?:\d{4}\s*년\s*)?\d{1,2}\s*월/.test(s.slice(m.index + m[0].length))) continue;
             const pre = s.slice(Math.max(0, m.index - 36), m.index);
             // "11월인 지금과 12월은 다지기 달"처럼 달 두 개를 한 번에 말한 문장도 모든 달을 검사한다
             const run = MONTH_RUN_BEFORE_LABEL_RE.exec(pre);
@@ -878,7 +883,7 @@ function checkExtras(L: Loaded, secs: Record<string, string>) {
         const joined = txt.join(" ");
         if (sentences(joined).length < 2) add("F", "열두 달 문장 수", sid, ln.no, joined, `${Number(h[2])}월 풀이가 2문장 미만`);
         if (joined.includes(`${chart.yearRoles.review}년`)) add("F", "신년 월 항목의 지난 연도", sid, ln.no, joined, `${Number(h[2])}월 항목(신년)에 ${chart.yearRoles.review}년이 나옴`);
-        if (ym > asOfYm && /지금/.test(joined)) add("F", "미래 달 '지금'", sid, ln.no, joined, `${Number(h[2])}월은 아직 오지 않은 달`);
+        if (ym > asOfYm && /지금(?!까지|껏)/.test(joined)) add("F", "미래 달 '지금'", sid, ln.no, joined, `${Number(h[2])}월은 아직 오지 않은 달`);
       });
     }
     // 첫마디 규칙
@@ -934,6 +939,19 @@ function checkExtras(L: Loaded, secs: Record<string, string>) {
   for (const [sid, md] of Object.entries(secs)) {
     for (const c of inspectMonthCountContradictions(md.split("\n"))) add("F", "숫자 모순", sid, c.line, c.text, `달 ${c.declared}개라 해 놓고 ${c.listed}개를 나열`);
   }
+  // 일간과 다른 오행을 "같은 X 기운"이라 부름 / 대운 장의 나이 어림말 / 고립 문단(참고)
+  const dayWord = dayElementWord(chart.dayMaster?.element);
+  for (const [sid, md] of Object.entries(secs)) {
+    for (const ln of toLines(md)) {
+      for (const w of wrongSameElement(ln.raw, dayWord)) add("F", "같은 기운 오용", sid, ln.no, ln.raw, `"${w}" — 중심 글자(${dayWord})와 다른 오행인데 '같은'이라 함`);
+      if (sid === "daewoon" && !ln.isHeading && VAGUE_AGE_RE.test(stripQuotes(ln.body))) {
+        add("F", "대운 나이 어림말", sid, ln.no, ln.body, "나이는 코드가 준 구간(ageRange) 숫자만");
+      }
+    }
+    if (sid !== "threeYears") {
+      for (const p of isolatedParagraphs(md)) add("N", "한 문장짜리 고립 문단", sid, 0, p.text, "삭제 뒤 남은 조각이거나 말이 끊겼는지 확인");
+    }
+  }
   // 질문 원문: 답 장은 「원문」 그대로, 연도·표현을 바꾼 인용은 금지
   if (q && secs.answer) {
     if (!secs.answer.includes(`「${q}」`)) add("F", "질문 원문 인용", "answer", 0, q, "질문을 「」로 원문 그대로 인용하지 않음");
@@ -979,8 +997,20 @@ function checkLeaks(secs: Record<string, string>, stored: Record<string, string>
   }
 }
 
+/** "### 한 줄로 보면" 블록은 중복 검사에서 뺀다(장 맨 앞 한 줄 요약이 본문과 겹치는 것은 정상) */
+function withoutSummaryBlock(md: string): string {
+  const out: string[] = [];
+  let skipping = false;
+  for (const line of md.split("\n")) {
+    if (/^\s*#{1,6}\s/.test(line)) skipping = /한 줄로 보면/.test(line);
+    if (!skipping) out.push(line);
+  }
+  return out.join("\n");
+}
+
 function checkDuplicates(secs: Record<string, string>) {
-  for (const [sid, md] of Object.entries(secs)) {
+  for (const [sid, md0] of Object.entries(secs)) {
+    const md = withoutSummaryBlock(md0);
     // 두 통의 편지는 PRD 8-1대로 "N년 12월 31일의 내가"로 같이 시작하므로 그 여는 문장은 중복으로 보지 않는다
     const isLetterOpener = (x: { match: string }) => /^\d{4}년\s*12월\s*31일의\s*내가/.test(x.match);
     for (const i of inspectDuplicateSentences(md).filter((x) => !isLetterOpener(x))) add("F", "중복 문장", sid, i.line, i.match);
@@ -1148,56 +1178,12 @@ function render(L: Loaded, secs: Record<string, string>): string {
 
 /* ------------------------------------------------------------------ 비문 탐지 (선택, Haiku) */
 
-type ProofIssue = { section: string; sentence: string; reason: string };
-
-/**
- * Haiku로 비문 의심 문장 목록만 만든다. 문장을 고치지 않고, 치명·참고 건수에도 넣지 않는다.
- * 장당 1회(13회 안팎). 사주 내용은 로그에 남기지 않고 결과 파일(docs/audit/<id>.proofread.md)에만 쓴다.
- */
-async function proofreadSections(secs: Record<string, string>): Promise<{ issues: ProofIssue[]; usd: number; calls: number }> {
+/** Haiku 비문 탐지는 src/lib/ai/proofread.ts 모듈을 쓴다(수정 없음, 목록만) */
+async function runProofread(secs: Record<string, string>) {
   loadEnvLocal();
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new Error("ANTHROPIC_API_KEY가 없습니다(.env.local)");
-  const issues: ProofIssue[] = [];
-  let usd = 0;
-  let calls = 0;
-  const system =
-    "너는 한국어 교정자다. 주어진 글에서 비문(문법이 틀리거나 어색한 문장)만 찾아라. 조사 오류, 같은 말 겹침(예: '2027년인 2027년'), 주어·서술어 불일치, 끊긴 문장, 뜻이 통하지 않는 표현이 대상이다. 문체(반말), 내용의 옳고 그름, 맞춤법 취향은 지적하지 마. 고치지 말고 의심 문장 원문 그대로와 이유(15자 이내)만 JSON으로 답해라.";
-  for (const [sid, md] of Object.entries(secs)) {
-    const body = md
-      .split("\n")
-      .filter((l) => !/^\s*[📜]/.test(l))
-      .join("\n");
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({
-        model: "claude-haiku-5-5",
-        max_tokens: 2000,
-        system,
-        messages: [{ role: "user", content: `아래 글에서 비문 의심 문장을 찾아 JSON {"issues":[{"sentence":"원문 그대로","reason":"이유"}]} 로만 답해라. 없으면 {"issues":[]}.\n\n${body}` }],
-      }),
-    });
-    calls += 1;
-    if (!res.ok) throw new Error(`proofread ${sid}: anthropic ${res.status}`);
-    const data = (await res.json()) as {
-      content?: { type: string; text?: string }[];
-      usage?: { input_tokens?: number; output_tokens?: number };
-    };
-    usd += estimateUsd({ model: "claude-haiku-5-5", inputTokens: data.usage?.input_tokens ?? 0, outputTokens: data.usage?.output_tokens ?? 0 });
-    const text = (data.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("");
-    const m = /\{[\s\S]*\}/.exec(text);
-    if (!m) continue;
-    try {
-      const parsed = JSON.parse(m[0]) as { issues?: { sentence?: string; reason?: string }[] };
-      for (const it of parsed.issues ?? []) {
-        if (it.sentence) issues.push({ section: sid, sentence: it.sentence.trim(), reason: (it.reason ?? "").trim() });
-      }
-    } catch {
-      /* 응답 형식 오류는 건너뜀 */
-    }
-  }
-  return { issues, usd, calls };
+  return proofreadSections(secs, key);
 }
 
 async function main() {
@@ -1231,13 +1217,13 @@ async function main() {
   const N = findings.length - F;
   console.log(`audit ${L.id}: 치명 ${F}건 / 참고 ${N}건 → docs/audit/${L.id}.md`);
   if (proofread) {
-    const r = await proofreadSections(secs);
+    const r = await runProofread(secs);
     const lines = [
       `# 비문 의심 문장 — ${L.id} (Haiku, 수정 없음, 치명·참고 건수에 포함하지 않음)`,
       "",
       `- 호출 ${r.calls}회, 비용 약 $${r.usd.toFixed(4)}, 의심 ${r.issues.length}건`,
       "",
-      ...r.issues.map((i) => `- \`${i.section}\` ${i.sentence} — _${i.reason}_`),
+      ...r.issues.map((i) => `- \`${i.section}\` ${i.sentence} — _${i.reason}_${i.kind === "typo" ? " **[오타·확실]**" : ""}`),
       "",
     ];
     const maskedLines = lines.map((l) => mask(l));
