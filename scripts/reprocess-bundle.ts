@@ -6,12 +6,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { reprocessStoredSection } from "../src/lib/ai/generate";
 import { SECTION_JOBS } from "../src/lib/ai/sections";
+import { sanitizeCoreMonthConflicts } from "../src/lib/saju/month-scores";
 
 async function main() {
   const [inArg, outArg] = process.argv.slice(2);
   if (!inArg || !outArg) throw new Error("사용법: <입력.json> <출력.json>");
   const root = path.resolve(__dirname, "..");
   const b = JSON.parse(fs.readFileSync(path.resolve(root, inArg), "utf8"));
+  // 코드가 만드는 핵심 결론(별점·태그·질문 시기·질문 유형)을 현재 규칙으로 다시 계산한다
+  b.core = sanitizeCoreMonthConflicts(b.chart, b.core);
   for (const [id, j] of Object.entries(b.jobs as Record<string, { markdown: string }>)) {
     const job = SECTION_JOBS.find((x) => x.jobId === id);
     if (!job) continue;

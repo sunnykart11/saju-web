@@ -36,7 +36,7 @@ export type ChartFacts = {
   /** usefulElement → 색·방향·숫자·계절 (모든 장이 이 값만 사용) */
   gaewoon: GaewoonFacts;
   sinsal: string[];
-  daewoon: { startAge: number; startYear: number; startDate?: string; stem: string; branch: string }[];
+  daewoon: { startAge: number; classicStartAge?: number; startYear: number; startDate?: string; stem: string; branch: string }[];
   currentDaewoonIndex: number;
   nextDaewoonDate: string;
   yearly: { year: number; stem: string; branch: string; tenGod: [string, string]; tense: "past" | "current" | "future" }[];
@@ -384,7 +384,10 @@ export function computeChart(input: ComputeInput): ChartFacts {
   const daewoon = daYunList.slice(1, 11).map((d, i) => {
     const gz = d.getGanZhi();
     return {
-      startAge: offsetYears + i * 10,
+      // 대운 시작 나이는 시작일 기준 만 나이(본문·대운 표 모두 만 나이로 통일)
+      startAge: manAge(recorded as WallTime, startWalls[i]),
+      // 만세력식 대운수(반올림). 외부 대조 검증용으로만 보관한다
+      classicStartAge: offsetYears + i * 10,
       startYear: recorded.year + offsetYears + i * 10,
       startDate: ymd(startWalls[i]),
       stem: gz[0],

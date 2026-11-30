@@ -229,7 +229,12 @@ export function inspectDaewoonAgeMismatches(
   const allowedAges = new Set<number>();
   if (typeof currentAge === "number") allowedAges.add(currentAge);
   for (const d of daewoon) {
-    if (typeof d.startAge === "number") allowedAges.add(d.startAge);
+    if (typeof d.startAge === "number") {
+      allowedAges.add(d.startAge);
+      // 코드가 주는 구간 문자열("12~21세")의 끝 나이 = 다음 대운 시작 나이 − 1
+      allowedAges.add(d.startAge - 1);
+      allowedAges.add(d.startAge + 9);
+    }
   }
   if (allowedAges.size === 0) return [];
 
@@ -276,7 +281,7 @@ export function inspectDaewoonLabelAgeMismatches(
   return issues;
 }
 
-const CAUTION_CUE_RE = /피해|피하|조심|주의|금지|보류/;
+const CAUTION_CUE_RE = /피해|피하|조심|주의|금지|보류|미루|미뤄|삼가|늦추|멈추|서두르지/;
 const RECOMMEND_CUE_RE = /차선|추천|좋아|좋은\s*달|움직여|최적/;
 
 /** "3월의 긴장이 풀리며"처럼 지나간 부담을 가리키는 달 언급은 그 달을 추천하는 말이 아니다 */

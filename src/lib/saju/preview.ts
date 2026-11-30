@@ -217,7 +217,7 @@ function yearThemeLine(chart: ChartFacts): string {
   const god = main.tenGod[0] as TenGodName;
   const theme = YEAR_TEN_GOD_THEMES[god];
   if (!theme) throw new Error(`unknown ten god: ${main.tenGod[0]}`);
-  return `${chart.yearRoles.main}년은 ${theme}. 그런데 조심해야 할 달이 하나 있어.`;
+  return `${chart.yearRoles.main}년은 ${theme}. 그런데 조심해야 할 달이 있어.`;
 }
 
 function blurLines(): string[] {

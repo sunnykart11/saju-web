@@ -12,7 +12,8 @@ import {
   type StyleIssue,
 } from "./forbidden-phrases";
 import { mapJobSegments, stripBalanceForJob, stripDisallowedMarkers, stripEvidenceForJob } from "./section-split";
-import { stripConflictingBestMonth } from "../report/timing";
+import { parseBestYm, stripConflictingBestMonth } from "../report/timing";
+import { normalizeNameUsage, repairOrphanParticles } from "../report/name-usage";
 import { shapeIntro } from "../report/intro";
 import { fixThreeYearsMonthBlocks } from "../report/three-years";
 import { fixCommonTypos, fixEvidenceMonthHanja, fixRedundantEndings } from "../report/typos";
@@ -128,9 +129,21 @@ function replaceRelativeYearsCore(markdown: string, thisYear: number, nextYear: 
   // 바로 옆에 연도가 이미 있으면 치환하지 않고 상대 표현만 지운다 (연도가 겹쳐 "2027년인 2027년"이 되는 것 방지)
   text = dropRelativeNextToYear(text);
 
-  text = replaceRelativeWord(text, "내년", nextYear);
-  text = replaceRelativeWord(text, "올해", thisYear);
-  text = replaceRelativeWord(text, "작년", lastYear);
+  // 코드 치환은 그 문장에 다른 연도가 없을 때만 한다. 다른 연도가 있으면 올해·내년·작년이 가리키는 해를 코드가
+  // 확신할 수 없으므로 그대로 두고 Haiku 교정(결제일·신년·복기 해를 같이 줌)으로 넘긴다.
+  text = text
+    .split("\n")
+    .map((line) =>
+      (line.match(/[^.!?。…]+[.!?。…]*/g) ?? [line])
+        .map((part) => {
+          if (/\d{4}년/.test(part)) return part;
+          let p = replaceRelativeWord(part, "내년", nextYear);
+          p = replaceRelativeWord(p, "올해", thisYear);
+          return replaceRelativeWord(p, "작년", lastYear);
+        })
+        .join(""),
+    )
+    .join("\n");
 
   // "'올해'는 2026년이고" 같은 정의 문장이 "2026년은 2026년이고"로 겹치면 한 번만 남긴다
   text = text.replace(/(\d{4}년)(?:은|는)\s*\1(?=이|\s|,|\.|$)/g, "$1");
@@ -140,7 +153,7 @@ function replaceRelativeYearsCore(markdown: string, thisYear: number, nextYear: 
 
 /** "올해/내년"을 조사 없이 연도로 바꾼 뒤 바로 동사구가 오는 형태("2026년 정리한")를 가리키는 동사구 */
 const BARE_YEAR_ACTION =
-  "(?:서두르기보다|정리한|정리하|점검한|점검하|얻은|쌓인|쌓은|쌓아\\s*온|굳힌|지킨|옮긴|준비한|시작한|마무리한|겪은|세운|내린|배운|벌인|맺은|이룬|이어\\s*온|다진|정한)";
+  "(?:서두르기보다|쓸|벌|모을|쌓을|갚을|낼|받을|늘릴|줄일|정리한|정리하|점검한|점검하|얻은|쌓인|쌓은|쌓아\\s*온|굳힌|지킨|옮긴|준비한|시작한|마무리한|겪은|세운|내린|배운|벌인|맺은|이룬|이어\\s*온|다진|정한)";
 
 /** "2026년 정리한 기준" → "2026년에 정리한 기준" (연도 뒤에 동사구가 바로 오면 '에'를 붙인다) */
 export function addEoToBareYear(markdown: string): string {
@@ -331,49 +344,9 @@ export function stripMetaRuleSentences(markdown: string): string {
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-/**
- * 장마다 이름 호칭("테스트야" 형태)을 처음 maxCount번만 남기고,
- * 그 이후는 호칭만 지운다(문장은 유지). 근거 줄(📜 이후)은 건드리지 않는다.
- */
+/** 이름은 호칭으로만(최대 maxCount번), 넘치는 호칭은 전체 삭제, 문장 속 이름은 "너"로 (src/lib/report/name-usage.ts) */
 export function limitNameVocative(markdown: string, name: string, maxCount = 2): string {
-  const trimmedName = name.trim();
-  if (!trimmedName) return markdown;
-  const vocative = nameWithAYa(trimmedName);
-  const esc = escapeRegExp(vocative);
-  const tokenRe = new RegExp(
-    `,\\s*${esc}(?=[.!?。])|,\\s*${esc},\\s*|${esc}\\s*[,!]\\s*|,\\s*${esc}(?=\\s|$)|${esc}\\s+|${esc}`,
-    "g",
-  );
-  let seen = 0;
-
-  return markdown
-    .split("\n")
-    .map((line) => {
-      if (!line.includes(vocative)) return line;
-      const scrollIdx = line.indexOf("📜");
-      const bodyPart = scrollIdx >= 0 ? line.slice(0, scrollIdx) : line;
-      const evPart = scrollIdx >= 0 ? line.slice(scrollIdx) : "";
-      if (!bodyPart.includes(vocative)) return line;
-
-      tokenRe.lastIndex = 0;
-      const cleaned = bodyPart.replace(tokenRe, (match) => {
-        seen += 1;
-        if (seen <= maxCount) return match;
-        // 양쪽 쉼표(", 테스트야, ")는 쉼표 하나(", ")만 남긴다
-        if (/^,\s*.*,\s*$/.test(match)) return ", ";
-        return "";
-      });
-
-      const normalized = cleaned
-        .replace(/([:：])\s{2,}/g, "$1 ")
-        .replace(/[ \t]{2,}/g, " ")
-        .replace(/\s+([,.!?。])/g, "$1")
-        .replace(/^\s+/, (ws) => (bodyPart.startsWith(" ") ? ws : ""))
-        .trimEnd();
-
-      return evPart ? `${normalized}${normalized ? " " : ""}${evPart}` : normalized;
-    })
-    .join("\n");
+  return repairOrphanParticles(normalizeNameUsage(markdown, name, maxCount));
 }
 
 export type DaewoonPillar = { stem: string; branch: string; startAge?: number };
@@ -969,7 +942,12 @@ export function postprocessSection(
   text = stripConflictingBestMonth(text, opts?.questionTiming);
   // 첫마디: 이직 시기는 최적 한 문장, 차선·조심할 달·두 해 정리·미리보기 문구는 지우고 마지막은 다음 장으로 넘기는 문장
   if (opts?.jobId === "intro_letter" && opts.mainYear) {
-    text = shapeIntro(text, { mainYear: opts.mainYear, reviewYear: opts.mainYear - 1, hookLines: opts.hookLines ?? [] });
+    text = shapeIntro(text, {
+      mainYear: opts.mainYear,
+      reviewYear: opts.mainYear - 1,
+      hookLines: opts.hookLines ?? [],
+      best: opts.questionTiming ? parseBestYm(opts.questionTiming) : null,
+    });
   }
   text = fixCommonTypos(text);
   text = fixRedundantEndings(text);
@@ -989,6 +967,7 @@ export function postprocessSection(
   text = replaceTermWithJosa(text, "일간", "중심 글자");
   // "속으로 점수를 깎아 두고" 같은 일상 표현의 '점수'는 내부 점수 노출로 오해되므로 '평가'로 바꾼다
   text = text.replace(/점수를(\s*(?:더|많이|좀)?\s*)(따)/g, "성과를$1$2");
+  text = text.replace(/점수가(\s*(?:더|많이|좀)?\s*)(나|높|낮|오르|떨어)/g, "성과가$1$2");
   text = text.replace(/점수를(\s*(?:더|많이|좀)?\s*)(깎|매기|잃|주)/g, "평가를$1$2");
   text = normalizeMonthLabels(text);
   text = normalizeElementHanja(text);
@@ -1020,6 +999,10 @@ export function postprocessSection(
   // "물가 필요한"처럼 오행 말 뒤 주격 조사가 받침과 안 맞은 것(물가→물이, 불가→불이). 뒤에 서술어가 올 때만 고친다
   text = text.replace(/(?<![가-힣])(물|불)가(?=\s*(?:필요|부족|없|많|모자라|들어|약|강|세|비어|빠져|아쉬))/g, "$1이");
   text = addEoToBareYear(text);
+  // "2027년이야. 이해는 말이…"처럼 "이 해는"이 "이해는"으로 붙은 것(앞 문장에 연도가 있고 뒤가 "~해라서/해야" 꼴일 때만)
+  text = text.replace(/(\d{4}년[^.!?\n]{0,40}[.!?]\s*)이해(는|가|의|도)(?=[^.!?]{0,25}해(?:라서|야|인|이야|로))/g, "$1이 해$2");
+  // "2026년 남은 2026년 12월"처럼 같은 연도가 겹친 것은 "2026년 남은 12월"로
+  text = text.replace(/(\d{4})년\s*남은\s*\1년\s*(\d{1,2}월)/g, "$1년 남은 $2");
   // 편지의 첫 문장은 "…편지를 써."로 고정한다("쓴다"로 나오는 것 보정)
   text = text.replace(/(\d{4}년\s*12월\s*31일의\s*내가[^.!?\n]{0,40}편지를)\s*쓴다/g, "$1 써");
   // 같은 문장이 한 장 안에서 되풀이되면(미리보기 문구를 처음과 끝에 반복 등) 뒤쪽을 지운다. 편지 여는 문장은 예외

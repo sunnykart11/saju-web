@@ -86,12 +86,12 @@ describe("style-rewrite", () => {
   });
 
   it("JSON 응답을 적용하고 재검사하면 경고가 줄어든다", () => {
-    const md = "작년은 달궈지는 한 해였을 거야.\n3월에 이직할 거야.";
+    const md = "2025년은 달궈지는 한 해였을 거야.\n3월에 이직할 거야.";
     const sentences = collectCorrectableSentences(md);
     assert.equal(sentences.length, 2);
     const raw = JSON.stringify({
       fixes: [
-        { id: 0, text: "작년은 달궈지는 한 해였을 수 있어." },
+        { id: 0, text: "2025년은 달궈지는 한 해였을 수 있어." },
         { id: 1, text: "3월에 이직하기 좋은 흐름이 강해." },
       ],
     });
@@ -170,10 +170,10 @@ describe("style-rewrite", () => {
     );
   });
 
-  it("교정 대상(meta_rule·일간·definitive_review)을 수집하고 meta_rule은 통째 삭제 허용. d_day·internal_name은 제외", () => {
+  it("교정 대상(meta_rule·일간·definitive_review)을 수집하고 meta_rule은 통째 삭제 허용. internal_name은 제외(d_day는 코드가 못 바꾼 상대 시간만 포함)", () => {
     const md = [
       "너는 경금 일간이라 단단해.",
-      "미리보기의 D-278은 이날을 가리켰어.",
+      "미리보기가 이날을 가리켰어.",
       "CORE 기준으로 이직이 좋아.",
       "달별 흐름을 보자. 지나간 달은 회고로, 앞으로 올 달은 흐름으로 읽어 줘.",
       "집에 오면 지치는 날이 있었을 거야.",

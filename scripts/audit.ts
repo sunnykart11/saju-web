@@ -46,6 +46,8 @@ import {
 } from "../src/lib/report/audit-checks";
 import { assembleTocSections } from "../src/lib/ai/section-split";
 import { estimateUsd } from "../src/lib/ai/pricing";
+import { allowsJobChangeTalk, classifyQuestion } from "../src/lib/report/question-type";
+import { nameVocativeParticleRe, ORPHAN_PARTICLE_RES } from "../src/lib/report/name-usage";
 import { isForbiddenIntroSentence, isHandoffSentence, lastSentence } from "../src/lib/report/intro";
 import { buildDaewoonPromptItems } from "../src/lib/ai/prompts";
 import { parseBestYm } from "../src/lib/report/timing";
@@ -108,7 +110,10 @@ function buildMasks(L: Loaded) {
     m.push([new RegExp(`${y}-0?${mo}-0?${d}`, "g"), "(생일)"]);
   }
   const name = L.chart.name?.trim();
-  if (name) m.push([new RegExp(esc(name), "g"), "(이름)"]);
+  if (name) {
+    if (name.length >= 3) m.push([new RegExp(esc(name), "g"), "(이름)"]);
+    else m.push([new RegExp(`(?<![가-힣])${esc(name)}(?=[아야이은는을를에의와과도]|[\\s,.!?]|$)`, "g"), "(이름)"]);
+  }
   MASKS = m;
 }
 function mask(t: string): string {
@@ -342,6 +347,11 @@ function checkFacts(L: Loaded, secs: Record<string, string>) {
     if (!gws.includes(gw.season)) add("F", "개운표", "gaewoon", 0, `개운법 장에 계절 "${gw.season}" 없음`);
   } else {
     if (!L.partial) add("F", "개운표", "gaewoon", 0, "개운법 장 자체가 없음");
+  }
+  for (const m of core.months) {
+    const good = ["기회", "재물", "귀인", "연애"].includes(m.tag);
+    const ok = good ? m.score >= 4 : m.tag === "다지기" ? m.score === 3 : m.score <= 2;
+    if (!ok) add("F", "별점·태그 불일치", "core", 0, `${m.ym} ${m.tag} ★${m.score}`, "좋은 달 4개 이상 · 다지기 3개 · 쉬어 가는 달·조심할 달 2개 이하");
   }
   const tagCaution = core.months.filter((m) => m.tag === "주의").map((m) => m.ym).sort().join(",");
   const coreCaution = [...core.cautionYms].sort().join(",");
@@ -611,6 +621,12 @@ function checkParticles(L: Loaded, secs: Record<string, string>) {
     [/([가-힣])(은는|는은|을를|를을)(?=[\s.,!?])/g, "겹친 조사"],
     [/(올해|내년|작년)\s*\(\s*\d{4}년\s*\)/g, "상대연도+연도 병기"],
     [/(올해|내년|작년)(?:인|이라는|이란)?\s*\d{4}년/g, "상대연도+연도 병기"],
+    [/(\d{4})년\s*남은\s*\1년/g, "N년 남은 N년(연도 겹침)"],
+    [/(\d{4})년\s*\d{1,2}월(?!\s*(?:과|와|및|랑|,|·))(?:에|은|이라|이|도|까지)?\s+[^.!?\d,·]{0,12}?\1년/g, "같은 연도 겹침(월 항목 뒤 같은 해)"],
+    [/(?<=\d{1,2}월[^.!?]{0,20})(\d{4})년도(?=\s)/g, "연도 뒤 '도'(올해도 치환 의심)"],
+    [/(\d{4})년\s+안\s+(?=풀|돼|된|되|맞|좋|풀리|해|한|가|오)/g, "연도 뒤 부정 '안'(올해 안 치환 의심)"],
+    [/(\d{4})년\s+(?:쓸|벌|모을|쌓을|갚을|낼|받을|늘릴|줄일)\s/g, "조사 없는 연도+동사(내년 쓸 치환 의심)"],
+    [/(?<![가-힣])이해는(?=[^.!?]{0,25}해(?:라서|야|인|이야|로))/g, "'이 해는' 붙임"],
   ];
   // "2027년인 2027년", "2026년(2026년)", "2027년 2027년"처럼 같은 연도가 바로 이어지는 비문
   const sameYearRun = SAME_YEAR_RUN_RE;
@@ -772,6 +788,41 @@ function checkOwnership(L: Loaded, secs: Record<string, string>) {
     const allowed = sid === BALANCE_ONE_SENTENCE_SECTION_ID ? 1 : 0;
     for (const h of hits.slice(allowed)) {
       add("F", "오행 균형 설명 중복", sid, h.no, h.s, sid === BALANCE_ONE_SENTENCE_SECTION_ID ? "개운법은 한 문장만 허용" : "오행 균형 설명은 사주명식풀이 전담");
+    }
+  }
+}
+
+/** 이름 사용·질문 유형·조심할 달 개수 (10차) */
+function checkNameAndType(L: Loaded, secs: Record<string, string>) {
+  const name = L.chart.name?.trim();
+  const type = classifyQuestion((L.chart as { question?: string | null }).question, L.chart.concern);
+  const mainCaution = L.core.cautionYms.filter((y) => y.startsWith(`${L.chart.yearRoles.main}-`)).length;
+  for (const [sid, md] of Object.entries(secs)) {
+    for (const ln of toLines(md)) {
+      if (ln.isHeading) continue;
+      const body = stripQuotes(ln.body);
+      // 이름이 지워지고 조사만 홀로 남은 문장
+      for (const re of ORPHAN_PARTICLE_RES) {
+        re.lastIndex = 0;
+        for (const m of body.matchAll(re)) add("F", "홀로 남은 조사", sid, ln.no, body.slice(Math.max(0, (m.index ?? 0) - 6), (m.index ?? 0) + 24), `"${m[0].trim()}"가 문장에 홀로 남음(이름만 지워진 흔적)`);
+      }
+      // 이름 + 호칭 어미 + 조사("용아는")
+      if (name) {
+        const re = nameVocativeParticleRe(name);
+        for (const m of body.matchAll(re)) add("F", "이름+호칭+조사", sid, ln.no, body, `"${m[0]}" — 이름은 호칭으로만, 문장 속에서는 "너"`);
+      }
+      // 질문이 이직이 아닌데 이직 이야기
+      if (!allowsJobChangeTalk(type) && ["intro", "answer", "futureLetters"].includes(sid) && /이직|퇴사|전직/.test(body)) {
+        add("F", "질문 유형 불일치", sid, ln.no, body, `질문 유형은 ${type}인데 이직 이야기가 나옴`);
+      }
+      // "조심해야 할 달이 하나 있어"의 개수가 실제 조심할 달 수와 다름
+      for (const s of sentences(body)) {
+        const m = /조심[^.!?]{0,6}달[이가]\s*(하나|한\s*개|둘|두\s*개|셋|세\s*개|넷|네\s*개)\s*(?:있|야|이야)/.exec(s);
+        if (m) {
+          const n = { 하나: 1, 한개: 1, 둘: 2, 두개: 2, 셋: 3, 세개: 3, 넷: 4, 네개: 4 }[m[1].replace(/\s/g, "")] ?? 0;
+          if (n && n !== mainCaution) add("F", "숫자 모순", sid, ln.no, s, `조심할 달은 ${L.chart.yearRoles.main}년에 ${mainCaution}개인데 ${n}개라고 함`);
+        }
+      }
     }
   }
 }
@@ -1013,7 +1064,7 @@ function checkReference(L: Loaded, secs: Record<string, string>) {
       }
       for (const re of D_DAY_LEAK) {
         re.lastIndex = 0;
-        for (const m of body.matchAll(re)) add("N", "상대 시간 표현", sid, ln.no, body, `"${m[0]}"`);
+        for (const m of body.matchAll(re)) add(sid === "futureLetters" ? "N" : "F", "상대 시간 표현", sid, ln.no, body, `"${m[0]}" — 시기는 "YYYY년 M월"로만`);
       }
       for (const re of HONORIFIC_LEAK) {
         re.lastIndex = 0;
@@ -1167,6 +1218,7 @@ async function main() {
   checkTiming(L, secs);
   checkOwnership(L, secs);
   checkExtras(L, secs);
+  checkNameAndType(L, secs);
   checkLeaks(secs, L.stored);
   checkDuplicates(secs);
   checkReference(L, secs);

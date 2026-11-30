@@ -274,7 +274,7 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
       previewText: preview.previewText,
       job: daewoonJob,
     });
-    assert.match(daewoonPrompt, /구체 시기\(이직 월·날짜 등\)는 이 장에 쓰지 마/);
+    assert.match(daewoonPrompt, /구체 시기\(질문에 대한 월·날짜 등\)는 이 장에 쓰지 마/);
     assert.match(daewoonPrompt, /앞으로 처음 물 기운이 들어오는 대운: 2047년 57세 \(丁亥\)/);
     assert.match(daewoonPrompt, /대운 시점은 정확한 나이와 연도로만 말해/);
     assert.match(daewoonPrompt, /이 장에서만 대운을 '27세 대운'처럼/);

@@ -51,7 +51,7 @@ describe("computeChart", () => {
         ],
         fixture.expected.pillars,
       );
-      assert.equal(chart.daewoon[0].startAge, fixture.expected.daewoonStartAge);
+      assert.equal(chart.daewoon[0].classicStartAge, fixture.expected.daewoonStartAge);
       assert.equal(chart.pillars.hour === null, fixture.input.hour === null);
     });
   }

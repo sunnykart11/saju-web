@@ -6,6 +6,7 @@
  */
 import {
   findBodyJargon,
+  D_DAY_LEAK,
   DEFINITIVE_FUTURE,
   EVIDENCE_JARGON,
   findDefinitiveReviewMatches,
@@ -26,6 +27,8 @@ export const CORRECTABLE_STYLE_KINDS: ReadonlySet<StyleIssueKind> = new Set([
   "definitive_review",
   "definitive_future",
   "meta_rule",
+  // 올해·내년·작년·이번 달처럼 코드가 안전하게 바꾸지 못한 상대 시간(문장에 다른 연도가 있는 경우 등)
+  "d_day",
 ]);
 
 export type StyleRewrite = { before: string; after: string };
@@ -120,11 +123,21 @@ export function collectCorrectableSentences(
     }
   }
 
+  // 두 통의 편지(futureLetters 구간)는 신년 12월 31일 시점의 글이라 올해·작년·내년이 맞다 → 상대 시간 검사 제외
+  const markers = [...markdown.matchAll(/<<<\s*SAJU\s*:([^>\n]+)>>>/g)].map((m) => ({ at: m.index ?? 0, id: m[1].trim() }));
+  const inLetters = (pos: number) => {
+    let cur = "";
+    for (const mk of markers) {
+      if (mk.at <= pos) cur = mk.id;
+      else break;
+    }
+    return cur === "futureLetters";
+  };
   const flagged: CorrectableSentence[] = [];
   let id = 0;
   for (let i = 0; i < bodySentences.length; i++) {
     const s = bodySentences[i];
-    const hasIssue = s.isEvidence ? false : sentenceHasCorrectableIssue(s.text);
+    const hasIssue = s.isEvidence ? false : sentenceHasCorrectableIssue(s.text, { relative: !inLetters(s.start) });
     if (!hasIssue) continue;
     flagged.push({
       id: id++,
@@ -251,8 +264,15 @@ export function isAcceptableRewrite(
   return true;
 }
 
-export function sentenceHasCorrectableIssue(text: string): boolean {
+export function sentenceHasCorrectableIssue(text: string, opts: { relative?: boolean } = {}): boolean {
   if (findBodyJargon(text).length > 0) return true;
+  if (opts.relative !== false) {
+    const noQuote = text.replace(/「[^」\n]*」/g, "");
+    for (const re of D_DAY_LEAK) {
+      re.lastIndex = 0;
+      if (re.test(noQuote)) return true;
+    }
+  }
   if (findDefinitiveReviewMatches(text).length > 0) return true;
   for (const re of [...DEFINITIVE_FUTURE, ...META_RULE_LEAK]) {
     re.lastIndex = 0;
@@ -261,7 +281,14 @@ export function sentenceHasCorrectableIssue(text: string): boolean {
   return false;
 }
 
-export function buildStyleRewriteUserPrompt(sentences: CorrectableSentence[]): string {
+export type RewriteContext = {
+  /** 결제일 표기 예: "2026년 11월 29일" */
+  payDateLabel: string;
+  reviewYear: number;
+  mainYear: number;
+};
+
+export function buildStyleRewriteUserPrompt(sentences: CorrectableSentence[], ctx?: RewriteContext): string {
   const blocks = sentences.map((s) => {
     const lines = [
       `### id=${s.id}`,
@@ -285,7 +312,7 @@ export function buildStyleRewriteUserPrompt(sentences: CorrectableSentence[]): s
     '- 주의·조심의 뜻인 문장은 "~하기 좋은 달"로 바꾸지 말고 "~할 필요가 있는 달이야" / "~하는 편이 좋은 달이야"로 뜻을 유지해.',
     "- 내부 이름(CORE·CHART·기회 태그·'질문 답 장'·'개운 장' 등) → 내부 용어를 없애고 고객용 목차 제목('아씨에게 물은 한 가지', '개운법')이나 자연스러운 말로.",
     "- 주의 달과 추천·차선이 충돌하면 주의 달을 추천·차선에서 빼고 자연스럽게 고쳐.",
-    '- D-day·상대 시간("오늘이", "지금 N월", "남은 한 달", "올여름/올겨울/지난달/이번 달", 단독 "올해/내년/작년") → 문맥에 맞는 연도(예: "2026년에", "2027년")나 흐름 표현으로 바꿔 써.',
+    `- D-day·상대 시간("오늘이", "지금 N월", "남은 한 달", "올여름/올겨울/지난달/이번 달/이달", 단독 "올해/내년/작년") → 정확한 "YYYY년" 또는 "YYYY년 M월"로 바꿔 써. ${ctx ? `결제일은 ${ctx.payDateLabel}이다(복기 해 ${ctx.reviewYear}년, 신년 해 ${ctx.mainYear}년). 그 문장이 가리키는 시점은 문장 안의 다른 연도와 앞·뒤 문장으로 판단해라: 신년·열두 달 이야기에서 \"올해\"는 ${ctx.mainYear}년이고, 복기 이야기에서는 ${ctx.reviewYear}년이다. "이번 달/이달"은 그 문장이 말하는 달이다.` : ""} 연도 뒤에는 조사를 문법에 맞게 붙이고("2027년에 쓸 돈") 같은 연도를 한 문장에 겹쳐 쓰지 마.`,
     '- 규칙 설명 문장("~로 읽어 줘", "지도로만 써 줘", "단정할 수 없어", "프롬프트") → 고치지 말고 text를 빈 문자열("")로 돌려 통째로 삭제해.',
     "",
     "응답은 JSON만: {\"fixes\":[{\"id\":0,\"text\":\"고친 한 문장 또는 빈 문자열\"}, ...]}",

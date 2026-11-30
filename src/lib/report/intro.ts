@@ -33,13 +33,24 @@ export function isHookSentence(sentence: string, hookLines: readonly string[]): 
   });
 }
 
-export type IntroRules = { mainYear: number; reviewYear: number; hookLines: readonly string[] };
+export type IntroRules = {
+  mainYear: number;
+  reviewYear: number;
+  hookLines: readonly string[];
+  /** 코드가 정한 최적 달. 첫마디에는 이 달 외의 월 이야기를 쓰지 않는다 */
+  best?: { year: number; month: number } | null;
+};
 
 /** 첫마디에서 금지된 문장인가: 차선·조심할 달·두 해 정리·두 해를 한 문장에 나열·미리보기 문구 */
 export function isForbiddenIntroSentence(sentence: string, rules: IntroRules): boolean {
   const s = sentence.replace(/「[^」\n]*」/g, "");
   if (FORBIDDEN_INTRO_RE.test(s)) return true;
   if (s.includes(`${rules.reviewYear}년`) && s.includes(`${rules.mainYear}년`)) return true;
+  if (rules.best) {
+    for (const m of s.matchAll(/(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월/g)) {
+      if (Number(m[2]) !== rules.best.month || (m[1] && Number(m[1]) !== rules.best.year)) return true;
+    }
+  }
   return isHookSentence(sentence, rules.hookLines);
 }
 

@@ -18,6 +18,10 @@ export type CoreInsight = {
    * 예: "이동 최적 2027년 4월 전후, 차선 6~7월, 8월 결정 금지"
    */
   questionTiming: string;
+  /** 코드가 질문·고민으로 분류한 질문 유형(career/money/love/marriage/health/family/direction) */
+  questionType?: string;
+  /** 질문 시기 문구에 쓰는 말(예: "이직이나 일의 방향을 바꾸는 시기") */
+  questionFocus?: string;
   luckyColor: string;
   luckyNumber: number;
   luckyDirection: string;

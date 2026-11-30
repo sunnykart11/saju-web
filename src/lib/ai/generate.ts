@@ -33,6 +33,7 @@ import { SECTION_CONTINUE_MAX_TOKENS, sectionMaxTokens } from "./sections";
 import {
   applySentenceRewrites,
   buildStyleRewriteUserPrompt,
+  type RewriteContext,
   collectCorrectableSentences,
   hasCorrectableIssues,
   parseStyleRewriteResponse,
@@ -684,7 +685,7 @@ export async function generateSection(args: {
         const rewrite = await anthropicMessages({
           model: HAIKU_MODEL,
           system: STYLE_REWRITE_SYSTEM,
-          messages: [{ role: "user", content: buildStyleRewriteUserPrompt(sentences) }],
+          messages: [{ role: "user", content: buildStyleRewriteUserPrompt(sentences, rewriteContext(args.chart)) }],
           maxTokens: STYLE_REWRITE_MAX_TOKENS,
           role: "core",
         });
@@ -789,7 +790,7 @@ export async function reprocessStoredSection(args: {
       const rewrite = await anthropicMessages({
         model: HAIKU_MODEL,
         system: STYLE_REWRITE_SYSTEM,
-        messages: [{ role: "user", content: buildStyleRewriteUserPrompt(sentences) }],
+        messages: [{ role: "user", content: buildStyleRewriteUserPrompt(sentences, rewriteContext(args.chart)) }],
         maxTokens: STYLE_REWRITE_MAX_TOKENS,
         role: "core",
       });
@@ -823,4 +824,14 @@ export async function reprocessStoredSection(args: {
   }
 
   return { markdown: finalMarkdown, styleIssues, styleRewrites, calls };
+}
+
+/** Haiku 교정에 같이 주는 기준: 결제일과 복기·신년 연도 */
+function rewriteContext(chart: ChartFacts): RewriteContext {
+  const [y, m, d] = chart.asOf.slice(0, 10).split("-").map(Number);
+  return {
+    payDateLabel: `${y}년 ${m}월 ${d}일`,
+    reviewYear: chart.yearRoles.review,
+    mainYear: chart.yearRoles.main,
+  };
 }

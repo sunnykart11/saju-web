@@ -6,6 +6,7 @@ import {
   daewoonChangeYms,
   fortuneRawToStar,
   fortuneRawToTag,
+  starForTag,
   planQuestionTiming,
   getCautionYms,
   getRecommendedYms,
@@ -37,7 +38,7 @@ describe("month-scores · scoreMonthFortune 고정", () => {
     for (let i = 0; i < 24; i++) {
       const raw = scoreMonthFortune(chart.monthly[i].tenGod);
       assert.equal(months[i].ym, chart.monthly[i].ym);
-      assert.equal(months[i].score, fortuneRawToStar(raw));
+      assert.equal(months[i].score, starForTag(fortuneRawToTag(raw), raw));
       assert.equal(months[i].tag, fortuneRawToTag(raw));
     }
   });
