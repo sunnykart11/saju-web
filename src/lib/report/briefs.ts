@@ -93,7 +93,7 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
     topics: ["평생 흐름 지도", "지금 지나는 구간", "지나온 전환점", "앞으로의 흐름", "지금 할 일"],
     allowedFacts: ["daewoon", "nextDaewoonDate", "nextUsefulElementDaewoon", "근거 재료(대운별 작용·이동·생활 라벨 연도)"],
     questionTimingDates: false,
-    otherChapterTopics: ["월별 흐름은 '복기·신년운'", "개운 목록은 '개운법'", "이직·결정 조언('8월에 결정하지 마' 등)은 '아씨에게 물은 한 가지'"],
+    otherChapterTopics: ["월별 흐름은 '복기·신년운'", "개운 목록은 '개운법'", "이직·결정 조언은 '아씨에게 물은 한 가지'"],
     phraseOwner: ["살 무렵 적중 문구", "물길이 바뀌는 시기"],
     codeBlocks: ["대운 한눈에(시작 나이·시작일·간지·기운 목록)"],
   },

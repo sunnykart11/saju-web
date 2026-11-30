@@ -27,6 +27,8 @@ export const CORRECTABLE_STYLE_KINDS: ReadonlySet<StyleIssueKind> = new Set([
   "definitive_review",
   "definitive_future",
   "meta_rule",
+  // 엔진 재료의 판정 투("해로운 쪽이 풀리는 방향이야")가 본문에 그대로 나온 문장은 이 사람의 생활 말로 다시 쓴다
+  "engine_leak",
   // 올해·내년·작년·이번 달처럼 코드가 안전하게 바꾸지 못한 상대 시간(문장에 다른 연도가 있는 경우 등)
   "d_day",
 ]);

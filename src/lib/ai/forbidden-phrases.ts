@@ -107,6 +107,20 @@ export const D_DAY_LEAK = [
 /** 존댓말 어미 (반말 리포트) */
 export const HONORIFIC_LEAK = [/[습옵]니다/g, /세요(?=[.。!?\s]|$)/g, /요\.(?=\s|$)/g];
 
+/**
+ * 엔진 내부 재료 표현이 본문에 그대로 나온 것. 고객에게는 이 사람의 생활 말로 풀어 써야 한다.
+ * (근거 재료 문장의 판정 투를 베끼면 "해로운 쪽이 풀리는 방향이야" 같은 말이 새어 나온다)
+ */
+export const ENGINE_LEAK = [
+  /해로운\s*쪽/g,
+  /이로운\s*쪽/g,
+  /풀리는\s*방향/g,
+  /균형을\s*깨(?:서|기|는|뜨)/g,
+  /힘이\s*붙어/g,
+  /제\s*힘을\s*쓰기/g,
+  /이\s*두\s*자리가\s*걸린/g,
+];
+
 /** 규칙을 설명하는 메타 문장 */
 export const META_RULE_LEAK = [
   /로\s*읽어\s*줘/g,
@@ -180,6 +194,7 @@ export type StyleIssueKind =
   | "definitive_future"
   | "honorific"
   | "meta_rule"
+  | "engine_leak"
   | "name_overuse"
   | "cross_section_overuse"
   | "timing_overuse"

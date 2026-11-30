@@ -3,6 +3,7 @@ import {
   D_DAY_LEAK,
   DEFINITIVE_FUTURE,
   ELEMENT_HANJA,
+  ENGINE_LEAK,
   EVIDENCE_JARGON,
   findDefinitiveReviewMatches,
   HONORIFIC_LEAK,
@@ -858,6 +859,7 @@ export function inspectSectionIssues(
     issues.push(...scanRes(line, lineNo, "definitive_future", DEFINITIVE_FUTURE));
     issues.push(...scanRes(line, lineNo, "honorific", HONORIFIC_LEAK));
     issues.push(...scanRes(line, lineNo, "meta_rule", META_RULE_LEAK));
+    issues.push(...scanRes(line, lineNo, "engine_leak", ENGINE_LEAK));
   });
 
   issues.push(...inspectDuplicateSentences(markdown));

@@ -4,6 +4,8 @@
  */
 import type { ChartFacts } from "./compute";
 import { analysisOf } from "./analysis/chart-analysis";
+import { groupOfGod, type Group } from "./analysis/tables";
+import type { LuckEffect } from "./analysis/types";
 import { starForTag } from "./analysis/month-tags";
 import type { CoreInsight } from "../ai/types";
 import { classifyQuestion, questionFocus } from "../report/question-type";
@@ -104,6 +106,102 @@ export function planQuestionTiming(
   return { best, second, caution };
 }
 
+
+/* ---------------------------------------------------------------- 질문 분류별 시기 */
+
+type TimingType = ReturnType<typeof classifyQuestion>;
+
+const groupsOf = (w: LuckEffect): [Group, Group] => [groupOfGod(w.stemGod), groupOfGod(w.branchGod)];
+const weightOf = (w: LuckEffect, g: Group): number => (groupsOf(w)[0] === g ? 2 : 0) + (groupsOf(w)[1] === g ? 1 : 0);
+const HARD = new Set(["육충", "삼형", "형(일부)", "상형", "자형"]);
+
+/**
+ * 질문 분류별 달 점수(null이면 이 질문의 후보가 아님).
+ * 돈: 재성이 움직이고 일간이 감당할 힘(비겁·인성, 용신 쪽)이 있는 달. 일: 관성·인성. 연애·결혼: 여성은 관성, 남성은 재성 + 일지 합 + 일간 합.
+ */
+export function typedMonthScore(chart: ChartFacts, w: LuckEffect, type: TimingType): number | null {
+  const tier = w.stemTier + w.branchTier;
+  const base = (tier >= 0 ? 1 : 0) + (w.raw >= 9 ? 1 : 0);
+  switch (type) {
+    case "money": {
+      const mover = weightOf(w, "재성");
+      if (mover === 0) return null;
+      const bear = weightOf(w, "비겁") + weightOf(w, "인성") > 0 ? 1 : 0;
+      return mover + bear + base;
+    }
+    case "career": {
+      const s = weightOf(w, "관성") + weightOf(w, "인성");
+      return s === 0 ? null : s + base;
+    }
+    case "love":
+    case "marriage": {
+      const spouse = weightOf(w, chart.gender === "F" ? "관성" : "재성");
+      const dayHap = w.relations.some((r) => ["육합", "삼합", "반합"].includes(r.kind) && r.items.some((i) => i.slot === "dayBranch")) ? 2 : 0;
+      const stemHap = w.relations.some((r) => r.kind === "천간합" && r.items.some((i) => i.slot === "dayStem")) ? 2 : 0;
+      const sum = spouse + dayHap + stemHap;
+      return sum === 0 ? null : sum + base;
+    }
+    default:
+      return null;
+  }
+}
+
+/** 건강: 충·형이 겹치거나 기신 쪽 기운이 크게 들어오는 달은 피할 달 */
+function healthAvoid(w: LuckEffect): boolean {
+  return w.relations.some((r) => HARD.has(r.kind)) || w.stemTier + w.branchTier <= -2;
+}
+
+/**
+ * 질문 분류에 맞는 시기 결론(코드가 정한다). 후보는 신년의 좋은 달·다지기 달 중 움직임 큰 달이 아닌 달.
+ * 분류별 점수가 높은 달이 최적, 다음 둘이 차선. 건강은 충형·기신이 겹치는 달을 피할 달(조심할 달)로 둔다.
+ */
+export function planQuestionTimingForChart(
+  chart: ChartFacts,
+  months: CoreInsight["months"],
+  excludeYms: readonly string[] = [],
+): QuestionTimingPlan {
+  const type = classifyQuestion(chart.question, chart.concern);
+  const mainYear = chart.yearRoles.main;
+  const a = analysisOf(chart);
+  const excluded = new Set(excludeYms);
+  const eff = (ym: string) => a.wolun.find((w) => w.id === `wolun:${ym}`);
+  const main = months.filter((m) => m.ym.startsWith(`${mainYear}-`));
+  const usable = main.filter((m) => !excluded.has(m.ym) && m.tag !== "주의" && m.tag !== "휴식" && !eff(m.ym)?.moving);
+  let caution = main.filter((m) => m.tag === "주의").map((m) => m.ym);
+
+  if (type === "health") {
+    const avoid = main.filter((m) => { const w = eff(m.ym); return !!w && healthAvoid(w); }).map((m) => m.ym);
+    caution = [...new Set([...caution, ...avoid])].sort();
+    const pool = usable
+      .filter((m) => !caution.includes(m.ym))
+      .sort((x, y) => (eff(y.ym)?.raw ?? 0) - (eff(x.ym)?.raw ?? 0) || y.score - x.score || x.ym.localeCompare(y.ym));
+    if (pool.length === 0) return planQuestionTiming(months, mainYear, excludeYms);
+    return { best: pool[0].ym, second: pool.slice(1, 3).map((m) => m.ym).sort(), caution };
+  }
+  if (type === "money" || type === "career" || type === "love" || type === "marriage") {
+    const scored = usable
+      .map((m) => ({ m, sc: eff(m.ym) ? typedMonthScore(chart, eff(m.ym)!, type) : null }))
+      .filter((x): x is { m: (typeof usable)[number]; sc: number } => x.sc != null)
+      .sort((x, y) => y.sc - x.sc || y.m.score - x.m.score || x.m.ym.localeCompare(y.m.ym));
+    if (scored.length === 0) return planQuestionTiming(months, mainYear, excludeYms);
+    return { best: scored[0].m.ym, second: scored.slice(1, 3).map((x) => x.m.ym).sort(), caution };
+  }
+  return planQuestionTiming(months, mainYear, excludeYms);
+}
+
+/** 재물이 움직이고 감당할 힘이 있는 신년 달(없으면 신년 비주의 달 중 별점이 가장 높은 달) */
+export function peakMoneyYmFor(chart: ChartFacts, months: CoreInsight["months"]): string | null {
+  const a = analysisOf(chart);
+  const main = months.filter((m) => m.ym.startsWith(`${chart.yearRoles.main}-`) && m.tag !== "주의");
+  const scored = main
+    .map((m) => ({ m, w: a.wolun.find((x) => x.id === `wolun:${m.ym}`) }))
+    .filter((x) => x.w && !x.w.moving)
+    .map((x) => ({ m: x.m, sc: typedMonthScore(chart, x.w!, "money") }))
+    .filter((x): x is { m: (typeof main)[number]; sc: number } => x.sc != null)
+    .sort((x, y) => y.sc - x.sc || y.m.score - x.m.score || x.m.ym.localeCompare(y.m.ym));
+  return scored[0]?.m.ym ?? null;
+}
+
 export function formatQuestionTiming(plan: QuestionTimingPlan): string {
   const parts: string[] = [];
   if (plan.best) parts.push(`최적 ${ymKoShort(plan.best)}`);
@@ -193,6 +291,8 @@ export function sanitizeCoreMonthConflicts(chart: ChartFacts, core: CoreInsight)
 
   // peakMoneyYm이 주의 달이면 신년 비주의 최고 점수 달로 교체
   let peakMoneyYm = core.peakMoneyYm;
+  // 재물 최고 달은 재성이 움직이고 감당할 힘이 있는 달(질문 분류와 상관없이 재물 기준)
+  peakMoneyYm = peakMoneyYmFor(chart, fixedMonths) ?? peakMoneyYm;
   if (!peakMoneyYm || cautionSet.has(peakMoneyYm)) {
     const candidates = fixedMonths
       .filter((m) => m.ym.startsWith(`${mainYear}-`) && m.tag !== "주의")
@@ -211,7 +311,7 @@ export function sanitizeCoreMonthConflicts(chart: ChartFacts, core: CoreInsight)
   );
 
   // 질문 시기는 AI가 아니라 코드가 한 달로 고정한다("전후" 같은 범위 표현 없음, 차선은 좋은 달·다지기 달만)
-  const timingPlan = planQuestionTiming(fixedMonths, mainYear, daewoonChangeYms(chart));
+  const timingPlan = planQuestionTimingForChart(chart, fixedMonths, daewoonChangeYms(chart));
   const questionTiming = formatQuestionTiming(timingPlan);
 
   return {

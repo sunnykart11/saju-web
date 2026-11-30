@@ -9,6 +9,7 @@ import type { ChartFacts } from "../saju/compute";
 import { monthTagToCustomerLabel } from "../saju/month-scores";
 export { buildQuestionTiming, daewoonChangeYms, formatQuestionTiming, planQuestionTiming } from "../saju/month-scores";
 import { sectionTitle } from "../saju/preview";
+import { firstSentences, monthReasonText } from "./materials";
 
 const STEMS = "甲乙丙丁戊己庚辛壬癸";
 const BRANCHES = "子丑寅卯辰巳午未申酉戌亥";
@@ -51,7 +52,8 @@ export const DAEWOON_BLOCK_TITLE = "대운 한눈에";
 
 /** 대운 장 맨 앞 목록. 나이는 시작 나이만 쓴다(끝 나이를 쓰면 "N세 대운" 검사와 어긋남) */
 export function buildDaewoonListBlock(chart: ChartFacts): string {
-  const lines = chart.daewoon.map((d, i) => {
+  // 78세 무렵까지(앞 8개)만 보여 준다
+  const lines = chart.daewoon.slice(0, 8).map((d, i) => {
     const now = i === chart.currentDaewoonIndex ? " ◀ 지금" : "";
     const start = d.startDate ? dateKo(d.startDate) : `${d.startYear}년`;
     return `- ${d.startAge}세부터 · ${start} · ${d.stem}${d.branch}(${ganjiKo(d.stem, d.branch)}) · ${ganjiElementsKo(d.stem, d.branch)} 기운${now}`;
@@ -77,12 +79,6 @@ export function buildGaewoonListBlock(chart: ChartFacts): string {
 
 /* ------------------------------------------------------------------ 열두 달 */
 
-function pairWords(a: string, b: string): string {
-  const wa = EVIDENCE_TEN_GOD_MAP[a] ?? a;
-  const wb = EVIDENCE_TEN_GOD_MAP[b] ?? b;
-  return wa === wb ? `${wa}이 겹쳐` : `${wa}과 ${wb}이 함께`;
-}
-
 export function monthHeadingLine(core: CoreInsight, ym: string): string {
   const m = core.months.find((x) => x.ym === ym);
   const label = m ? monthTagToCustomerLabel(m.tag) : "다지기 달";
@@ -92,7 +88,9 @@ export function monthHeadingLine(core: CoreInsight, ym: string): string {
 export function monthEvidenceLine(chart: ChartFacts, ym: string): string {
   const mm = chart.monthly.find((x) => x.ym === ym);
   if (!mm) return "";
-  return `📜 근거: ${mm.stem}${mm.branch}월, ${pairWords(mm.tenGod[0], mm.tenGod[1])} 들어오는 달`;
+  // 엔진이 가장 센 이유로 고른 한 줄(쉬운 말) — 본문 프롬프트의 달 이유와 같은 문장이라 서로 맞는다
+  const reason = firstSentences(monthReasonText(chart, ym), 1).replace(/[.!?]+$/, "");
+  return `📜 근거: ${mm.stem}${mm.branch}월, ${reason || "큰 부딪힘 없이 흘러가는 달"}`;
 }
 
 export function mainYearMonthYms(chart: ChartFacts): string[] {

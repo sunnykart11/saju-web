@@ -147,11 +147,11 @@ function volatilityOf(src: Src, rels: Rel[]): number {
 }
 
 const EFFECT: Record<number, [string, string]> = {
-  2: ["필요한 기운이라 힘이 붙고", "필요한 기운이라 힘이 붙어"],
+  2: ["나에게 꼭 필요한 기운이라 힘을 받고", "나에게 꼭 필요한 기운이라 힘을 받아"],
   1: ["필요한 기운을 거들어 도움이 되고", "필요한 기운을 거들어 도움이 돼"],
   0: ["큰 영향은 없고", "큰 영향은 없어"],
   [-1]: ["부담이 되어 힘이 빠지고", "부담이 되어 힘이 빠져"],
-  [-2]: ["균형을 깨서 부담이 커지고", "균형을 깨서 부담이 커져"],
+  [-2]: ["부담을 크게 더해 지치고", "부담을 크게 더해 지쳐"],
 };
 
 export function tierSentence(stemGod: TenGod, branchGod: TenGod, stemEle: El, branchEle: El, st: number, bt: number): string {

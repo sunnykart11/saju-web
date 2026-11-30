@@ -7,14 +7,14 @@ import { SECTION_JOBS } from "../src/lib/ai/sections.ts";
 import {
   buildDaewoonListBlock,
   buildGaewoonListBlock,
-  buildQuestionTiming,
+  formatQuestionTiming,
   daewoonChangeYms,
   injectFactBlocks,
   mainYearMonthYms,
-  planQuestionTiming,
 } from "../src/lib/report/facts.ts";
 import { assembleThreeYears, validateThreeYears } from "../src/lib/report/three-years.ts";
 import { computeChart } from "../src/lib/saju/compute.ts";
+import { planQuestionTimingForChart } from "../src/lib/saju/month-scores.ts";
 import { getIljuProfile } from "../src/lib/saju/ilju.ts";
 import { monthTagToCustomerLabel, sanitizeCoreMonthConflicts } from "../src/lib/saju/month-scores.ts";
 import { mockCoreInsight } from "../src/lib/ai/mock.ts";
@@ -44,7 +44,11 @@ describe("사실 블록", () => {
   it("대운 목록: 시작 나이마다 한 줄, 현재 표시 1개, 다음 교체일, 'N세 대운' 표현 없음", async () => {
     const { chart } = await setup();
     const block = buildDaewoonListBlock(chart);
-    for (const d of chart.daewoon) assert.ok(block.includes(`${d.startAge}세부터`), `age ${d.startAge}`);
+    // 앞 8개(78세 무렵까지)만 보여 준다
+    const shown = chart.daewoon.slice(0, 8);
+    for (const d of shown) assert.ok(block.includes(`${d.startAge}세부터`), `age ${d.startAge}`);
+    for (const d of chart.daewoon.slice(8)) assert.ok(!block.includes(`${d.startAge}세부터`), `age ${d.startAge}`);
+    assert.equal(block.split("\n").filter((l) => l.startsWith("- ") && l.includes("세부터")).length, 8);
     assert.equal((block.match(/◀ 지금/g) ?? []).length, 1);
     assert.ok(block.includes("다음 대운이 바뀌는 날: 2027년 8월 31일"));
     assert.doesNotMatch(block, /\d세\s*(?:대운|구간)/);
@@ -72,10 +76,9 @@ describe("사실 블록", () => {
 describe("질문 시기 — 코드가 한 달로 고정", () => {
   it("전후·범위 표현이 없고, 최적·차선은 좋은 달·다지기 달만, 조심할 달은 결정 보류로 따로", async () => {
     const { chart, core } = await setup();
-    const main = chart.yearRoles.main;
-    const qt = buildQuestionTiming(core.months, main, daewoonChangeYms(chart));
+    const qt = formatQuestionTiming(planQuestionTimingForChart(chart, core.months, daewoonChangeYms(chart)));
     assert.doesNotMatch(qt, /전후|쯤|무렵|\d~\d/);
-    const plan = planQuestionTiming(core.months, main, daewoonChangeYms(chart));
+    const plan = planQuestionTimingForChart(chart, core.months, daewoonChangeYms(chart));
     const tagBy = new Map(core.months.map((m) => [m.ym, m.tag]));
     assert.ok(plan.best);
     for (const ym of [plan.best!, ...plan.second]) {

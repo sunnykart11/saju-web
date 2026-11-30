@@ -218,7 +218,9 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
     assert.equal(sectionPrompt.includes(preview.open.hookLines[0]), false);
     assert.equal(sectionPrompt.includes("2026년 ○월 무렵"), false);
     assert.ok(sectionPrompt.includes("모순 금지"));
-    assert.ok(sectionPrompt.includes(`${month}월`));
+    // 첫마디에는 구체적인 달 자료를 넘기지 않는다(달은 복기·신년운·질문 장·질문 분야 장에서만)
+    assert.doesNotMatch(sectionPrompt.replace(/\d{4}년 12월 31일의 나에게서/g, ""), /\d{4}년\s*\d{1,2}월/);
+    assert.ok(!sectionPrompt.includes("추천 달:"));
     assert.ok(sectionPrompt.includes("고정 구조"));
     assert.ok(sectionPrompt.includes("달·시기 기준"));
     assert.ok(sectionPrompt.includes("근거 재료"));
@@ -231,14 +233,14 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
     assert.match(sectionPrompt, /할 거야/);
     assert.match(sectionPrompt, /하는 편이 좋은 달이야/);
     assert.match(sectionPrompt, /근거 재료/);
-    assert.match(sectionPrompt, /같은 달을 추천과 주의에 동시에 쓰지 마/);
+    assert.match(sectionPrompt, /구체적인 달·날짜를 쓰지 않는다/);
     assert.match(sectionPrompt, /대운의 오행·시점은 사주 데이터 daewoon의 라벨만 따르고 추측하지 마/);
-    assert.match(sectionPrompt, /현재 대운 = 2017년에 시작한 대운\(2017년~2027년 8월 31일\)/);
+    assert.match(sectionPrompt, /현재 대운 = 2017년에 시작한 대운\(2017년~2027년\)/);
     assert.match(sectionPrompt, /현재 나이 36세/);
     assert.match(sectionPrompt, /"N세 대운"이라 쓰지 마/);
     // 공유 자료가 앞, 장별 브리프가 뒤
     assert.ok(sectionPrompt.indexOf("사주 데이터:") < sectionPrompt.indexOf("[이 장 브리프"));
-    assert.ok(sectionPrompt.indexOf("일주론 자료:") < sectionPrompt.indexOf("[이 장 브리프"));
+    assert.ok(!sectionPrompt.includes("일주론 자료"));
     // 개운법 장이 아니므로 개운 구체 목록 제한 문구 포함 (고객용 목차 제목 사용)
     assert.match(sectionPrompt, /개운 색·방향·숫자·계절의 구체 목록은 '개운법'에서만/);
     // 고객용 목차 제목 목록 및 규칙 누출·추천 시기 제한·용신 대운·계절 포함
@@ -250,7 +252,7 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
     assert.doesNotMatch(sectionPrompt, /"sinsal"/);
     // 주의 달 6월은 추천 달 및 질문 시기 결론에서 제외됨
     assert.doesNotMatch(sectionPrompt, /차선 6~7월/);
-    assert.match(sectionPrompt, /주의 달\(조심할 달\):.*2027-06/);
+    assert.doesNotMatch(sectionPrompt, /주의 달\(조심할 달\)/);
 
     // 대운 장에서는 질문 시기 구체 날짜를 넘기지 않고 '아씨에게 물은 한 가지' 안내만 포함
     const daewoonJob = SECTION_JOBS.find((j) => j.jobId === "daewoon")!;
@@ -274,7 +276,7 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
       previewText: preview.previewText,
       job: daewoonJob,
     });
-    assert.match(daewoonPrompt, /구체 시기\(질문에 대한 월·날짜 등\)는 이 장에 쓰지 마/);
+    assert.match(daewoonPrompt, /구체적인 달·날짜를 쓰지 마/);
     assert.match(daewoonPrompt, /앞으로 처음 물 기운이 들어오는 대운: 2047년 57세 \(丁亥\)/);
     assert.match(daewoonPrompt, /대운 시점은 정확한 나이와 연도로만 말해/);
     assert.match(daewoonPrompt, /이 장에서만 대운을 '27세 대운'처럼/);

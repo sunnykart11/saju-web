@@ -3,11 +3,13 @@
  * 금지·계산 없는 신살, 미래 건강 예측, 과거 단정, 풀이 없는 용어 첫 등장, 뻔한 문장.
  * 순수 함수(AI 호출 없음). scripts/audit.ts가 결과를 치명(F)·참고(N)로 센다.
  */
-import { ALLOWED_SINSAL, FORBIDDEN_SINSAL, hasSsangSiotBatchim } from "../ai/forbidden-phrases";
+import { ALLOWED_SINSAL, ENGINE_LEAK, FORBIDDEN_SINSAL, hasSsangSiotBatchim } from "../ai/forbidden-phrases";
 import { analysisOf } from "../saju/analysis/chart-analysis";
 import type { ChapterId, Evidence } from "../saju/analysis";
 import type { ChartFacts } from "../saju/compute";
-import { materialsForChapter } from "./materials";
+import { PLACE_PHRASES, materialsForChapter } from "./materials";
+import { TEN_GOD_EASY } from "../saju/analysis/tables";
+import { LETTER_MONTH_LIMIT, monthChapters, questionTypeOf, topicChapters } from "./topic-policy";
 
 export type DepthFinding = { sev: "F" | "N"; code: string; section: string; line: number; snippet: string; note?: string };
 
@@ -71,7 +73,7 @@ const SINSAL_EASY: Record<string, RegExp> = {
   괴강: /강한|극단|기질/,
 };
 
-const HEALTH_FUTURE = /(수술|입원|암|큰\s*병|중병|질병|사고수|골절|응급)/;
+const HEALTH_FUTURE = /(수술|(?<!수)입원|(?<![가-힣])암(?:에|이|을|으로|\s*진단)|큰\s*병|중병|질병|사고수|골절|응급실)/;
 
 function lines(md: string): { no: number; text: string }[] {
   return md.split("\n").map((t, i) => ({ no: i + 1, text: t })).filter((l) => l.text.trim() && !/^\s*(#|📜)/.test(l.text));
@@ -81,7 +83,148 @@ function sentencesOf(text: string): string[] {
   return text.split(/(?<=[.!?。])\s+/).map((s) => s.trim()).filter(Boolean);
 }
 
-export function checkDepth(chart: ChartFacts, secs: Record<string, string>, opts: { partial?: boolean } = {}): DepthFinding[] {
+
+/* ---------------------------------------------------------------- 달·자리·풀이 말·주제·나이 */
+
+const PLACE_ANY = /어린 시절·집안 자리|사회·일터·부모 자리|속마음·배우자 자리|자녀·말년·결과 자리|어린 시절 자리|일터 자리|속마음 자리|말년 자리/g;
+const PLACE_CANON: Record<string, string> = {
+  "어린 시절·집안 자리": "어린 시절 자리",
+  "사회·일터·부모 자리": "일터 자리",
+  "속마음·배우자 자리": "속마음 자리",
+  "자녀·말년·결과 자리": "말년 자리",
+};
+const MONTH_RE = /(?:\d{4}년\s*)?\d{1,2}월/g;
+
+/** 코드가 붙인 목록 줄(대운 한눈에·개운 한눈에)과 장 안내 제목은 달 검사에서 뺀다 */
+function proseLines(md: string): { no: number; text: string }[] {
+  return md
+    .split("\n")
+    .map((t, i) => ({ no: i + 1, text: t }))
+    .filter((l) => l.text.trim() && !/^\s*#/.test(l.text) && !/^\s*-\s/.test(l.text) && !/^\s*\*\*(?:대운|개운) 한눈에\*\*/.test(l.text) && !/^\s*📜/.test(l.text));
+}
+
+function monthMentions(text: string): string[] {
+  return [...text.replace(/\d{4}년\s*12월\s*31일/g, "").matchAll(MONTH_RE)].map((m) => m[0]);
+}
+
+/** 질문 시기 결론에 나온 달(YYYY-MM) */
+function timingYms(core?: { questionTiming?: string }): Set<string> {
+  const out = new Set<string>();
+  for (const m of (core?.questionTiming ?? "").matchAll(/(\d{4})년\s*(\d{1,2})월/g)) out.add(`${m[1]}-${String(Number(m[2])).padStart(2, "0")}`);
+  return out;
+}
+
+const TOPIC_WORDS: Record<string, string> = {
+  money: "돈|재물|금전|수입",
+  career: "일|이직|직장|커리어",
+  love: "사랑|연애|인연",
+  marriage: "결혼|배우자",
+  health: "건강|몸",
+  family: "가족|부모|자녀",
+  direction: "방향|진로",
+};
+
+
+function checkPolicies(chart: ChartFacts, secs: Record<string, string>, core: { questionTiming?: string } | undefined, add: (sev: "F" | "N", code: string, section: string, line: number, snippet: string, note?: string) => void) {
+  const mAllowed = monthChapters(chart);
+  const tAllowed = topicChapters(chart);
+  const a = analysisOf(chart);
+  const qYms = timingYms(core);
+  const asOfM = /^(\d{4})-(\d{2})/.exec(chart.asOf);
+  const readingMonth = asOfM ? `${asOfM[1]}년 ${Number(asOfM[2])}월` : "";
+  const topicRe = new RegExp(`(?:${TOPIC_WORDS[questionTypeOf(chart)]}|${TOPIC_WORDS[({ 돈: "money", 일: "career", 사랑: "love", 건강: "health", 가족: "family", 방향: "direction" } as Record<string, string>)[chart.concern] ?? "direction"]})\\s*(?:때문에\\s*|에\\s*대한\\s*|관련\\s*)?(?:고민|걱정)`);
+  const placeByChapter = new Map<string, Map<string, number>>();
+  const placeTotal = { n: 0 };
+  const godTotal = new Map<string, number>();
+  const ageByYear = new Map(a.pastScan.map((s) => [s.year, s.age]));
+  const pastSet = new Set(a.pastYears.map((e) => Number(e.key.slice(5))));
+
+  for (const [ch, md] of Object.entries(secs)) {
+    if (!md.trim()) continue;
+    const prose = proseLines(md);
+
+    // ① 달 언급 정책
+    if (!mAllowed.has(ch as ChapterId)) {
+      for (const l of prose) {
+        // 두 통의 편지 첫 문장은 읽는 시점의 달을 고정으로 쓴다
+        const ms = monthMentions(l.text).filter((m) => !(ch === "futureLetters" && readingMonth && m.replace(/\s+/g, " ") === readingMonth));
+        if (ms.length) add("F", "달 언급 불허 장", ch, l.no, l.text, `구체적인 달 "${ms[0]}" — 달은 복기·신년운·질문 장·질문 분야 장에서만`);
+      }
+    } else if (ch === "futureLetters") {
+      let n = 0;
+      for (const l of prose) {
+        for (const m of monthMentions(l.text)) {
+          if (readingMonth && m.replace(/\s+/g, " ") === readingMonth) continue;
+          n += 1;
+          const ym = /^(\d{4})년\s*(\d{1,2})월/.exec(m);
+          if (ym && !qYms.has(`${ym[1]}-${String(Number(ym[2])).padStart(2, "0")}`)) add("F", "편지 달 언급", ch, l.no, l.text, `"${m}"는 질문 시기 결론의 달이 아님`);
+          else if (!ym) add("N", "편지 달 연도 생략", ch, l.no, l.text, `"${m}"`);
+        }
+      }
+      if (n > LETTER_MONTH_LIMIT) add("F", "편지 달 언급 초과", ch, 0, `${n}번`, `두 통의 편지는 질문 관련 달 최대 ${LETTER_MONTH_LIMIT}번`);
+    }
+
+    // ② 자리 이름 횟수(장·전체)
+    const counts = new Map<string, number>();
+    for (const l of prose) for (const m of l.text.matchAll(PLACE_ANY)) {
+      const c = PLACE_CANON[m[0]] ?? m[0];
+      counts.set(c, (counts.get(c) ?? 0) + 1);
+      placeTotal.n += 1;
+    }
+    placeByChapter.set(ch, counts);
+    for (const [ph, n] of counts) {
+      if (n > 2) add("F", "자리 이름 반복", ch, 0, ph, `이 장에서 ${n}번(최대 1번, 2배 초과)`);
+      else if (n > 1) add("N", "자리 이름 반복", ch, 0, ph, `이 장에서 ${n}번(최대 1번)`);
+    }
+
+    // ② 십신 풀이 말 횟수 누적
+    for (const l of prose) for (const phrase of Object.values(TEN_GOD_EASY)) {
+      const n = l.text.split(phrase).length - 1;
+      if (n) godTotal.set(phrase, (godTotal.get(phrase) ?? 0) + n);
+    }
+
+    // ③ 질문 주제가 새는 문제
+    if (!tAllowed.has(ch as ChapterId)) {
+      for (const l of prose) if (topicRe.test(l.text)) add("N", "질문 주제 누출", ch, l.no, l.text, "질문 주제는 첫마디·질문 장·해당 분야 장에서만");
+    }
+
+    // ④ 나이 지어내기: "N살/N세 무렵" 표현을 같은 문장 또는 바로 앞 네 문장 안에 나온 과거 연도의 코드 나이와 대조한다
+    for (const l of prose) {
+      const sents = sentencesOf(l.text);
+      sents.forEach((sent, si) => {
+        if (/대운/.test(sent)) return;
+        const ages = [...sent.matchAll(/(\d{1,2})\s*(?:세|살)\s*(?:무렵|쯤|즈음|때)/g)].map((m) => Number(m[1]));
+        if (ages.length === 0) return;
+        let year: number | null = null;
+        for (let k = si; k >= Math.max(0, si - 4) && year == null; k--) {
+          const ys = [...sents[k].matchAll(/(\d{4})년/g)].map((m) => Number(m[1])).filter((y) => pastSet.has(y));
+          if (ys.length) year = ys[ys.length - 1];
+        }
+        if (year == null) return;
+        const want = ageByYear.get(year);
+        if (want == null) return;
+        for (const n of ages) if (n !== want) add("F", "나이 불일치", ch, l.no, sent, `${year}년의 코드 나이와 다름(코드 값 ${want}세)`);
+      });
+    }
+
+    // ⑤ 엔진 내부 표현
+    for (const l of prose) for (const re of ENGINE_LEAK) {
+      re.lastIndex = 0;
+      const m = re.exec(l.text);
+      if (m) add("F", "엔진 표현 노출", ch, l.no, l.text, `"${m[0]}" — 재료 문장의 판정 투`);
+    }
+  }
+
+  if (placeTotal.n > 16) add("F", "자리 이름 반복", "all", 0, `${placeTotal.n}번`, "리포트 전체 최대 8번(2배 초과)");
+  else if (placeTotal.n > 8) add("N", "자리 이름 반복", "all", 0, `${placeTotal.n}번`, "리포트 전체 최대 8번");
+  for (const [phrase, n] of godTotal) {
+    if (n > 4) add("F", "십신 풀이 말 반복", "all", 0, phrase, `리포트 전체 ${n}번(최대 2번, 2배 초과)`);
+    else if (n > 2) add("N", "십신 풀이 말 반복", "all", 0, phrase, `리포트 전체 ${n}번(최대 2번)`);
+  }
+  void PLACE_PHRASES;
+}
+
+export function checkDepth(chart: ChartFacts, secs: Record<string, string>, opts: { partial?: boolean; core?: { questionTiming?: string } } = {}): DepthFinding[] {
   const out: DepthFinding[] = [];
   const add = (sev: "F" | "N", code: string, section: string, line: number, snippet: string, note?: string) =>
     out.push({ sev, code, section, line, snippet: snippet.replace(/\s+/g, " ").trim().slice(0, 110), note });
@@ -154,6 +297,8 @@ export function checkDepth(chart: ChartFacts, secs: Record<string, string>, opts
       if (!SINSAL_EASY[t].test(near)) add("N", "풀이 없는 용어", ch, 0, all[i], `"${t}" 첫 등장에 쉬운 풀이가 없다`);
     }
   }
+
+  checkPolicies(chart, secs, opts.core, add);
 
   // 같은 근거·같은 과거 연도가 3개 장 이상
   if (!opts.partial) {

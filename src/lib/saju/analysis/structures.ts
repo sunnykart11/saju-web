@@ -640,6 +640,6 @@ export function buildFacets(
   const y = st.yongshin;
   out.push(ev("yongshin", "strength", [], `나에게 가장 필요한 기운은 ${withCopula(EL_EASY[y.element])}(${y.stage === "조후" ? "계절 온도를 맞추는 쪽" : "내 힘의 균형을 맞추는 쪽"}).`, ["gaewoon"], 3, [EL_EASY[y.element]]));
   out.push(ev("heesin", "strength", [], y.hee.length ? `${y.hee.map((e) => EL_EASY[e]).join("·")} 기운은 필요한 기운을 거들어 줘.` : "필요한 기운을 직접 거드는 기운은 뚜렷하지 않아.", ["gaewoon"], 2, y.hee.map((e) => EL_EASY[e])));
-  out.push(ev("gisin", "strength", [], y.gi.length ? `${y.gi.map((e) => EL_EASY[e]).join("·")} 기운은 균형을 깨기 쉬워서 많이 접하면 지쳐.` : "균형을 깨는 기운은 뚜렷하지 않아.", ["gaewoon"], 2, y.gi.map((e) => EL_EASY[e])));
+  out.push(ev("gisin", "strength", [], y.gi.length ? `${y.gi.map((e) => EL_EASY[e]).join("·")} 기운은 부담이 되기 쉬워서 많이 접하면 지쳐.` : "균형을 깨는 기운은 뚜렷하지 않아.", ["gaewoon"], 2, y.gi.map((e) => EL_EASY[e])));
   return out;
 }

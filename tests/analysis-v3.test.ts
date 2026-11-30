@@ -45,7 +45,7 @@ describe("일간·일지가 걸린 충: 흔들림이 먼저", () => {
 
 describe("세운 이유", () => {
   it("2026 丙午: 용신이 합으로 묶이는 합거가 문장에 있다", () => {
-    assert.match(A.evidenceIndex["seun:2026"].plain, /필요한 기운인 .*묶여 제 힘을 쓰기 어려워/);
+    assert.match(A.evidenceIndex["seun:2026"].plain, /나에게 꼭 필요한 기운인 .*묶여 힘을 제대로 못 써/);
   });
   it("2027 丁未: 일간 충(癸丁)이 맨 앞에 있다", () => {
     assert.match(A.evidenceIndex["seun:2027"].plain, /^2027년은 나 자신과/);

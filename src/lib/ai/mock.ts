@@ -3,7 +3,7 @@ import type { ThreeYearsData } from "../report/three-years";
 import type { ChartFacts } from "../saju/compute";
 import { analysisOf } from "../saju/analysis/chart-analysis";
 import { withJosa } from "../saju/analysis/josa";
-import { TEN_GOD_EASY } from "../saju/analysis/tables";
+import { GROUP_SHORT, groupOfGod } from "../saju/analysis/tables";
 import { NO_ADVICE_SECTION_IDS, NO_EVIDENCE_SECTION_IDS } from "../report/briefs";
 import { firstSentences, materialsForJob } from "../report/materials";
 import { buildFixedCoreMonths } from "../saju/month-scores";
@@ -95,28 +95,17 @@ export function mockThreeYearsData(chart: ChartFacts): ThreeYearsData {
       const seenBefore = seenPairs.has(pairKey);
       seenPairs.add(pairKey);
       const w = a.wolun.find((x) => x.id === `wolun:${ym}`);
-      const tagWord = ((t) => (t === "기회" || t === "재물" ? "힘이 붙는 달" : t === "다지기" ? "차분히 다지는 달" : t === "휴식" ? "숨을 고르는 달" : "살펴 가야 하는 달"))(a.monthTags.find((x) => x.ym === ym)?.tag ?? "다지기");
-      const sg = w ? TEN_GOD_EASY[w.stemGod] : "";
-      const bg = w ? TEN_GOD_EASY[w.branchGod] : "";
-      const frames = [
-        `${tagWord}이야. 겉에는 '${sg}'이 서고 속에서는 '${bg}'이 받쳐 줘`,
-        `'${sg}'이 앞에 나서고 '${bg}'이 뒤에서 받치는, ${tagWord}이야`,
-        `${tagWord}이라서 겉으로 '${sg}', 안으로 '${bg}'의 결이 흘러`,
-        `이 달의 겉결은 '${sg}'이라 ${tagWord}로 읽혀`,
-        `속에서 '${bg}'이 움직이고 겉으로 '${sg}'이 드러나는 ${tagWord}이야`,
-        `${tagWord}이고 '${bg}'의 결이 깔려 있어`,
-      ];
+      const tagWord = ((t) => (t === "기회" || t === "재물" ? "힘을 받는 달" : t === "다지기" ? "차분히 다지는 달" : t === "휴식" ? "숨을 고르는 달" : "살펴 가야 하는 달"))(a.monthTags.find((x) => x.ym === ym)?.tag ?? "다지기");
+      const sg = w ? GROUP_SHORT[groupOfGod(w.stemGod)] : "";
+      const bg = w ? GROUP_SHORT[groupOfGod(w.branchGod)] : "";
+      const mo1 = Number(ym.slice(5, 7));
+      const monthWord = ["", "새해 첫 달의 얼어붙은 공기 속에서", "이른 봄바람이 부는 사이에", "새싹이 올라오는 무렵에", "꽃이 피고 지는 철에", "초여름 햇살이 드는 때에", "장마를 앞둔 한여름 문턱에", "무더위가 깊은 때에", "더위가 꺾이기 시작하는 때에", "하늘이 높아지는 가을 문턱에", "단풍이 물드는 철에", "찬 바람이 도는 초겨울에", "한 해를 접는 마지막 달에"][mo1];
+      const frames = [`${monthWord} ${tagWord}이라 ${sg}이 앞서고 ${bg}이 받쳐 줘`];
       const flow = w ? frames[frameCounter++ % frames.length] : "큰 부딪힘 없이 흘러가는 흐름이야";
       const mo = Number(ym.slice(5, 7));
-      const god = w ? withJosa(`'${TEN_GOD_EASY[w.branchGod]}'`, "을") : "생활 흐름을";
-      const seconds = [
-        `${mo}월에는 ${god} 먼저 챙기면 돼.`,
-        `이 달은 ${god} 앞세워 움직이면 무리가 없어.`,
-        `${mo}월 한 달은 ${god} 차분히 살피는 쪽이 맞아.`,
-        `서두르지 말고 ${god} 기준으로 일정을 정해 봐.`,
-      ];
-      const season = ["", "한겨울", "이른 봄", "봄", "늦봄", "초여름", "한여름", "늦여름", "초가을", "가을", "늦가을", "초겨울", "겨울"][mo];
-      const second = `${season}에는 ${seconds[mo % seconds.length]}`;
+      const god = w ? withJosa(GROUP_SHORT[groupOfGod(w.branchGod)], "을") : "생활 흐름을";
+      const seconds = ["새 계획은 작게 시작해 봐.", "연락을 먼저 건네 보는 게 좋아.", "정리해 둔 서류를 다시 살펴봐.", "몸을 풀어 주는 일정을 넣어 둬.", "미뤄 둔 약속을 하나 잡아 봐.", "큰 지출은 한 번 더 확인해.", "쉬는 날을 먼저 정해 두면 좋아.", "배우는 시간을 조금 늘려 봐.", "집 안을 한 번 정돈해 봐.", "중요한 말은 글로 남겨 둬.", "한 해 마무리를 천천히 시작해 봐.", "고마운 사람에게 안부를 전해 봐."];
+      const second = `${god} 챙기며 ${seconds[(mo - 1) % seconds.length]}`;
       return { ym, text: `${w?.moving ? "움직임이 큰 달이야. " : ""}${seenBefore ? `앞선 달과 비슷한 결이지만 ${Number(ym.slice(5, 7))}월 몫의 일은 따로 챙겨야 해` : flow}. ${second}` };
     }),
     monthsAdvice: "큰 결정은 좋은 달에 몰아서 해.",
@@ -149,14 +138,17 @@ export async function mockSectionMarkdown(chart: ChartFacts, job: SectionJob): P
   const mats = materialsForJob(chart, job.jobId);
   for (const id of job.sectionIds) {
     let pastShown = false;
-    const items = mats.find((m) => m.chapter === id)?.items ?? [];
+    let items = mats.find((m) => m.chapter === id)?.items ?? [];
+    if (id === "futureLetters") items = items.slice(-1);
+    // 대운 장: 비슷한 대운 문장이 줄줄이 나오면 모의 본문이 단조로워져, 지금 대운 하나만 쓴다
+    if (id === "daewoon") items = items.filter((e) => !e.key.startsWith("daeun:") || Number(e.key.slice(6)) === chart.currentDaewoonIndex);
     const title = sectionTitle(id, chart.yearRoles.main);
     if (job.sectionIds.length > 1) parts.push(sectionMarker(id));
     parts.push(`## ${title}`, "");
     if (id === "answer" && chart.question) parts.push(`「${chart.question}」`, "");
     const headings = job.outline.items.filter((it) => !it.sectionId || it.sectionId === id).map((it) => it.heading);
     if (job.jobId === "intro_letter" || headings.length === 0) {
-      parts.push(items.map((e, i) => mockParagraph(firstSentences(e.plain, e.kind === "pastYear" ? 1 : 3), i, id)).join("\n\n"), "");
+      parts.push(items.map((e, i) => mockParagraph(firstSentences(e.plain, e.kind === "pastYear" || id === "futureLetters" ? 1 : 3), i, id)).join("\n\n"), "");
     } else {
       const body = headings.filter((h) => h !== "한 줄로 보면");
       headings.forEach((h) => {
@@ -174,7 +166,7 @@ export async function mockSectionMarkdown(chart: ChartFacts, job: SectionJob): P
           return true;
         });
         const picked = mine.length ? mine : items.slice(0, 1);
-        parts.push(picked.map((e, i) => mockParagraph(firstSentences(e.plain, e.kind === "pastYear" ? 1 : 3), i, id)).join("\n\n") || "이 항목은 근거가 적어 짧게 짚고 넘어가.", "");
+        parts.push(picked.map((e, i) => mockParagraph(firstSentences(e.plain, e.kind === "pastYear" || id === "futureLetters" ? 1 : 3), i, id)).join("\n\n") || "이 항목은 근거가 적어 짧게 짚고 넘어가.", "");
         if (!NO_EVIDENCE_SECTION_IDS.has(id) && picked[0]?.chars) parts.push(`📜 근거: ${picked[0].chars.join("·")}가 만나는 자리야.`, "");
       });
     }

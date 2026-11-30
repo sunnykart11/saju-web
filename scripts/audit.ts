@@ -46,6 +46,7 @@ import {
 } from "../src/lib/report/audit-checks";
 import { assembleTocSections } from "../src/lib/ai/section-split";
 import { checkDepth } from "../src/lib/report/audit-depth";
+import { analysisOf } from "../src/lib/saju/analysis/chart-analysis";
 import { estimateUsd } from "../src/lib/ai/pricing";
 import { proofreadSections } from "../src/lib/ai/proofread";
 import { isolatedParagraphs } from "../src/lib/report/fragments";
@@ -485,7 +486,7 @@ function checkFacts(L: Loaded, secs: Record<string, string>) {
     }
     for (const i of inspectDaewoonLabelAgeMismatches(md, dw)) add("F", "대운 나이·오행", sid, i.line, i.match, "N세 대운/구간의 N이 시작 나이가 아님");
     if (sid === "daewoon") {
-      for (const i of inspectDaewoonAgeMismatches(md, dw, chart.age)) add("F", "대운 나이·오행", sid, i.line, i.match, "대운 장의 나이가 시작 나이·현재 나이가 아님");
+      for (const i of inspectDaewoonAgeMismatches(md, dw, chart.age, analysisOf(chart).pastScan.map((x) => x.age).filter((x): x is number => x != null))) add("F", "대운 나이·오행", sid, i.line, i.match, "대운 장의 나이가 시작 나이·현재 나이가 아님");
     }
     for (const ln of lines) {
       if (ln.isHeading) continue;
@@ -1199,7 +1200,7 @@ async function main() {
   buildMasks(L);
   const secs = assembleTocSections(L.stored, L.chart.yearRoles.main);
   checkFacts(L, secs);
-  for (const f of checkDepth(L.chart, secs, { partial: L.partial })) add(f.sev, f.code, f.section, f.line, f.snippet, f.note);
+  for (const f of checkDepth(L.chart, secs, { partial: L.partial, core: L.core })) add(f.sev, f.code, f.section, f.line, f.snippet, f.note);
   checkParticles(L, secs);
   checkForbidden(L, secs);
   checkStructure(L, secs);

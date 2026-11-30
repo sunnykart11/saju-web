@@ -225,8 +225,10 @@ export function inspectDaewoonAgeMismatches(
   body: string,
   daewoon: readonly DaewoonPillar[],
   currentAge?: number,
+  /** 과거 연도 근거에 코드가 붙인 그해 만 나이(대운 장에서도 쓸 수 있다) */
+  extraAges: readonly number[] = [],
 ): StyleIssue[] {
-  const allowedAges = new Set<number>();
+  const allowedAges = new Set<number>(extraAges);
   if (typeof currentAge === "number") allowedAges.add(currentAge);
   for (const d of daewoon) {
     if (typeof d.startAge === "number") {
