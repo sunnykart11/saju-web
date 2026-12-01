@@ -126,7 +126,7 @@ describe("연애운과 결혼·가정운 주제 분리", () => {
     const love = SECTION_BRIEFS.love;
     const marriage = SECTION_BRIEFS.marriage;
     assert.deepEqual(love.topics.slice(0, 4), ["끌리는 사람", "만나는 방식", "연애할 때의 패턴", "인연이 들어오는 시기"]);
-    assert.deepEqual(marriage.topics.slice(0, 5), ["배우자 상", "결혼 시기", "결혼 후 생활", "부모·자녀 등 가족 관계", "집과 살림"]);
+    assert.deepEqual(marriage.topics.slice(0, 6), ["배우자 상", "결혼 상대를 만나기 쉬운 해", "결혼으로 이어지기 쉬운 해", "결혼 후 생활", "자녀", "가족 관계와 집·살림"]);
     for (const t of love.topics.filter((x) => x !== "지금 할 일")) assert.equal(marriage.topics.includes(t), false, t);
     assert.ok(love.otherChapterTopics.some((t) => t.includes("'결혼·가정운'")));
     assert.ok(marriage.otherChapterTopics.some((t) => t.includes("'연애운'")));

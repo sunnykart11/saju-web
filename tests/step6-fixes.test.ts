@@ -465,8 +465,8 @@ describe("9차(마지막 정리): 조사·연도 문맥", () => {
     assert.ok(md.includes("2027년은 움직이는 해야."));
     assert.ok(md.includes("2027년 얻은 자리를 다지며"));
     assert.ok(md.includes("✅ 아씨의 한마디: 2027년 정리한 기준을 달력에 옮겨."));
-    const dec = md.slice(md.indexOf("2027년 12월 ·"));
-    assert.equal(dec.split("📜")[0].includes("2026년"), false);
+    const dec = md.slice(md.indexOf("2027년 12월 ·"), md.indexOf("### 두 해 한눈에"));
+    assert.equal(dec.includes("2026년"), false);
   });
 
   it("저장본의 신년 달 항목에서 조사 없이 동사구가 오는 '2026년 얻은'은 신년 해로 바로잡고 '에'를 붙인다", () => {

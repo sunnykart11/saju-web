@@ -9,10 +9,14 @@ import { sectionTitle } from "../saju/preview";
 import {
   buildYearSummaryBlock,
   mainYearMonthYms,
-  monthEvidenceLine,
   monthHeadingLine,
 } from "./facts";
+import { agePhraseOf } from "./life-language";
+import { fieldLabel } from "../saju/analysis/fields";
+import { analysisOf } from "../saju/analysis/chart-analysis";
+import { findLowestEnergyMonth } from "../saju/preview";
 
+/** evidence는 코드가 만든다(AI가 써도 덮어쓴다) */
 export type ThreeYearsPart = { text: string; evidence: string; advice: string };
 
 export type ThreeYearsData = {
@@ -28,10 +32,10 @@ export type ThreeYearsData = {
 const PART_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["text", "evidence", "advice"],
+  required: ["text", "advice"],
   properties: {
     text: { type: "string", description: "본문 문단들. 문단 사이는 빈 줄. 제목·마크다운 표·📜·✅ 금지" },
-    evidence: { type: "string", description: "명식 근거 한 줄. '📜 근거:' 접두어 없이 내용만. 십신 이름·오행 한자 금지" },
+    evidence: { type: "string", description: "쓰지 않아도 된다(근거 줄은 코드가 붙인다)" },
     advice: { type: "string", description: "실천 조언 1~2문장. '✅ 아씨의 한마디:' 접두어 없이 내용만" },
   },
 } as const;
@@ -54,7 +58,7 @@ export const THREE_YEARS_JSON_SCHEMA = {
         required: ["ym", "text"],
         properties: {
           ym: { type: "string", description: "YYYY-MM" },
-          text: { type: "string", description: "그 달 풀이 반드시 2~3문장(최소 2문장). 제목·달 이름 줄·별점·📜 근거 금지" },
+          text: { type: "string", description: "그 달 풀이 정확히 두 문장: ① 이 달에 일어나기 쉬운 일 ② 할 일과 피할 일. 제목·달 이름 줄·별점·📜 근거 금지" },
         },
       },
     },
@@ -75,10 +79,9 @@ function part(raw: unknown, name: string): ThreeYearsPart | string {
   if (!raw || typeof raw !== "object") return `${name} must be object`;
   const o = raw as Record<string, unknown>;
   const text = str(o.text);
-  const evidence = str(o.evidence);
+  const evidence = str(o.evidence) ?? "";
   const advice = str(o.advice);
   if (!text) return `${name}.text empty`;
-  if (!evidence) return `${name}.evidence empty`;
   if (!advice) return `${name}.advice empty`;
   return { text, evidence, advice };
 }
@@ -127,6 +130,31 @@ function partMd(p: ThreeYearsPart, withAdvice = true): string {
   return [p.text, "", `📜 근거: ${p.evidence}`, ...(withAdvice ? [`✅ 아씨의 한마디: ${p.advice}`] : [])].join("\n");
 }
 
+/** 근거 줄은 코드가 생활 언어로 만든다(간지 한자 + 대표 분야). 내부 표현·오행·자리 이름이 들어갈 수 없다 */
+export function yearEvidenceLine(chart: ChartFacts, year: number): string {
+  const a = analysisOf(chart);
+  const row = a.years.find((y) => y.year === year);
+  const eff = a.seun.find((s) => s.id === `seun:${year}`);
+  if (!row || !eff) return "";
+  const married = chart.maritalStatus === "married";
+  const fields = row.top.map((f) => fieldLabel(f, married)).join("·");
+  const note = row.verdict === "주의" ? "조심하며 다지는 해" : row.verdict === "기회" ? "기회가 열리기 쉬운 해" : "차분히 이어지는 해";
+  return `${year}년 ${eff.stem}${eff.branch}년(${agePhraseOf(chart, year)}) — ${fields} 쪽이 두드러지고 ${note}`;
+}
+
+export function heavyMonthEvidenceLine(chart: ChartFacts): string {
+  const m = findLowestEnergyMonth(chart);
+  const a = analysisOf(chart);
+  const ym = `${chart.yearRoles.review}-${String(m).padStart(2, "0")}`;
+  const w = a.wolun.find((x) => x.id === `wolun:${ym}`);
+  return `${chart.yearRoles.review}년 ${m}월${w ? ` ${w.stem}${w.branch}월` : ""} — 그해 안에서 기운이 가장 가라앉는 달`;
+}
+
+/** 두 해 한눈에 해설의 근거 줄 */
+export function summaryEvidenceLine(chart: ChartFacts): string {
+  return `${yearEvidenceLine(chart, chart.yearRoles.review)} · ${yearEvidenceLine(chart, chart.yearRoles.main)}`;
+}
+
 const MONTH_FILLER: Record<string, string> = {
   "좋은 달": "이 달의 흐름을 믿고 미뤄 둔 일 하나를 먼저 움직여 봐.",
   "다지기 달": "새로 벌이기보다 하던 일의 기반을 하나 더 단단히 해 둬.",
@@ -142,6 +170,13 @@ export function ensureTwoSentences(text: string, monthLabel: string): string {
   if (n >= 2) return text;
   const filler = MONTH_FILLER[monthLabel];
   return filler ? `${text.trim()} ${filler}` : text;
+}
+
+/** 앞에서 n문장만 남긴다(달 풀이는 두 문장) */
+export function limitSentences(text: string, n: number): string {
+  const sents = text.match(/[^.!?。…]+[.!?。…]+/g);
+  if (!sents || sents.length <= n) return text;
+  return sents.slice(0, n).join("").trim();
 }
 
 /** 아직 오지 않은 달에 "지금은"이라 쓰면 "이 달은"으로 바꾼다(미래 달에 현재형 시점 표현 금지) */
@@ -165,8 +200,12 @@ export function assembleThreeYears(chart: ChartFacts, core: CoreInsight, d0: Thr
     monthsAdvice: mainFix(d0.monthsAdvice),
   };
   const asOfYm = chart.asOf.slice(0, 7);
+  d.review.evidence = yearEvidenceLine(chart, chart.yearRoles.review);
+  d.reviewHeavy.evidence = heavyMonthEvidenceLine(chart);
+  d.main.evidence = yearEvidenceLine(chart, main);
+  d.summary.evidence = summaryEvidenceLine(chart);
   const monthBlocks = d.months.map((m) =>
-    [monthHeadingLine(core, m.ym), fixFutureNow(m.text, m.ym, asOfYm), "", monthEvidenceLine(chart, m.ym)].join("\n"),
+    [monthHeadingLine(core, m.ym), limitSentences(fixFutureNow(m.text, m.ym, asOfYm), 2)].join("\n"),
   );
   return [
     `## ${sectionTitle("threeYears", main)}`,
@@ -201,10 +240,11 @@ export function threeYearsJsonGuide(chart: ChartFacts): string {
   return [
     "[출력 형식 — JSON만. 스키마를 그대로 따른다]",
     "oneLine 60~100자. review(복기 한 해) text 350~500자, reviewHeavy(복기에서 특히 무거운 달) text 400~550자, main(신년 한 해) text 350~500자, summary(두 해 한눈에 해설) text 250~350자.",
-    "각 part의 evidence는 명식 근거 한 줄(쉬운 말, 십신 이름·오행 한자 금지), advice는 실천 조언 1~2문장. '📜 근거:'·'✅ 아씨의 한마디:' 접두어는 코드가 붙인다.",
-    `months는 정확히 12개, ym은 ${yms}. 각 text는 반드시 2~3문장(마침표로 끝나는 문장 최소 2개, 100~130자). 아직 오지 않은 달에는 "지금은"·"지금"을 쓰지 말고 "이 달은"으로 쓰되, 제목에 이미 있는 "이 달은 좋은 달이야."처럼 달 이름만 되풀이하는 문장은 쓰지 마(달마다 그 달만의 내용으로 시작). 달 이름 줄·별점·📜 근거는 쓰지 마(코드가 제목·달 이름·별점·근거를 붙인다). 각 달 text에는 다른 달(예: 3월·5월)의 이름을 쓰지 마(그 달은 자기 줄에서만 말한다). 그 달의 달 이름은 사주 데이터의 월별 목록(조심할 달·쉬어 가는 달·다지기 달·좋은 달)과 같은 말로만 부를 수 있다.`,
+    "각 part의 advice는 실천 조언 1~2문장. evidence는 쓰지 마라(📜 근거 줄은 코드가 붙인다). '✅ 아씨의 한마디:' 접두어도 코드가 붙인다.",
+    "복기·신년 한 해, 무거운 달, 두 해 한눈에는 오행 이름(물·불·쇠·나무·흙 기운)·'어린 시절·일터·속마음·말년 자리' 같은 자리 이름·십신 풀이 말(책임 기운·재주 기운·도움 기운·돈 기운) 대신 생활 말(일·돈·사람·몸·집·결정)로만 쓴다. 재료의 대표 분야와 기회·조심 판정을 이 사람의 생활 장면으로 풀어 쓴다.",
+    `months는 정확히 12개, ym은 ${yms}. 각 text는 **정확히 두 문장**이다: ① 이 달에 일어나기 쉬운 일(일·돈·사람·몸·결정 중 무엇이 어느 쪽으로 움직이는지) ② 할 일과 피할 일. 재료의 그 달 줄(일어나기 쉬운 일 · 할 일·피할 일)의 뜻을 따른다. 달 이름 줄·별점은 쓰지 마라(코드가 제목·달 이름·별점을 붙이고, 열두 달에는 📜 근거 줄이 없다). 아직 오지 않은 달에는 "지금은"·"지금"을 쓰지 말고 "이 달은"으로 쓰되, 제목에 이미 있는 "이 달은 좋은 달이야."처럼 달 이름만 되풀이하는 문장은 쓰지 마. 각 달 text에는 다른 달(예: 3월·5월)의 이름을 쓰지 마. 열두 달 text에는 다음 말을 쓰지 마: 어린 시절, 말년, 자녀, '○○ 자리'(궁위 이름), 책임 기운·재주 기운·도움 기운·돈 기운·경쟁자, 물·불·쇠·나무·흙 기운, 비유·은유 표현(예: 물길·바람·얼어붙은·꽃이 피는). 가정·가까운 관계는 '집안·윗사람·바깥 평판(년주)', '직장·일(월주)', '가까운 관계·나 자신(일지)', '계획·결과·후배(시주)'처럼 지금의 생활 영역으로만 말한다.`,
     "monthsAdvice는 열두 달 전체 마무리 조언 1~2문장.",
-    "복기는 '~였을 수 있어', 신년 미래 달은 '~하기 쉬워'/'~흐름이 강해'. 두 해 요약 표는 코드가 붙이니 summary.text는 그 표를 풀어 주는 해설만.",
+    "복기는 '~였을 수 있어', 신년 미래 달은 '~하기 쉬워'/'~흐름이 강해'. 두 해 요약 표는 코드가 붙이니 summary.text는 그 표를 풀어 주는 해설만. '결제 시점·결제일·결제한 지금' 대신 '지금·현재'라고 쓴다.",
   ].join("\n");
 }
 

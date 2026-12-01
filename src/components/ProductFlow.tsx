@@ -183,6 +183,7 @@ export function ProductFlow({ productId, years }: Props) {
             productTitle={productTitle}
             preview={preview}
             onBack={() => setStep("preview")}
+            married={formValues?.maritalStatus === "married"}
             onDevPay={process.env.NODE_ENV !== "production" ? handleDevPay : undefined}
           />
         ) : null}

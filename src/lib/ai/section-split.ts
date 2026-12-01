@@ -73,6 +73,7 @@ function titleFallbackSplit(
   job: SectionJob,
   markdown: string,
   mainYear: number,
+  married = false,
 ): Record<string, string> {
   const out: Record<string, string> = {};
   for (const id of job.sectionIds) out[id] = "";
@@ -81,7 +82,7 @@ function titleFallbackSplit(
     return out;
   }
   for (const sid of job.sectionIds) {
-    const title = sectionTitle(sid, mainYear);
+    const title = sectionTitle(sid, mainYear, married);
     const re = new RegExp(
       `^##\\s+${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[\\s\\S]*?(?=^##\\s+|$)`,
       "m",
@@ -101,6 +102,7 @@ export function splitJobMarkdown(
   job: SectionJob,
   markdown: string,
   mainYear = 2027,
+  married = false,
 ): Record<string, string> {
   if (job.sectionIds.length === 1) {
     return { [job.sectionIds[0]]: sanitizeSectionMarkdown(markdown) };
@@ -111,7 +113,7 @@ export function splitJobMarkdown(
 
   const matches = [...markdown.matchAll(SECTION_MARKER_RE)];
   if (matches.length === 0) {
-    return titleFallbackSplit(job, markdown, mainYear);
+    return titleFallbackSplit(job, markdown, mainYear, married);
   }
 
   let matched = 0;
@@ -133,7 +135,7 @@ export function splitJobMarkdown(
 
   // 다중 장에서 표식으로 못 나눈 id → 제목 폴백
   if (matched < job.sectionIds.length) {
-    const fb = titleFallbackSplit(job, markdown, mainYear);
+    const fb = titleFallbackSplit(job, markdown, mainYear, married);
     for (const id of job.sectionIds) {
       if (!out[id]?.trim() && fb[id]?.trim()) out[id] = fb[id];
     }
@@ -342,18 +344,19 @@ export function normalizeTrailingLines(sectionId: string, markdown: string): str
 export function assembleTocSections(
   stored: Record<string, string | undefined>,
   mainYear: number,
+  married = false,
 ): Record<string, string> {
   const sections: Record<string, string> = {};
   for (const job of SECTION_JOBS) {
     const md = stored[job.jobId];
     if (!md) continue;
-    const parts = splitJobMarkdown(job, md, mainYear);
+    const parts = splitJobMarkdown(job, md, mainYear, married);
     for (const id of job.sectionIds) {
       let body = parts[id]?.trim() ?? "";
       // 안전장치: 근거 줄을 쓰지 않는 장은 저장본에 있어도 화면·메일에서 지운다
       if (body) body = normalizeTrailingLines(id, stripSectionExtras(id, body)).trim();
       if (!body) continue;
-      const title = sectionTitle(id, mainYear);
+      const title = sectionTitle(id, mainYear, married);
       if (/^\s*##\s+/.test(body)) sections[id] = body;
       else sections[id] = `## ${title}\n\n${body}`;
     }

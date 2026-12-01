@@ -153,7 +153,7 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
     targetChars: 2800,
     promptChars: 3200,
     maxTokens: 4000,
-    topics: ["배우자 상", "결혼 시기", "결혼 후 생활", "부모·자녀 등 가족 관계", "집과 살림", "지금 할 일"],
+    topics: ["배우자 상", "결혼 상대를 만나기 쉬운 해", "결혼으로 이어지기 쉬운 해", "결혼 후 생활", "자녀", "가족 관계와 집·살림", "지금 할 일"],
     allowedFacts: ["maritalStatus", "age", "birthTimeKnown", "근거 재료(배우자 별·일지 충형·년월주·시주)"],
     questionTimingDates: false,
     otherChapterTopics: [
@@ -192,7 +192,7 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
     targetChars: 3000,
     promptChars: 3500,
     maxTokens: 4400,
-    topics: ["질문에 대한 직답", "아씨 말대로 산 나의 편지", "그냥 흘러간 나의 편지"],
+    topics: ["질문에 대한 직답", "아씨 말대로 산 한 해를 돌아보는 편지 한 통(고마움과 응원)"],
     allowedFacts: ["question", "questionTiming", "기회·조심할 달", "concern", "근거 재료(질문 분류에 맞는 근거·두 해 세운)"],
     questionTimingDates: true,
     otherChapterTopics: ["명식 해설은 '사주명식풀이'", "월별 나열은 '복기·신년운'", "개운 목록은 '개운법'"],
@@ -214,11 +214,17 @@ export const QUESTION_TIMING_JOB_IDS: ReadonlySet<string> = new Set(
 );
 
 /** 브리프를 프롬프트 문장으로 */
-export function formatBriefForPrompt(jobId: string): string {
+export function formatBriefForPrompt(jobId: string, married = false): string {
   const b = getBrief(jobId);
+  const topics =
+    married && jobId === "love"
+      ? ["부부 사이의 설렘", "설렘을 되찾는 방법", "서로 멀어지기 쉬운 해와 달", "함께할 일", "지금 할 일"]
+      : married && jobId === "marriage"
+        ? ["부부 관계의 모습", "갈등 주의 해", "가정 재정과 살림", "자녀", "가족 관계", "지금 할 일"]
+        : b.topics;
   const lines = [
     "[장별 브리프]",
-    `이 장이 다룰 주제: ${b.topics.join(" · ")}`,
+    `이 장이 다룰 주제: ${topics.join(" · ")}`,
     `써도 되는 사실: ${b.allowedFacts.join(", ")}`,
     `이 장에서 다시 풀지 않는 주제(다른 장 담당): ${b.otherChapterTopics.join(" / ")}. 장 이름은 최대 1번만 언급한다.`,
   ];
@@ -243,14 +249,22 @@ export function formatBriefForPrompt(jobId: string): string {
     );
   }
   if (jobId === "love" || jobId === "marriage") {
-    lines.push(
-      jobId === "love"
-        ? "연애운은 끌리는 사람 · 만나는 방식 · 연애할 때의 패턴 · 인연이 들어오는 시기만 다룬다. 배우자 상·결혼 시기·결혼 후 생활·가족·집과 살림은 쓰지 마(결혼·가정운 담당). maritalStatus가 married면 연애 대신 부부 사이 설렘을 다시 키우는 방식으로 쓴다."
-        : "결혼·가정운은 배우자 상 · 결혼 시기 · 결혼 후 생활 · 부모·자녀 등 가족 관계 · 집과 살림만 다룬다. 끌리는 사람·만나는 방식·연애 패턴은 쓰지 마(연애운 담당). maritalStatus가 married면 배우자 상은 지금 배우자와 맞는 방식으로, 결혼 시기는 관계의 전환점으로 바꿔 쓴다.",
-    );
+    if (jobId === "love") {
+      lines.push(
+        married
+          ? "이 장은 '부부 애정운'이다. 연애 시작이 아니라 부부 사이 설렘을 되찾는 이야기만 쓴다: 부부 사이의 설렘 · 설렘을 되찾는 방법 · 서로 멀어지기 쉬운 해와 달 · 함께할 일. 새 상대를 만나는 이야기·결혼 시기·자녀는 쓰지 마(가정운 담당). 시기는 [시기 배정]에 적힌 해·달로만 말한다."
+          : "연애운은 끌리는 사람 · 만나는 방식 · 연애할 때의 패턴 · 인연이 들어오는 시기만 다룬다. 배우자 상·결혼 시기·결혼 후 생활·가족·집과 살림·자녀는 쓰지 마(결혼·가정운 담당). 시기는 [시기 배정]에 적힌 해·달로만 말하고, 달은 배정받은 1~2개만, '2027년 5월'처럼 연도와 함께 정확한 한 달로 쓴다('무렵·쯤'을 붙이지 않는다).",
+      );
+    } else {
+      lines.push(
+        married
+          ? "이 장은 '부부·가정운'이다. 기혼 전제로 쓴다: 부부 관계의 모습 · 서로 부딪히기 쉬운 갈등 주의 해 · 가정 재정과 살림 · 자녀 · 가족 관계. '자녀' 소제목을 반드시 쓰고 자녀 인연의 모습과 자녀 인연이 선명해지는 해를 부드럽게 말한다(임신·출산을 단정하지 않고, 자녀를 원하지 않을 수도 있다는 전제). 끌리는 사람·만나는 방식은 쓰지 마(부부 애정운 담당)."
+          : "결혼·가정운은 배우자 상 · 결혼 상대를 만나기 쉬운 해(1~2개) · 결혼으로 이어지기 쉬운 해(1~2개) · 결혼 후 생활 · 자녀 · 가족 관계와 집·살림만 다룬다. '자녀' 소제목을 반드시 쓰고 자녀 인연의 모습과 자녀 인연이 선명해지는 해를 부드럽게 말한다(임신·출산을 단정하지 않고, 자녀를 원하지 않을 수도 있다는 전제). 끌리는 사람·만나는 방식·연애 패턴은 쓰지 마(연애운 담당). 시기는 [시기 배정]의 해·달만 쓰고, 달은 배정받은 1~2개만, '2027년 5월'처럼 연도와 함께 정확한 한 달로 쓴다('무렵·쯤'을 붙이지 않는다).",
+      );
+    }
   }
   if (jobId === "answer_futureLetters") {
-    lines.push("두 통의 편지 부분에는 📜 근거 줄과 ✅ 아씨의 한마디 줄을 쓰지 마라. 편지 본문만 쓴다(질문 답 부분은 그대로).");
+    lines.push("편지 부분에는 📜 근거 줄과 ✅ 아씨의 한마디 줄을 쓰지 마라. 편지 본문만 쓴다(질문 답 부분은 그대로). 편지는 한 통이다.");
   }
   if (jobId === "people_gaewoon") {
     lines.push("인간관계 부분에는 📜 근거 줄을 쓰지 마라(✅ 아씨의 한마디만). 개운법 부분의 근거 줄은 유지한다.");

@@ -724,7 +724,7 @@ function checkForbidden(L: Loaded, secs: Record<string, string>) {
 function checkStructure(L: Loaded, secs: Record<string, string>) {
   const main = L.chart.yearRoles.main;
   for (const [sid, md] of Object.entries(secs)) {
-    const title = sectionTitle(sid, main);
+    const title = sectionTitle(sid, main, L.chart.maritalStatus === "married");
     for (const ln of toLines(md)) {
       if (/^##\s+(?!#)/.test(ln.raw) && ln.raw.replace(/^##\s+/, "").trim() !== title) {
         add("F", "목차에 없는 제목", sid, ln.no, ln.raw, `이 장의 제목은 "${title}"`);
@@ -1219,7 +1219,7 @@ async function main() {
   }
   const L = arg === "golden" ? loadGolden() : arg.startsWith("bundle:") ? loadBundle(arg.slice(7)) : await loadOrder(arg);
   buildMasks(L);
-  const secs = assembleTocSections(L.stored, L.chart.yearRoles.main);
+  const secs = assembleTocSections(L.stored, L.chart.yearRoles.main, L.chart.maritalStatus === "married");
   checkFacts(L, secs);
   for (const f of checkDepth(L.chart, secs, { partial: L.partial, core: L.core })) add(f.sev, f.code, f.section, f.line, f.snippet, f.note);
   checkParticles(L, secs);

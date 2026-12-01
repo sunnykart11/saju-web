@@ -1,13 +1,15 @@
 import { mainYearMonthYms } from "../report/facts";
 import type { ThreeYearsData } from "../report/three-years";
 import type { ChartFacts } from "../saju/compute";
-import { analysisOf } from "../saju/analysis/chart-analysis";
-import { withJosa } from "../saju/analysis/josa";
-import { GROUP_SHORT, groupOfGod } from "../saju/analysis/tables";
 import { NO_ADVICE_SECTION_IDS, NO_EVIDENCE_SECTION_IDS } from "../report/briefs";
 import { firstSentences, materialsForJob } from "../report/materials";
+import { agePhraseOf, futureYearLine, heavyMonthText, letterHopeLine, monthLifeList, monthLifeText, yearFlowLine, yearLifeText } from "../report/life-language";
+import { buildTimingPlan } from "../report/timing-plan";
+import type { ChapterId } from "../saju/analysis";
+import type { FieldId } from "../saju/analysis/fields";
 import { buildFixedCoreMonths } from "../saju/month-scores";
 import { findLowestEnergyMonth, sectionTitle } from "../saju/preview";
+import { outlineFor } from "./section-outlines";
 import { sectionMarker } from "./section-markers";
 import type { SectionJob } from "./sections";
 import type { CoreInsight } from "./types";
@@ -64,52 +66,24 @@ export async function mockThreeYearsDelay(chart: ChartFacts): Promise<void> {
   await sleep(mockDelayMs(`section:threeYears:${chart.ilju}`));
 }
 
-/** MOCK: threeYears JSON 자리 (제목·달 이름·별점·근거는 코드가 조립). 문장은 엔진 근거를 뜻만 풀어 쓴다 */
+/** MOCK: threeYears JSON 자리 (제목·달 이름·별점·근거는 코드가 조립). 문장은 생활 언어 재료의 뜻을 그대로 쓴다 */
 export function mockThreeYearsData(chart: ChartFacts): ThreeYearsData {
-  const seenPairs = new Set<string>();
-  let frameCounter = 0;
-  const a = analysisOf(chart);
-  const seunPlain = (year: number) => firstSentences(a.evidenceIndex[`seun:${year}`]?.plain ?? "", 2).replace(/^\d{4}년은 /, "");
-  const worst = [...a.monthTags].filter((t) => t.ym.startsWith(`${chart.yearRoles.review}-`)).sort((x, y) => y.rank - x.rank)[0];
-  const worstEffect = a.wolun.find((w) => w.id === `wolun:${worst?.ym}`);
-  const part = (text: string, evidence: string) => ({
+  const part = (text: string) => ({
     text: text || "이 시기는 큰 부딪힘 없이 흘러가는 흐름이야.",
-    evidence,
+    evidence: "",
     advice: "큰 결정은 좋은 달에 몰아서 하고, 움직임이 큰 달에는 일정을 느슨하게 잡아.",
   });
-  const gz = (y: number) => a.seun.find((s) => s.id === `seun:${y}`);
-  const ev = (y: number) => {
-    const s = gz(y);
-    return s ? `${s.stem}${s.branch}년 기운이 타고난 명식과 만나는 자리가 이 흐름의 바탕이야` : "이 해의 기운이 이 흐름의 바탕이야";
-  };
+  const heavyM = findLowestEnergyMonth(chart);
+  const heavyYm = `${chart.yearRoles.review}-${String(heavyM).padStart(2, "0")}`;
+  const lives = new Map(monthLifeList(chart).map((m) => [m.ym, m]));
   return {
     oneLine: `${chart.yearRoles.review}년은 정리, ${chart.yearRoles.main}년은 자리를 잡는 해야.`,
-    review: part(`${chart.yearRoles.review}년은 ${seunPlain(chart.yearRoles.review)}`, ev(chart.yearRoles.review)),
-    reviewHeavy: part(
-      worstEffect ? `${chart.yearRoles.review}년 ${Number(worst.ym.slice(5, 7))}월은 ${firstSentences(worstEffect.reasons[0] ?? "", 2)}` : "",
-      ev(chart.yearRoles.review),
-    ),
-    main: part(`${chart.yearRoles.main}년은 ${seunPlain(chart.yearRoles.main)}`, ev(chart.yearRoles.main)),
-    months: mainYearMonthYms(chart).map((ym) => {
-      const pairKey = (() => { const x = a.wolun.find((q) => q.id === `wolun:${ym}`); return x ? `${x.stemGod}/${x.branchGod}` : ym; })();
-      const seenBefore = seenPairs.has(pairKey);
-      seenPairs.add(pairKey);
-      const w = a.wolun.find((x) => x.id === `wolun:${ym}`);
-      const tagWord = ((t) => (t === "기회" || t === "재물" ? "힘을 받는 달" : t === "다지기" ? "차분히 다지는 달" : t === "휴식" ? "숨을 고르는 달" : "살펴 가야 하는 달"))(a.monthTags.find((x) => x.ym === ym)?.tag ?? "다지기");
-      const sg = w ? GROUP_SHORT[groupOfGod(w.stemGod)] : "";
-      const bg = w ? GROUP_SHORT[groupOfGod(w.branchGod)] : "";
-      const mo1 = Number(ym.slice(5, 7));
-      const monthWord = ["", "새해 첫 달의 얼어붙은 공기 속에서", "이른 봄바람이 부는 사이에", "새싹이 올라오는 무렵에", "꽃이 피고 지는 철에", "초여름 햇살이 드는 때에", "장마를 앞둔 한여름 문턱에", "무더위가 깊은 때에", "더위가 꺾이기 시작하는 때에", "하늘이 높아지는 가을 문턱에", "단풍이 물드는 철에", "찬 바람이 도는 초겨울에", "한 해를 접는 마지막 달에"][mo1];
-      const frames = [`${monthWord} ${tagWord}이라 ${sg}이 앞서고 ${bg}이 받쳐 줘`];
-      const flow = w ? frames[frameCounter++ % frames.length] : "큰 부딪힘 없이 흘러가는 흐름이야";
-      const mo = Number(ym.slice(5, 7));
-      const god = w ? withJosa(GROUP_SHORT[groupOfGod(w.branchGod)], "을") : "생활 흐름을";
-      const seconds = ["새 계획은 작게 시작해 봐.", "연락을 먼저 건네 보는 게 좋아.", "정리해 둔 서류를 다시 살펴봐.", "몸을 풀어 주는 일정을 넣어 둬.", "미뤄 둔 약속을 하나 잡아 봐.", "큰 지출은 한 번 더 확인해.", "쉬는 날을 먼저 정해 두면 좋아.", "배우는 시간을 조금 늘려 봐.", "집 안을 한 번 정돈해 봐.", "중요한 말은 글로 남겨 둬.", "한 해 마무리를 천천히 시작해 봐.", "고마운 사람에게 안부를 전해 봐."];
-      const second = `${god} 챙기며 ${seconds[(mo - 1) % seconds.length]}`;
-      return { ym, text: `${w?.moving ? "움직임이 큰 달이야. " : ""}${seenBefore ? `앞선 달과 비슷한 결이지만 ${Number(ym.slice(5, 7))}월 몫의 일은 따로 챙겨야 해` : flow}. ${second}` };
-    }),
-    monthsAdvice: "큰 결정은 좋은 달에 몰아서 해.",
-    summary: part(`두 해를 이어 보면 ${chart.yearRoles.review}년의 정리가 ${chart.yearRoles.main}년의 자리 잡기로 이어져.`, `${chart.yearRoles.main}년 기운이 이 흐름의 바탕이야`),
+    review: part(yearLifeText(chart, chart.yearRoles.review)),
+    reviewHeavy: part(`${chart.yearRoles.review}년 ${heavyM}월에는 ${heavyMonthText(chart, heavyYm)}`),
+    main: part(yearLifeText(chart, chart.yearRoles.main)),
+    months: mainYearMonthYms(chart).map((ym) => ({ ym, text: monthLifeText(lives.get(ym)!) })),
+    monthsAdvice: "큰 결정은 좋은 달에 몰아서 하고, 움직임이 큰 달에는 일정을 느슨하게 잡아.",
+    summary: part(`두 해를 이어 보면 ${chart.yearRoles.review}년의 정리가 ${chart.yearRoles.main}년의 자리 잡기로 이어져.`),
   };
 }
 
@@ -120,6 +94,51 @@ function mockParagraph(plain: string, i: number, chapter = ""): string {
   const leads = ["", "특히 ", "여기서 눈여겨볼 건 ", "이어서 보면 "];
   const sents = plain.split(/(?<=[.!?])\s+/);
   return sents.map((x, k) => (k === 0 && /^\d{4}년/.test(x) ? (chapter && chapter !== "intro" ? x.replace("무렵", "즈음") : x) : k === 0 ? `${leads[i % leads.length]}${x}` : x)).join(" ");
+}
+
+/** MOCK: 편지는 한 통 — 아씨 말대로 산 신년을 돌아보는 고마움·응원, 질문 시기 달은 최대 3번, 마지막은 다음 해 대표 분야 기대 */
+function mockLetter(chart: ChartFacts): string {
+  const plan = buildTimingPlan(chart);
+  const main = chart.yearRoles.main;
+  const payY = Number(chart.asOf.slice(0, 4));
+  const payM = Number(chart.asOf.slice(5, 7));
+  const ym = (v: string) => `${v.slice(0, 4)}년 ${Number(v.slice(5, 7))}월`;
+  const q = plan.questionMonths;
+  const body = [
+    `${main}년 12월 31일의 내가 ${payY}년 ${payM}월의 나에게 편지를 써.`,
+    "아씨가 일러 준 대로 한 해를 살고 나니, 가장 먼저 떠오르는 건 고마운 마음이야.",
+    q[0] ? `${ym(q[0])}에 미뤄 둔 일을 하나 움직였는데, 그 선택이 한 해의 방향을 잡아 줬어.` : "작은 일 하나를 먼저 움직였는데, 그 선택이 한 해의 방향을 잡아 줬어.",
+    q[1] ? `${ym(q[1])}에는 서두르지 않고 한 번 더 확인했고, 그 덕에 마음이 흔들리지 않았어.` : "서두르지 않고 한 번 더 확인한 덕에 마음이 흔들리지 않았어.",
+    "조급해하던 그때의 나를 믿고 기다려 준 것도 고마워. 사람들 사이에서 믿음이 쌓였고, 내 속도로 걸어도 괜찮다는 걸 알게 됐어.",
+    "지금의 나도 충분히 잘하고 있으니 마음 편히 한 걸음씩 가 줘. 늘 응원하고 있을게.",
+    `${letterHopeLine(chart, plan.letter.year, plan.letter.fields)}. 그 기대를 안고 이 편지를 마칠게.`,
+  ];
+  return body.join("\n\n");
+}
+
+/** MOCK: 시기 배정표에서 이 장이 말할 수 있는 달·미래 연도 문장(배정된 것만) */
+function mockPlanSentences(chart: ChartFacts, id: ChapterId): string[] {
+  const plan = buildTimingPlan(chart);
+  const t = plan.chapters[id];
+  const out: string[] = [];
+  const ym = (v: string) => `${v.slice(0, 4)}년 ${Number(v.slice(5, 7))}월`;
+  const field: Partial<Record<ChapterId, FieldId>> = { money: "money", career: "work", love: "bond", marriage: "marriage", health: "health", people: "people" };
+  const f = field[id];
+  if (id === "answer" && t.months.length) {
+    out.push(`가장 좋은 때는 ${ym(t.months[0])}이야.${t.months[1] ? ` 차선은 ${ym(t.months[1])}이야.` : ""}`);
+  } else if (f && t.months.length) {
+    out.push(`시기는 ${t.months.map(ym).join("과 ")}이 좋아.`);
+  }
+  if (f) for (const y of t.futureYears) out.push(futureYearLine(chart, y, f).replace(": ", "에는 ") + ".");
+  if (id === "marriage") {
+    const m = plan.marriage;
+    const yl = (ys: number[]) => ys.map((y) => `${y}년(${agePhraseOf(chart, y)})`).join("·");
+    if (plan.married) out.push(`서로 멀어지기 쉬워 조심할 해는 ${yl(m.cautionYears) || "뚜렷하지 않아"}.`);
+    else out.push(`결혼 상대를 만나기 쉬운 해는 ${yl(m.meetYears)}, 결혼으로 이어지기 쉬운 해는 ${yl(m.marryYears)}이야.`);
+    out.push(`자녀 인연이 선명해지는 해는 ${yl(m.childYears)}이야. 자녀는 원하는 만큼 천천히 생각해도 괜찮아.`);
+  }
+  if (id === "daewoon") for (const y of plan.daewoonYears) out.push(yearFlowLine(chart, y) + ".");
+  return out;
 }
 
 export async function mockSectionMarkdown(chart: ChartFacts, job: SectionJob): Promise<string> {
@@ -142,12 +161,16 @@ export async function mockSectionMarkdown(chart: ChartFacts, job: SectionJob): P
     if (id === "futureLetters") items = items.slice(-1);
     // 대운 장: 비슷한 대운 문장이 줄줄이 나오면 모의 본문이 단조로워져, 지금 대운 하나만 쓴다
     if (id === "daewoon") items = items.filter((e) => !e.key.startsWith("daeun:") || Number(e.key.slice(6)) === chart.currentDaewoonIndex);
-    const title = sectionTitle(id, chart.yearRoles.main);
+    const title = sectionTitle(id, chart.yearRoles.main, chart.maritalStatus === "married");
     if (job.sectionIds.length > 1) parts.push(sectionMarker(id));
     parts.push(`## ${title}`, "");
     if (id === "answer" && chart.question) parts.push(`「${chart.question}」`, "");
-    const headings = job.outline.items.filter((it) => !it.sectionId || it.sectionId === id).map((it) => it.heading);
-    if (job.jobId === "intro_letter" || headings.length === 0) {
+    if (id === "futureLetters") {
+      parts.push(mockLetter(chart), "");
+      continue;
+    }
+    const headings = outlineFor(job.jobId, chart.maritalStatus === "married").items.filter((it) => !it.sectionId || it.sectionId === id).map((it) => it.heading);
+    if (job.jobId === "intro_letter" || headings.every((h) => !h)) {
       parts.push(items.map((e, i) => mockParagraph(firstSentences(e.plain, e.kind === "pastYear" || id === "futureLetters" ? 1 : 3), i, id)).join("\n\n"), "");
     } else {
       const body = headings.filter((h) => h !== "한 줄로 보면");
@@ -170,6 +193,8 @@ export async function mockSectionMarkdown(chart: ChartFacts, job: SectionJob): P
         if (!NO_EVIDENCE_SECTION_IDS.has(id) && picked[0]?.chars) parts.push(`📜 근거: ${picked[0].chars.join("·")}가 만나는 자리야.`, "");
       });
     }
+    const planSents = mockPlanSentences(chart, id as ChapterId);
+    if (planSents.length) parts.push(planSents.join(" "), "");
     if (!NO_ADVICE_SECTION_IDS.has(id)) parts.push(MOCK_ADVICE, "");
   }
   return parts.join("\n").trim();

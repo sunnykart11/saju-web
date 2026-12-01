@@ -719,9 +719,9 @@ export function inspectCrossSectionOveruse(
   currentSectionIds: readonly string[],
 ): StyleIssue[] {
   const currentSet = new Set(currentSectionIds);
-  const otherTitles = SECTION_ORDER.filter((id) => !currentSet.has(id)).map((id) =>
-    sectionTitle(id, mainYear),
-  );
+  const otherTitles = SECTION_ORDER.filter((id) => !currentSet.has(id)).flatMap((id) => [
+    ...new Set([sectionTitle(id, mainYear), sectionTitle(id, mainYear, true)]),
+  ]);
   let count = 0;
   const matched: string[] = [];
   const lines = body.split("\n");

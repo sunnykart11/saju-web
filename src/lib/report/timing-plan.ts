@@ -122,20 +122,26 @@ export function buildTimingPlan(chart: ChartFacts): TimingPlan {
   }
   // 질문 시기 달은 질문 도메인이 쓰고, 연애·결혼 장의 달은 그것과 겹치지 않는다
   const used = new Set<string>(questionMonths);
-  const pickOwn = (chapter: "love" | "marriage") => {
+  const own: ("love" | "marriage")[] = [];
+  for (const chapter of ["love", "marriage"] as const) {
     if (qChapter === chapter) {
       chapters[chapter].months = questionMonths.slice(0, 2);
       chapters[chapter].monthBasis = "months:question-timing";
-      return;
+    } else {
+      own.push(chapter);
+      chapters[chapter].monthBasis = `months:field:${chapter === "love" ? "bond" : "marriage"}`;
     }
-    const field: FieldId = chapter === "love" ? "bond" : "marriage";
-    const picked = rankMonths(chart, field, used).slice(0, 2).sort();
-    picked.forEach((m) => used.add(m));
-    chapters[chapter].months = picked;
-    chapters[chapter].monthBasis = `months:field:${field}`;
-  };
-  pickOwn("love");
-  pickOwn("marriage");
+  }
+  // 후보가 모자라도 두 장이 한 달씩은 갖도록 번갈아 고른다(연애 1 → 결혼 1 → 연애 2 → 결혼 2)
+  for (let round = 0; round < 2; round++) {
+    for (const chapter of own) {
+      const field: FieldId = chapter === "love" ? "bond" : "marriage";
+      const next = rankMonths(chart, field, used)[0];
+      if (!next) continue;
+      used.add(next);
+      chapters[chapter].months = [...chapters[chapter].months, next].sort();
+    }
+  }
 
   // ---- 미래 연도
   const rows = a.years;
@@ -151,22 +157,26 @@ export function buildTimingPlan(chart: ChartFacts): TimingPlan {
     cap.set(y, (cap.get(y) ?? 0) + 1);
   };
   if (future.some((r) => r.year === letterYear)) cap.set(letterYear, 1); // 편지가 첫 미래 해를 쓴다
-  const order = [...FUTURE_CHAPTERS].sort((x, y) => (y === qChapter ? 1 : 0) - (x === qChapter ? 1 : 0));
-  // 1) 세 해가 모두 한 번 이상: 해마다 그 해 점수가 가장 높은 장 하나
-  for (const r of [...future].sort((x, y) => (cap.get(x.year) ?? 0) - (cap.get(y.year) ?? 0))) {
-    if ((cap.get(r.year) ?? 0) > 0 && r.year === letterYear) continue;
-    const best = order.filter((c) => room(c, r.year) && assigned.get(c)!.length === 0).sort((x, y) => score(y, r.year) - score(x, r.year))[0];
-    if (best) put(best, r.year);
+  const pairs = FUTURE_CHAPTERS.flatMap((c) => future.map((r) => ({ c, y: r.year, s: score(c, r.year) }))).sort((x, y) => y.s - x.s || x.y - y.y || FUTURE_CHAPTERS.indexOf(x.c) - FUTURE_CHAPTERS.indexOf(y.c));
+  // A0) 질문 분야 장은 그 분야 점수가 가장 높은 해를 먼저 받는다
+  if (qChapter && FUTURE_CHAPTERS.includes(qChapter)) {
+    const best = pairs.find((x) => x.c === qChapter && room(x.c, x.y));
+    if (best) put(best.c, best.y);
   }
-  // 2) 장마다 최소 한 해: 그 분야 점수가 가장 높은 해
-  for (const c of order) {
-    if (assigned.get(c)!.length > 0) continue;
-    const best = future.filter((r) => room(c, r.year)).sort((x, y) => score(c, y.year) - score(c, x.year) || x.year - y.year)[0];
-    if (best) put(c, best.year);
+  // A) 점수가 높은(6점 이상) 쌍을 높은 순으로: 장마다 최대 2개, 같은 해 최대 3개 장
+  for (const x of pairs) if (x.s >= SECOND_YEAR_MIN && room(x.c, x.y)) put(x.c, x.y);
+  // B) 세 해가 모두 한 번 이상: 비어 있는 해는 그 해 점수가 가장 높은 장이 맡는다
+  for (const r of future) {
+    if ((cap.get(r.year) ?? 0) > 0) continue;
+    const best = pairs.find((x) => x.y === r.year && room(x.c, x.y));
+    if (best) put(best.c, best.y);
   }
-  // 3) 둘째 해: 점수가 충분히 높은 해만
-  const extra = FUTURE_CHAPTERS.flatMap((c) => future.map((r) => ({ c, y: r.year, s: score(c, r.year) }))).sort((x, y) => y.s - x.s || x.y - y.y);
-  for (const x of extra) if (x.s >= SECOND_YEAR_MIN && room(x.c, x.y)) put(x.c, x.y);
+  // C) 합계 6회 미만이면 남은 쌍 중 점수가 높은 순으로 채운다
+  const total = () => [...cap.values()].reduce((n, v) => n + v, 0);
+  for (const x of pairs) {
+    if (total() >= FUTURE_MIN_MENTIONS) break;
+    if (room(x.c, x.y)) put(x.c, x.y);
+  }
   for (const c of FUTURE_CHAPTERS) {
     chapters[c].futureYears = [...assigned.get(c)!].sort();
     chapters[c].futureBasis = `years:field:${CHAPTER_FIELD[c]}`;

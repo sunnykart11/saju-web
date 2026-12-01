@@ -115,15 +115,37 @@ const LOVE_ITEMS: OutlineItem[] = scaled(2400, [
   ["지금 할 일", 0.11],
 ]);
 
-/** 결혼·가정운 — 배우자 상 · 결혼 시기 · 결혼 후 생활 · 가족 관계 · 집과 살림 */
+/** 부부 애정운(기혼) — 설렘 회복 · 서로 멀어지기 쉬운 해·달 · 함께할 일 */
+const LOVE_MARRIED_ITEMS: OutlineItem[] = scaled(2400, [
+  ["한 줄로 보면", 0],
+  ["부부 사이의 설렘", 0.22],
+  ["설렘을 되찾는 방법", 0.24],
+  ["서로 멀어지기 쉬운 해와 달", 0.22],
+  ["함께할 일", 0.21],
+  ["지금 할 일", 0.11],
+]);
+
+/** 결혼·가정운(미혼·선택 안 함) — 배우자 상 · 만나기 쉬운 해 · 결혼으로 이어지는 해 · 결혼 후 생활 · 자녀 · 가족과 살림 */
 const MARRIAGE_ITEMS: OutlineItem[] = scaled(2700, [
   ["한 줄로 보면", 0],
-  ["배우자의 모습", 0.2],
-  ["결혼 시기", 0.17],
-  ["결혼 후 생활", 0.2],
-  ["가족 관계", 0.19],
-  ["집과 살림", 0.14],
+  ["배우자의 모습", 0.16],
+  ["결혼 상대를 만나기 쉬운 해", 0.14],
+  ["결혼으로 이어지기 쉬운 해", 0.14],
+  ["결혼 후 생활", 0.14],
+  ["자녀", 0.16],
+  ["가족 관계와 집·살림", 0.16],
   ["지금 할 일", 0.1],
+]);
+
+/** 부부·가정운(기혼) — 부부 관계 · 갈등 주의 해 · 가정 재정 · 자녀 */
+const MARRIAGE_MARRIED_ITEMS: OutlineItem[] = scaled(2700, [
+  ["한 줄로 보면", 0],
+  ["부부 관계의 모습", 0.19],
+  ["갈등 주의 해", 0.16],
+  ["가정 재정과 살림", 0.17],
+  ["자녀", 0.18],
+  ["가족 관계", 0.19],
+  ["지금 할 일", 0.11],
 ]);
 
 const PEOPLE_GAEWOON_ITEMS: OutlineItem[] = [
@@ -137,8 +159,8 @@ const PEOPLE_GAEWOON_ITEMS: OutlineItem[] = [
 
 const ANSWER_LETTERS_ITEMS: OutlineItem[] = [
   { sectionId: "answer", heading: "질문에 대한 답", minChars: 1500, maxChars: 1900 },
-  { sectionId: "futureLetters", heading: "아씨 말대로 산 나", minChars: 600, maxChars: 800 },
-  { sectionId: "futureLetters", heading: "그냥 흘러간 나", minChars: 600, maxChars: 800 },
+  /** 편지는 한 통(소제목 없이 이어지는 글 하나) */
+  { sectionId: "futureLetters", heading: "", minChars: 800, maxChars: 1100 },
 ];
 
 function outlineFrom(
@@ -176,6 +198,13 @@ export const SECTION_OUTLINES: Record<string, SectionOutline> = {
   ]),
 };
 
+/** 결혼 여부에 따라 연애·결혼 장의 소제목이 달라진다(기혼: 부부 애정운·부부·가정운) */
+export function outlineFor(jobId: string, married: boolean): SectionOutline {
+  if (married && jobId === "love") return outlineFrom("love", LOVE_MARRIED_ITEMS, undefined, 100);
+  if (married && jobId === "marriage") return outlineFrom("marriage", MARRIAGE_MARRIED_ITEMS, undefined, 100);
+  return SECTION_OUTLINES[jobId];
+}
+
 function evidenceRuleLine(jobId?: string): string {
   if (jobId && NO_EVIDENCE_JOB_IDS.has(jobId)) {
     return "각 장 끝은 제목이 아니라 본문 줄로 `✅ 아씨의 한마디:` 만 달아라. 이 장에는 `📜 근거:` 줄을 쓰지 마라.";
@@ -184,7 +213,7 @@ function evidenceRuleLine(jobId?: string): string {
     return "첫마디에는 소제목(###)·`📜 근거:`·`✅ 아씨의 한마디:` 줄을 모두 쓰지 마라. 제목 아래 이어지는 글 하나로 끝낸다.";
   }
   if (jobId === "answer_futureLetters") {
-    return "질문에 대한 답 끝에는 `📜 근거:` 와 `✅ 아씨의 한마디:` 를 단다. 두 통의 편지에는 `📜 근거:`·`✅ 아씨의 한마디:` 줄을 쓰지 마라(편지 본문만).";
+    return "질문에 대한 답 끝에는 `📜 근거:` 와 `✅ 아씨의 한마디:` 를 단다. 편지에는 `📜 근거:`·`✅ 아씨의 한마디:` 줄을 쓰지 마라(편지 본문만).";
   }
   if (jobId === "people_gaewoon") {
     return "각 장 끝은 제목이 아니라 본문 줄로 달아라. 인간관계는 `✅ 아씨의 한마디:` 만(`📜 근거:` 금지), 개운법은 `📜 근거:` 와 `✅ 아씨의 한마디:` 를 단다.";
@@ -220,7 +249,7 @@ export function formatOutlineForPrompt(outline: SectionOutline, jobId?: string):
     for (const sid of splitIds) {
       lines.push(`${sectionMarker(sid)} 구간:`);
       for (const it of outline.items.filter((x) => x.sectionId === sid)) {
-        lines.push(`  ${i}. ### ${it.heading} — ${it.minChars}~${it.maxChars}자`);
+        lines.push(it.heading ? `  ${i}. ### ${it.heading} — ${it.minChars}~${it.maxChars}자` : `  ${i}. 소제목 없이 이어지는 글 하나 — ${it.minChars}~${it.maxChars}자`);
         i += 1;
       }
     }

@@ -205,12 +205,13 @@ export async function GET(request: Request, ctx: RouteCtx) {
       storedMd[sectionStorageKey(job)] = report.sections[sectionStorageKey(job)]?.markdown;
     }
   }
-  const sections = assembleTocSections(storedMd, years.main);
+  const married = report?.chart?.maritalStatus === "married";
+  const sections = assembleTocSections(storedMd, years.main, married);
   const missingDisplay = findMissingDisplaySections(storedMd, sections);
 
   const toc = SECTION_ORDER.map((id) => ({
     id,
-    title: sectionTitle(id, years.main),
+    title: sectionTitle(id, years.main, married),
     ready: Boolean(sections[id]?.trim()),
   }));
   const tocReadyCount = toc.filter((t) => t.ready).length;

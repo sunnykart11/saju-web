@@ -21,12 +21,12 @@ async function main() {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new Error("ANTHROPIC_API_KEY가 없습니다(.env.local)");
   const b = JSON.parse(fs.readFileSync(path.resolve(inArg), "utf8")) as {
-    chart: { yearRoles: { main: number } };
+    chart: { yearRoles: { main: number }; maritalStatus?: string };
     jobs: Record<string, { markdown: string }>;
   };
   const stored: Record<string, string> = {};
   for (const [k, v] of Object.entries(b.jobs)) stored[k] = v.markdown;
-  const secs = assembleTocSections(stored, b.chart.yearRoles.main);
+  const secs = assembleTocSections(stored, b.chart.yearRoles.main, b.chart.maritalStatus === "married");
 
   const proof = await proofreadSections(secs, key);
   const fix = await fixTypoSentences(proof.issues, key);

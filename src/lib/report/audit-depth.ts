@@ -9,7 +9,9 @@ import type { ChapterId, Evidence } from "../saju/analysis";
 import type { ChartFacts } from "../saju/compute";
 import { PLACE_PHRASES, materialsForChapter } from "./materials";
 import { TEN_GOD_EASY } from "../saju/analysis/tables";
-import { LETTER_MONTH_LIMIT, monthChapters, questionTypeOf, topicChapters } from "./topic-policy";
+import { LETTER_MONTH_LIMIT, plannedMonthChapters, questionTypeOf, topicChapters } from "./topic-policy";
+import { checkPlan } from "./audit-plan";
+import { ageInYear, buildTimingPlan } from "./timing-plan";
 
 export type DepthFinding = { sev: "F" | "N"; code: string; section: string; line: number; snippet: string; note?: string };
 
@@ -126,10 +128,10 @@ const TOPIC_WORDS: Record<string, string> = {
 
 
 function checkPolicies(chart: ChartFacts, secs: Record<string, string>, core: { questionTiming?: string } | undefined, add: (sev: "F" | "N", code: string, section: string, line: number, snippet: string, note?: string) => void) {
-  const mAllowed = monthChapters(chart);
+  const mAllowed = plannedMonthChapters(chart);
   const tAllowed = topicChapters(chart);
   const a = analysisOf(chart);
-  const qYms = timingYms(core);
+  const qYms = new Set<string>([...timingYms(core), ...buildTimingPlan(chart).questionMonths]);
   const asOfM = /^(\d{4})-(\d{2})/.exec(chart.asOf);
   const readingMonth = asOfM ? `${asOfM[1]}년 ${Number(asOfM[2])}월` : "";
   const topicRe = new RegExp(`(?:${TOPIC_WORDS[questionTypeOf(chart)]}|${TOPIC_WORDS[({ 돈: "money", 일: "career", 사랑: "love", 건강: "health", 가족: "family", 방향: "direction" } as Record<string, string>)[chart.concern] ?? "direction"]})\\s*(?:때문에\\s*|에\\s*대한\\s*|관련\\s*)?(?:고민|걱정)`);
@@ -138,6 +140,17 @@ function checkPolicies(chart: ChartFacts, secs: Record<string, string>, core: { 
   const godTotal = new Map<string, number>();
   const ageByYear = new Map(a.pastScan.map((s) => [s.year, s.age]));
   const pastSet = new Set(a.pastYears.map((e) => Number(e.key.slice(5))));
+  void ageByYear;
+  void pastSet;
+  const plan = buildTimingPlan(chart);
+  /** 이 장에서 연도 없이 말해도 되는 코드 나이: 현재 나이, 이 장의 과거 연도 근거·배정 연도·리포트 두 해의 나이 */
+  const allowedAges = (ch: string): Set<number> => {
+    const out = new Set<number>([chart.age, ageInYear(chart, chart.yearRoles.review), ageInYear(chart, chart.yearRoles.main)]);
+    for (const e of a.pastYears.filter((x) => x.chapters.includes(ch as ChapterId))) out.add(ageInYear(chart, Number(e.key.slice(5))));
+    for (const y of plan.chapters[ch as ChapterId]?.futureYears ?? []) out.add(ageInYear(chart, y));
+    if (ch === "intro") for (const e of a.pastYears) out.add(ageInYear(chart, Number(e.key.slice(5))));
+    return out;
+  };
 
   for (const [ch, md] of Object.entries(secs)) {
     if (!md.trim()) continue;
@@ -188,22 +201,34 @@ function checkPolicies(chart: ChartFacts, secs: Record<string, string>, core: { 
       for (const l of prose) if (topicRe.test(l.text)) add("N", "질문 주제 누출", ch, l.no, l.text, "질문 주제는 첫마디·질문 장·해당 분야 장에서만");
     }
 
-    // ④ 나이 지어내기: "N살/N세 무렵" 표현을 같은 문장 또는 바로 앞 네 문장 안에 나온 과거 연도의 코드 나이와 대조한다
+    // ④ 나이: 문장 안(또는 바로 앞 네 문장)에 연도가 있으면 그해의 코드 나이와, 연도가 없으면 이 장에 허용된 코드 나이와 대조한다
     for (const l of prose) {
       const sents = sentencesOf(l.text);
       sents.forEach((sent, si) => {
-        if (/대운/.test(sent)) return;
-        const ages = [...sent.matchAll(/(\d{1,2})\s*(?:세|살)\s*(?:무렵|쯤|즈음|때)/g)].map((m) => Number(m[1]));
-        if (ages.length === 0) return;
-        let year: number | null = null;
-        for (let k = si; k >= Math.max(0, si - 4) && year == null; k--) {
-          const ys = [...sents[k].matchAll(/(\d{4})년/g)].map((m) => Number(m[1])).filter((y) => pastSet.has(y));
-          if (ys.length) year = ys[ys.length - 1];
+        // 대운 장은 "27세부터 10년 대운" 같은 구간 설명의 나이를 따로 말한다
+        if (/대운/.test(sent) || (ch === "daewoon" && /구간|부터|까지|동안/.test(sent))) return;
+        const ageHits = [...sent.matchAll(/(\d{1,3})\s*(?:세|살)(?![가-힣]*\s*(?:이상|이하|미만))/g)].map((m) => ({ n: Number(m[1]), at: m.index ?? 0 }));
+        if (ageHits.length === 0) return;
+        const yearIn = (text: string, before = Infinity): number | null => {
+          let last: number | null = null;
+          for (const m of text.matchAll(/(?<!\d)(19\d{2}|20\d{2})\s*년/g)) {
+            const y = Number(m[1]);
+            if ((m.index ?? 0) < before && y >= chart.yearRoles.review - 15 && y <= chart.yearRoles.main + 3) last = y;
+          }
+          return last;
+        };
+        for (const hit of ageHits) {
+          // 나이 바로 앞에 같은 문장에서 말한 연도가 가장 가깝고, 없으면 앞 네 문장 안의 연도
+          let year = yearIn(sent, hit.at);
+          for (let k = si - 1; k >= Math.max(0, si - 4) && year == null; k--) year = yearIn(sents[k]);
+          if (year != null) {
+            const want = ageInYear(chart, year);
+            if (hit.n !== want) add("F", "나이 불일치", ch, l.no, sent, `${year}년의 코드 나이는 ${want}살(문장의 ${hit.n})`);
+          } else {
+            const ok = allowedAges(ch);
+            if (!ok.has(hit.n)) add("F", "나이 불일치", ch, l.no, sent, `연도 없이 쓴 나이 ${hit.n}은 이 장에 허용된 코드 나이(${[...ok].sort((x, y) => x - y).join(", ")})가 아님`);
+          }
         }
-        if (year == null) return;
-        const want = ageByYear.get(year);
-        if (want == null) return;
-        for (const n of ages) if (n !== want) add("F", "나이 불일치", ch, l.no, sent, `${year}년의 코드 나이와 다름(코드 값 ${want}세)`);
       });
     }
 
@@ -299,6 +324,7 @@ export function checkDepth(chart: ChartFacts, secs: Record<string, string>, opts
   }
 
   checkPolicies(chart, secs, opts.core, add);
+  checkPlan(chart, secs, add, !!opts.partial);
 
   // 같은 근거·같은 과거 연도가 3개 장 이상
   if (!opts.partial) {

@@ -102,8 +102,10 @@ describe("threeYears JSON 조립", () => {
         String.raw`\*\*${ym.slice(0, 4)}년 ${Number(ym.slice(5))}월 · ${monthTagToCustomerLabel(tag)} · [★☆]{5}\*\*`,
       );
       assert.match(md, re, ym);
-      const mm = chart.monthly.find((m) => m.ym === ym)!;
-      assert.ok(md.includes(`📜 근거: ${mm.stem}${mm.branch}월,`), `evidence ${ym}`);
+      // 열두 달 블록에는 📜 근거 줄이 없다
+      const head = md.indexOf(`**${ym.slice(0, 4)}년 ${Number(ym.slice(5))}월 ·`);
+      const block = md.slice(head, md.indexOf("\n\n", head + 5));
+      assert.ok(!block.includes("📜"), `근거 줄 없음 ${ym}`);
     }
     for (const t of BODY_JARGON) assert.ok(!md.includes(t), `jargon ${t}`);
     ELEMENT_HANJA.lastIndex = 0;

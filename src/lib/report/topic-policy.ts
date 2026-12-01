@@ -63,6 +63,24 @@ export function monthJobs(chart: ChartFacts): Set<string> {
   return out;
 }
 
+/**
+ * 시기 배정표가 달을 배정할 수 있는 장(목차 id): 복기·신년운, 질문 장, 질문 분야 장, 편지, 그리고 연애·결혼 장(각 장 점수로 고른 달 최대 2개).
+ * 이 장들이 말하는 달은 buildTimingPlan이 배정한 것만 허용된다.
+ */
+export function plannedMonthChapters(chart: ChartFacts): Set<ChapterId> {
+  const out = monthChapters(chart);
+  out.add("love");
+  out.add("marriage");
+  return out;
+}
+
+export function plannedMonthJobs(chart: ChartFacts): Set<string> {
+  const out = monthJobs(chart);
+  out.add("love");
+  out.add("marriage");
+  return out;
+}
+
 /** 질문 주제(고민)를 말할 수 있는 잡 */
 export function topicJobs(chart: ChartFacts): Set<string> {
   const out = new Set<string>(["intro_letter", "answer_futureLetters"]);

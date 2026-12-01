@@ -13,9 +13,11 @@ import type { ChartFacts } from "../src/lib/saju/compute.ts";
 import { getIljuProfile } from "../src/lib/saju/ilju.ts";
 import { buildFixedCoreMonths, daewoonChangeYms, planQuestionTimingForChart, typedMonthScore } from "../src/lib/saju/month-scores.ts";
 import { checkDepth } from "../src/lib/report/audit-depth.ts";
-import { buildDaewoonListBlock, monthEvidenceLine } from "../src/lib/report/facts.ts";
+import { buildDaewoonListBlock } from "../src/lib/report/facts.ts";
+import { monthLifeList } from "../src/lib/report/life-language.ts";
 import { PLACE_ALLOWANCE, GOD_PHRASE_LIMIT, materialsForJob, materialsForChapter } from "../src/lib/report/materials.ts";
-import { monthChapters, monthJobs, topicJobs } from "../src/lib/report/topic-policy.ts";
+import { monthChapters, monthJobs, plannedMonthJobs, topicJobs } from "../src/lib/report/topic-policy.ts";
+import { buildTimingPlan } from "../src/lib/report/timing-plan.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const golden = JSON.parse(fs.readFileSync(path.join(here, "fixtures", "report-golden.json"), "utf8")) as {
@@ -46,6 +48,14 @@ describe("① 달 언급 정책", () => {
       for (const j of SECTION_JOBS) {
         const p = prompt(c, j.jobId);
         if (monthJobs(c).has(j.jobId)) continue;
+        // 연애·결혼 장은 시기 배정표에 적힌 달만 프롬프트에 있다
+        if (plannedMonthJobs(c).has(j.jobId)) {
+          const plan = buildTimingPlan(c);
+          const allowed = new Set(plan.chapters[j.jobId as "love" | "marriage"].months);
+          for (const ym of p.match(/\d{4}-\d{2}/g) ?? []) assert.ok(allowed.has(ym), `${j.jobId}: ${ym}`);
+          assert.ok(!p.includes("추천 달:"));
+          continue;
+        }
         // 두 통의 편지는 12월 31일·읽는 시점 문구가 고정이라 달 "자료"(추천 달·주의 달)가 없는지만 본다
         if (j.jobId === "answer_futureLetters") {
           assert.ok(!p.includes("추천 달:") && !p.includes("주의 달(조심할 달)") && !p.includes("peakMoneyYm"));
@@ -132,7 +142,10 @@ describe("④ 과거 연도 나이", () => {
       const age = a.pastScan.find((s) => s.year === y)!.age!;
       const mats = SECTION_JOBS.flatMap((j) => materialsForJob(chart, j.jobId)).flatMap((m) => m.items).filter((x) => x.key === e.key);
       assert.ok(mats.length > 0);
-      for (const m of mats) assert.ok(m.plain.includes(`(그해 만 ${age}세)`), m.plain);
+      for (const m of mats) {
+        assert.ok(m.plain.includes(`${y}년, ${age}살 무렵에`), m.plain);
+        assert.ok(!m.plain.includes("그해 만"), "괄호 재료 형식을 쓰지 않는다");
+      }
     }
   });
   it("감사: 본문의 나이가 코드 값과 다르면 치명", () => {
@@ -199,12 +212,14 @@ describe("⑥ 질문 시기: 질문 분류별 점수", () => {
 });
 
 describe("⑥⑦ 코드 블록", () => {
-  it("12개월 근거 줄은 엔진의 가장 센 이유 한 줄(십신 이름 없음)", () => {
-    const ym = `${chart.yearRoles.main}-03`;
-    const line = monthEvidenceLine(chart, ym);
-    assert.match(line, /^📜 근거: .{2}월, /);
-    for (const g of ["비견", "겁재", "식신", "상관", "편재", "정재", "편관", "정관", "편인", "정인"]) assert.ok(!line.includes(g));
-    assert.ok(!line.includes("들어오는 달"), "옛 십신 템플릿이 아님");
+  it("열두 달은 근거 줄 없이 생활 언어 재료(일어나기 쉬운 일 + 할 일·피할 일)만 가진다", () => {
+    const list = monthLifeList(chart);
+    assert.equal(list.length, 12);
+    for (const m of list) {
+      assert.ok(m.happen.length > 5 && m.todo.length > 5);
+      assert.ok(!m.happen.includes("📜") && !m.todo.includes("📜"));
+    }
+    assert.equal(new Set(list.map((m) => m.happen)).size, 12, "같은 문장이 두 달에 나오지 않는다");
   });
   it("대운 목록은 앞 8개만", () => {
     const lines = buildDaewoonListBlock(chart).split("\n").filter((l) => l.startsWith("- ") && l.includes("세부터"));

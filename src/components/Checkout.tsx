@@ -25,6 +25,8 @@ type Props = {
   onBack: () => void;
   /** 개발 환경 전용: 결제 대신 바로 리포트 생성을 시작한다 */
   onDevPay?: () => void | Promise<void>;
+  /** 기혼이면 연애·결혼 장 제목이 부부 기준으로 바뀐다 */
+  married?: boolean;
 };
 
 function isValidEmail(value: string): boolean {
@@ -35,7 +37,7 @@ function formatPrice(n: number): string {
   return n.toLocaleString("ko-KR");
 }
 
-export function Checkout({ product, character, productTitle, preview, onBack, onDevPay }: Props) {
+export function Checkout({ product, character, productTitle, preview, onBack, onDevPay, married = false }: Props) {
   const { theme } = product;
   const [email, setEmail] = useState("");
   const [emailConfirm, setEmailConfirm] = useState("");
@@ -57,7 +59,7 @@ export function Checkout({ product, character, productTitle, preview, onBack, on
     setNotice("결제 준비 중");
   }
 
-  const titles = SECTION_ORDER.map((id) => sectionTitle(id, preview.years.main));
+  const titles = SECTION_ORDER.map((id) => sectionTitle(id, preview.years.main, married));
 
   return (
     <div className="relative flex min-h-dvh flex-col pb-8" style={{ color: "#F5F0E8" }}>

@@ -299,7 +299,13 @@ export const SECTION_TITLES: Record<string, string> = {
   people: "인간관계",
   gaewoon: "개운법",
   answer: "아씨에게 물은 한 가지",
-  futureLetters: "{main}년 12월 31일의 나에게서 온 두 통의 편지",
+  futureLetters: "{main}년 12월 31일의 나에게서 온 편지",
+};
+
+/** 기혼이면 바뀌는 장 제목(연애 장은 부부 애정운, 결혼 장은 부부·가정운). 선택 안 함은 미혼과 같다 */
+export const SECTION_TITLES_MARRIED: Record<string, string> = {
+  love: "부부 애정운",
+  marriage: "부부·가정운",
 };
 
 /** PRD 4장 표 순서(0~12) */
@@ -319,7 +325,7 @@ export const SECTION_ORDER = [
   "futureLetters",
 ] as const;
 
-export function sectionTitle(id: string, mainYear: number): string {
-  const raw = SECTION_TITLES[id] ?? id;
+export function sectionTitle(id: string, mainYear: number, married = false): string {
+  const raw = (married ? SECTION_TITLES_MARRIED[id] : undefined) ?? SECTION_TITLES[id] ?? id;
   return raw.replaceAll("{main}", String(mainYear));
 }

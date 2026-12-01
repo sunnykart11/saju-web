@@ -9,7 +9,6 @@ import type { ChartFacts } from "../saju/compute";
 import { monthTagToCustomerLabel } from "../saju/month-scores";
 export { buildQuestionTiming, daewoonChangeYms, formatQuestionTiming, planQuestionTiming } from "../saju/month-scores";
 import { sectionTitle } from "../saju/preview";
-import { firstSentences, monthReasonText } from "./materials";
 
 const STEMS = "甲乙丙丁戊己庚辛壬癸";
 const BRANCHES = "子丑寅卯辰巳午未申酉戌亥";
@@ -83,14 +82,6 @@ export function monthHeadingLine(core: CoreInsight, ym: string): string {
   const m = core.months.find((x) => x.ym === ym);
   const label = m ? monthTagToCustomerLabel(m.tag) : "다지기 달";
   return `**${ymKo(ym)} · ${label} · ${stars(m?.score ?? 3)}**`;
-}
-
-export function monthEvidenceLine(chart: ChartFacts, ym: string): string {
-  const mm = chart.monthly.find((x) => x.ym === ym);
-  if (!mm) return "";
-  // 엔진이 가장 센 이유로 고른 한 줄(쉬운 말) — 본문 프롬프트의 달 이유와 같은 문장이라 서로 맞는다
-  const reason = firstSentences(monthReasonText(chart, ym), 1).replace(/[.!?]+$/, "");
-  return `📜 근거: ${mm.stem}${mm.branch}월, ${reason || "큰 부딪힘 없이 흘러가는 달"}`;
 }
 
 export function mainYearMonthYms(chart: ChartFacts): string[] {
