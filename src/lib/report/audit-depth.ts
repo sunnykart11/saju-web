@@ -3,7 +3,7 @@
  * 금지·계산 없는 신살, 미래 건강 예측, 과거 단정, 풀이 없는 용어 첫 등장, 뻔한 문장.
  * 순수 함수(AI 호출 없음). scripts/audit.ts가 결과를 치명(F)·참고(N)로 센다.
  */
-import { ALLOWED_SINSAL, ENGINE_LEAK, FORBIDDEN_SINSAL, hasSsangSiotBatchim } from "../ai/forbidden-phrases";
+import { ALLOWED_SINSAL, ENGINE_LEAK, FORBIDDEN_SINSAL } from "../ai/forbidden-phrases";
 import { analysisOf } from "../saju/analysis/chart-analysis";
 import type { ChapterId, Evidence } from "../saju/analysis";
 import type { ChartFacts } from "../saju/compute";
@@ -75,7 +75,7 @@ const SINSAL_EASY: Record<string, RegExp> = {
   괴강: /강한|극단|기질/,
 };
 
-const HEALTH_FUTURE = /(수술|(?<!수)입원|(?<![가-힣])암(?:에|이|을|으로|\s*진단)|큰\s*병|중병|질병|사고수|골절|응급실)/;
+const HEALTH_FUTURE = /(수술|(?<!수)입원|(?<![가-힣])암(?:에|이|을|으로|\s*진단)|큰\s*병|중병|질병|사고수|골절|응급실|사망|요절|목숨|세상을\s*떠)/;
 
 function lines(md: string): { no: number; text: string }[] {
   return md.split("\n").map((t, i) => ({ no: i + 1, text: t })).filter((l) => l.text.trim() && !/^\s*(#|📜)/.test(l.text));
@@ -259,7 +259,6 @@ export function checkDepth(chart: ChartFacts, secs: Record<string, string>, opts
   const add = (sev: "F" | "N", code: string, section: string, line: number, snippet: string, note?: string) =>
     out.push({ sev, code, section, line, snippet: snippet.replace(/\s+/g, " ").trim().slice(0, 110), note });
   const a = analysisOf(chart);
-  const review = chart.yearRoles.review;
   const pastYears = a.pastYears.map((e) => Number(e.key.slice(5)));
   const sinsalNames = new Set(a.sinsal.hits.map((h) => h.name as string));
   const hasGwiin = sinsalNames.has("천을귀인") || sinsalNames.has("문창귀인");
@@ -305,14 +304,7 @@ export function checkDepth(chart: ChartFacts, secs: Record<string, string>, opts
       if (HEALTH_FUTURE.test(l.text)) {
         for (const s of sentencesOf(l.text)) if (HEALTH_FUTURE.test(s)) add("F", "건강 예측·병명", ch, l.no, s, "수술·질병·사고 표현");
       }
-      // 8) 과거 단정: 근거에 오른 과거 연도를 "~했어"로 단정
-      for (const s of sentencesOf(l.text)) {
-        const y = [...s.matchAll(/(\d{4})년/g)].map((m) => Number(m[1])).find((v) => pastYears.includes(v) && v < review);
-        const endM = /([가-힣])(어|다)[.!?]?$/.exec(s);
-        if (y && endM && hasSsangSiotBatchim(endM[1]) && !/수\s*(도\s*)?있|지도\s*몰라|았을까|었을까/.test(s)) {
-          add("F", "과거 단정", ch, l.no, s, "과거 연도는 '~했을 수 있어'로만");
-        }
-      }
+      // 8) 과거 연도 단정은 확신형 어투로 허용한다(100%를 못 박는 말은 '단정 표현' 참고로만 잡는다)
       // 뻔한 문장
       for (const re of GENERIC) if (re.test(l.text)) add("N", "뻔한 문장", ch, l.no, l.text, `"${re.source}"`);
     }

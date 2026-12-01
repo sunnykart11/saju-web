@@ -229,9 +229,8 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
     assert.doesNotMatch(sectionPrompt, /^CHART:/m);
     assert.doesNotMatch(sectionPrompt, /\bD-\s*\d+/);
     assert.doesNotMatch(sectionPrompt, /supportScore|drainScore|strengthScore|득령|설기/);
-    assert.match(sectionPrompt, /미래 단정 금지/);
+    assert.match(sectionPrompt, /확신형 어투/);
     assert.match(sectionPrompt, /할 거야/);
-    assert.match(sectionPrompt, /하는 편이 좋은 달이야/);
     assert.match(sectionPrompt, /근거 재료/);
     assert.match(sectionPrompt, /구체적인 달·날짜를 쓰지 않는다/);
     assert.match(sectionPrompt, /대운의 오행·시점은 사주 데이터 daewoon의 라벨만 따르고 추측하지 마/);

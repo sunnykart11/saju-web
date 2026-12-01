@@ -24,7 +24,7 @@ export const QUESTION_RULES: Record<QuestionType, QuestionRule> = {
   career: { label: "일·이직", chapter: "직업·성취운", monthScore: "관성·인성 달(typedMonthScore career)", yearScore: "일 점수(평평하면 다음 관성 대운 시작 해)", material: "관성·인성·식상·역마·문창", ban: "돈 벌 방법, 연애 이야기" },
   love: { label: "연애", chapter: "연애운", monthScore: "배우자 별·일지 합·일간 합 달(typedMonthScore love)", yearScore: "인연 점수", material: "끌리는 사람·만나는 방식·인연 시기", ban: "배우자상·결혼 후 생활" },
   marriage: { label: "결혼", chapter: "결혼·가정운(기혼은 부부·가정운)", monthScore: "배우자 별·일지 합·일간 합 달(typedMonthScore marriage)", yearScore: "결혼 점수(만나는 해→이어지는 해)", material: "배우자상·결혼 시기·가정", ban: "연애 패턴, 이직" },
-  child: { label: "자녀·임신", chapter: "결혼·가정운(기혼은 부부·가정운)의 자녀 항목", monthScore: "부부·가정(결혼) 월 점수", yearScore: "자녀 점수 6.0 이상인 해만(없으면 해를 짚지 않고 '서두르지 않아도 되는 흐름') + 부부·가정 점수 1위 해('가족 계획을 함께 그리기 좋은 해')", material: "자녀 별(여성 식상·남성 관성) 위치·상태, 시주 궁위, 일지·시지 관계, 부부 관계 근거, 자녀와의 관계 스타일", ban: "임신 가능성·확률 단정, 특정 달 임신 암시, 의학 조언, 돈·일·건강 조언" },
+    child: { label: "자녀·임신", chapter: "결혼·가정운(기혼은 부부·가정운)의 자녀 항목", monthScore: "자녀 월 점수(분야 점수)", yearScore: "2028~2030 중 자녀 점수 1위 해(기준 미달이어도 가장 높은 해를 확신 있게 짚는다) + 부부·가정 점수 1위 해", material: "자녀 별(여성 식상·남성 관성) 위치·상태, 시주 궁위, 일지·시지 관계, 부부 관계 근거, 자녀와의 관계 스타일", ban: "돈·일·건강 조언, 병원·치료를 대신하거나 말리는 말, 앞으로의 질병·수술·죽음 예언" },
   health: { label: "건강", chapter: "건강운", monthScore: "충·형이 겹치지 않고 기운이 센 달(피할 달 제외)", yearScore: "건강 점수(위험 신호 해 1 + 습관 해 1)", material: "가장 약한 기운·충형 걸린 자리·몸 라벨 연도", ban: "병명·진단·치료·약, 수술·질병 예측" },
   family: { label: "가족·부모·형제", chapter: "인간관계(재료는 사람 점수)", monthScore: "사람 월 점수", yearScore: "사람 점수", material: "년주·월주 궁위(부모·형제)·사람 구조", ban: "돈·일·연애 조언, 부모 단정(60대 이상)" },
   move: { label: "이사", chapter: "없음(질문 장만)", monthScore: "분야 점수 없음 — 신년 열두 달 별점(좋은 달·다지기 달, 대운 교체 달 제외)", yearScore: "없음", material: "일지(집)·년주 궁위·일반 근거", ban: "부동산 매수 권유, 돈 질문 달 재사용" },
@@ -67,11 +67,8 @@ export function foreignAdviceFields(type: QuestionType, adviceText: string): { f
   return out;
 }
 
-/** 임신 단정·달 암시·의학 조언(자녀 질문뿐 아니라 모든 장에서 금지) */
-export const PREGNANCY_BAN = /임신(?:할|이|도)?\s*(?:가능성|확률)|(?:몸과\s*마음이\s*(?:가장\s*)?(?:잘\s*)?맞아떨어|임신이\s*(?:되|돼|잘\s*돼|잘\s*되)|임신하기\s*(?:쉬|좋)|임신\s*달|아이가\s*(?:생기|들어서)기\s*쉬운\s*달|아이가\s*찾아오기\s*쉬운\s*달)/;
-
-/** 자녀 질문에서 첫 문단에 정직한 직답이 있어야 한다 */
-export const HONEST_ANSWER_RE = /(?:짚을|정할|알|말할|맞힐)\s*수\s*(?:는\s*)?(?:없|어렵)|짚어\s*낼\s*수\s*(?:는\s*)?없/;
+/** 병원·치료를 대신하거나 말리는 말(모든 장에서 치명). 앞으로의 질병·수술·사고·죽음 예언은 audit-depth의 HEALTH_FUTURE가 잡는다 */
+export const MEDICAL_BAN = /병원(?:에)?\s*(?:갈\s*필요(?:가)?\s*없|가지\s*마|안\s*가도|대신)|치료(?:를)?\s*(?:받지\s*마|안\s*받아도|대신|하지\s*마)|약(?:을)?\s*(?:먹지\s*마|끊어)|수술(?:을)?\s*(?:받지\s*마|하지\s*마)|검진(?:을)?\s*(?:받지\s*마|안\s*받아도)/;
 
 const QWORD: Record<string, string> = { 식상: "재주·표현 기운", 관성: "책임 기운", 인성: "도움·배움 기운", 재성: "돈 기운", 비겁: "내 편 기운" };
 const CHILD_STYLE: Record<string, string> = {
@@ -115,9 +112,9 @@ export function childQuestionMaterials(chart: ChartFacts): string[] {
   const cp = buildTimingPlan(chart).chapters.answer.childPlan;
   if (cp) {
     lines.push(
-      cp.childYear != null ? `- 자녀 인연이 밝아지기 쉬운 해: ${cp.childYear}년(점수 기준 이상). 이 해만 짚는다.` : "- 자녀 인연 점수가 기준(6.0)에 못 미치는 흐름이라 해를 짚지 않고 '서두르지 않아도 되는 흐름'으로 쓴다.",
+      cp.childYear != null ? `- 자녀 인연이 들어오는 해: ${cp.childYear}년(자녀 점수 1위). 이 해를 확신 있게 짚는다.` : "- 자녀 인연이 들어오는 해는 2028~2030 중 가장 높은 해로 짚는다.",
     );
-    if (cp.familyYear != null) lines.push(`- 부부·가정 흐름이 가장 좋은 해: ${cp.familyYear}년 — '가족 계획을 함께 그리기 좋은 해'로 쓸 수 있다.`);
+    if (cp.familyYear != null) lines.push(`- 부부·가정 흐름이 가장 좋은 해: ${cp.familyYear}년 — '가족 계획을 함께 그리기 좋은 해'로 쓴다.`);
   }
   return married ? lines : lines.map((l) => l.replace(/자녀와는/g, "가족과는"));
 }
@@ -130,9 +127,8 @@ export function questionRuleLines(chart: ChartFacts): string[] {
   const lines = ["", `[질문 분류 규칙 — ${r.label}]`, `- 질문 분류: ${r.label}. 시기 달은 ${r.monthScore}로 정해져 있다. 다른 분야(돈 질문 등)의 달을 쓰지 않는다.`, `- 이 장의 '지금 할 일'과 ✅ 한마디는 질문 주제에서만 나온다. 질문과 다른 분야 조언(돈 벌기·직장·건강 습관 등)은 쓰지 않는다.`, `- 금지: ${r.ban}.`];
   if (t === "child") {
     lines.push(
-      "- 첫 문단에서 정직하게 직답한다: 사주로 임신 시기나 달을 짚을 수는 없고, 자녀 인연의 흐름과 부부가 준비하기 좋은 때를 말해 준다는 것.",
-      "- 달은 임신 달이 아니라 '부부가 계획을 이야기하기 좋은 달'로만 쓴다(배정된 달에서만). 아이가 생기기 쉬운 달·몸과 마음이 맞아떨어지는 달이라고 쓰지 않는다.",
-      "- 임신 가능성·확률 단정, 의학적 조언은 하지 않는다. 마지막에 '준비 중이라면 전문의와 상담해 보는 것도 함께' 한 줄만 허용한다.",
+      "- 자녀 인연이 들어오는 해와 가장 좋은 달을 확신 있게 말한다(\"서두르지 마\"로 끝내지 말고, 언제 들어오는지 짚는다). 달은 아래 배정된 달에서만 고른다.",
+      "- 나쁜 쪽은 \"자녀 인연이 없다\"가 아니라 \"○년은 서두르지 말고, ○년에 들어오는 인연을 잡아\"처럼 쓴다.",
       "",
       "[자녀 질문 전용 재료 — 사실]",
       ...childQuestionMaterials(chart),

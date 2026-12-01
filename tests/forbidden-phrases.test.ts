@@ -35,33 +35,11 @@ describe("forbidden-phrases 목록", () => {
       const issues = inspectSectionIssues(`${phrase} 낮아.`);
       assert.ok(issues.some((i) => i.kind === "score_leak"), phrase);
     }
-    assert.ok(DEFINITIVE_REVIEW.some((re) => re.test("한 해였을 거야")));
-    assert.ok(DEFINITIVE_FUTURE.some((re) => re.test("이직할 거야")));
-    assert.ok(DEFINITIVE_FUTURE.some((re) => re.test("기회가 오는 달이야")));
-    assert.ok(DEFINITIVE_FUTURE.some((re) => re.test("돈이 생기는 달이야")));
-    assert.ok(DEFINITIVE_FUTURE.some((re) => re.test("인연이 들어오는 달이야")));
-    // 조언 표현은 통과
-    assert.equal(
-      DEFINITIVE_FUTURE.some((re) => {
-        re.lastIndex = 0;
-        return re.test("이직해야 하는 달이야");
-      }),
-      false,
-    );
-    assert.equal(
-      DEFINITIVE_FUTURE.some((re) => {
-        re.lastIndex = 0;
-        return re.test("이직하기 좋은 달이야");
-      }),
-      false,
-    );
-    assert.equal(
-      DEFINITIVE_FUTURE.some((re) => {
-        re.lastIndex = 0;
-        return re.test("신중히 하는 편이 좋은 달이야");
-      }),
-      false,
-    );
+    // 확신형 어투(~였을 거야, ~할 거야, ~가 오는 달이야)는 허용하고, 100%를 못 박는 말만 잡는다
+    assert.equal(DEFINITIVE_FUTURE.length, 0);
+    assert.ok(DEFINITIVE_REVIEW.some((re) => { re.lastIndex = 0; return re.test("반드시 이직했다"); }));
+    assert.ok(!DEFINITIVE_REVIEW.some((re) => { re.lastIndex = 0; return re.test("한 해였을 거야"); }));
+    assert.deepEqual(inspectSectionIssues("기회가 오는 달이야. 이직할 거야. 한 해였을 거야.").filter((i) => i.kind === "definitive_future" || i.kind === "definitive_review"), []);
     const issues = inspectSectionIssues("물길이 바뀌는 날까지 D-412");
     assert.ok(issues.some((i) => i.kind === "d_day"));
   });

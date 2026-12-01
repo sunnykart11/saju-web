@@ -10,7 +10,7 @@ import { analysisOf } from "../src/lib/saju/analysis/chart-analysis.ts";
 import { getIljuProfile } from "../src/lib/saju/ilju.ts";
 import { checkDepth } from "../src/lib/report/audit-depth.ts";
 import { classifyQuestion, type QuestionType } from "../src/lib/report/question-type.ts";
-import { QUESTION_RULES, childQuestionMaterials, foreignAdviceFields, PREGNANCY_BAN, HONEST_ANSWER_RE } from "../src/lib/report/question-rules.ts";
+import { QUESTION_RULES, childQuestionMaterials, foreignAdviceFields, MEDICAL_BAN } from "../src/lib/report/question-rules.ts";
 import { fieldChapterOf } from "../src/lib/report/topic-policy.ts";
 import { buildTimingPlan } from "../src/lib/report/timing-plan.ts";
 import { elementMeaning, elementMeaningViolations, TRAITS, traitSentenceCount, traitBlockForPrompt } from "../src/lib/report/trait-owners.ts";
@@ -61,22 +61,28 @@ describe("15차 질문 분류별 규칙", () => {
   it("'아이디어'는 자녀 질문이 아니다", () => {
     assert.notEqual(classifyQuestion("아이디어로 돈을 벌 수 있을까?", "돈"), "child");
   });
-  it("자녀 질문의 달은 부부·가정 월 점수 순이다(돈 질문 달을 재사용하지 않는다)", () => {
+  it("자녀 질문의 달은 자녀 월 점수 순이다(돈 질문 달을 재사용하지 않는다)", () => {
     const chart = computeChart({ ...BASE, question: "자녀가 생길 시기", concern: "가족", maritalStatus: "married" });
     const plan = buildTimingPlan(chart);
     assert.equal(plan.questionChapter, "marriage");
     const a = analysisOf(chart);
-    const sc = (ym: string) => a.monthFields.find((m) => m.ym === ym)!.scores.marriage.score;
+    const sc = (ym: string) => a.monthFields.find((m) => m.ym === ym)!.scores.child.score;
     const [best, ...rest] = plan.questionMonths;
     for (const r of rest) assert.ok(sc(best) >= sc(r));
     assert.deepEqual(plan.chapters.marriage.months, plan.questionMonths.slice(0, 2));
     assert.ok(plan.chapters.answer.childPlan, "자녀 계획");
   });
-  it("자녀 해: 기준 이상이면 그 해만, 아니면 해를 짚지 않는다", () => {
+  it("자녀 질문은 기준 점수 미달이어도 2028~2030 중 자녀 점수 1위 해를 확신 있게 짚는다", () => {
     for (const ms of ["single", "married"] as const) {
       const chart = computeChart({ ...BASE, question: "자녀가 생길 시기", concern: "가족", maritalStatus: ms });
-      const cp = buildTimingPlan(chart).chapters.answer.childPlan!;
-      assert.equal(cp.childYear, buildTimingPlan(chart).marriage.childYears[0] ?? null);
+      const plan = buildTimingPlan(chart);
+      const cp = plan.chapters.answer.childPlan!;
+      assert.ok(cp.childYear != null && cp.familyYear != null);
+      const fut = analysisOf(chart).years.filter((r) => r.year > chart.yearRoles.main);
+      const top = Math.max(...fut.map((r) => r.scores.child.score));
+      assert.equal(fut.find((r) => r.year === cp.childYear)!.scores.child.score, top);
+      assert.ok(plan.chapters.answer.futureYears.includes(cp.childYear!));
+      assert.ok(plan.chapters.answer.futureYears.includes(cp.familyYear!));
     }
   });
   it("자녀 질문 전용 재료: 자녀 별·시주·관계 스타일, 십신 이름 없음", () => {
@@ -86,7 +92,8 @@ describe("15차 질문 분류별 규칙", () => {
     assert.match(lines, /시주|자녀·말년 자리|출생 시각이 없어/);
     assert.ok(!/식신|상관|편관|정관|편인|정인|식상|관성|인성/.test(lines));
     assert.match(formatMaterialsForPrompt(chart, "answer_futureLetters"), /\[자녀 질문 전용 재료/);
-    assert.match(formatMaterialsForPrompt(chart, "answer_futureLetters"), /전문의/);
+    assert.ok(!formatMaterialsForPrompt(chart, "answer_futureLetters").includes("전문의"));
+    assert.match(formatMaterialsForPrompt(chart, "answer_futureLetters"), /자녀 인연이 들어오는 해/);
   });
   it("질문 장 조언에 다른 분야 키워드가 있으면 치명", () => {
     assert.ok(foreignAdviceFields("child", "재주를 밖으로 꺼내 보여 줘.").length > 0);
@@ -96,16 +103,24 @@ describe("15차 질문 분류별 규칙", () => {
     const bad = run(chart, { answer: "## 아씨에게 물은 한 가지\n\n사주로 임신 시기를 짚을 수는 없어.\n\n✅ 아씨의 한마디: 네 재주를 밖으로 내놓을 것 하나를 준비해 둬." });
     assert.ok(bad.some((f) => f.code === "질문 장 조언 분야 불일치"));
   });
-  it("임신 단정·달 암시와 정직한 직답", () => {
-    assert.ok(PREGNANCY_BAN.test("2027년 8월은 몸과 마음이 맞아떨어지는 달이야."));
-    assert.ok(PREGNANCY_BAN.test("임신 가능성이 높아."));
-    assert.ok(!PREGNANCY_BAN.test("부부가 계획을 이야기하기 좋은 달이야."));
-    assert.ok(HONEST_ANSWER_RE.test("사주로 임신 시기나 달을 짚을 수는 없어."));
+  it("임신·자녀 단정 금지는 없다. 병원·치료를 대신하거나 말리는 말, 앞으로의 질병·죽음 예언만 치명", () => {
     const chart = computeChart({ ...BASE, question: "자녀가 생길 시기", concern: "가족", maritalStatus: "married" });
-    const noHonest = run(chart, { answer: "## 아씨에게 물은 한 가지\n\n2027년 8월이 가장 좋아." });
-    assert.ok(noHonest.some((f) => f.code === "자녀 질문 직답 누락"));
-    const preg = run(chart, { love: "## 부부 애정운\n\n2027년 8월은 몸과 마음이 맞아떨어지는 달이야." });
-    assert.ok(preg.some((f) => f.code === "임신 단정·암시"));
+    assert.ok(MEDICAL_BAN.test("병원에 갈 필요 없어."));
+    assert.ok(MEDICAL_BAN.test("치료를 받지 마."));
+    assert.ok(!MEDICAL_BAN.test("몸이 힘들면 병원에 가 봐."));
+    assert.ok(run(chart, { health: "## 건강운\n\n병원에 갈 필요 없어." }).some((f) => f.code === "병원·치료 대신·말리는 말"));
+    assert.ok(run(chart, { health: "## 건강운\n\n앞으로 큰 수술을 받게 돼." }).some((f) => f.code === "건강 예측·병명"));
+    assert.ok(run(chart, { health: "## 건강운\n\n그해에 세상을 떠날 수 있어." }).some((f) => f.code === "건강 예측·병명"));
+    const ok = run(chart, { answer: "## 아씨에게 물은 한 가지\n\n2028년에 자녀 인연이 들어와. 가장 좋은 달은 2027년 8월이야." });
+    assert.ok(!ok.some((f) => f.code === "임신 단정·암시" || f.code === "자녀 질문 직답 누락"));
+  });
+  it("완곡 어미가 문장의 30%를 넘으면 참고(확신형 어투)", () => {
+    const chart = computeChart(BASE);
+    const hedgy = Array.from({ length: 10 }, (_, i) => `${i + 1}번째 일이 생길 수 있어.`).join(" ");
+    const f = checkDepth(chart, { money: `## 재물운\n\n${hedgy}` }, { partial: true });
+    assert.ok(f.some((x) => x.code === "완곡 어미 과다" && x.sev === "N"));
+    const firm = Array.from({ length: 10 }, (_, i) => `${i + 1}번째 일이 들어와.`).join(" ");
+    assert.ok(!checkDepth(chart, { money: `## 재물운\n\n${firm}` }, { partial: true }).some((x) => x.code === "완곡 어미 과다"));
   });
 });
 

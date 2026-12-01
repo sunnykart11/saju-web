@@ -234,7 +234,8 @@ describe("시기 배정표 (2-4)", () => {
             assert.ok(plan.futureCount[y] <= FUTURE_CHAPTER_CAP, `${y}: ${plan.futureCount[y]}`);
           }
           assert.ok(plan.futureMentions >= 3 && plan.futureMentions <= FUTURE_MIN_MENTIONS + 6, String(plan.futureMentions));
-          for (const c of Object.values(plan.chapters)) for (const p of Object.values(c.futureNotes ?? {})) assert.notEqual(p, "steady");
+          // 질문 장(answer)은 신호가 약해도 구체적인 답을 내므로 제외한다
+          for (const [k, c] of Object.entries(plan.chapters)) if (k !== "answer") for (const p of Object.values(c.futureNotes ?? {})) assert.notEqual(p, "steady");
           // 결혼 여부 분기
           if (ms === "married") {
             assert.equal(plan.marriage.meetYears.length, 0);
@@ -245,7 +246,10 @@ describe("시기 배정표 (2-4)", () => {
             assert.equal(plan.marriage.cautionYears.length, 0);
           }
           assert.ok(plan.marriage.childYears.length <= 1);
-          for (const y of plan.marriage.childYears) assert.ok(y > main && analysisOf(chart).years.find((r) => r.year === y)!.scores.child.score >= 6, "자녀 해는 기준 6.0 이상의 2028~2030 해만");
+          for (const y of plan.marriage.childYears) {
+            const fut = analysisOf(chart).years.filter((r) => r.year > main);
+            assert.ok(y > main && fut.every((r) => r.scores.child.score <= fut.find((x) => x.year === y)!.scores.child.score), "자녀 해는 2028~2030 중 자녀 점수 1위(기준 점수 미달이어도 짚는다)");
+          }
           // 편지: 신년 다음 해 대표 분야 1~2개
           assert.equal(plan.letter.year, main + 1);
           assert.ok(plan.letter.fields.length >= 1 && plan.letter.fields.length <= 2);

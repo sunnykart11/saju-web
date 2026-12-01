@@ -64,7 +64,7 @@ describe("깊이 감사", () => {
     const f = checkDepth(chart, { ...secs, career: text });
     assert.ok(f.some((x) => x.code === "강도3 근거 미반영" && x.section === "career"));
   });
-  it("금지 신살·계산 없는 신살·미래 건강 예측·과거 단정", () => {
+  it("금지 신살·계산 없는 신살·미래 건강 예측(과거 연도 단정은 확신형 어투라 잡지 않는다)", () => {
     const a = analysisOf(chart);
     const notCalc = ["도화", "역마", "화개"].find((n) => !a.sinsal.hits.some((h) => h.name === n))!;
     const py = a.pastYears[0].key.slice(5);
@@ -74,12 +74,12 @@ describe("깊이 감사", () => {
     assert.ok(codes.includes("금지 신살"));
     assert.ok(codes.includes("계산 없는 신살"));
     assert.ok(codes.includes("건강 예측·병명"));
-    if (Number(py) < chart.yearRoles.review) assert.ok(codes.includes("과거 단정"));
+    assert.ok(!codes.includes("과거 단정"));
   });
-  it("과거 연도는 '~했을 수 있어'면 단정이 아니다", () => {
+  it("과거 연도 확신형 표현은 감사하지 않는다", () => {
     const a = analysisOf(chart);
     const py = a.pastYears[0].key.slice(5);
-    const f = checkDepth(chart, { ...secs, health: `## 건강운\n\n${py}년 무렵 몸을 돌봐야 할 일이 생겼을 수 있어.` });
+    const f = checkDepth(chart, { ...secs, health: `## 건강운\n\n${py}년 무렵 몸을 돌봐야 할 일이 생겼을 거야.` });
     assert.ok(!f.some((x) => x.code === "과거 단정"));
   });
   it("재료 문장 복사(8어절 이상)는 참고로 잡는다", () => {

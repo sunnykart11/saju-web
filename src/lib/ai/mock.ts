@@ -128,7 +128,7 @@ function mockPlanSentences(chart: ChartFacts, id: ChapterId): string[] {
   if (id === "answer" && t.childPlan) {
     if (t.months.length) out.push(`부부가 계획을 이야기하기 좋은 달은 ${t.months.map(ym).join("과 ")}이야.`);
     const cp = t.childPlan;
-    out.push(cp.childYear != null ? `${cp.childYear}년은 자녀 인연이 밝아지기 쉬운 해야.` : "자녀 인연은 서두르지 않아도 되는 흐름이야.");
+    out.push(cp.childYear != null ? `${cp.childYear}년은 자녀 인연이 들어오는 해야.` : "");
     if (cp.familyYear != null) out.push(`${cp.familyYear}년은 가족 계획을 함께 그리기 좋은 해야.`);
   } else if (id === "answer" && t.months.length) {
     out.push(`가장 좋은 때는 ${ym(t.months[0])}이야.${t.months[1] ? ` 차선은 ${ym(t.months[1])}이야.` : ""}`);
@@ -148,7 +148,7 @@ function mockPlanSentences(chart: ChartFacts, id: ChapterId): string[] {
     if (plan.married) out.push(`서로 멀어지기 쉬워 조심할 해는 ${yl(m.cautionYears) || "뚜렷하지 않아"}.`);
     else out.push(`결혼 상대를 만나기 쉬운 해는 ${yl(m.meetYears)}, 결혼으로 이어지기 쉬운 해는 ${yl(m.marryYears)}이야.`);
     const cw = plan.married ? "자녀와의 관계" : "자녀 인연";
-    out.push(m.childYears.length ? `${cw}가 선명해지는 해는 ${yl(m.childYears)}이야. 자녀는 원하는 만큼 천천히 생각해도 괜찮아.` : `${cw}은 서두르지 않아도 되는 흐름이야. 자녀는 원하는 만큼 천천히 생각해도 괜찮아.`);
+    out.push(m.childYears.length ? `${cw}가 들어오는 해는 ${yl(m.childYears)}이야.` : `${cw}은 이 장에서 해를 따로 짚지 않아.`);
   }
   if (id === "daewoon") for (const y of plan.daewoonYears) out.push(yearFlowLine(chart, y) + ".");
   return out.filter(Boolean);
@@ -178,7 +178,7 @@ export async function mockSectionMarkdown(chart: ChartFacts, job: SectionJob): P
     if (job.sectionIds.length > 1) parts.push(sectionMarker(id));
     parts.push(`## ${title}`, "");
     if (id === "answer" && chart.question) parts.push(`「${chart.question}」`, "");
-    if (id === "answer" && chart.question && questionTypeOf(chart) === "child") parts.push("사주로 임신 시기나 달을 짚을 수는 없어. 자녀 인연의 흐름과 부부가 준비하기 좋은 때를 말해 줄게.", "");
+    if (id === "answer" && chart.question && questionTypeOf(chart) === "child") parts.push("자녀 인연이 들어오는 해와 가장 좋은 달을 짚어 줄게.", "");
     if (id === "futureLetters") {
       parts.push(mockLetter(chart), "");
       continue;

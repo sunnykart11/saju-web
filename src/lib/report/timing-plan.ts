@@ -217,10 +217,10 @@ export function buildTimingPlan(chart: ChartFacts): TimingPlan {
       if (caution > main) put("marriage", caution, "caution");
     }
   }
-  // 자녀 시기: 기준(6.0) 이상인 해가 2028~2030에 있을 때만 가장 높은 해를 짚는다. 없으면 해를 짚지 않는다
+  // 자녀 시기: 2028~2030 중 자녀 점수가 가장 높은 해를 확신 있게 짚는다(기준 점수 미달이어도 짚는다)
   {
     const best = [...futYears].sort((x, y) => sc("child", y) - sc("child", x) || x - y)[0];
-    if (best != null && sc("child", best) >= GOOD_MIN) {
+    if (best != null) {
       if (assigned.get("marriage")!.includes(best) || room("marriage", best)) {
         if (!assigned.get("marriage")!.includes(best)) put("marriage", best, "good");
         mar.childYears = [best];
@@ -235,9 +235,16 @@ export function buildTimingPlan(chart: ChartFacts): TimingPlan {
   const isChildQ = hasQuestion(chart) && questionTypeOf(chart) === "child";
   if (isChildQ) {
     const familyYear = [...futYears].sort((x, y) => sc("marriage", y) - sc("marriage", x) || x - y)[0] ?? null;
-    const childYear = mar.childYears[0] ?? null;
-    if (familyYear != null && room("answer", familyYear)) put("answer", familyYear, "good");
-    if (childYear != null && room("answer", childYear)) put("answer", childYear, "good");
+    const childYear = [...futYears].sort((x, y) => sc("child", y) - sc("child", x) || x - y)[0] ?? null;
+    // 질문 장은 반드시 구체적인 답을 낸다: 같은 해 장 수 상한(cap)에 걸려도 질문 장의 해는 배정한다
+    for (const y of [childYear, familyYear]) {
+      if (y == null || assigned.get("answer")!.includes(y)) continue;
+      if (room("answer", y)) put("answer", y, "good");
+      else {
+        assigned.get("answer")!.push(y);
+        notes.get("answer")![y] = "good";
+      }
+    }
     childPlan = { childYear, familyYear };
   }
   if (qField && qChapter && !isChildQ) {
@@ -251,8 +258,8 @@ export function buildTimingPlan(chart: ChartFacts): TimingPlan {
       if (futYears.includes(daeunYear) && room("answer", daeunYear)) put("answer", daeunYear, "good");
     } else {
       const bestY = [...futYears].sort((x, y) => sc(qField, y) - sc(qField, x) || x - y)[0];
-      // 기회도 주의도 아닌(steady) 해는 전망으로 쓰지 않는다
-      if (bestY != null && polOf(qField, bestY) !== "steady") {
+      // 질문 장은 반드시 구체적인 답을 낸다: 신호가 약해도 가장 높은 해를 전망으로 쓴다
+      if (bestY != null) {
         outlook = { year: bestY, basis: `years:field:${qField}` };
         if (room("answer", bestY)) put("answer", bestY, polOf(qField, bestY));
       }

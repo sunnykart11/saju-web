@@ -11,7 +11,7 @@ import { buildTimingPlan, FUTURE_CHAPTER_CAP, FUTURE_MIN_MENTIONS } from "./timi
 import { daewoonGrades } from "./daewoon-grade";
 import { adviceTextOf, adviceThemeCounts, THEME_ALIASES, THEMES, THEME_FATAL_AT, THEME_NOTE_AT } from "./advice-themes";
 import { elementMeaningViolations, TRAITS, traitSentenceCount } from "./trait-owners";
-import { foreignAdviceFields, HONEST_ANSWER_RE, PREGNANCY_BAN, typeOfChart } from "./question-rules";
+import { foreignAdviceFields, MEDICAL_BAN, typeOfChart } from "./question-rules";
 import { weakestElements } from "./materials";
 import type { FieldId } from "../saju/analysis/fields";
 import { plannedMonthChapters } from "./topic-policy";
@@ -195,6 +195,8 @@ export function checkPlan(chart: ChartFacts, secs: Record<string, string>, add: 
   checkExtra(chart, secs, add, partial, plan);
 }
 
+/** 완곡 어미(확신형 어투 감사) */
+const HEDGE_RE = /수\s*(?:도\s*)?있(?:어|지|다)|기\s*쉬(?:워|운)|쉬워(?![가-힣])/;
 const POS_DW = /가장\s*안정|안정적(?!으로\s*받는|인\s*도움)|무난|가장\s*좋|가장\s*힘이\s*실|순탄|편안|훨씬\s*편|가장\s*든든/;
 const CAU_DW = /부담|무거|조심|지키|정리|과열|과다|지치|버겁|함께\s*커|규모가\s*커|부딪|마찰|엇갈/;
 const CAU_STRICT_DW = /부담이\s*(?:크|커|되|더|를\s*크게)|지키는\s*구간|힘이\s*빠|지치/;
@@ -364,23 +366,30 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
     }
   }
 
-  // ---- 질문 분류: 질문 장 조언은 질문 주제에서만, 임신 단정 금지, 자녀 질문의 정직한 직답
+  // ---- 질문 분류: 질문 장 조언은 질문 주제에서만 나온다
   {
     const qType = chart.question?.trim() ? typeOfChart(chart) : null;
     const ans = secs.answer;
     if (qType && ans?.trim()) {
       for (const f of foreignAdviceFields(qType, adviceTextOf(ans))) add("F", "질문 장 조언 분야 불일치", "answer", 0, f.word, "질문 분류(" + qType + ")와 다른 분야(" + f.field + ") 조언");
-      if (qType === "child") {
-        const first = sentencesOf(proseLines(ans).map((x) => x.text).join(" ")).slice(0, 4).join(" ");
-        if (!HONEST_ANSWER_RE.test(first)) add("F", "자녀 질문 직답 누락", "answer", 0, first.slice(0, 120), "첫 문단에서 사주로 임신 시기·달을 짚을 수 없다고 정직하게 답해야 함");
-      }
     }
-    for (const [ch, md] of Object.entries(secs)) {
-      for (const l of proseLines(md)) {
-        const m = PREGNANCY_BAN.exec(l.text);
-        if (m) add("F", "임신 단정·암시", ch, l.no, l.text, '"' + m[0] + '" — 임신 가능성·달 암시 금지');
-      }
+  }
+
+  // ---- 남기는 선: 병원·치료를 대신하거나 말리는 말(치명)
+  for (const [ch, md] of Object.entries(secs)) {
+    for (const l of proseLines(md)) {
+      const m = MEDICAL_BAN.exec(l.text);
+      if (m) add("F", "병원·치료 대신·말리는 말", ch, l.no, l.text, '"' + m[0] + '" — 병원·치료를 대신하거나 말리는 말 금지');
     }
+  }
+
+  // ---- 확신형 어투: 완곡 어미가 문장의 30%를 넘으면 참고
+  for (const [ch, md] of Object.entries(secs)) {
+    if (ch === "threeYears" || ch === "futureLetters") continue;
+    const sents = proseLines(md).flatMap((l) => sentencesOf(l.text));
+    if (sents.length < 8) continue;
+    const hedged = sents.filter((x) => HEDGE_RE.test(x)).length;
+    if (hedged / sents.length > 0.3) add("N", "완곡 어미 과다", ch, 0, hedged + "/" + sents.length + "문장", "확신형(~해야/~가 들어와/~할 거야)으로: '~수 있어·~쉬워·~기 쉬운'이 30% 초과");
   }
 
   // ---- 재료 말투(참고)

@@ -182,33 +182,21 @@ export function hasSsangSiotBatchim(ch: string): boolean {
 }
 
 /**
- * 복기 단정: 받침이 ㅆ인 모든 한글 음절 + "을 거야" (예: 쉬웠을 거야, 나타났을 거야, 있었을 거야).
+ * 과거 단정: 확신형 어투("~였을 거야")는 허용한다. 100%를 못 박는 말("반드시 ~했다")만 잡는다.
  */
+export const DEFINITIVE_REVIEW = [/(?:반드시|100\s*%|무조건|틀림없이)[^.!?]{0,24}?(?:았|었|였|했|졌|왔)(?:다|어|지)(?![가-힣])/g];
+
 export function findDefinitiveReviewMatches(text: string): string[] {
   const matches: string[] = [];
-  const re = /([가-힣])을\s*거야/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text)) !== null) {
-    if (hasSsangSiotBatchim(m[1])) {
-      matches.push(m[0]);
-    }
+  for (const re of DEFINITIVE_REVIEW) {
+    re.lastIndex = 0;
+    for (const m of text.matchAll(re)) matches.push(m[0]);
   }
   return matches;
 }
 
-/** 복기 단정 (하위 호환용) */
-export const DEFINITIVE_REVIEW = [/(?:았|었|였|했|졌|왔|겼|렸|웠|났|봤|갔|됐|쳤|냈|꼈)을\s*거야/g];
-
-/**
- * 미래 단정 — 사건 예언만.
- * 조언("~해야 하는 달이야", "~하기 좋은 달이야", "~하는 편이 좋은 달이야")은 통과.
- */
-export const DEFINITIVE_FUTURE = [
-  /할\s*거야/g,
-  /(?:이|가)\s*오는\s*달이야/g,
-  /(?:이|가)\s*생기는\s*달이야/g,
-  /(?:이|가)\s*들어오는\s*달이야/g,
-];
+/** 미래 단정 교정은 없앴다(확신형 어투). 호환용으로 빈 목록을 둔다 */
+export const DEFINITIVE_FUTURE: RegExp[] = [];
 
 export type StyleIssueKind =
   | "body_jargon"

@@ -72,13 +72,12 @@ describe("style-rewrite", () => {
 
   it("프롬프트에 규칙·앞뒤 문맥이 들어간다", () => {
     const sentences = collectCorrectableSentences(
-      "작년은 달궈지는 한 해였을 거야. 지금은 잔잔해.",
+      "너는 경금 일간이라 단단해. 지금은 잔잔해.",
     );
     assert.equal(sentences.length, 1);
     const prompt = buildStyleRewriteUserPrompt(sentences);
-    assert.match(prompt, /였을 수 있어/);
-    assert.match(prompt, /할 필요가 있는 달이야/);
-    assert.match(prompt, /하는 편이 좋은 달이야/);
+    assert.match(prompt, /100%를 못 박는 말/);
+    assert.match(prompt, /확신형 어투는 그대로 둔다/);
     assert.match(prompt, /앞:/);
     assert.match(prompt, /뒤:/);
     assert.match(prompt, /대상:/);
@@ -86,13 +85,13 @@ describe("style-rewrite", () => {
   });
 
   it("JSON 응답을 적용하고 재검사하면 경고가 줄어든다", () => {
-    const md = "2025년은 달궈지는 한 해였을 거야.\n3월에 이직할 거야.";
+    const md = "너는 경금 일간이라 단단해.\n3월에 반드시 이직했다.";
     const sentences = collectCorrectableSentences(md);
     assert.equal(sentences.length, 2);
     const raw = JSON.stringify({
       fixes: [
-        { id: 0, text: "2025년은 달궈지는 한 해였을 수 있어." },
-        { id: 1, text: "3월에 이직하기 좋은 흐름이 강해." },
+        { id: 0, text: "너는 타고난 경금 기운이라 단단해." },
+        { id: 1, text: "3월에 이직하는 흐름이야." },
       ],
     });
     const fixes = parseStyleRewriteResponse(
@@ -142,7 +141,7 @@ describe("style-rewrite", () => {
       true,
     );
     assert.equal(
-      isAcceptableRewrite("3월 흐름이 잔잔해.", "3월에 기회가 오는 달이야.", ""),
+      isAcceptableRewrite("3월 흐름이 잔잔해.", "3월에 반드시 이직했다.", ""),
       false,
     );
     assert.equal(
@@ -176,7 +175,7 @@ describe("style-rewrite", () => {
       "미리보기가 이날을 가리켰어.",
       "CORE 기준으로 이직이 좋아.",
       "달별 흐름을 보자. 지나간 달은 회고로, 앞으로 올 달은 흐름으로 읽어 줘.",
-      "집에 오면 지치는 날이 있었을 거야.",
+      "집에 오면 반드시 지치는 날이 있었다.",
     ].join("\n");
     const sentences = collectCorrectableSentences(md);
     assert.equal(sentences.length, 3);
@@ -187,7 +186,7 @@ describe("style-rewrite", () => {
       fixes: [
         { id: 0, text: "너는 타고난 경금 기운이라 단단해." },
         { id: 1, text: "" },
-        { id: 2, text: "집에 오면 지치는 날이 있었을 수 있어." },
+        { id: 2, text: "집에 오면 지치는 날이 있었을 거야." },
       ],
     });
     const fixes = parseStyleRewriteResponse(
@@ -203,7 +202,7 @@ describe("style-rewrite", () => {
   });
 
   it("모델이 id 순서를 바꿔 돌려주거나 개수가 다르면 원문을 유지한다", () => {
-    const md = "작년은 달궈지는 한 해였을 거야.\n17세 무렵 흔들렸을 거야.";
+    const md = "너는 경금 일간이라 단단해.\n17세 무렵 반드시 이직했다.";
     const sentences = collectCorrectableSentences(md);
     assert.equal(sentences.length, 2);
     const ids = sentences.map((s) => s.id); // [0, 1]
@@ -211,8 +210,8 @@ describe("style-rewrite", () => {
     // 1) 순서를 바꿔 돌려준 경우 ([1, 0]) → 원문 유지
     const swappedRaw = JSON.stringify({
       fixes: [
-        { id: 1, text: "17세 무렵 흔들렸을 수 있어." },
-        { id: 0, text: "작년은 달궈지는 한 해였을 수 있어." },
+        { id: 1, text: "17세 무렵 흔들렸을 거야." },
+        { id: 0, text: "너는 타고난 경금 기운이라 단단해." },
       ],
     });
     const swappedFixes = parseStyleRewriteResponse(swappedRaw, ids);
@@ -223,7 +222,7 @@ describe("style-rewrite", () => {
 
     // 2) 개수가 부족한 경우 (1개만 반환) → 원문 유지
     const missingRaw = JSON.stringify({
-      fixes: [{ id: 0, text: "작년은 달궈지는 한 해였을 수 있어." }],
+      fixes: [{ id: 0, text: "너는 타고난 경금 기운이라 단단해." }],
     });
     const missingFixes = parseStyleRewriteResponse(missingRaw, ids);
     assert.equal(missingFixes.size, 0);
@@ -232,8 +231,8 @@ describe("style-rewrite", () => {
     // 3) 개수가 초과한 경우 (3개 반환) → 원문 유지
     const extraRaw = JSON.stringify({
       fixes: [
-        { id: 0, text: "작년은 달궈지는 한 해였을 수 있어." },
-        { id: 1, text: "17세 무렵 흔들렸을 수 있어." },
+        { id: 0, text: "너는 타고난 경금 기운이라 단단해." },
+        { id: 1, text: "17세 무렵 흔들렸을 거야." },
         { id: 2, text: "맥락 없는 추가 문장이야." },
       ],
     });

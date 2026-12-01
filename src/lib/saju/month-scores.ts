@@ -182,7 +182,7 @@ export function planQuestionTimingForChart(
     return { best: pool[0].ym, second: pool.slice(1, 3).map((m) => m.ym).sort(), caution };
   }
   // 자녀(부부·가정 점수)·가족(사람 점수)·시험(일 점수): 분야 월 점수가 높은 달. 임신 달이 아니라 "계획을 이야기하기 좋은 달"이다
-  const FIELD_OF_TYPE: Partial<Record<TimingType, "marriage" | "people" | "work">> = { child: "marriage", family: "people", exam: "work" };
+  const FIELD_OF_TYPE: Partial<Record<TimingType, "child" | "people" | "work">> = { child: "child", family: "people", exam: "work" };
   const tf = FIELD_OF_TYPE[type];
   if (tf) {
     const ranked = usable

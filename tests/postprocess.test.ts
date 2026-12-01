@@ -56,8 +56,10 @@ describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
   it("점수 노출·복기/미래 단정을 잡는다", () => {
     const raw = "작년은 달궈지는 한 해였을 거야. 3월에 이직할 거야. 점수 1.";
     const issues = inspectSectionIssues(raw);
-    assert.ok(issues.some((i) => i.kind === "definitive_review"));
-    assert.ok(issues.some((i) => i.kind === "definitive_future"));
+    // 확신형 어투는 교정 대상이 아니다
+    assert.ok(!issues.some((i) => i.kind === "definitive_review"));
+    assert.ok(!issues.some((i) => i.kind === "definitive_future"));
+    assert.ok(inspectSectionIssues("반드시 이직했다.").some((i) => i.kind === "definitive_review"));
     assert.ok(issues.some((i) => i.kind === "score_leak"));
     const { markdown } = postprocessSection(raw, 30);
     assert.match(markdown, /였을 거야/);
@@ -130,7 +132,7 @@ describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
     assert.equal(ok.some((i) => i.kind === "gaewoon_mismatch"), false);
   });
 
-  it("조언 표현은 definitive_future가 아니다", () => {
+  it("확신형 미래 표현은 교정 대상이 아니다", () => {
     for (const phrase of [
       "이직해야 하는 달이야.",
       "이직하기 좋은 달이야.",
@@ -140,7 +142,7 @@ describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
       assert.equal(issues.some((i) => i.kind === "definitive_future"), false, phrase);
     }
     assert.ok(
-      inspectSectionIssues("기회가 오는 달이야.").some((i) => i.kind === "definitive_future"),
+      !inspectSectionIssues("기회가 오는 달이야.").some((i) => i.kind === "definitive_future"),
     );
   });
 
@@ -198,17 +200,12 @@ describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
     );
   });
 
-  it("definitive_review 확장 패턴과 상대 시간 표현을 잡는다", () => {
-    for (const phrase of [
-      "그때 크게 받았을 거야.",
-      "삶이 바뀌었을 거야.",
-      "마음이 흔들렸을 거야.",
-      "부담이 커졌을 거야.",
-      "큰 변화가 왔을 거야.",
-      "그 고비를 넘겼을 거야.",
-    ]) {
-      const issues = inspectSectionIssues(phrase);
-      assert.ok(issues.some((i) => i.kind === "definitive_review"), phrase);
+  it("확신형 과거 표현은 통과하고, 100%를 못 박는 말과 상대 시간 표현을 잡는다", () => {
+    for (const phrase of ["그때 크게 받았을 거야.", "삶이 바뀌었을 거야.", "마음이 흔들렸을 거야."]) {
+      assert.ok(!inspectSectionIssues(phrase).some((i) => i.kind === "definitive_review"), phrase);
+    }
+    for (const phrase of ["반드시 크게 받았다.", "무조건 삶이 바뀌었어."]) {
+      assert.ok(inspectSectionIssues(phrase).some((i) => i.kind === "definitive_review"), phrase);
     }
     for (const rel of [
       "지금 11월이라 서두르기 쉬워.",
@@ -407,17 +404,9 @@ describe("postprocessSection — 문장 규칙 검사(경고만)", () => {
     );
     // 일주론 금지
     assert.ok(inspectSectionIssues("일주론으로 보면 기준이 분명해.").some((i) => i.kind === "body_jargon" && i.match === "일주론"));
-    // 유니코드 받침 ㅆ + "을 거야" 전부 적발
-    for (const phrase of [
-      "압박이 돈 문제로 번지기 쉬웠을 거야.",
-      "도움이 나타났을 거야.",
-      "속으로 참았을 거야.",
-      "기운이 꺾였을 거야.",
-    ]) {
-      assert.ok(
-        inspectSectionIssues(phrase).some((i) => i.kind === "definitive_review"),
-        phrase,
-      );
+    // 받침 ㅆ + "을 거야"는 확신형 어투라 적발하지 않는다
+    for (const phrase of ["압박이 돈 문제로 번지기 쉬웠을 거야.", "도움이 나타났을 거야.", "속으로 참았을 거야."]) {
+      assert.ok(!inspectSectionIssues(phrase).some((i) => i.kind === "definitive_review"), phrase);
     }
   });
 

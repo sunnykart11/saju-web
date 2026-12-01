@@ -112,9 +112,8 @@ describe("미래 연도 배정 규칙 (3)", () => {
         }
         // 질문 장: 2028년 이후 전망 1개
         if (plan.questionChapter && ["money", "career", "health", "people"].includes(plan.questionChapter)) {
-          // 기회도 주의도 아닌 해만 있으면 전망을 쓰지 않는다. 있다면 steady가 아니다
-          const o = plan.chapters.answer.outlook;
-          if (o && o.year <= main + 3) assert.notEqual(plan.chapters.answer.futureNotes?.[o.year] ?? "good", "steady");
+          // 질문 장은 신호가 약해도 반드시 구체적인 답(전망 해)을 낸다
+          assert.ok(plan.chapters.answer.outlook, "질문 장 전망이 있어야 한다");
         }
       });
     }
