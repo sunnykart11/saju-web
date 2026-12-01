@@ -129,16 +129,22 @@ function mockPlanSentences(chart: ChartFacts, id: ChapterId): string[] {
   } else if (f && t.months.length) {
     out.push(`시기는 ${t.months.map(ym).join("과 ")}이 좋아.`);
   }
-  if (f) for (const y of t.futureYears) out.push(futureYearLine(chart, y, f).replace(": ", "에는 ") + ".");
+  if (f) for (const y of t.futureYears) out.push(futureYearLine(chart, y, f, t.futureNotes?.[y] ?? "good").replace(": ", "에는 ") + ".");
+  const yl = (ys: number[]) => ys.map((y) => `${y}년(${agePhraseOf(chart, y)})`).join("·");
+  if (id === "answer" && t.outlook) {
+    const o = t.outlook;
+    const qf = field[plan.questionChapter ?? "money"] ?? "money";
+    out.push(o.basis.startsWith("daewoon:") ? `${o.year}년(${agePhraseOf(chart, o.year)})에 질문과 이어지는 큰 흐름이 새로 시작되기 쉬워.` : futureYearLine(chart, o.year, qf, t.futureNotes?.[o.year] ?? "good").replace(": ", "에는 ") + ".");
+  }
+  if (id === "love") out.push(plan.married ? `부부 사이가 특히 가까워지기 쉬운 해는 ${yl(t.futureYears) || "뚜렷하지 않아"}.` : `인연이 들어오기 쉬운 해는 ${yl(plan.marriage.meetYears)}이야.`);
   if (id === "marriage") {
     const m = plan.marriage;
-    const yl = (ys: number[]) => ys.map((y) => `${y}년(${agePhraseOf(chart, y)})`).join("·");
     if (plan.married) out.push(`서로 멀어지기 쉬워 조심할 해는 ${yl(m.cautionYears) || "뚜렷하지 않아"}.`);
-    else out.push(`결혼 상대를 만나기 쉬운 해는 ${yl(m.meetYears)}, 결혼으로 이어지기 쉬운 해는 ${yl(m.marryYears)}이야.`);
-    out.push(`자녀 인연이 선명해지는 해는 ${yl(m.childYears)}이야. 자녀는 원하는 만큼 천천히 생각해도 괜찮아.`);
+    else out.push(`결혼으로 이어지기 쉬운 해는 ${yl(m.marryYears)}이야.`);
+    out.push(`자녀와의 관계가 선명해지는 해는 ${yl(m.childYears)}이야. 자녀는 원하는 만큼 천천히 생각해도 괜찮아.`);
   }
   if (id === "daewoon") for (const y of plan.daewoonYears) out.push(yearFlowLine(chart, y) + ".");
-  return out;
+  return out.filter(Boolean);
 }
 
 export async function mockSectionMarkdown(chart: ChartFacts, job: SectionJob): Promise<string> {

@@ -257,6 +257,14 @@ const ATTRACT: Record<Group, string> = {
   관성: "책임감 있고 든든한 사람",
   인성: "나를 감싸 주고 이해해 주는 사람",
 };
+/** 기혼: 배우자에게 바라는 모습·애정 표현 */
+const ATTRACT_MARRIED: Record<Group, string> = {
+  비겁: "친구처럼 편하게 대해 주는 모습",
+  식상: "말과 재주로 즐겁게 해 주는 모습",
+  재성: "현실적으로 생활을 챙겨 주는 모습",
+  관성: "책임감 있고 든든한 모습",
+  인성: "나를 감싸 주고 이해해 주는 모습",
+};
 const MEET: Record<Palace, string> = {
   year: "어릴 때부터 알던 환경이나 집안 쪽으로 인연이 닿기 쉬워",
   month: "일터·사회 활동이나 소개로 닿는 인연이 먼저야",
@@ -458,15 +466,18 @@ export function buildFacets(
       [dayBr.char],
     ),
   );
+  const marriedNow = input.married === true;
   out.push(
     ev(
       "love:attract",
       "position",
       ["day"],
-      `가장 끌리는 사람은 ${ATTRACT[attractGroups[0]]}이고${attractGroups.length > 1 ? `, 그다음으로 ${attractGroups.slice(1).map((g) => ATTRACT[g]).join("·")}에게도 마음이 가` : ""}.`,
+      marriedNow
+        ? `배우자에게 가장 바라는 모습은 ${ATTRACT_MARRIED[attractGroups[0]]}이고${attractGroups.length > 1 ? `, 그다음으로 ${attractGroups.slice(1).map((g) => ATTRACT_MARRIED[g]).join("·")}도 바라` : ""}. 사랑은 가까운 사람 앞에서 이런 모습으로 표현하는 편이야.`
+        : `가장 끌리는 사람은 ${ATTRACT[attractGroups[0]]}이고${attractGroups.length > 1 ? `, 그다음으로 ${attractGroups.slice(1).map((g) => ATTRACT[g]).join("·")}에게도 마음이 가` : ""}.`,
       ["love"],
       2,
-      attractGroups.map((g) => ATTRACT[g].split(" ")[0]),
+      marriedNow ? attractGroups.map((g) => ATTRACT_MARRIED[g].split(" ")[0]) : attractGroups.map((g) => ATTRACT[g].split(" ")[0]),
       dayBr.hidden.map((h) => h.stem),
     ),
   );
@@ -480,7 +491,7 @@ export function buildFacets(
         "love:hap-partner",
         "relation",
         ["day", ...(mate.src === "year" || mate.src === "month" || mate.src === "hour" ? [mate.src as Palace] : [])],
-        `속마음 자리가 ${where}의 '${g ? TEN_GOD_EASY[(positions.find((p) => p.slot === mate.slot)!.tenGod) as TenGod] : "나 자신"}'과 서로 끌려 묶여 있어서, ${g ? ATTRACT[g] : "나와 닮은 사람"} 쪽에 마음이 쉽게 열려.`,
+        `속마음 자리가 ${where}의 '${g ? TEN_GOD_EASY[(positions.find((p) => p.slot === mate.slot)!.tenGod) as TenGod] : "나 자신"}'과 서로 끌려 묶여 있어서, ${marriedNow ? `${g ? ATTRACT_MARRIED[g] : "나와 닮은 모습"}에 마음이 쉽게 열려` : `${g ? ATTRACT[g] : "나와 닮은 사람"} 쪽에 마음이 쉽게 열려`}.`,
         ["love"],
         2,
         ["끌려", "마음이 쉽게"],
@@ -488,7 +499,7 @@ export function buildFacets(
       ),
     );
   } else {
-    out.push(ev("love:no-hap", "relation", ["day"], "속마음 자리와 끌어당기는 글자가 원국 안에 없어서, 인연은 밖에서 들어오는 시기(운)에 움직여.", ["love"], 1, ["밖에서", "시기"]));
+    out.push(ev("love:no-hap", "relation", ["day"], marriedNow ? "속마음 자리와 끌어당기는 글자가 원국 안에 없어서, 부부 사이의 설렘은 함께 새로운 일을 하는 시기(운)에 살아나." : "속마음 자리와 끌어당기는 글자가 원국 안에 없어서, 인연은 밖에서 들어오는 시기(운)에 움직여.", ["love"], 1, marriedNow ? ["설렘", "시기"] : ["밖에서", "시기"]));
   }
 
   // 결혼: 배우자 별, 일지 충형, 부모, 자녀
@@ -497,16 +508,29 @@ export function buildFacets(
   const sv = visiblePalaces(positions, spouseGroup);
   const sh = hiddenOnlyPalaces(positions, spouseGroup);
   const sGod = gender === "F" ? (["편관", "정관"] as TenGod[]) : (["편재", "정재"] as TenGod[]);
+  const TRAIT = gender === "F" ? "책임감 있고 반듯한 성향" : "현실적이고 생활을 잘 챙기는 성향";
+  const MEET_MARRIED: Record<Palace, (t: string) => string> = {
+    year: (t) => `배우자는 ${t}이고 집안 어른 같은 안정감이 있어`,
+    month: (t) => `배우자는 ${t}이고 일하는 곳에서의 모습이 두드러져`,
+    day: (t) => `배우자는 ${t}이고 가까이에서 마음을 나누는 편이야`,
+    hour: (t) => `배우자는 ${t}이고 나이가 들수록 더 안정되는 편이야`,
+  };
   const mixed = sGod.every((g) => nGod(positions, g) > 0);
   let spouseText: string;
   if (sv.length) {
     // 일터(월지)에 있으면 일터·사회·소개로 닿는 인연을 먼저, 년지에만 있으면 어릴 때부터 알던 환경을 말한다
     const lead = (["month", "day", "hour", "year"] as Palace[]).find((x) => sv.includes(x)) ?? sv[0];
-    spouseText = `인연을 보여 주는 ${spouseName}이 ${placesText(sv)}에 있어. ${MEET[lead]}.${mixed ? " 반듯한 쪽과 거센 쪽이 섞여 있어서 마음이 한쪽으로 쉽게 정해지지 않아." : ""}`;
+    spouseText = marriedNow
+      ? `배우자의 성향을 보여 주는 ${spouseName}이 ${placesText(sv)}에 있어. ${MEET_MARRIED[lead](TRAIT)}.${mixed ? " 반듯한 면과 거센 면이 섞여 있어서 한 가지로 단정하기 어려워." : ""}`
+      : `인연을 보여 주는 ${spouseName}이 ${placesText(sv)}에 있어. ${MEET[lead]}.${mixed ? " 반듯한 쪽과 거센 쪽이 섞여 있어서 마음이 한쪽으로 쉽게 정해지지 않아." : ""}`;
   } else if (sh.length) {
-    spouseText = `인연을 보여 주는 ${spouseName}이 겉에는 없고 ${placesText(sh)} 속에만 숨어 있어. 처음엔 눈에 안 띄다가 가까워진 뒤에야 마음이 정해지는 편이야.`;
+    spouseText = marriedNow
+      ? `배우자의 성향을 보여 주는 ${spouseName}이 겉에는 없고 ${placesText(sh)} 속에만 숨어 있어. 처음엔 눈에 안 띄다가 오래 지낼수록 선명해지는 성향이야.`
+      : `인연을 보여 주는 ${spouseName}이 겉에는 없고 ${placesText(sh)} 속에만 숨어 있어. 처음엔 눈에 안 띄다가 가까워진 뒤에야 마음이 정해지는 편이야.`;
   } else {
-    spouseText = `인연을 보여 주는 ${spouseName}이 사주에 없어서, 인연이 들어오는 해(운)에 맞춰 움직이는 편이야.`;
+    spouseText = marriedNow
+      ? `배우자의 성향을 보여 주는 ${spouseName}이 사주에 없어서, 배우자의 모습은 함께 지내며 맞춰 가는 쪽에 가까워.`
+      : `인연을 보여 주는 ${spouseName}이 사주에 없어서, 인연이 들어오는 해(운)에 맞춰 움직이는 편이야.`;
   }
   out.push(ev("spouse:star", "spouse", sv.length ? sv : sh, spouseText, ["marriage"], 3, [spouseName]));
   const dayClash = rels.filter((r) => r.items.some((i) => i.slot === "dayBranch") && ["육충", "형(일부)", "삼형", "상형", "자형"].includes(r.kind));
@@ -554,7 +578,7 @@ export function buildFacets(
         "kin:children",
         "kin",
         ["hour"],
-        `자녀·말년 자리에 ${hourStem.tenGod === hourBr.tenGod ? `${withJosa(TEN_GOD_EASY[hourStem.tenGod as TenGod], "이")} 겉과 속에 모두` : `${withJosa(TEN_GOD_EASY[hourStem.tenGod as TenGod], "과")} ${withJosa(TEN_GOD_EASY[hourBr.tenGod as TenGod], "이")}`} 앉아 있어. ${has ? `자녀 인연을 보여 주는 ${gender === "F" ? "재주" : "책임"} 기운이 바로 이 자리에 있어서 자녀와 말년에 마음을 많이 쓰는 편이야.` : "자녀를 보여 주는 기운은 이 자리 밖에 있어서, 자녀와의 인연은 운이 들어올 때 선명해져."}`,
+        `자녀·말년 자리에 ${hourStem.tenGod === hourBr.tenGod ? `${withJosa(TEN_GOD_EASY[hourStem.tenGod as TenGod], "이")} 겉과 속에 모두` : `${withJosa(TEN_GOD_EASY[hourStem.tenGod as TenGod], "과")} ${withJosa(TEN_GOD_EASY[hourBr.tenGod as TenGod], "이")}`} 앉아 있어. ${has ? `자녀와의 관계를 보여 주는 ${gender === "F" ? "재주" : "책임"} 기운이 바로 이 자리에 있어서 자녀와 말년에 마음을 많이 쓰는 편이야.` : "자녀를 보여 주는 기운은 이 자리 밖에 있어서, 자녀와의 관계는 운이 들어올 때 선명해져."}`,
         ["marriage"],
         1,
         ["말년"],

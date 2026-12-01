@@ -213,7 +213,7 @@ function checkPolicies(chart: ChartFacts, secs: Record<string, string>, core: { 
           let last: number | null = null;
           for (const m of text.matchAll(/(?<!\d)(19\d{2}|20\d{2})\s*년/g)) {
             const y = Number(m[1]);
-            if ((m.index ?? 0) < before && y >= chart.yearRoles.review - 15 && y <= chart.yearRoles.main + 3) last = y;
+            if ((m.index ?? 0) < before && y >= chart.yearRoles.review - 15 && y <= chart.yearRoles.main + 40) last = y;
           }
           return last;
         };

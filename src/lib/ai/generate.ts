@@ -42,6 +42,9 @@ import {
 } from "./style-rewrite";
 import { sanitizeCoreMonthConflicts } from "../saju/month-scores";
 import { HAIKU_MODEL, SONNET_MODEL, type CoreInsight } from "./types";
+import { restoreCandidates, restoreDeletedSentences } from "../report/restore";
+
+const RESTORE_SYSTEM = "너는 한국어 운세 리포트의 문장 하나를 고쳐 쓰는 교정자다. 반말을 유지하고, 한 문장만, 설명 없이 출력한다. 숫자·연도·나이는 바꾸지 않는다.";
 
 /**
  * 본문 장 모델.
@@ -681,6 +684,40 @@ export async function generateSection(args: {
   let finalMarkdown = processed.markdown;
   let styleIssues = processed.styleIssues;
   let styleRewrites: StyleRewrite[] = [];
+
+  // 후처리가 지운 문장(최대 3개)은 그냥 버리지 않고 Haiku가 그 문장 하나와 앞뒤 문장만 보고 고쳐 쓴다. 다시 걸리거나 실패하면 삭제 유지
+  if (!isMockAi() && !args.skipRewrite && restoreCandidates(markdown, finalMarkdown).length > 0) {
+    try {
+      const restored = await restoreDeletedSentences({
+        original: markdown,
+        final: finalMarkdown,
+        rewriter: async (prompt) => {
+          const res = await anthropicMessages({
+            model: HAIKU_MODEL,
+            system: RESTORE_SYSTEM,
+            messages: [{ role: "user", content: prompt }],
+            maxTokens: 300,
+            role: "core",
+          });
+          calls.push({
+            phase: "rewrite",
+            model: HAIKU_MODEL,
+            inputTokens: res.usage.inputTokens,
+            outputTokens: res.usage.outputTokens,
+            cacheCreationInputTokens: res.usage.cacheCreationInputTokens,
+            cacheReadInputTokens: res.usage.cacheReadInputTokens,
+            stopReason: res.stopReason,
+          });
+          return res.text.trim();
+        },
+        reprocess: (md) => postprocessSection(md, args.chart.age, styleOpts).markdown,
+      });
+      finalMarkdown = restored.markdown;
+      styleRewrites = restored.restored;
+    } catch (err) {
+      if (isDevLog()) console.warn("section restore failed", args.job.jobId, err instanceof Error ? err.message : String(err));
+    }
+  }
 
   if (!isMockAi() && !args.skipRewrite && hasCorrectableIssues(styleIssues)) {
     const sentences = collectCorrectableSentences(finalMarkdown, { cautionYms });

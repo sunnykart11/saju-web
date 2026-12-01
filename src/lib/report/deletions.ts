@@ -105,3 +105,53 @@ export function findDeletions(original: string, final: string): DeletionReport {
   for (const d of sentences) byReason[d.reason] = (byReason[d.reason] ?? 0) + 1;
   return { sentences, paragraphs, byReason };
 }
+
+/** 지워진 문장과 그 앞뒤에 남은 문장(최종본 기준 원문 그대로). 되살려 쓰기(Haiku 1:1 재작성)가 넣을 자리를 찾는 데 쓴다 */
+export type DeletionContext = { text: string; reason: string; prevKept: string | null; nextKept: string | null };
+
+export function deletionContexts(original: string, final: string): DeletionContext[] {
+  const orig = sentencesOf(original);
+  const fin = sentencesOf(final);
+  const used = new Array<boolean>(fin.length).fill(false);
+  const matched: (number | -1)[] = [];
+  for (const o of orig) {
+    let best = -1;
+    let bestSim = 0.6;
+    fin.forEach((f, i) => {
+      if (used[i]) return;
+      const sim = similarity(f.text, o.text);
+      if (sim >= bestSim) {
+        best = i;
+        bestSim = sim;
+      }
+    });
+    if (best >= 0) used[best] = true;
+    matched.push(best);
+  }
+  const finTexts = fin.map((f) => f.text);
+  const out: DeletionContext[] = [];
+  const earlier: string[] = [];
+  orig.forEach((o, i) => {
+    if (matched[i] < 0) {
+      let prev: string | null = null;
+      for (let k = i - 1; k >= 0; k--) {
+        if (matched[k] >= 0 && orig[k].para === o.para) {
+          prev = fin[matched[k]].text;
+          break;
+        }
+        if (orig[k].para !== o.para) break;
+      }
+      let next: string | null = null;
+      for (let k = i + 1; k < orig.length; k++) {
+        if (orig[k].para !== o.para) break;
+        if (matched[k] >= 0) {
+          next = fin[matched[k]].text;
+          break;
+        }
+      }
+      out.push({ text: o.text, reason: reasonOf(o.text, earlier, finTexts), prevKept: prev, nextKept: next });
+    }
+    earlier.push(o.text);
+  });
+  return out;
+}

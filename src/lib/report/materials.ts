@@ -6,11 +6,12 @@ import { analysisOf } from "../saju/analysis/chart-analysis";
 import type { ChapterId, Evidence } from "../saju/analysis";
 import type { ChartFacts } from "../saju/compute";
 import { GROUP_SHORT, TEN_GOD_EASY, groupOfGod, type TenGod } from "../saju/analysis/tables";
+import { adjustParticle } from "../ko-particle";
 import { classifyQuestion, type QuestionType } from "./question-type";
 import { agePhraseOf, futureYearLine, heavyMonthText, letterHopeLine, monthLinesForPrompt, yearFlowLine, yearLifeText } from "./life-language";
 import { buildTimingPlan } from "./timing-plan";
 import { findLowestEnergyMonth } from "../saju/preview";
-import { fieldLabel, type FieldId } from "../saju/analysis/fields";
+import type { FieldId } from "../saju/analysis/fields";
 
 /** 장(jobId) → 목차 id. 한 잡이 두 장을 쓰면 둘 다 */
 export const JOB_CHAPTERS: Record<string, ChapterId[]> = {
@@ -120,13 +121,33 @@ const GOD_ENTRIES = (Object.keys(TEN_GOD_EASY) as TenGod[]).map((g) => ({ phrase
 const GOD_RE = new RegExp(GOD_ENTRIES.map((e) => e.phrase).sort((a, b) => b.length - a.length).join("|"), "g");
 const GOD_ALIAS = new Map(GOD_ENTRIES.map((e) => [e.phrase, e.alias]));
 
+/** 자리 이름을 짧은 말로 바꾼 뒤 앞말 받침에 맞게 조사를 다시 계산한다("어릴 때 환경와"→"어릴 때 환경과", "'재주 기운'로"→"'재주 기운'으로") */
+const ALIAS_WORDS = [...new Set([...Object.values(PLACE_ALIAS), ...GOD_ENTRIES.map((e) => e.alias)])].sort((a, b) => b.length - a.length);
+const ALIAS_PARTICLE_RE = new RegExp(`(${ALIAS_WORDS.join("|")})(['’”」]?)(으로|로|은|는|이|가|을|를|과|와)(?![가-힣])`, "g");
+export function fixAliasParticles(text: string): string {
+  return text.replace(ALIAS_PARTICLE_RE, (_m, word: string, close: string, particle: string) => `${word}${close}${adjustParticle(word, particle)}`);
+}
+
+/** 구조 근거 뒤의 괄호 자리 표시("(어릴 때 환경·일하는 곳)")를 지운다 — 자리가 뜻에 꼭 필요한 근거(일지·배우자 자리)에는 남긴다 */
+const PLACE_PAREN_RE = /\s*\((?=[^()]*(?:어린 시절|어릴 때|일하는 곳|일터|속마음|말년|나이 든 뒤|집안))[^()]*\)/g;
+export function stripPlaceParens(text: string): string {
+  return text.replace(PLACE_PAREN_RE, "");
+}
+
+/** 미혼·선택 안 함이면 자녀 영역 단어는 "가족"으로 쓴다('자녀'·'아이'는 결혼·가정 장의 자녀 소제목과 기혼 경로에서만) */
+export function familyWordForSingle(text: string): string {
+  return text
+    .replace(/자녀/g, "가족")
+    .replace(/(?<![가-힣])아이(와|과|가|이|는|은|를|을|의|도|에게|에|로)?(?![가-힣])/g, (_m, p?: string) => `가족${p ? adjustParticle("가족", p) : ""}`);
+}
+
 const REPORT_ORDER: ChapterId[] = ["intro", "myeongsik", "daewoon", "threeYears", "money", "career", "love", "marriage", "health", "people", "gaewoon", "answer", "futureLetters"];
 
 type Allocated = { text: Map<string, string> };
 const allocCache = new Map<string, Allocated>();
 
 function chartKey(chart: ChartFacts): string {
-  return `${chart.gender}|${chart.asOf}|${chart.age}|${chart.pillars.year.stem}${chart.pillars.year.branch}${chart.pillars.month.stem}${chart.pillars.month.branch}${chart.pillars.day.stem}${chart.pillars.day.branch}${chart.pillars.hour?.stem ?? ""}${chart.pillars.hour?.branch ?? ""}|${chart.question ?? ""}|${chart.concern}`;
+  return `${chart.gender}|${chart.maritalStatus}|${chart.asOf}|${chart.age}|${chart.pillars.year.stem}${chart.pillars.year.branch}${chart.pillars.month.stem}${chart.pillars.month.branch}${chart.pillars.day.stem}${chart.pillars.day.branch}${chart.pillars.hour?.stem ?? ""}${chart.pillars.hour?.branch ?? ""}|${chart.question ?? ""}|${chart.concern}`;
 }
 
 /** 과거 연도 근거에 코드가 계산한 만 나이를 "2019년, 25살 무렵에 …"처럼 완성된 숫자 표현으로 넣는다(괄호 재료 형식 없음) */
@@ -170,7 +191,13 @@ function allocate(chart: ChartFacts): Allocated {
         return GOD_ALIAS.get(m) ?? m;
       });
     };
-    for (const e of rawMaterialsForChapter(chart, ch).items) text.set(`${ch}|${e.key}`, render(withAge(chart, e)));
+    for (const e of rawMaterialsForChapter(chart, ch).items) {
+      let raw = withAge(chart, e);
+      if (e.kind === "structure") raw = stripPlaceParens(raw);
+      let out = fixAliasParticles(render(raw));
+      if (chart.maritalStatus !== "married" && ch !== "marriage") out = familyWordForSingle(out);
+      text.set(`${ch}|${e.key}`, out);
+    }
   }
   if (allocCache.size >= 4) allocCache.delete(allocCache.keys().next().value as string);
   const out = { text };
@@ -214,12 +241,13 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
   const married = plan.married;
   const lines: string[] = [];
   const ym = (v: string) => `${v.slice(0, 4)}년 ${Number(v.slice(5, 7))}월`;
+  const yl = (ys: number[]) => (ys.length ? ys.map((y) => `${y}년(${agePhraseOf(chart, y)})`).join(" · ") : "없음");
   for (const ch of chapters) {
     const t = plan.chapters[ch];
     if (ch === "threeYears" || ch === "intro" || ch === "myeongsik" || ch === "gaewoon") continue;
     lines.push("", `[시기 배정 — ${ch} · 이 장에서 쓸 수 있는 달과 연도. 이 밖의 구체적인 달과 2028년 이후 연도는 쓰지 않는다]`);
     if (ch === "daewoon") {
-      lines.push("- 대운은 장 전체에서 구간마다 1~2문장으로만 풀고, 나머지 비중은 아래 연도 흐름(연 단위)으로 말한다. 달은 쓰지 않는다.");
+      lines.push("- 대운은 구간마다 1~2문장으로만 풀고, 나머지 비중은 아래 연도 흐름(연 단위)으로 말한다. 달은 쓰지 않는다.");
       for (const y of plan.daewoonYears) lines.push(`- ${yearFlowLine(chart, y)}`);
       continue;
     }
@@ -230,31 +258,39 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
     }
     if (ch === "answer") {
       lines.push(`- 쓸 수 있는 달: ${t.months.length ? t.months.map(ym).join(" · ") : "없음"}`);
+      if (t.outlook) {
+        const o = t.outlook;
+        const f = CHAPTER_FIELD_OF[plan.questionChapter ?? "money"] ?? "money";
+        lines.push(
+          o.basis.startsWith("daewoon:")
+            ? `- 2028년 이후 전망 1개: ${o.year}년(${agePhraseOf(chart, o.year)})에 질문과 이어지는 ${o.basis.slice(8) === "재성" ? "돈" : "일"}의 큰 흐름이 새로 시작되기 쉬워(그 전 몇 해는 크게 변하지 않아).`
+            : `- 2028년 이후 전망 1개: ${futureYearLine(chart, o.year, f, t.futureNotes?.[o.year] ?? "good")}`,
+        );
+      }
       continue;
     }
     lines.push(`- 쓸 수 있는 달: ${t.months.length ? t.months.map(ym).join(" · ") : "없음(구체적인 달을 쓰지 않는다)"}`);
     const field = CHAPTER_FIELD_OF[ch];
     if (field) {
       lines.push(`- 말할 수 있는 이후 연도(2028년 이후): ${t.futureYears.length ? t.futureYears.join("년 · ") + "년" : "없음"}`);
-      for (const y of t.futureYears) lines.push(`  · ${futureYearLine(chart, y, field)}`);
-      lines.push(`- ${plan.chapters[ch].futureYears.length ? "이 장은 이후 연도를 위 줄의 해로만 말하고, 대운 설명은 1~2문장으로 줄인다." : "이 장은 2028년 이후 연도를 쓰지 않는다."}`);
+      for (const y of t.futureYears) lines.push(`  · ${futureYearLine(chart, y, field, t.futureNotes?.[y] ?? "good")}`);
+      lines.push(`- ${t.futureYears.length ? "이 장은 이후 연도를 위 줄의 해로만 말하고, 대운 설명은 1~2문장으로 줄인다. 조심하라고 적힌 해만 조심으로, 나머지는 좋은 쪽으로 쓴다." : "이 장은 2028년 이후 연도를 쓰지 않는다."}`);
+      if (ch === "health") lines.push("- 건강은 '위험 신호가 있는 해 1개 + 습관 만들기 좋은 해 1개' 형식으로 쓴다(병명·수술·사고 예측 금지).");
     }
     if (ch === "marriage") {
       const m = plan.marriage;
-      const yl = (ys: number[]) => (ys.length ? ys.map((y) => `${y}년(${agePhraseOf(chart, y)})`).join(" · ") : "없음");
       if (married) {
         lines.push(`- 서로 멀어지기 쉬워 조심할 해: ${yl(m.cautionYears)}`);
       } else {
-        lines.push(`- 결혼 상대를 만나기 쉬운 해: ${yl(m.meetYears)}`);
-        lines.push(`- 결혼으로 이어지기 쉬운 해: ${yl(m.marryYears)}`);
+        lines.push(`- 결혼으로 이어지기 쉬운 해: ${yl(m.marryYears)} (결혼 상대를 만나기 쉬운 해는 연애운에서 말하니 여기서 되풀이하지 않는다)`);
       }
-      lines.push(`- 자녀 인연이 선명해지는 해: ${yl(m.childYears)} (임신·출산은 단정하지 않는다. 자녀를 원하지 않을 수도 있다는 전제로 부드럽게)`);
+      lines.push(`- 자녀와의 관계가 선명해지는 해: ${yl(m.childYears)} (임신·출산은 단정하지 않는다. 자녀를 원하지 않을 수도 있다는 전제로 부드럽게)`);
     }
-    if (ch === "love" && !married) {
-      lines.push(`- 인연이 들어오기 쉬운 해: ${[chart.yearRoles.main, ...t.futureYears].sort().map((y) => `${y}년(${agePhraseOf(chart, y)})`).join(" · ")} 중 점수가 높은 해를 짚는다`);
+    if (ch === "love") {
+      const m = plan.marriage;
+      lines.push(married ? `- 부부 사이가 특히 가까워지기 쉬운 해: ${yl(plan.chapters.love.futureYears)}` : `- 인연이 들어오기 쉬운 해: ${yl(m.meetYears)}`);
     }
   }
-  void fieldLabel;
   return lines;
 }
 
@@ -282,7 +318,7 @@ export function formatMaterialsForPrompt(chart: ChartFacts, jobId: string): stri
         "[복기에서 특히 무거운 달 — 생활 언어 재료]",
         heavyMonthLine(chart),
         "",
-        "[신년 열두 달 — 달 이름·별점은 코드가 붙인다. 각 달은 두 문장: ① 이 달에 일어나기 쉬운 일 ② 할 일과 피할 일. 아래 줄의 뜻만 쓰고 근거 줄은 쓰지 않는다]",
+        "[신년 열두 달 — 달 이름·별점은 이미 붙어 있다. 각 달은 두 문장: ① 이 달에 일어나기 쉬운 일 ② 할 일과 피할 일. 아래 줄의 뜻만 쓰고 근거 줄은 쓰지 않는다]",
         ...monthLinesForPrompt(chart),
       );
     }

@@ -124,10 +124,10 @@ export function analyzeChart(input0: AnalysisInput): ChartAnalysis {
   const cur = input.currentDaewoonIndex ?? -1;
   daeun.forEach((d) => {
     const age = input.daewoon?.[d.index].startAge;
-    // 지금·다음 대운은 2~3문장, 지난 대운과 58세 이후 대운은 1문장, 그 사이는 2문장
+    // 지금·다음 대운은 2~3문장, 지난 대운과 48세 이후 대운은 1문장, 그 사이는 2문장
     const all2 = daeunSentences(ctx, d, d.index === cur);
     const long = d.index === cur || d.index === cur + 1;
-    const short = d.index < cur || (age != null && age >= 58);
+    const short = d.index < cur || (age != null && age >= 48);
     const sentences = long ? all2 : short ? all2.slice(0, 1) : all2.map((t, i) => (i === 1 ? t.split(/(?<=[.!?])\s+/)[0] : t));
     luckEv.push(
       luckEvidence(d, {

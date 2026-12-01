@@ -77,6 +77,7 @@ export function checkPlan(chart: ChartFacts, secs: Record<string, string>, add: 
   // ---- 2) 미래 연도
   const futureYears = [main + 1, main + 2, main + 3];
   const mentionByYear = new Map<number, Set<string>>(futureYears.map((y) => [y, new Set<string>()]));
+  const letterYearsMentioned = new Set<number>();
   for (const [ch, md] of Object.entries(secs)) {
     if (!md.trim() || ch === "daewoon") continue;
     const allowedYears = new Set(plan.chapters[ch as ChapterId]?.futureYears ?? []);
@@ -86,7 +87,8 @@ export function checkPlan(chart: ChartFacts, secs: Record<string, string>, add: 
         for (const m of sent.matchAll(FUTURE_RE)) {
           const y = Number(m[1]);
           if (!futureYears.includes(y)) continue;
-          mentionByYear.get(y)!.add(ch);
+          if (ch !== "futureLetters") mentionByYear.get(y)!.add(ch);
+          else letterYearsMentioned.add(y);
           if (!allowedYears.has(y)) add("F", "배정 밖 미래 연도", ch, l.no, sent, `${y}년은 이 장에 배정되지 않음(배정: ${[...allowedYears].join(", ") || "없음"})`);
         }
       }
@@ -96,9 +98,9 @@ export function checkPlan(chart: ChartFacts, secs: Record<string, string>, add: 
     let total = 0;
     for (const y of futureYears) {
       const n = mentionByYear.get(y)!.size;
-      total += n;
+      total += n + (letterYearsMentioned.has(y) ? 1 : 0);
       if (n > FUTURE_CHAPTER_CAP) add("F", "같은 미래 연도 4개 장 이상", "all", 0, `${y}년`, `${[...mentionByYear.get(y)!].join(", ")} (최대 ${FUTURE_CHAPTER_CAP}개 장)`);
-      if (n === 0) add("F", "미래 연도 누락", "all", 0, `${y}년`, "2028년 이후 세 해가 모두 한 번 이상 나와야 함");
+      if (n === 0 && !letterYearsMentioned.has(y)) add("F", "미래 연도 누락", "all", 0, `${y}년`, "2028년 이후 세 해가 모두 한 번 이상 나와야 함");
     }
     if (total < FUTURE_MIN_MENTIONS) add("F", "미래 연도 언급 부족", "all", 0, `${total}회`, `2028~2030 언급은 ${FUTURE_MIN_MENTIONS}회 이상(장×해)`);
   }

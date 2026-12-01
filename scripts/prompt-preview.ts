@@ -21,7 +21,9 @@ async function main() {
   const { BODY_JARGON, ENGINE_LEAK, MONTH_BLOCK_BAN } = await import("../src/lib/ai/forbidden-phrases");
   const { buildTimingPlan } = await import("../src/lib/report/timing-plan");
   const { JOB_CHAPTERS, materialsForChapter, formatMaterialsForPrompt, timingBlockForPrompt } = await import("../src/lib/report/materials");
-  const { monthLinesForPrompt } = await import("../src/lib/report/life-language");
+  const { monthLinesForPrompt, monthLifeList, yearLifeText } = await import("../src/lib/report/life-language");
+  const { MATERIAL_RULES, fixAliasParticles } = await import("../src/lib/report/materials");
+  const { findParticleMismatches } = await import("../src/lib/saju/analysis/josa");
   const { analysisOf } = await import("../src/lib/saju/analysis/chart-analysis");
   const { sectionTitle } = await import("../src/lib/saju/preview");
   const { classifyQuestion } = await import("../src/lib/report/question-type");
@@ -60,8 +62,15 @@ async function main() {
       const s = y.scores;
       out.push(`| ${y.year} | ${y.verdict} | ${y.top.join("·")} | ${s.money.score} | ${s.work.score} | ${s.bond.score} | ${s.marriage.score} | ${s.child.score} | ${s.health.score} | ${s.people.score} |`);
     }
+    out.push("", "### 신년 열두 달 재료(원문)", "", ...monthLinesForPrompt(chart).map((l) => `- ${l.slice(2)}`));
+    const doms = new Map<string, number>();
+    for (const m of monthLifeList(chart)) doms.set(m.domain, (doms.get(m.domain) ?? 0) + 1);
+    out.push("", `- 열두 달 ① 영역별 개수: ${[...doms].map(([k, v]) => `${k} ${v}`).join(", ")} (같은 영역 최대 ${Math.max(...doms.values())}개, 기준 3개 이하)`);
+    if (plan.chapters.answer.outlook) out.push(`- 질문 장 2028년 이후 전망 1개: ${plan.chapters.answer.outlook.year}년 (근거 ${plan.chapters.answer.outlook.basis}, 오는 연도 배정 ${plan.chapters.answer.futureYears.join(",") || "없음(2030년 뒤)"})`);
+    out.push("", "### 세운 재료(원문)", "", `- ${yearLifeText(chart, chart.yearRoles.review)}`, `- ${yearLifeText(chart, chart.yearRoles.main)}`);
     out.push("", "### 장별 배정", "", "| 장 | 배정 근거 key(개수) | 쓸 수 있는 달 | 쓸 수 있는 미래 연도 | 달 근거 | 연도 근거 | 금지어 |", "| --- | --- | --- | --- | --- | --- | --- |");
     const detail: string[] = [];
+    const extra: string[] = [];
     for (const job of SECTION_JOBS) {
       for (const ch of JOB_CHAPTERS[job.jobId]) {
         const t = plan.chapters[ch];
@@ -80,8 +89,20 @@ async function main() {
         totalViolations += bad.length;
         out.push(`| ${ch} | ${mats.map((e) => e.key).join(", ") || "-"} (${mats.length}) | ${t.months.join(", ") || "-"} | ${t.futureYears.join(", ") || "-"} | ${t.monthBasis || "-"} | ${t.futureBasis || "-"} | ${bad.length ? `**${bad.length}건** ${[...new Set(bad)].join("; ")}` : "0건"} |`);
       }
+      const whole = formatMaterialsForPrompt(chart, job.jobId).replace(MATERIAL_RULES, "");
+      for (const re of [/고객/g, /코드가/g, /엔진/g]) { re.lastIndex = 0; const m = whole.match(re); if (m) { totalViolations += m.length; extra.push(`${job.jobId}: "${m[0]}" ${m.length}건`); } }
+      for (const ch of JOB_CHAPTERS[job.jobId]) {
+        const txt = [...materialsForChapter(chart, ch).items.map((e) => e.plain), ...timingBlockForPrompt(chart, [ch]), ...(ch === "threeYears" ? monthLinesForPrompt(chart) : [])].join("\n");
+        if (!married && ch !== "marriage") { const m = txt.match(/자녀|(?<![가-힣])아이(?![가-힣])/g); if (m) { totalViolations += m.length; extra.push(`${ch}: 미혼 재료에 "${m[0]}" ${m.length}건`); } }
+        if (married && ["love", "marriage", "threeYears", "futureLetters"].includes(ch)) { const m = txt.match(/인연|만남|소개|결혼으로 이어/g); if (m) { totalViolations += m.length; extra.push(`${ch}: 기혼 재료에 "${m[0]}" ${m.length}건`); } }
+        const pj = fixAliasParticles(txt) !== txt ? ["alias"] : findParticleMismatches(txt);
+        if (pj.length) { totalViolations += pj.length; extra.push(`${ch}: 조사 오류 "${pj[0]}"`); }
+        const pp = txt.match(/\((?:[^()]*(?:어릴 때|일하는 곳|속마음|나이 든 뒤))[^()]*\)/g);
+        if (pp) extra.push(`${ch}: 괄호 자리 표시 ${pp.length}건(근거 종류별로 남길 수 있음) 예: ${pp[0]}`);
+      }
       detail.push(`#### ${job.jobId}`, "", "```", mask(formatMaterialsForPrompt(chart, job.jobId)).slice(0, 6000), "```", "");
     }
+    out.push("", "### 추가 검사(재료 전체)", "", ...(extra.length ? extra.map((x) => `- ${x}`) : ["- 이상 없음"]));
     out.push("", "### 장별 프롬프트 재료(마스킹)", "", ...detail);
   }
   out.push("", `**금지어 검사 합계: ${totalViolations}건**`);
