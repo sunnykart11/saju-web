@@ -67,6 +67,9 @@ function ymKoShort(ym: string): string {
 
 
 const GOOD_TAGS = new Set(["기회", "귀인", "재물", "연애"]);
+
+/** 질문 시기·연애·결혼·재물 정점의 달 후보는 좋은 달·다지기 달에서만 고른다(쉬어 가는 달·조심할 달 불가) */
+export const isCandidateTag = (tag: string): boolean => GOOD_TAGS.has(tag) || tag === "다지기";
 const TAG_RANK: Record<string, number> = { 기회: 4, 귀인: 4, 재물: 3, 연애: 3, 다지기: 2 };
 
 export type QuestionTimingPlan = {
@@ -189,10 +192,10 @@ export function planQuestionTimingForChart(
   return planQuestionTiming(months, mainYear, excludeYms);
 }
 
-/** 재물이 움직이고 감당할 힘이 있는 신년 달(없으면 신년 비주의 달 중 별점이 가장 높은 달) */
+/** 재물이 움직이고 감당할 힘이 있는 신년 좋은 달·다지기 달(없으면 그 후보 중 별점이 가장 높은 달) */
 export function peakMoneyYmFor(chart: ChartFacts, months: CoreInsight["months"]): string | null {
   const a = analysisOf(chart);
-  const main = months.filter((m) => m.ym.startsWith(`${chart.yearRoles.main}-`) && m.tag !== "주의");
+  const main = months.filter((m) => m.ym.startsWith(`${chart.yearRoles.main}-`) && isCandidateTag(m.tag));
   const scored = main
     .map((m) => ({ m, w: a.wolun.find((x) => x.id === `wolun:${m.ym}`) }))
     .filter((x) => x.w && !x.w.moving)
@@ -287,28 +290,23 @@ export function sanitizeCoreMonthConflicts(chart: ChartFacts, core: CoreInsight)
   const fixedMonths = buildFixedCoreMonths(chart);
   const mainYear = chart.yearRoles.main;
   const cautionSet = new Set(getCautionYms(fixedMonths));
-  const mainCautionYms = getCautionYms(fixedMonths, mainYear);
 
   // peakMoneyYm이 주의 달이면 신년 비주의 최고 점수 달로 교체
   let peakMoneyYm = core.peakMoneyYm;
   // 재물 최고 달은 재성이 움직이고 감당할 힘이 있는 달(질문 분류와 상관없이 재물 기준)
   peakMoneyYm = peakMoneyYmFor(chart, fixedMonths) ?? peakMoneyYm;
-  if (!peakMoneyYm || cautionSet.has(peakMoneyYm)) {
+  const peakTag = fixedMonths.find((m) => m.ym === peakMoneyYm)?.tag;
+  if (!peakMoneyYm || cautionSet.has(peakMoneyYm) || !peakTag || !isCandidateTag(peakTag)) {
     const candidates = fixedMonths
-      .filter((m) => m.ym.startsWith(`${mainYear}-`) && m.tag !== "주의")
+      .filter((m) => m.ym.startsWith(`${mainYear}-`) && isCandidateTag(m.tag))
       .sort((a, b) => b.score - a.score || a.ym.localeCompare(b.ym));
     if (candidates[0]) {
       peakMoneyYm = candidates[0].ym;
     }
   }
 
-  // cautionYms는 주의 태그 달만 유지 (신년 주의 달 우선 포함)
-  const mergedCaution = Array.from(
-    new Set([
-      ...core.cautionYms.filter((ym) => cautionSet.has(ym)),
-      ...mainCautionYms,
-    ]),
-  );
+  // cautionYms는 두 해의 주의 태그 달 전부(감사가 태그와 1:1로 대조한다)
+  const mergedCaution = [...cautionSet].sort();
 
   // 질문 시기는 AI가 아니라 코드가 한 달로 고정한다("전후" 같은 범위 표현 없음, 차선은 좋은 달·다지기 달만)
   const timingPlan = planQuestionTimingForChart(chart, fixedMonths, daewoonChangeYms(chart));

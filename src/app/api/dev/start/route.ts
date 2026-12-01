@@ -49,7 +49,7 @@ export async function POST(request: Request) {
     minute: typeof body.minute === "number" ? body.minute : 30,
     concern: typeof body.concern === "string" ? body.concern : "방향",
     question: typeof body.question === "string" ? body.question : "올해 이직해도 될까?",
-    maritalStatus: "single",
+    maritalStatus: body.maritalStatus === "married" ? "married" : body.maritalStatus === "unknown" ? "unknown" : "single",
     asOf: asOf.toISOString(),
   };
 

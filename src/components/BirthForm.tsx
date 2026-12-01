@@ -273,13 +273,13 @@ export function BirthForm({ product, character, productTitle, initial, onSubmit,
         </div>
 
         <div>
-          <p className={labelClass}>현재 상태 (선택)</p>
+          <p className={labelClass}>결혼 여부 (선택)</p>
           <div className="flex flex-wrap gap-2">
             {(
               [
-                ["single", "솔로"],
-                ["dating", "연애 중"],
+                ["single", "미혼"],
                 ["married", "기혼"],
+                ["unknown", "선택 안 함"],
               ] as const
             ).map(([code, label]) => (
               <button
@@ -291,9 +291,7 @@ export function BirthForm({ product, character, productTitle, initial, onSubmit,
                     : "border-white/20 text-white/80"
                 }`}
                 style={values.maritalStatus === code ? { background: theme.accent } : undefined}
-                onClick={() =>
-                  patch("maritalStatus", values.maritalStatus === code ? "unknown" : code)
-                }
+                onClick={() => patch("maritalStatus", code)}
               >
                 {label}
               </button>

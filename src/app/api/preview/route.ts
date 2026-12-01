@@ -6,6 +6,7 @@ import { devNowOverride } from "@/lib/now";
 
 const GENDERS = new Set(["M", "F"]);
 const CALENDARS = new Set(["solar", "lunar"]);
+/** 결혼 여부: 미혼(single)·기혼(married)·선택 안 함(unknown, 미혼 경로로 처리). 옛 값 dating은 미혼으로 받는다 */
 const MARITAL = new Set(["single", "dating", "married", "unknown"]);
 
 function isInt(n: unknown): n is number {
@@ -25,7 +26,7 @@ function parseInput(body: unknown): ComputeInput | null {
 
   const maritalStatus =
     typeof b.maritalStatus === "string" && MARITAL.has(b.maritalStatus)
-      ? (b.maritalStatus as ComputeInput["maritalStatus"])
+      ? ((b.maritalStatus === "dating" ? "single" : b.maritalStatus) as ComputeInput["maritalStatus"])
       : "unknown";
 
   let hour: number | null = null;

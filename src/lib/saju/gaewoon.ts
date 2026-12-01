@@ -35,6 +35,8 @@ export type UsefulElementReason = {
   detail: string;
   /** 고객·프롬프트용 쉬운 한 줄 (점수·동점·득령·설기·신강·신약·숫자 없음) */
   customerSummary: string;
+  /** 판정 단계(조후·억부·전왕)에서 만든 쉬운 한국어 이유 — 개운 장 재료·프롬프트가 쓴다 */
+  plainReason: string;
 };
 
 const ELEMENT_HANJA_LABEL: Record<ElementKo, string> = {
@@ -84,6 +86,39 @@ export function formatUsefulElementCustomerReason(args: {
     return `타고난 힘이 강한 편이라 그 힘을 덜어 줄 ${hanja}${p} 필요해`;
   }
   return `타고난 힘이 약한 편이라 받쳐 줄 ${hanja}${p} 필요해`;
+}
+
+const EL_PLAIN: Record<ElementKo, string> = { 목: "나무", 화: "불", 토: "흙", 금: "쇠", 수: "물" };
+
+/**
+ * 용신을 정한 판정 단계(조후·억부·전왕)에서 이유 문장을 만든다. 주어는 언제나 "내 힘"이나 "계절"이다.
+ * 용신 오행이 약하다는 말이 아니라, 내 힘의 균형 때문에 그 기운이 필요하다는 말이다.
+ * 억부의 group은 용신이 어느 십성 묶음인지(인성·비겁·식상·재성·관성).
+ */
+export function yongshinReasonPlain(args: {
+  stage: "조후" | "억부" | "종강";
+  element: ElementKo;
+  strength: "신강" | "신약";
+  group: TenGodCategory | null;
+  special?: "전왕" | "종강";
+}): string {
+  const el = `${EL_PLAIN[args.element]} 기운`;
+  if (args.stage === "조후") {
+    return args.element === "수"
+      ? `태어난 계절의 열기가 세서, 열을 식혀 줄 ${el}이 필요해.`
+      : `태어난 계절의 찬 기운이 세서, 차가움을 녹여 줄 ${el}이 필요해.`;
+  }
+  if (args.stage === "종강") {
+    return `타고난 기운이 한쪽으로 크게 쏠려 있어서, 그 흐름을 이어 줄 ${el}이 필요해.`;
+  }
+  if (args.strength === "신약") {
+    return args.group === "비겁"
+      ? `내 힘이 약해서, 같은 편이 되어 나를 거들어 줄 ${el}이 필요해.`
+      : `내 힘이 약해서, 나를 받쳐 주고 채워 줄 ${el}이 필요해.`;
+  }
+  return args.group === "재성"
+    ? `내 힘이 넘쳐서, 그 힘을 현실의 결과로 바꿔 줄 ${el}이 필요해.`
+    : `내 힘이 넘쳐서, 그 힘을 덜어 내고 다듬어 줄 ${el}이 필요해.`;
 }
 
 export type UsefulElementResult = {

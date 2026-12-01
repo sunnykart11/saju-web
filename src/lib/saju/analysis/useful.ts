@@ -4,7 +4,7 @@
  */
 import { analyzeStrength, buildPositions, elementCounts } from "./core";
 import type { AnalysisInput } from "./types";
-import { formatUsefulElementCustomerReason, type UsefulElementResult } from "../gaewoon";
+import { formatUsefulElementCustomerReason, yongshinReasonPlain, type UsefulElementResult } from "../gaewoon";
 
 export function pickUsefulElement(input: AnalysisInput): UsefulElementResult {
   const positions = buildPositions(input);
@@ -31,6 +31,7 @@ export function pickUsefulElement(input: AnalysisInput): UsefulElementResult {
       ...(st.neutralish ? { neutralish: true } : {}),
       categoryCounts: st.counts,
       detail,
+      plainReason: yongshinReasonPlain({ stage: y.stage, element: y.element, strength: st.verdict, group: y.group }),
       customerSummary: formatUsefulElementCustomerReason({
         stage: y.stage,
         element: y.element,

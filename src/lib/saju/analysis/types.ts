@@ -1,5 +1,6 @@
 import type { ChapterId, El, Group, HiddenRole, Palace, Source, TenGod } from "./tables";
 import type { MonthTagRow } from "./month-tags";
+import type { FieldScores, YearFieldRow } from "./fields";
 
 export type PillarIn = { stem: string; branch: string };
 
@@ -16,6 +17,10 @@ export type AnalysisInput = {
   currentDaewoonIndex?: number;
   /** 리포트 2년 12개월의 월건 */
   monthly?: { ym: string; stem: string; branch: string }[];
+  /** 기혼이면 true. 미혼·선택 안 함은 false(미혼 경로) */
+  married?: boolean;
+  /** 리포트 이후로 더 계산할 해 수(기본 3: 신년 다음 해부터) */
+  futureYears?: number;
 };
 
 /** 근거 항목 — 모든 해석 문단은 이것 하나 이상을 딛고 선다 */
@@ -219,4 +224,8 @@ export type ChartAnalysis = {
   monthTags: MonthTagRow[];
   /** key → 근거 */
   evidenceIndex: Record<string, Evidence>;
+  /** 리포트 2년 + 이후 3년의 분야별 점수·대표 분야·기회/주의 */
+  years: YearFieldRow[];
+  /** 월운(리포트 2년)의 분야별 점수 */
+  monthFields: { ym: string; scores: FieldScores }[];
 };

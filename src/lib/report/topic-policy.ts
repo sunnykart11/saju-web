@@ -37,6 +37,11 @@ export function fieldJobOf(chart: ChartFacts): string | null {
   return FIELD_JOB[questionTypeOf(chart)];
 }
 
+/** 질문 분류에 해당하는 분야 장(목차 id). 방향 질문은 null */
+export function fieldChapterOf(chart: ChartFacts): ChapterId | null {
+  return FIELD_CHAPTER[questionTypeOf(chart)];
+}
+
 /** 구체적인 달을 쓸 수 있는 장(목차 id) */
 export function monthChapters(chart: ChartFacts): Set<ChapterId> {
   const out = new Set<ChapterId>(["threeYears"]);

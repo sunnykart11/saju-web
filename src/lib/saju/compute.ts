@@ -47,7 +47,7 @@ export type ChartFacts = {
   yearRoles: { review: number; main: number };
   concern: string;
   question: string | null;
-  maritalStatus: "single" | "dating" | "married" | "unknown";
+  maritalStatus: "single" | "married" | "unknown";
 };
 
 export type ComputeInput = {
@@ -62,7 +62,7 @@ export type ComputeInput = {
   minute: number | null;
   concern: string;
   question: string | null;
-  maritalStatus: "single" | "dating" | "married" | "unknown";
+  maritalStatus: "single" | "married" | "unknown";
   /** 결제 승인 시각. 없으면 이 시각으로 세운·월운 시제를 정한다. */
   asOf: string;
 };

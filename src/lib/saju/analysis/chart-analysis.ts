@@ -10,7 +10,7 @@ const cache = new Map<string, ChartAnalysis>();
 function keyOf(chart: ChartFacts): string {
   const p = chart.pillars;
   const pil = [p.year, p.month, p.day, p.hour].map((x) => (x ? `${x.stem}${x.branch}` : "--")).join("");
-  return `${chart.gender}|${pil}|${chart.asOf}|${chart.age}|${chart.currentDaewoonIndex}|${chart.daewoon.map((d) => `${d.stem}${d.branch}${d.startDate ?? d.startYear}`).join(",")}|${chart.monthly.length}`;
+  return `${chart.gender}|${chart.maritalStatus === "married" ? "m" : "s"}|${pil}|${chart.asOf}|${chart.age}|${chart.currentDaewoonIndex}|${chart.daewoon.map((d) => `${d.stem}${d.branch}${d.startDate ?? d.startYear}`).join(",")}|${chart.monthly.length}`;
 }
 
 export function analysisOf(chart: ChartFacts): ChartAnalysis {

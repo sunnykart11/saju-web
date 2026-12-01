@@ -7,6 +7,7 @@ import { annotateRels, baseItems, findRelations, relationEvidence } from "./rela
 import { findSinsal, sinsalEvidence } from "./sinsal";
 import { buildFacets, detectStructures } from "./structures";
 import { assignMonthTags } from "./month-tags";
+import { fieldScoresOf, makeFieldCtx, yearRow, type YearFieldRow } from "./fields";
 import type { AnalysisInput, ChartAnalysis, Evidence, LuckEffect } from "./types";
 import { monthGanzhi, yearGanzhi, type ChapterId } from "./tables";
 import type { ChartFacts } from "../compute";
@@ -15,6 +16,7 @@ export * from "./types";
 export * from "./tables";
 export { effectOf, scoreYear, scanPastYears, W as MONTH_SCORE_WEIGHTS } from "./luck";
 export { assignMonthTags, starForTag } from "./month-tags";
+export * from "./fields";
 
 /** 리포트에 쓰는 대운 칸 수(8세~78세 무렵) */
 export const DAEUN_USED = 8;
@@ -42,8 +44,12 @@ export function inputFromChart(chart: ChartFacts): AnalysisInput {
     })),
     currentDaewoonIndex: chart.currentDaewoonIndex,
     monthly: chart.monthly.map((m) => ({ ym: m.ym, stem: m.stem, branch: m.branch })),
+    married: chart.maritalStatus === "married",
   };
 }
+
+/** 신년 다음 해부터 더 계산하는 해 수 */
+export const FUTURE_YEARS = 3;
 
 const CHAPTERS: ChapterId[] = ["intro", "myeongsik", "daewoon", "threeYears", "money", "career", "love", "marriage", "health", "people", "gaewoon", "answer", "futureLetters"];
 
@@ -100,6 +106,15 @@ export function analyzeChart(input0: AnalysisInput): ChartAnalysis {
     const y = Number(m.ym.slice(0, 4));
     return effectOf(ctx, "wolun", `wolun:${m.ym}`, m.stem, m.branch, daeunAtYear(input, y));
   });
+  // 분야별 점수: 리포트 2년 + 이후 3년(세운), 월운 24개월
+  const fc = makeFieldCtx(ctx);
+  const years: YearFieldRow[] = [];
+  for (let y = input.reviewYear; y <= input.mainYear + (input.futureYears ?? FUTURE_YEARS); y++) {
+    const gz = yearGanzhi(y);
+    const e = y <= input.mainYear ? seun.find((s) => s.id === `seun:${y}`)! : effectOf(ctx, "seun", `seun:${y}`, gz.stem, gz.branch, daeunAtYear(input, y));
+    years.push(yearRow(fc, e, y));
+  }
+  const monthFields = wolun.map((w) => ({ ym: w.id.slice(6), scores: fieldScoresOf(fc, w) }));
   const monthTags = assignMonthTags(wolun.map((w) => ({ ym: w.id.slice(6), raw: w.raw, volatility: w.volatility, moving: w.moving })));
   const pastScan = scanPastYears(ctx);
   const pastYears = pastYearEvidence(pastScan);
@@ -192,5 +207,7 @@ export function analyzeChart(input0: AnalysisInput): ChartAnalysis {
     assistPlan,
     monthTags,
     evidenceIndex,
+    years,
+    monthFields,
   };
 }

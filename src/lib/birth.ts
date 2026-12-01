@@ -14,7 +14,7 @@ export type BirthFormValues = {
   /** 0~59. timeUnknown이면 무시 */
   minute: number;
   timeUnknown: boolean;
-  maritalStatus: "single" | "dating" | "married" | "unknown";
+  maritalStatus: "single" | "married" | "unknown";
   concern: Concern;
   question: string;
   agreeAge: boolean;
