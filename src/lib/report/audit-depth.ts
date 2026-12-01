@@ -149,6 +149,8 @@ function checkPolicies(chart: ChartFacts, secs: Record<string, string>, core: { 
     for (const e of a.pastYears.filter((x) => x.chapters.includes(ch as ChapterId))) out.add(ageInYear(chart, Number(e.key.slice(5))));
     for (const y of plan.chapters[ch as ChapterId]?.futureYears ?? []) out.add(ageInYear(chart, y));
     if (ch === "intro") for (const e of a.pastYears) out.add(ageInYear(chart, Number(e.key.slice(5))));
+    // 대운 장은 대운 목록의 시작 나이(8세·18세·28세…)를 연도 없이 말해도 된다
+    if (ch === "daewoon") for (const d of chart.daewoon) out.add(d.startAge);
     return out;
   };
 

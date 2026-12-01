@@ -219,3 +219,12 @@ describe("14차 질문 장 달 기준", () => {
     assert.ok(!money.includes("주의 달(조심할 달):"));
   });
 });
+
+describe("14차 대운 장 나이 감사", () => {
+  it("대운 목록의 시작 나이는 연도 없이 말해도 허용한다", () => {
+    const chart = computeChart(BASE);
+    const d = chart.daewoon.find((x) => x.startAge !== chart.age && x.startAge > chart.age + 3)!;
+    const f = run(chart, { daewoon: `## 평생 대운 흐름\n\n${d.startAge}세 무렵부터 흐름이 바뀌기 쉬워.` });
+    assert.ok(!f.some((x) => x.code === "나이 불일치"));
+  });
+});
