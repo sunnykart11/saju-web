@@ -14,6 +14,7 @@ import { checkPlan } from "../src/lib/report/audit-plan.ts";
 import { monthLifeList, monthLinesForPrompt } from "../src/lib/report/life-language.ts";
 import { buildTimingPlan } from "../src/lib/report/timing-plan.ts";
 import { materialsForChapter } from "../src/lib/report/materials.ts";
+import { inspectNearDuplicateSentences } from "../src/lib/ai/postprocess.ts";
 
 /* 합성 입력 — 실제 인물과 무관 */
 const BASE: ComputeInput = {
@@ -64,6 +65,13 @@ describe("열두 달 재료: 생활 언어 (3-1)", () => {
       }
     });
   }
+});
+
+describe("코드 제목 줄은 근접 중복 검사에서 뺀다", () => {
+  it("열두 달 제목 줄끼리 비슷해도 근접 중복이 아니다", () => {
+    const md = ["**2027년 4월 · 조심할 달 · ★★☆☆☆**", "일에서 부담이 커지기 쉬워. 큰 결정은 미뤄 둬.", "", "**2027년 5월 · 쉬어 가는 달 · ★★☆☆☆**", "사람 관계가 무난하게 이어지기 쉬워. 안부를 전해 봐."].join("\n");
+    assert.equal(inspectNearDuplicateSentences(md).length, 0);
+  });
 });
 
 describe("표현 정리 (3-5)", () => {

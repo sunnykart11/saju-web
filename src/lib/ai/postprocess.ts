@@ -417,7 +417,7 @@ export function deduplicateSentences(markdown: string): {
 
   lines.forEach((rawLine, idx) => {
     const trimmed = rawLine.trim();
-    if (!trimmed || /^\s*#{1,6}\s/.test(rawLine) || /^\s*📜/.test(rawLine)) {
+    if (!trimmed || /^\s*#{1,6}\s/.test(rawLine) || /^\s*📜/.test(rawLine) || MONTH_CODE_HEADING_RE.test(rawLine)) {
       outLines.push(rawLine);
       return;
     }
@@ -543,6 +543,9 @@ export function sentenceSimilarity(a: string, b: string): number {
   return (2 * overlap) / (na.length - 1 + (nb.length - 1));
 }
 
+/** 코드가 만든 열두 달 제목 줄("**2027년 4월 · 조심할 달 · ★★☆☆☆**")은 문장이 아니라 비교하지 않는다 */
+const MONTH_CODE_HEADING_RE = /^\s*\*\*\d{4}년\s*\d{1,2}월\s*·/;
+
 /**
  * 한자→한글·태그명→고객 이름 정규화 후 연달아 비슷한 문장(유사도 0.8 이상)이 있으면 뒤 문장을 지우고
  * near_duplicate 경고를 반환한다.
@@ -558,7 +561,7 @@ export function deduplicateNearSentences(
 
   lines.forEach((rawLine, idx) => {
     const trimmed = rawLine.trim();
-    if (!trimmed || /^\s*#{1,6}\s/.test(rawLine) || /^\s*📜/.test(rawLine)) {
+    if (!trimmed || /^\s*#{1,6}\s/.test(rawLine) || /^\s*📜/.test(rawLine) || MONTH_CODE_HEADING_RE.test(rawLine)) {
       outLines.push(rawLine);
       if (/^\s*#{1,6}\s/.test(rawLine)) prevSent = "";
       return;
@@ -648,7 +651,7 @@ export function inspectNearDuplicateSentences(
 
   lines.forEach((rawLine, idx) => {
     const trimmed = rawLine.trim();
-    if (!trimmed || /^\s*#{1,6}\s/.test(rawLine) || /^\s*📜/.test(rawLine)) return;
+    if (!trimmed || /^\s*#{1,6}\s/.test(rawLine) || /^\s*📜/.test(rawLine) || MONTH_CODE_HEADING_RE.test(rawLine)) return;
     const scrollIdx = rawLine.indexOf("📜");
     const bodyPart = scrollIdx >= 0 ? rawLine.slice(0, scrollIdx) : rawLine;
     const parts = bodyPart.match(/[^.!?。…]+(?:[.!?。…]+|$)/g) ?? [bodyPart];
