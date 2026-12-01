@@ -68,6 +68,26 @@ export class MemoryRedis {
     return 1;
   }
 
+  async hset(key: string, fields: Record<string, unknown>): Promise<number> {
+    const e = this.map.get(key);
+    const cur = (e?.value && typeof e.value === "object" ? (e.value as Record<string, unknown>) : {}) as Record<string, unknown>;
+    this.map.set(key, { value: { ...cur, ...fields }, expiresAt: e?.expiresAt ?? null });
+    return Object.keys(fields).length;
+  }
+
+  async hgetall<T = Record<string, unknown>>(key: string): Promise<T | null> {
+    const e = this.map.get(key);
+    return e && typeof e.value === "object" ? (e.value as T) : null;
+  }
+
+  async hdel(key: string, ...fields: string[]): Promise<number> {
+    const e = this.map.get(key);
+    if (!e || typeof e.value !== "object") return 0;
+    let n = 0;
+    for (const f of fields) if (delete (e.value as Record<string, unknown>)[f]) n++;
+    return n;
+  }
+
   async del(...keys: string[]): Promise<number> {
     let n = 0;
     for (const k of keys) {

@@ -12,6 +12,7 @@ import { computeChart } from "../saju/compute";
 import { getIljuProfile } from "../saju/ilju";
 import {
   appendUsageLedger,
+  saveRawBody,
   getJob,
   getOrder,
   getRedis,
@@ -161,6 +162,7 @@ export async function handleSection(
     const {
       markdown,
       rawBody,
+      originalBody,
       durationMs,
       inputTokens,
       outputTokens,
@@ -180,6 +182,8 @@ export async function handleSection(
     });
 
     await appendUsageLedger(orderId, jobId, progress.attempts, calls);
+    // dev에서만: 후처리 전 원문을 따로 저장해 감사가 삭제된 문단을 찾게 한다(report:{id}:raw)
+    if (process.env.NODE_ENV !== "production") await saveRawBody(orderId, jobId, originalBody).catch(() => undefined); // 진단용이라 실패해도 생성은 계속한다
 
     const completedAt = new Date().toISOString();
     const { report: next, inserted } = await setReportSection(

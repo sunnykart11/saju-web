@@ -142,3 +142,7 @@
 | gaewoon | 188 | 0 | 5 |
 | answer | 358 | 0 | 5 |
 | futureLetters | 143 | 0 | 2 |
+
+## 후처리 삭제
+
+- 후처리 전 원문(report:{id}:raw)이 없어 건너뜀(dev 생성 주문에만 저장된다)

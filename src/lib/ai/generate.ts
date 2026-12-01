@@ -517,6 +517,8 @@ export async function generateSection(args: {
     markdown: string;
     /** 교정(style-rewrite) 전 원문 (dev 비교용) */
     rawBody: string;
+    /** 후처리(삭제·치환) 전 원문 — dev 감사가 삭제된 문단을 찾는 데 쓴다 */
+    originalBody: string;
     styleIssues: { kind: string; match: string; line: number }[];
     styleRewrites: StyleRewrite[];
   } & GenerateMeta
@@ -733,6 +735,7 @@ export async function generateSection(args: {
   return {
     markdown: finalMarkdown,
     rawBody,
+    originalBody: markdown,
     styleIssues,
     styleRewrites,
     durationMs: Date.now() - started,

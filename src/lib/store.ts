@@ -167,6 +167,22 @@ function reportLedgerKey(orderId: string) {
   return `${REPORT_PREFIX}${orderId}:ledger`;
 }
 
+/** 후처리 전 각 장 원문(dev 전용 해시, 필드=jobId). 리포트와 같은 TTL */
+function reportRawKey(orderId: string) {
+  return `${REPORT_PREFIX}${orderId}:raw`;
+}
+
+export async function saveRawBody(orderId: string, jobId: string, original: string): Promise<void> {
+  const redis = getRedis();
+  await redis.hset(reportRawKey(orderId), { [jobId]: original });
+  await redis.expire(reportRawKey(orderId), JOB_TTL_SECONDS);
+}
+
+export async function getRawBodies(orderId: string): Promise<Record<string, string>> {
+  const raw = await getRedis().hgetall<Record<string, string>>(reportRawKey(orderId));
+  return raw ?? {};
+}
+
 export function getRedis(): Redis {
   if (redisSingleton) return redisSingleton;
   const url = process.env.UPSTASH_REDIS_REST_URL;
@@ -565,6 +581,7 @@ export async function clearReportSection(
   const existed = await redis.get<SectionResult>(secKey);
   if (!existed) return false;
   await redis.del(secKey);
+  await redis.hdel(reportRawKey(orderId), jobId);
   const doneRaw = await redis.get<number | string>(reportDoneKey(orderId));
   const done = Math.max(0, Number(doneRaw ?? 1) - 1);
   await redis.set(reportDoneKey(orderId), done, { ex: JOB_TTL_SECONDS });
@@ -599,6 +616,7 @@ export async function markSent(orderId: string, knownSectionKeys: string[] = [])
     }
     await redis.expire(reportDoneKey(orderId), ttl);
     await redis.expire(reportLedgerKey(orderId), ttl);
+    await redis.expire(reportRawKey(orderId), ttl);
   }
   await updateOrderStatus(orderId, {
     status: "sent",

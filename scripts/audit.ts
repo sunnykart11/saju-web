@@ -46,6 +46,7 @@ import {
 } from "../src/lib/report/audit-checks";
 import { assembleTocSections } from "../src/lib/ai/section-split";
 import { checkDepth } from "../src/lib/report/audit-depth";
+import { findDeletions } from "../src/lib/report/deletions";
 import { analysisOf } from "../src/lib/saju/analysis/chart-analysis";
 import { estimateUsd } from "../src/lib/ai/pricing";
 import { proofreadSections } from "../src/lib/ai/proofread";
@@ -94,6 +95,8 @@ type Loaded = {
   core: CoreInsight;
   stored: Record<string, string>;
   birth: { y: number; m: number; d: number } | null;
+  /** 후처리 전 각 장 원문(dev 전용 report:{id}:raw, 없으면 삭제 감사는 건너뜀) */
+  raw?: Record<string, string>;
   /** 일부 장만 생성한 번들이면 없는 장 때문에 생기는 검사는 건너뛴다 */
   partial?: boolean;
   /** 실제 주문의 비용·생성 시간(Redis 원장) */
@@ -232,6 +235,7 @@ async function loadOrder(arg: string): Promise<Loaded> {
     stored,
     birth,
     runMeta: { costUsd, durationSec, sonnetCalls, haikuCalls },
+    raw: await store.getRawBodies(orderId).catch(() => ({})),
   };
 }
 
@@ -1188,6 +1192,23 @@ async function runProofread(secs: Record<string, string>) {
   return proofreadSections(secs, key);
 }
 
+/** 후처리 삭제: 저장된 원문(report:{id}:raw)과 최종 본문을 견준 결과. 건수에는 넣지 않는다 */
+function renderDeletions(L: Loaded): string {
+  const raw = L.raw ?? {};
+  const jobs = SECTION_JOBS.filter((j) => raw[sectionStorageKey(j)] != null && L.stored[sectionStorageKey(j)] != null);
+  if (jobs.length === 0) return "\n## 후처리 삭제\n\n- 후처리 전 원문(report:{id}:raw)이 없어 건너뜀(dev 생성 주문에만 저장된다)\n";
+  const out: string[] = ["", "## 후처리 삭제 (원문 ↔ 최종 본문, 건수에 포함하지 않음)", "", "| 장 | 삭제 문장 | 삭제 문단 | 이유 |", "| --- | ---: | ---: | --- |"];
+  const detail: string[] = [];
+  for (const j of jobs) {
+    const key = sectionStorageKey(j);
+    const r = findDeletions(raw[key], L.stored[key]);
+    out.push(`| ${j.jobId} | ${r.sentences.length} | ${r.paragraphs.length} | ${Object.entries(r.byReason).map(([k, v]) => `${k} ${v}`).join(", ") || "-"} |`);
+    for (const d of r.sentences) detail.push(`- \`${j.jobId}:L${d.line}\` [${d.reason}] ${mask(d.text.replace(/\s+/g, " ")).slice(0, 110)}`);
+    for (const p of r.paragraphs) detail.push(`- \`${j.jobId}:L${p.line}\` **문단 통째 삭제** ${mask(p.text.replace(/\s+/g, " ")).slice(0, 110)}`);
+  }
+  return `${out.join("\n")}\n\n### 삭제 위치(원문 줄 번호)\n\n${detail.join("\n") || "- 없음"}\n`;
+}
+
 async function main() {
   const flags = process.argv.slice(2).filter((a) => a.startsWith("--"));
   const arg = process.argv.slice(2).find((a) => !a.startsWith("--"));
@@ -1215,7 +1236,7 @@ async function main() {
   const dir = path.join(ROOT, "docs", "audit");
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${L.id}.md`);
-  fs.writeFileSync(file, render(L, secs), "utf8");
+  fs.writeFileSync(file, render(L, secs) + renderDeletions(L), "utf8");
   const F = findings.filter((f) => f.sev === "F").length;
   const N = findings.length - F;
   console.log(`audit ${L.id}: 치명 ${F}건 / 참고 ${N}건 → docs/audit/${L.id}.md`);
