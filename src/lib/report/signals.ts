@@ -82,6 +82,7 @@ export function signalsOf(chart: ChartFacts, e: LuckEffect): Signal[] {
   const sg = groupOfGod(e.stemGod);
   const bg = groupOfGod(e.branchGod);
   const out: Signal[] = [];
+  const married = a.input.married === true;
   const PAL_PRI: Record<string, number> = { day: 0, month: 0.01, year: 0.02, hour: 0.03 };
   const push = (sig: Omit<Signal, "rank">, palace: Palace | null, extra = 0) => out.push({ ...sig, rank: sig.cls + extra + (palace ? PAL_PRI[palace] : 0.05) });
   const elOf = (i: { type: "stem" | "branch"; char: string }) => (i.type === "stem" ? stemEl(i.char) : branchEl(i.char));
@@ -94,7 +95,17 @@ export function signalsOf(chart: ChartFacts, e: LuckEffect): Signal[] {
     const where = DOMAIN_LABEL[dom];
     const incoming = r.items.find((i) => i.src === src);
     const g: Group = incoming?.type === "branch" ? bg : sg;
-    if (r.kind === "천간충" && hitsDayStem) {
+    if (r.kind === "천간합" && hitsDayStem) {
+      // 일간과 합하는 글자: 여성의 정관·남성의 정재면 가장 가까운 인연(부부면 부부 사이), 그 밖은 나와 맞는 흐름
+      const spouse = chart.gender === "F" ? "정관" : "정재";
+      const isSpouse = e.stemGod === spouse;
+      const clause = isSpouse
+        ? married
+          ? "배우자와 마음이 잘 맞아 사이가 한층 가까워지기 쉬워"
+          : "마음이 맞는 사람과 가까워지고 서로 끌리는 흐름이 생기기 쉬워"
+        : `${withJosa(ISSUE[g], "이")} 나와 잘 맞게 풀리며 손을 맞잡기 쉬워`;
+      push({ cls: 1, domain: isSpouse ? "close" : GROUP_DOMAIN[g], clause, alts: isSpouse ? [married ? "배우자와 서로 이해하는 시간이 늘기 쉬워" : "마음이 가는 사람과 서로 끌려 관계가 가까워지기 쉬워"] : undefined, pol: "pos", hard: false }, "day", isSpouse ? -0.5 : -0.2);
+    } else if (r.kind === "천간충" && hitsDayStem) {
       push({ cls: 1, domain: GROUP_DOMAIN[g], clause: `${withJosa(ISSUE[g], "을")} 내가 직접 떠안고 부딪히기 쉬워`, alts: [`${withJosa(ISSUE[g], "을")} 남에게 미루지 못하고 내가 앞에 서서 감당하기 쉬워`], pol: "neg", hard: true }, "day");
     } else if (r.kind === "육충" && hitsDayBranch) {
       push({ cls: 1, domain: "close", clause: `가까운 관계·나 자신 쪽이 크게 흔들리고 ${withJosa(ISSUE[g], "로")} 변동이 생기기 쉬워`, alts: [`가까운 관계·나 자신 쪽의 자리가 흔들리며 ${withJosa(ISSUE[g], "로")} 갑작스러운 변화가 오기 쉬워`], pol: "neg", hard: true }, "day", 0.001);
@@ -111,7 +122,7 @@ export function signalsOf(chart: ChartFacts, e: LuckEffect): Signal[] {
         : `${where}에서 ${josaEun(ISSUE[g])} 크게 부딪히고 바뀌기 쉬워`;
       push({ cls: 2, domain: dom, clause, alts: [`${where}에서 ${withJosa(ISSUE[g], "을")} 둘러싼 판이 갑자기 뒤집히기 쉬워`], pol: "neg", hard: true }, p, 0.1);
     } else if ((r.kind === "천간합" || r.kind === "육합") && r.items.some((i) => tier[elOf(i)] === 2) && !hitsDayStem) {
-      push({ cls: 3, domain: dom, clause: `${where}에서 꼭 필요한 도움이 묶여 힘을 제대로 못 쓰기 쉬워`, alts: [`${where}에서 믿고 기댈 도움이 묶여 제 몫을 못 하기 쉬워`, `${where}에서 도움의 손길이 묶여 막힌 느낌이 들기 쉬워`], pol: "neg", hard: false }, p);
+      push({ cls: 3, domain: dom, clause: `${where}에서 기대던 사람이나 곳의 도움이 늦어지거나 줄어들기 쉬워`, alts: [`${where}에서 믿고 기대던 도움이 제때 오지 않기 쉬워`, `${where}에서 도움받을 길이 좁아져 혼자 버텨야 하기 쉬워`], pol: "neg", hard: false }, p);
     } else if (HAP.has(r.kind)) {
       push({ cls: 4, domain: dom, clause: `${where}에서 ${josaEun(ISSUE[g])} 정리되고 안정되기 쉬워`, pol: "pos", hard: false }, p, hitsDayStem || hitsDayBranch ? -0.15 : 0.2);
     } else if (r.kind === "천간충") {
@@ -143,7 +154,17 @@ const TODO_DOMAIN: Record<Domain, string> = {
 /** 신호가 한 방향으로 쏠린 정도에 맞춰 할 일·피할 일을 고르는 문장(영역 이름을 넣는다) */
 export function todoFor(sig: Signal, variant: number): string {
   const D = TODO_DOMAIN[sig.domain];
-  const neg = [`${D}에서는 큰 결정과 서명을 한 걸음 미뤄 둬`, `${D} 일은 말과 기록을 한 번 더 확인해 둬`, `${D}에서 무리한 약속은 줄이고 쉬는 시간을 먼저 넣어 둬`];
-  const pos = [`${D}에서 미뤄 둔 일 하나를 먼저 움직여 봐`, `${D}에서 얻은 것을 정리해 기반으로 다져 둬`, `${D}과 관련된 사람에게 먼저 연락해 봐`];
-  return (sig.pol === "neg" ? neg : pos)[variant % 3];
+  const neg = [
+    `${D}에서는 큰 결정과 서명을 한 걸음 미뤄 둬`,
+    `${D}에서 오간 말은 기록으로 남겨 한 번 더 확인해 둬`,
+    `${D}에서 무리한 약속은 줄이고 쉬는 시간을 먼저 넣어 둬`,
+    `${D}에서 감정이 올라올 때는 답을 하루 미뤄 둬`,
+  ];
+  const pos = [
+    `${D}에서 미뤄 둔 일 하나를 먼저 움직여 봐`,
+    `${D}에서 얻은 것을 정리해 기반으로 다져 둬`,
+    `${D}에서 도움이 될 사람에게 먼저 연락해 봐`,
+    `${D}에서 작은 성과라도 눈에 보이게 기록해 둬`,
+  ];
+  return (sig.pol === "neg" ? neg : pos)[variant % 4];
 }

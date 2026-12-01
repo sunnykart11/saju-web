@@ -134,14 +134,15 @@ function mockPlanSentences(chart: ChartFacts, id: ChapterId): string[] {
   if (id === "answer" && t.outlook) {
     const o = t.outlook;
     const qf = field[plan.questionChapter ?? "money"] ?? "money";
-    out.push(o.basis.startsWith("daewoon:") ? `${o.year}년(${agePhraseOf(chart, o.year)})에 질문과 이어지는 큰 흐름이 새로 시작되기 쉬워.` : futureYearLine(chart, o.year, qf, t.futureNotes?.[o.year] ?? "good").replace(": ", "에는 ") + ".");
+    out.push(o.basis.startsWith("daewoon:") ? `${chart.yearRoles.main}년에 연 길이 ${o.year}년(${agePhraseOf(chart, o.year)})부터 더 크게 넓어지기 쉬워. 규모가 커지는 만큼 관리도 필요해.` : futureYearLine(chart, o.year, qf, t.futureNotes?.[o.year] ?? "good").replace(": ", "에는 ") + ".");
   }
   if (id === "love") out.push(plan.married ? `부부 사이가 특히 가까워지기 쉬운 해는 ${yl(t.futureYears) || "뚜렷하지 않아"}.` : `인연이 들어오기 쉬운 해는 ${yl(plan.marriage.meetYears)}이야.`);
   if (id === "marriage") {
     const m = plan.marriage;
     if (plan.married) out.push(`서로 멀어지기 쉬워 조심할 해는 ${yl(m.cautionYears) || "뚜렷하지 않아"}.`);
-    else out.push(`결혼으로 이어지기 쉬운 해는 ${yl(m.marryYears)}이야.`);
-    out.push(`자녀와의 관계가 선명해지는 해는 ${yl(m.childYears)}이야. 자녀는 원하는 만큼 천천히 생각해도 괜찮아.`);
+    else out.push(`결혼 상대를 만나기 쉬운 해는 ${yl(m.meetYears)}, 결혼으로 이어지기 쉬운 해는 ${yl(m.marryYears)}이야.`);
+    const cw = plan.married ? "자녀와의 관계" : "자녀 인연";
+    out.push(m.childYears.length ? `${cw}가 선명해지는 해는 ${yl(m.childYears)}이야. 자녀는 원하는 만큼 천천히 생각해도 괜찮아.` : `${cw}은 서두르지 않아도 되는 흐름이야. 자녀는 원하는 만큼 천천히 생각해도 괜찮아.`);
   }
   if (id === "daewoon") for (const y of plan.daewoonYears) out.push(yearFlowLine(chart, y) + ".");
   return out.filter(Boolean);

@@ -63,6 +63,21 @@ async function main() {
       out.push(`| ${y.year} | ${y.verdict} | ${y.top.join("·")} | ${s.money.score} | ${s.work.score} | ${s.bond.score} | ${s.marriage.score} | ${s.child.score} | ${s.health.score} | ${s.people.score} |`);
     }
     out.push("", "### 신년 열두 달 재료(원문)", "", ...monthLinesForPrompt(chart).map((l) => `- ${l.slice(2)}`));
+    {
+      const lifes = monthLifeList(chart);
+      const act = new Map<string, number>();
+      for (const m of lifes) { const k = m.todo.replace(/^.*?에서는?\s+/, ""); act.set(k, (act.get(k) ?? 0) + 1); }
+      const maxAct = Math.max(...act.values());
+      const bind = [...lifes.map((m) => m.happen + m.todo), yearLifeText(chart, chart.yearRoles.review), yearLifeText(chart, chart.yearRoles.main)].join(" ").match(/묶/g)?.length ?? 0;
+      const odd = lifes.filter((m) => /(?:전반|문제) 일은|쪽 일은/.test(m.todo)).length;
+      out.push("", `- 열두 달 ② 같은 할 일 최대 ${maxAct}개 달(기준 2 이하) · 비문 ${odd}건 · '묶' ${bind}건(열두 달·세운)`);
+      const conc = lifes.filter((m) => m.chapterConclusion || m.question).map((m) => `${m.ym.slice(5)}월(${m.question ? "질문 " + m.question : m.chapterConclusion === "love" ? "연애" : "결혼"})=${m.domain}`);
+      out.push(`- 배정 달 방향: ${conc.join(", ")}`);
+      const lm = materialsForChapter(chart, "futureLetters").items.map((e) => e.plain).join(" ");
+      const bad = lm.match(/'[^']*'|어린 시절 자리|일터 자리|속마음 자리|말년 자리|어릴 때 환경|나이 든 뒤/g);
+      out.push(`- 편지 재료 따옴표 풀이 말·자리 이름: ${bad ? bad.length : 0}건`);
+      if (bind || odd || maxAct > 2 || bad) totalViolations += 1;
+    }
     const doms = new Map<string, number>();
     for (const m of monthLifeList(chart)) doms.set(m.domain, (doms.get(m.domain) ?? 0) + 1);
     out.push("", `- 열두 달 ① 영역별 개수: ${[...doms].map(([k, v]) => `${k} ${v}`).join(", ")} (같은 영역 최대 ${Math.max(...doms.values())}개, 기준 3개 이하)`);

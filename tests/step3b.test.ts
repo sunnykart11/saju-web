@@ -111,7 +111,11 @@ describe("미래 연도 배정 규칙 (3)", () => {
           assert.ok(plan.chapters.love.futureYears.length <= 1);
         }
         // 질문 장: 2028년 이후 전망 1개
-        if (plan.questionChapter && ["money", "career", "health", "people"].includes(plan.questionChapter)) assert.ok(plan.chapters.answer.outlook, "질문 장 전망");
+        if (plan.questionChapter && ["money", "career", "health", "people"].includes(plan.questionChapter)) {
+          // 기회도 주의도 아닌 해만 있으면 전망을 쓰지 않는다. 있다면 steady가 아니다
+          const o = plan.chapters.answer.outlook;
+          if (o && o.year <= main + 3) assert.notEqual(plan.chapters.answer.futureNotes?.[o.year] ?? "good", "steady");
+        }
       });
     }
   }

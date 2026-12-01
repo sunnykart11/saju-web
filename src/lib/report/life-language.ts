@@ -12,6 +12,7 @@ import { ageInYear } from "./timing-plan";
 import { findLowestEnergyMonth } from "../saju/preview";
 import { todoFor, signalsOf } from "./signals";
 import { similarity } from "./deletions";
+import { buildTimingPlan } from "./timing-plan";
 
 export type Dir = "up" | "steady" | "down";
 
@@ -102,6 +103,8 @@ export type MonthLife = {
   question?: "최적" | "차선";
   /** 같은 영역이 3개 달을 넘지 않게 세는 이름 */
   domain: string;
+  /** 연애·결혼 장이 짚는 달이면 그 장(재료에 그 장의 결론을 넣어 같은 방향으로 쓰게 한다) */
+  chapterConclusion?: "love" | "marriage";
 };
 
 const QUESTION_MONTH_FIELD: Partial<Record<QuestionType, FieldId>> = {
@@ -129,6 +132,8 @@ const MOVING_PREFIX = "크게 바뀌거나 흔들리기 쉬운 달이라 ";
 const DOMAIN_CAP = 3;
 /** 이미 쓴 문장과 이 이상 비슷하면 쓰지 않는다(후처리의 근접 중복 기준 0.8보다 낮게) */
 const SIM_MAX = 0.74;
+/** 할 일 문장에서 영역 이름 앞부분을 뺀 행동 부분 */
+const actionKey = (t: string): string => t.replace(/^.*?에서는?\s+/, "");
 
 /** 기혼이면 인연·만남 말 대신 부부 사이 말을 쓴다 */
 const BOND_MARRIED: { event: Record<Dir, string[]>; todo: Record<Dir, string[]> } = {
@@ -142,6 +147,12 @@ const BOND_MARRIED: { event: Record<Dir, string[]>; todo: Record<Dir, string[]> 
     steady: ["서두르지 말고 대화를 이어 가 봐", "배우자의 속도에 맞춰 봐", "함께하는 일상을 하나 만들어 봐", "기대를 줄이고 있는 그대로 봐 줘", "표현을 아끼지 말고 짧게라도 전해 봐"],
     down: ["중요한 결정은 서로 감정이 가라앉은 뒤로 미뤄 둬", "다툰 날은 결론을 내지 않는 게 좋아", "서운한 마음은 가라앉은 뒤에 차분히 말해 봐", "상대를 시험하는 말은 피해야 해", "혼자 오해하기 전에 한 번 물어봐"],
   },
+};
+
+/** 결혼·가정 장이 짚는 달(미혼): 관계를 구체적으로 정하는 쪽의 좋은 문장 */
+const MARRIAGE_UP = {
+  event: ["관계를 구체적으로 정하는 이야기가 오가기 쉬워", "앞날을 함께 그려 보는 대화가 깊어지기 쉬워", "서로의 생각을 맞춰 보는 자리가 생기기 쉬워"],
+  todo: ["서로의 생각을 솔직히 나눠 봐", "앞으로의 계획을 함께 그려 봐", "가족에게 서로를 알리는 자리를 가볍게 생각해 봐"],
 };
 
 type Cand = { key: string; happen: string; todo: (variant: number) => string; rank: number; field: FieldId; qcap?: number };
@@ -162,21 +173,26 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
     }
   }
   const domainCount = new Map<string, number>();
+  const actionCount = new Map<string, number>();
   const hasQ = !!chart.question?.trim();
   const qPlan = hasQ ? planQuestionTimingForChart(chart, buildFixedCoreMonths(chart), daewoonChangeYms(chart)) : null;
   const qField = QUESTION_MONTH_FIELD[classifyQuestion(chart.question, chart.concern)];
+  const plan = buildTimingPlan(chart);
+  const chapterOf = new Map<string, "love" | "marriage">();
+  for (const c of ["love", "marriage"] as const) if (plan.questionChapter !== c) for (const ym of plan.chapters[c].months) chapterOf.set(ym, c);
   const eventOf = (f: FieldId, d: Dir) => (married && f === "bond" ? BOND_MARRIED.event[d] : EVENT[f][d]);
   const todoOf = (f: FieldId, d: Dir) => (married && f === "bond" ? BOND_MARRIED.todo[d] : TODO[f][d]);
 
-  type Plan = { t: (typeof a.monthTags)[number]; mo: number; question?: "최적" | "차선"; moving: boolean; dir: Dir; cands: Cand[] };
+  type Plan = { t: (typeof a.monthTags)[number]; mo: number; question?: "최적" | "차선"; moving: boolean; dir: Dir; cands: Cand[]; chapterConc?: "love" | "marriage" };
   const plans: Plan[] = [];
   for (const t of a.monthTags.filter((x) => x.ym.startsWith(`${chart.yearRoles.main}-`))) {
     const mo = Number(t.ym.slice(5, 7));
     const question = qPlan?.best === t.ym ? ("최적" as const) : qPlan?.second.includes(t.ym) ? ("차선" as const) : undefined;
     const scores = a.monthFields.find((m) => m.ym === t.ym)!.scores;
     const eff = a.wolun.find((w) => w.id === `wolun:${t.ym}`)!;
-    const moving = t.moving && !question;
-    const dir: Dir = question ? "up" : moving ? "down" : (DIR_LABEL[t.tag] ?? "steady");
+    const chapterConc = question ? undefined : chapterOf.get(t.ym);
+    const moving = t.moving && !question && !chapterConc;
+    const dir: Dir = question || chapterConc ? "up" : moving ? "down" : (DIR_LABEL[t.tag] ?? "steady");
     const cands: Cand[] = [];
     if (question) {
       // 질문 시기의 최적·차선 달은 그 분야의 좋은 쪽으로만 쓴다
@@ -188,6 +204,14 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
         const ev2 = eventOf(g, "up");
         for (let i = 0; i < ev2.length; i++) cands.push({ key: FIELD_DOMAIN_KEY(g), happen: ev2[(mo - 1 + i) % ev2.length], todo: (v) => todoOf(g, "up")[(mo + v) % todoOf(g, "up").length], rank: 8, field: g });
       }
+    } else if (chapterConc) {
+      // 연애·결혼 장이 짚는 달: 그 장의 결론(좋은 방향)과 같은 쪽으로만. 좋은 쪽 신호(일간합 등)를 먼저
+      for (const sig of signalsOf(chart, eff).filter((x) => x.pol === "pos" && x.cls === 1 && x.domain === "close")) {
+        for (const clause of [sig.clause, ...(sig.alts ?? [])]) cands.push({ key: sig.domain, happen: clause, todo: (v) => todoFor(sig, v + mo), rank: sig.rank, field: "bond" });
+      }
+      const useMarriage = chapterConc === "marriage" && !married;
+      const evs = useMarriage ? MARRIAGE_UP.event : eventOf("bond", "up");
+      for (let i = 0; i < evs.length; i++) cands.push({ key: "close", happen: evs[(mo - 1 + i) % evs.length], todo: (v) => (useMarriage ? MARRIAGE_UP.todo : todoOf("bond", "up"))[(mo + v) % 3], rank: 8, field: "bond" });
     } else {
       const fallbackField = monthField(scores, dir);
       const sigs = signalsOf(chart, eff);
@@ -205,28 +229,32 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
         for (let i = 0; i < evs.length; i++) cands.push({ key: FIELD_DOMAIN_KEY(f), happen: evs[(mo - 1 + i) % evs.length], todo: (v) => todoOf(f, moving ? "down" : dir)[(mo + v) % todoOf(f, dir).length], rank: 9, field: f });
       }
     }
-    plans.push({ t, mo, question, moving, dir, cands });
+    plans.push({ t, mo, question, moving, dir, cands, chapterConc });
   }
   // 센 신호를 가진 달부터 영역을 배정한다(질문 시기 달이 맨 먼저)
-  const order = [...plans].sort((x, y) => (x.question ? 0 : 1) - (y.question ? 0 : 1) || x.cands[0].rank - y.cands[0].rank || x.mo - y.mo);
+  const order = [...plans].sort((x, y) => (x.question || x.chapterConc ? 0 : 1) - (y.question || y.chapterConc ? 0 : 1) || x.cands[0].rank - y.cands[0].rank || x.mo - y.mo);
   const result = new Map<string, MonthLife>();
   for (const pl of order) {
-    const fresh = (c: Cand) => !seed.has(c.happen) && ![...usedHappen].some((u) => u === c.happen || similarity(u, c.happen) >= SIM_MAX);
+    const fresh = (c: Cand) => ![...seed].some((u) => similarity(u, c.happen) >= SIM_MAX) && ![...usedHappen].some((u) => u === c.happen || similarity(u, c.happen) >= SIM_MAX);
     const chosen = pl.cands.find((c) => (domainCount.get(c.key) ?? 0) < (c.qcap ?? DOMAIN_CAP) && fresh(c)) ?? pl.cands.find((c) => !usedHappen.has(c.happen)) ?? pl.cands[0];
     domainCount.set(chosen.key, (domainCount.get(chosen.key) ?? 0) + 1);
     usedHappen.add(chosen.happen);
     // 이미 쓴 할 일과 너무 비슷하지 않은 변형을 고른다(비슷하면 근접 중복으로 지워진다)
     let todo = chosen.todo(0);
-    let bestSim = 2;
-    for (let v = 0; v < 6; v++) {
+    let bestScore = 99;
+    for (let v = 0; v < 8; v++) {
       const cand = chosen.todo(v);
-      const sim = seed.has(cand) ? 1 : Math.max(0, ...[...usedTodo, ...usedHappen].map((u) => (u === cand ? 1 : similarity(u, cand))));
-      if (sim < bestSim) {
-        bestSim = sim;
+      const key = actionKey(cand);
+      const sim = Math.max(0, ...[...seed, ...usedTodo, ...usedHappen].map((u) => (u === cand ? 1 : similarity(u, cand))));
+      // 같은 할 일(영역 이름을 뺀 문장)은 두 달까지만
+      const score = ((actionCount.get(key) ?? 0) >= 2 ? 10 : 0) + sim;
+      if (score < bestScore) {
+        bestScore = score;
         todo = cand;
       }
-      if (sim < SIM_MAX) break;
+      if (score < SIM_MAX) break;
     }
+    actionCount.set(actionKey(todo), (actionCount.get(actionKey(todo)) ?? 0) + 1);
     usedTodo.add(todo);
     result.set(pl.t.ym, {
       ym: pl.t.ym,
@@ -235,6 +263,7 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
       field: chosen.field,
       dir: pl.dir,
       question: pl.question,
+      chapterConclusion: pl.chapterConc,
       domain: chosen.key,
       happen: `${pl.moving ? MOVING_PREFIX : ""}${chosen.happen}`,
       todo,
@@ -251,7 +280,7 @@ export function monthLife(chart: ChartFacts, ym: string): MonthLife | undefined 
 export function monthLinesForPrompt(chart: ChartFacts): string[] {
   return monthLifeList(chart).map(
     (m) =>
-      `- ${m.ym} · ${m.label} — 일어나기 쉬운 일: ${m.happen} / 할 일·피할 일: ${m.todo}${m.question ? ` / 결론: 이 달은 질문의 답이 되는 ${m.question === "최적" ? "가장 좋은" : "두 번째로 좋은"} 달이다. 이 결론과 같은 좋은 방향으로만 쓴다(속도가 안 난다·막힌다·미룬다는 말 금지)` : ""}`,
+      `- ${m.ym} · ${m.label} — 일어나기 쉬운 일: ${m.happen} / 할 일·피할 일: ${m.todo}${m.chapterConclusion ? ` / 결론: 이 달은 ${m.chapterConclusion === "love" ? "연애운(부부 애정운)" : "결혼·가정운"}에서 좋은 달로 짚는다. 이 결론과 같은 좋은 방향으로만 쓴다(막힌다·어긋난다·도움이 줄어든다는 말 금지)` : ""}${m.question ? ` / 결론: 이 달은 질문의 답이 되는 ${m.question === "최적" ? "가장 좋은" : "두 번째로 좋은"} 달이다. 이 결론과 같은 좋은 방향으로만 쓴다(속도가 안 난다·막힌다·미룬다는 말 금지)` : ""}`,
   );
 }
 

@@ -100,9 +100,9 @@ export function checkPlan(chart: ChartFacts, secs: Record<string, string>, add: 
       const n = mentionByYear.get(y)!.size;
       total += n + (letterYearsMentioned.has(y) ? 1 : 0);
       if (n > FUTURE_CHAPTER_CAP) add("F", "같은 미래 연도 4개 장 이상", "all", 0, `${y}년`, `${[...mentionByYear.get(y)!].join(", ")} (최대 ${FUTURE_CHAPTER_CAP}개 장)`);
-      if (n === 0 && !letterYearsMentioned.has(y)) add("F", "미래 연도 누락", "all", 0, `${y}년`, "2028년 이후 세 해가 모두 한 번 이상 나와야 함");
+      if (n === 0 && !letterYearsMentioned.has(y) && (plan.futureCount[y] ?? 0) > 0) add("F", "미래 연도 누락", "all", 0, `${y}년`, "2028년 이후 세 해가 모두 한 번 이상 나와야 함");
     }
-    if (total < FUTURE_MIN_MENTIONS) add("F", "미래 연도 언급 부족", "all", 0, `${total}회`, `2028~2030 언급은 ${FUTURE_MIN_MENTIONS}회 이상(장×해)`);
+    if (total < Math.min(FUTURE_MIN_MENTIONS, plan.futureMentions)) add("F", "미래 연도 언급 부족", "all", 0, `${total}회`, `2028~2030 언급은 ${FUTURE_MIN_MENTIONS}회 이상(장×해)`);
   }
 
   // ---- 3) 복기·신년운: 열두 달 블록과 나머지 단락
@@ -126,6 +126,11 @@ export function checkPlan(chart: ChartFacts, secs: Record<string, string>, add: 
         re.lastIndex = 0;
         const m = re.exec(text);
         if (m) add("F", "열두 달 금지어", "threeYears", i + 1, text, `${Number(h[2])}월 풀이에 ${label} "${m[0]}"`);
+      }
+      const chapterOfMonth = (["love", "marriage"] as const).find((c) => plan.chapters[c].months.includes(ym) && plan.questionChapter !== c);
+      if (chapterOfMonth) {
+        const bad = [...SLOW_WORDS, "엇갈리", "멀어지", "흔들리", "부딪", "줄어들", "늦어지", "묶여"].find((w) => text.includes(w));
+        if (bad) add("F", "연애·결혼 달 방향 충돌", "threeYears", i + 1, text, `${ym}은 ${chapterOfMonth === "love" ? "연애운" : "결혼·가정운"}이 짚는 좋은 달인데 "${bad}"`);
       }
       if (plan.questionMonths.includes(ym)) {
         const slow = SLOW_WORDS.find((w) => text.includes(w));

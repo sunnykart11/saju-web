@@ -82,6 +82,9 @@ const ALL_CHAPTERS: ChapterId[] = ["intro", "myeongsik", "daewoon", "threeYears"
 
 
 export function ageInYear(chart: ChartFacts, year: number): number {
+  // 대운이 시작되는 해는 대운 목록과 같은 나이(대운 시작 나이)를 쓴다
+  const d = chart.daewoon.find((x) => Number((x.startDate ?? `${x.startYear}`).slice(0, 4)) === year);
+  if (d) return d.startAge;
   const asOfYear = Number(chart.asOf.slice(0, 4));
   return year - asOfYear + chart.age;
 }
@@ -167,7 +170,7 @@ export function buildTimingPlan(chart: ChartFacts): TimingPlan {
   const FUTURE_SLOT: ChapterId[] = [...FUTURE_CHAPTERS, "answer"];
   const assigned = new Map<ChapterId, number[]>(FUTURE_SLOT.map((c) => [c, []]));
   const notes = new Map<ChapterId, Record<number, FuturePolarity>>(FUTURE_SLOT.map((c) => [c, {}]));
-  const room = (c: ChapterId, y: number) => assigned.get(c)!.length < 2 && !assigned.get(c)!.includes(y) && (cap.get(y) ?? 0) < FUTURE_CHAPTER_CAP && futYears.includes(y);
+  const room = (c: ChapterId, y: number) => assigned.get(c)!.length < (c === "marriage" && !married ? 3 : 2) && !assigned.get(c)!.includes(y) && (cap.get(y) ?? 0) < FUTURE_CHAPTER_CAP && futYears.includes(y);
   const put = (c: ChapterId, y: number, pol: FuturePolarity) => {
     assigned.get(c)!.push(y);
     notes.get(c)![y] = pol;
@@ -199,6 +202,8 @@ export function buildTimingPlan(chart: ChartFacts): TimingPlan {
     mar.marryYears = [marry];
     if (meet > main) put("love", meet, "good");
     if (marry > main) put("marriage", marry, "good");
+    // 결혼 장은 만나는 해를 한 번 짚고 결혼으로 이어지는 해까지 한 흐름으로 말한다(연애 장과 같은 해를 결혼 장의 배정으로도 센다)
+    if (meet > main && room("marriage", meet)) put("marriage", meet, "good");
   } else {
     // 부부 애정운에도 좋은 해 1개, 부부·가정운은 갈등 주의 해(실제 신호가 있는 해)
     const best = [...futYears].sort((x, y) => sc("bond", y) - sc("bond", x) || x - y)[0];
@@ -209,14 +214,16 @@ export function buildTimingPlan(chart: ChartFacts): TimingPlan {
       if (caution > main) put("marriage", caution, "caution");
     }
   }
-  const marriageAllowed = [main, ...assigned.get("marriage")!].sort();
-  mar.childYears = marriageAllowed
-    .map((y) => ({ y, s: sc("child", y) }))
-    .sort((p, q) => q.s - p.s || p.y - q.y)
-    .filter((x, i) => i === 0 || x.s >= GOOD_MIN)
-    .slice(0, 2)
-    .map((x) => x.y)
-    .sort();
+  // 자녀 시기: 기준(6.0) 이상인 해가 2028~2030에 있을 때만 가장 높은 해를 짚는다. 없으면 해를 짚지 않는다
+  {
+    const best = [...futYears].sort((x, y) => sc("child", y) - sc("child", x) || x - y)[0];
+    if (best != null && sc("child", best) >= GOOD_MIN) {
+      if (assigned.get("marriage")!.includes(best) || room("marriage", best)) {
+        if (!assigned.get("marriage")!.includes(best)) put("marriage", best, "good");
+        mar.childYears = [best];
+      }
+    }
+  }
 
   // 2) 질문 장: 질문 분야의 2028년 이후 전망 1개(점수가 평평하면 다음 재성·관성 대운이 시작되는 연도)
   let outlook: { year: number; basis: string } | null = null;
@@ -232,7 +239,8 @@ export function buildTimingPlan(chart: ChartFacts): TimingPlan {
       if (futYears.includes(daeunYear) && room("answer", daeunYear)) put("answer", daeunYear, "good");
     } else {
       const bestY = [...futYears].sort((x, y) => sc(qField, y) - sc(qField, x) || x - y)[0];
-      if (bestY != null) {
+      // 기회도 주의도 아닌(steady) 해는 전망으로 쓰지 않는다
+      if (bestY != null && polOf(qField, bestY) !== "steady") {
         outlook = { year: bestY, basis: `years:field:${qField}` };
         if (room("answer", bestY)) put("answer", bestY, polOf(qField, bestY));
       }
@@ -255,13 +263,15 @@ export function buildTimingPlan(chart: ChartFacts): TimingPlan {
   const mentions = () => [...cap.values()].reduce((n, v) => n + v, 0) + (futYears.includes(letterYear) ? 1 : 0);
   for (const y of futYears) {
     if ((cap.get(y) ?? 0) > 0 || y === letterYear) continue;
-    const best = pairs.find((x) => x.y === y && room(x.c, x.y) && (x.s >= FIELD_W.base[x.f] || negOf(x.f, x.y)));
+    const best = pairs.find((x) => x.y === y && room(x.c, x.y) && polOf(x.f, x.y) !== "steady");
     if (best) put(best.c, best.y, polOf(best.f, best.y));
   }
   // 합계 6회 미만이면 기준 점수 이상이거나 실제 부정 신호가 있는 쌍으로 채운다
-  for (const x of pairs) {
+  // (기회도 주의도 아닌 해는 배정하지 않는다. 모자라면 점수 높은 다른 분야 장에서 채운다)
+  const fillPairs = [...GEN, "health" as ChapterId].flatMap((c) => futYears.map((y) => ({ c, y, f: CHAPTER_FIELD[c]!, s: sc(CHAPTER_FIELD[c]!, y) }))).sort((x, y) => y.s - x.s || x.y - y.y);
+  for (const x of fillPairs) {
     if (mentions() >= FUTURE_MIN_MENTIONS) break;
-    if (room(x.c, x.y) && (x.s >= FIELD_W.base[x.f] || negOf(x.f, x.y))) put(x.c, x.y, polOf(x.f, x.y));
+    if (room(x.c, x.y) && polOf(x.f, x.y) !== "steady") put(x.c, x.y, polOf(x.f, x.y));
   }
 
   for (const c of FUTURE_SLOT) {

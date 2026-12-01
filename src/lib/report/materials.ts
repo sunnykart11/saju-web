@@ -212,7 +212,7 @@ export function materialsForChapter(chart: ChartFacts, chapter: ChapterId): Chap
     chapter,
     items: raw.items.map((e) => {
       // 복기·신년운은 오행·자리 이름 없이 생활 언어로만 준다(그해 점수가 정한 대표 분야·기회/주의)
-      if (chapter === "threeYears" && e.key.startsWith("seun:")) return { ...e, plain: yearLifeText(chart, Number(e.key.slice(5))) || e.plain };
+      if ((chapter === "threeYears" || chapter === "futureLetters") && e.key.startsWith("seun:")) return { ...e, plain: yearLifeText(chart, Number(e.key.slice(5))) || e.plain };
       return { ...e, plain: al.text.get(`${chapter}|${e.key}`) ?? e.plain };
     }),
   };
@@ -263,7 +263,7 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
         const f = CHAPTER_FIELD_OF[plan.questionChapter ?? "money"] ?? "money";
         lines.push(
           o.basis.startsWith("daewoon:")
-            ? `- 2028년 이후 전망 1개: ${o.year}년(${agePhraseOf(chart, o.year)})에 질문과 이어지는 ${o.basis.slice(8) === "재성" ? "돈" : "일"}의 큰 흐름이 새로 시작되기 쉬워(그 전 몇 해는 크게 변하지 않아).`
+            ? `- 2028년 이후 전망 1개: ${plan.questionChapter === "career" ? "일" : "돈"}은 ${chart.yearRoles.main}년에 연 길이 ${o.year}년(${agePhraseOf(chart, o.year)})부터 더 크게 넓어지기 쉬워. 규모가 커지는 만큼 관리도 필요해(관리 문구 필수).`
             : `- 2028년 이후 전망 1개: ${futureYearLine(chart, o.year, f, t.futureNotes?.[o.year] ?? "good")}`,
         );
       }
@@ -282,9 +282,14 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
       if (married) {
         lines.push(`- 서로 멀어지기 쉬워 조심할 해: ${yl(m.cautionYears)}`);
       } else {
-        lines.push(`- 결혼으로 이어지기 쉬운 해: ${yl(m.marryYears)} (결혼 상대를 만나기 쉬운 해는 연애운에서 말하니 여기서 되풀이하지 않는다)`);
+        lines.push(`- 결혼 상대를 만나기 쉬운 해: ${yl(m.meetYears)} → 결혼으로 이어지기 쉬운 해: ${yl(m.marryYears)} (만나는 해를 한 번 짚고 이어지는 해까지 한 흐름으로 말한다)`);
       }
-      lines.push(`- 자녀와의 관계가 선명해지는 해: ${yl(m.childYears)} (임신·출산은 단정하지 않는다. 자녀를 원하지 않을 수도 있다는 전제로 부드럽게)`);
+      const childWord = married ? "자녀와의 관계" : "자녀 인연";
+      lines.push(
+        m.childYears.length
+          ? `- ${childWord}가 선명해지는 해: ${yl(m.childYears)} (임신·출산은 단정하지 않는다. 자녀를 원하지 않을 수도 있다는 전제로 부드럽게)`
+          : `- ${childWord}은 해를 짚지 않는다. "서두르지 않아도 되는 흐름"이라고 부드럽게 쓴다(임신·출산 단정 금지, 자녀를 원하지 않을 수도 있다는 전제).`,
+      );
     }
     if (ch === "love") {
       const m = plan.marriage;

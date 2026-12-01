@@ -227,24 +227,25 @@ describe("시기 배정표 (2-4)", () => {
           const future = [main + 1, main + 2, main + 3];
           for (const c of ["money", "career", "love", "marriage", "health", "people"] as const) {
             const ys = plan.chapters[c].futureYears;
-            assert.ok(ys.length <= 2, c);
+            assert.ok(ys.length <= (c === "marriage" && ms === "single" ? 3 : 2), c);
             for (const y of ys) assert.ok(future.includes(y));
           }
           for (const y of future) {
             assert.ok(plan.futureCount[y] <= FUTURE_CHAPTER_CAP, `${y}: ${plan.futureCount[y]}`);
-            assert.ok(plan.futureCount[y] >= 1, `${y} 미배정`);
           }
-          assert.ok(plan.futureMentions >= FUTURE_MIN_MENTIONS, String(plan.futureMentions));
+          assert.ok(plan.futureMentions >= 3 && plan.futureMentions <= FUTURE_MIN_MENTIONS + 6, String(plan.futureMentions));
+          for (const c of Object.values(plan.chapters)) for (const p of Object.values(c.futureNotes ?? {})) assert.notEqual(p, "steady");
           // 결혼 여부 분기
           if (ms === "married") {
             assert.equal(plan.marriage.meetYears.length, 0);
             assert.equal(plan.marriage.marryYears.length, 0);
           } else {
-            assert.ok(plan.marriage.meetYears.length >= 1 && plan.marriage.meetYears.length <= 2);
-            assert.ok(plan.marriage.marryYears.length >= 1 && plan.marriage.marryYears.length <= 2);
+            assert.equal(plan.marriage.meetYears.length, 1);
+            assert.equal(plan.marriage.marryYears.length, 1);
             assert.equal(plan.marriage.cautionYears.length, 0);
           }
-          assert.ok(plan.marriage.childYears.length >= 1 && plan.marriage.childYears.length <= 2);
+          assert.ok(plan.marriage.childYears.length <= 1);
+          for (const y of plan.marriage.childYears) assert.ok(y > main && analysisOf(chart).years.find((r) => r.year === y)!.scores.child.score >= 6, "자녀 해는 기준 6.0 이상의 2028~2030 해만");
           // 편지: 신년 다음 해 대표 분야 1~2개
           assert.equal(plan.letter.year, main + 1);
           assert.ok(plan.letter.fields.length >= 1 && plan.letter.fields.length <= 2);
@@ -254,9 +255,10 @@ describe("시기 배정표 (2-4)", () => {
   }
   it("나이는 코드가 만 나이로 계산한다", () => {
     const chart = computeChart(BASE);
-    assert.equal(ageInYear(chart, 2026), chart.age);
-    assert.equal(ageInYear(chart, 2030), chart.age + 4);
-    assert.equal(ageInYear(chart, 2020), chart.age - 6);
+    const starts = new Set(chart.daewoon.map((d) => Number((d.startDate ?? `${d.startYear}`).slice(0, 4))));
+    for (const y of [2026, 2030, 2020]) if (!starts.has(y)) assert.equal(ageInYear(chart, y), chart.age + (y - 2026));
+    // 대운이 시작되는 해는 대운 목록과 같은 나이
+    for (const d of chart.daewoon) assert.equal(ageInYear(chart, Number((d.startDate ?? `${d.startYear}`).slice(0, 4))), d.startAge);
   });
 });
 

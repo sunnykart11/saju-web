@@ -578,7 +578,7 @@ export function buildFacets(
         "kin:children",
         "kin",
         ["hour"],
-        `자녀·말년 자리에 ${hourStem.tenGod === hourBr.tenGod ? `${withJosa(TEN_GOD_EASY[hourStem.tenGod as TenGod], "이")} 겉과 속에 모두` : `${withJosa(TEN_GOD_EASY[hourStem.tenGod as TenGod], "과")} ${withJosa(TEN_GOD_EASY[hourBr.tenGod as TenGod], "이")}`} 앉아 있어. ${has ? `자녀와의 관계를 보여 주는 ${gender === "F" ? "재주" : "책임"} 기운이 바로 이 자리에 있어서 자녀와 말년에 마음을 많이 쓰는 편이야.` : "자녀를 보여 주는 기운은 이 자리 밖에 있어서, 자녀와의 관계는 운이 들어올 때 선명해져."}`,
+        `자녀·말년 자리에 ${hourStem.tenGod === hourBr.tenGod ? `${withJosa(TEN_GOD_EASY[hourStem.tenGod as TenGod], "이")} 겉과 속에 모두` : `${withJosa(TEN_GOD_EASY[hourStem.tenGod as TenGod], "과")} ${withJosa(TEN_GOD_EASY[hourBr.tenGod as TenGod], "이")}`} 앉아 있어. ${has ? `${marriedNow ? "자녀와의 관계" : "자녀 인연"}을 보여 주는 ${gender === "F" ? "재주" : "책임"} 기운이 바로 이 자리에 있어서 자녀와 말년에 마음을 많이 쓰는 편이야.` : `"자녀를 보여 주는 기운은 이 자리 밖에 있어서, ${marriedNow ? "자녀와의 관계" : "자녀 인연"}은 운이 들어올 때 선명해져.`}`,
         ["marriage"],
         1,
         ["말년"],
