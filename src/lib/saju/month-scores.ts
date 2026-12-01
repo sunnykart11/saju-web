@@ -149,6 +149,44 @@ export function typedMonthScore(chart: ChartFacts, w: LuckEffect, type: TimingTy
   }
 }
 
+/**
+ * 질문 분류 쪽 달 신호(문장). 신호가 없으면 null — 그 달은 질문 달 후보에서 뺀다.
+ * 자녀: 자녀 별(여성 식상·남성 관성)이 들어오거나 시주(자녀·말년 자리)와 합·충이 걸린 달.
+ * variant로 같은 신호를 달마다 다른 말로 쓴다.
+ */
+const HOUR_REL = new Set(["육합", "삼합", "반합", "방합", "천간합", "육충", "천간충", "삼형", "형(일부)", "상형", "자형"]);
+export function questionMonthSignal(chart: ChartFacts, w: LuckEffect, type: TimingType, variant = 0): string | null {
+  const v = ((variant % 3) + 3) % 3;
+  if (type === "child") {
+    const g: Group = chart.gender === "F" ? "식상" : "관성";
+    const star = groupOfGod(w.stemGod) === g || groupOfGod(w.branchGod) === g;
+    const rel = w.relations.some((r) => HOUR_REL.has(r.kind) && r.items.some((i) => i.slot === "hourBranch" || i.slot === "hourStem"));
+    if (!star && !rel) return null;
+    // 열두 달 문장 금지어(십신 풀이 말·궁위 이름·자녀)를 피해 생활 말로 쓴다
+    const S = ["가족을 꾸리는 이야기가 마음에 올라와", "가족 계획을 편하게 말로 꺼내게 돼", "앞날의 가족 그림이 머릿속에서 구체적으로 그려져"];
+    const R = ["가족 계획 이야기가 선명해져", "가족을 어떻게 꾸릴지 생각이 구체적으로 정리돼", "앞날의 가족 그림을 다시 맞춰 보게 돼"];
+    return star && rel ? `${S[v]}, ${R[(v + 1) % 3]}` : star ? S[v] : R[v];
+  }
+  if (type === "money" || type === "career" || type === "love" || type === "marriage") {
+    if (typedMonthScore(chart, w, type) == null) return null;
+    const T: Record<string, string[]> = {
+      money: ["돈의 흐름이 움직이고 받쳐 줄 힘도 있어 돈 이야기가 풀려", "수입과 돈의 흐름이 움직이고 감당할 힘도 받쳐 줘", "돈이 오가는 일이 늘고 그 돈을 지킬 힘도 같이 붙어"],
+      career: ["일의 자리와 도움이 들어와 일 이야기가 움직여", "맡은 일에 책임과 도움이 같이 들어와 자리가 달라져", "일에서 인정받을 자리와 받쳐 줄 사람이 함께 들어와"],
+      love: ["마음이 가는 사람과의 인연이 움직여 관계 이야기가 구체적으로 나와", "끌리는 사람과 가까워질 계기가 생겨", "서로의 마음을 확인할 기회가 열려"],
+      marriage: ["관계가 앞날 이야기로 이어지는 흐름이 움직여 구체적인 대화가 나와", "함께할 앞날을 맞춰 보는 자리가 생겨", "두 사람의 생각이 하나로 모이는 계기가 들어와"],
+    };
+    if (chart.maritalStatus === "married" && (type === "love" || type === "marriage")) {
+      const M: Record<string, string[]> = {
+        love: ["배우자와 마음이 가까워질 이야기가 늘어", "배우자와 서로의 마음을 확인할 시간이 생겨", "배우자에게 고마움을 표현할 계기가 들어와"],
+        marriage: ["가정의 앞날을 함께 맞춰 보는 대화가 늘어", "집안 계획을 두고 부부의 생각이 하나로 모여", "함께 꾸리는 살림 이야기가 구체적으로 나와"],
+      };
+      return M[type][v];
+    }
+    return T[type][v];
+  }
+  return null;
+}
+
 /** 건강: 충·형이 겹치거나 기신 쪽 기운이 크게 들어오는 달은 피할 달 */
 function healthAvoid(w: LuckEffect): boolean {
   return w.relations.some((r) => HARD.has(r.kind)) || w.stemTier + w.branchTier <= -2;
@@ -185,9 +223,15 @@ export function planQuestionTimingForChart(
   const FIELD_OF_TYPE: Partial<Record<TimingType, "child" | "people" | "work">> = { child: "child", family: "people", exam: "work" };
   const tf = FIELD_OF_TYPE[type];
   if (tf) {
-    const ranked = usable
-      .map((m) => ({ m, sc: a.monthFields.find((x) => x.ym === m.ym)?.scores[tf].score ?? 0 }))
-      .sort((x, y) => y.sc - x.sc || y.m.score - x.m.score || x.m.ym.localeCompare(y.m.ym));
+    // 자녀 질문: 자녀 신호(자녀 별 입성·시주와의 합·충)가 없는 달은 후보에서 뺀다(2개 이상 남으면)
+    const rankBy = (list: typeof usable) =>
+      list
+        .map((m) => ({ m, sc: a.monthFields.find((x) => x.ym === m.ym)?.scores[tf].score ?? 0 }))
+        .sort((x, y) => y.sc - x.sc || y.m.score - x.m.score || x.m.ym.localeCompare(y.m.ym));
+    const hasSig = (ym: string) => { const w = eff(ym); return !!w && questionMonthSignal(chart, w, "child") != null; };
+    const sigRanked = type === "child" ? rankBy(usable.filter((m) => hasSig(m.ym))) : [];
+    // 신호가 없는 달은 후보에서 뺀다(신호 있는 달이 2개 미만일 때만 점수 순으로 채운다)
+    const ranked = type !== "child" ? rankBy(usable) : sigRanked.length >= 2 ? sigRanked : [...sigRanked, ...rankBy(usable.filter((m) => !hasSig(m.ym)))];
     if (ranked.length === 0) return planQuestionTiming(months, mainYear, excludeYms);
     return { best: ranked[0].m.ym, second: ranked.slice(1, 3).map((x) => x.m.ym).sort(), caution };
   }

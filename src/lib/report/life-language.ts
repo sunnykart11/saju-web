@@ -3,6 +3,7 @@
  * 엔진의 점수(분야별)만 읽고, 오행·자리 이름·십신 풀이 말·비유는 한 글자도 쓰지 않는다(열두 달 블록 금지어 0건 보증).
  * AI는 이 문장의 뜻을 자기 말로 풀어 쓴다. AI 호출 0회.
  */
+import { questionMonthSignal } from "../saju/month-scores";
 import { analysisOf } from "../saju/analysis/chart-analysis";
 import { FIELD_W, fieldLabel as rawFieldLabel, type FieldId, type FieldScores } from "../saju/analysis/fields";
 import type { ChartFacts } from "../saju/compute";
@@ -101,18 +102,23 @@ export type MonthLife = {
   dir: Dir;
   /** 질문 시기 결론의 달이면 최적·차선(재료에 결론을 넣어 같은 방향으로 쓰게 한다) */
   question?: "최적" | "차선";
+  /** 질문 달 순위(1=가장 좋은 달, 2=두 번째, 3=세 번째) */
+  qRank?: 1 | 2 | 3;
   /** 같은 영역이 3개 달을 넘지 않게 세는 이름 */
   domain: string;
   /** 연애·결혼 장이 짚는 달이면 그 장(재료에 그 장의 결론을 넣어 같은 방향으로 쓰게 한다) */
   chapterConclusion?: "love" | "marriage";
 };
 
+/** 자녀 질문 달의 할 일(연애 말투가 섞이지 않게 전용) */
+const CHILD_TODO = ["서로가 바라는 가족의 모습을 먼저 이야기해 봐", "생활비와 일정 같은 현실 계획을 함께 맞춰 봐", "가족 계획에 대한 각자의 속도를 솔직하게 나눠 봐"];
+
 const QUESTION_MONTH_FIELD: Partial<Record<QuestionType, FieldId>> = {
   money: "money",
   career: "work",
   love: "bond",
   marriage: "bond",
-  child: "marriage",
+  child: "bond",
   health: "health",
   family: "people",
   exam: "work",
@@ -181,17 +187,19 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
   const qField = QUESTION_MONTH_FIELD[classifyQuestion(chart.question, chart.concern)];
   const plan = buildTimingPlan(chart);
   const chapterOf = new Map<string, "love" | "marriage">();
-  for (const c of ["love", "marriage"] as const) if (plan.questionChapter !== c) for (const ym of plan.chapters[c].months) chapterOf.set(ym, c);
+  for (const c of ["love", "marriage"] as const) for (const ym of plan.chapters[c].months) chapterOf.set(ym, c);
   const eventOf = (f: FieldId, d: Dir) => (married && f === "bond" ? BOND_MARRIED.event[d] : EVENT[f][d]);
   const todoOf = (f: FieldId, d: Dir) => (married && f === "bond" ? BOND_MARRIED.todo[d] : TODO[f][d]);
 
-  type Plan = { t: (typeof a.monthTags)[number]; mo: number; question?: "최적" | "차선"; moving: boolean; dir: Dir; cands: Cand[]; chapterConc?: "love" | "marriage" };
+  type Plan = { t: (typeof a.monthTags)[number]; mo: number; question?: "최적" | "차선"; qRank?: 1 | 2 | 3; moving: boolean; dir: Dir; cands: Cand[]; chapterConc?: "love" | "marriage" };
   const plans: Plan[] = [];
   for (const t of a.monthTags.filter((x) => x.ym.startsWith(`${chart.yearRoles.main}-`))) {
     const mo = Number(t.ym.slice(5, 7));
     const question = qPlan?.best === t.ym ? ("최적" as const) : qPlan?.second.includes(t.ym) ? ("차선" as const) : undefined;
     const scores = a.monthFields.find((m) => m.ym === t.ym)!.scores;
     const eff = a.wolun.find((w) => w.id === `wolun:${t.ym}`)!;
+    const qIdx = qPlan ? [qPlan.best, ...qPlan.second].indexOf(t.ym) : -1;
+    const qRank = qIdx >= 0 ? ((qIdx + 1) as 1 | 2 | 3) : undefined;
     const chapterConc = question ? undefined : chapterOf.get(t.ym);
     const moving = t.moving && !question && !chapterConc;
     const dir: Dir = question || chapterConc ? "up" : moving ? "down" : (DIR_LABEL[t.tag] ?? "steady");
@@ -199,6 +207,10 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
     if (question) {
       // 질문 시기의 최적·차선 달은 그 분야의 좋은 쪽으로만 쓴다
       const f = qField ?? monthField(scores, "up");
+      // 질문 분류 쪽 신호가 있으면 그 신호 문장을 먼저 쓴다(달마다 다른 말)
+      const isChildQ = classifyQuestion(chart.question, chart.concern) === "child";
+      const qsig = questionMonthSignal(chart, eff, classifyQuestion(chart.question, chart.concern), qIdx);
+      if (qsig) cands.push({ key: "qsig", happen: qsig, todo: (v) => (isChildQ ? CHILD_TODO : todoOf(f, "up"))[(mo + v) % (isChildQ ? CHILD_TODO : todoOf(f, "up")).length], rank: -1, field: f, qcap: 3 });
       const evs = eventOf(f, "up");
       for (let i = 0; i < evs.length; i++) cands.push({ key: FIELD_DOMAIN_KEY(f), happen: evs[(mo - 1 + i) % evs.length], todo: (v) => todoOf(f, "up")[(mo + v) % todoOf(f, "up").length], rank: 0, field: f, qcap: 2 });
       // 같은 영역이 많아지면 같은 좋은 방향의 다른 문장으로 바꾼다
@@ -231,7 +243,7 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
         for (let i = 0; i < evs.length; i++) cands.push({ key: FIELD_DOMAIN_KEY(f), happen: evs[(mo - 1 + i) % evs.length], todo: (v) => todoOf(f, moving ? "down" : dir)[(mo + v) % todoOf(f, dir).length], rank: 9, field: f });
       }
     }
-    plans.push({ t, mo, question, moving, dir, cands, chapterConc });
+    plans.push({ t, mo, question, qRank, moving, dir, cands, chapterConc });
   }
   // 센 신호를 가진 달부터 영역을 배정한다(질문 시기 달이 맨 먼저)
   const order = [...plans].sort((x, y) => (x.question || x.chapterConc ? 0 : 1) - (y.question || y.chapterConc ? 0 : 1) || x.cands[0].rank - y.cands[0].rank || x.mo - y.mo);
@@ -265,6 +277,7 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
       field: chosen.field,
       dir: pl.dir,
       question: pl.question,
+      qRank: pl.qRank,
       chapterConclusion: pl.chapterConc,
       domain: chosen.key,
       happen: `${pl.moving ? MOVING_PREFIX : ""}${chosen.happen}`,
@@ -282,7 +295,7 @@ export function monthLife(chart: ChartFacts, ym: string): MonthLife | undefined 
 export function monthLinesForPrompt(chart: ChartFacts): string[] {
   return monthLifeList(chart).map(
     (m) =>
-      `- ${m.ym} · ${m.label} — 일어나는 일: ${m.happen} / 할 일·피할 일: ${m.todo}${m.chapterConclusion ? ` / 결론: 이 달은 ${m.chapterConclusion === "love" ? "연애운(부부 애정운)" : "결혼·가정운"}에서 좋은 달로 짚는다. 이 결론과 같은 좋은 방향으로만 쓴다(막힌다·어긋난다·도움이 줄어든다는 말 금지)` : ""}${m.question ? ` / 결론: 이 달은 질문의 답이 되는 ${m.question === "최적" ? "가장 좋은" : "두 번째로 좋은"} 달이다. 이 결론과 같은 좋은 방향으로만 쓴다(속도가 안 난다·막힌다·미룬다는 말 금지)` : ""}`,
+      `- ${m.ym} · ${m.label} — 일어나는 일: ${m.happen} / 할 일·피할 일: ${m.todo}${m.chapterConclusion ? ` / 결론: 이 달은 ${m.chapterConclusion === "love" ? "연애운(부부 애정운)" : "결혼·가정운"}에서 좋은 달로 짚는다. 이 결론과 같은 좋은 방향으로만 쓴다(막힌다·어긋난다·도움이 줄어든다는 말 금지)` : ""}${m.question ? ` / 결론: 이 달은 질문의 답이 되는 ${(["가장 좋은", "두 번째로 좋은", "세 번째로 좋은"] as const)[(m.qRank ?? (m.question === "최적" ? 1 : 2)) - 1]} 달이다. 이 결론과 같은 좋은 방향으로만 쓴다(속도가 안 난다·막힌다·미룬다는 말 금지)` : ""}`,
   );
 }
 

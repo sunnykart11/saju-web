@@ -12,6 +12,7 @@ import { checkDepth } from "../src/lib/report/audit-depth.ts";
 import { classifyQuestion, type QuestionType } from "../src/lib/report/question-type.ts";
 import { QUESTION_RULES, childQuestionMaterials, foreignAdviceFields, MEDICAL_BAN } from "../src/lib/report/question-rules.ts";
 import { fieldChapterOf } from "../src/lib/report/topic-policy.ts";
+import { questionMonthSignal } from "../src/lib/saju/month-scores.ts";
 import { buildTimingPlan } from "../src/lib/report/timing-plan.ts";
 import { elementMeaning, elementMeaningViolations, TRAITS, traitSentenceCount, traitBlockForPrompt } from "../src/lib/report/trait-owners.ts";
 import { stripDisallowedMonths } from "../src/lib/report/month-policy.ts";
@@ -69,7 +70,10 @@ describe("15차 질문 분류별 규칙", () => {
     const sc = (ym: string) => a.monthFields.find((m) => m.ym === ym)!.scores.child.score;
     const [best, ...rest] = plan.questionMonths;
     for (const r of rest) assert.ok(sc(best) >= sc(r));
-    assert.deepEqual(plan.chapters.marriage.months, plan.questionMonths.slice(0, 2));
+    // 질문 분야 장은 질문 장의 달을 받지 않는다(다른 달만)
+    for (const ym of plan.chapters.marriage.months) assert.ok(!plan.questionMonths.includes(ym), ym);
+    // 질문 달은 자녀 신호(자녀 별 입성·시주와의 합·충)가 있는 달만
+    for (const ym of plan.questionMonths) assert.ok(questionMonthSignal(chart, a.wolun.find((w) => w.id === `wolun:${ym}`)!, "child") != null, ym);
     assert.ok(plan.chapters.answer.childPlan, "자녀 계획");
   });
   it("자녀 질문은 기준 점수 미달이어도 2028~2030 중 자녀 점수 1위 해를 확신 있게 짚는다", () => {
@@ -77,12 +81,14 @@ describe("15차 질문 분류별 규칙", () => {
       const chart = computeChart({ ...BASE, question: "자녀가 생길 시기", concern: "가족", maritalStatus: ms });
       const plan = buildTimingPlan(chart);
       const cp = plan.chapters.answer.childPlan!;
-      assert.ok(cp.childYear != null && cp.familyYear != null);
+      assert.ok(cp.childYear != null);
       const fut = analysisOf(chart).years.filter((r) => r.year > chart.yearRoles.main);
       const top = Math.max(...fut.map((r) => r.scores.child.score));
       assert.equal(fut.find((r) => r.year === cp.childYear)!.scores.child.score, top);
       assert.ok(plan.chapters.answer.futureYears.includes(cp.childYear!));
-      assert.ok(plan.chapters.answer.futureYears.includes(cp.familyYear!));
+      // 질문 분야 장은 질문 주제의 해를 받지 않는다
+      assert.ok(!plan.chapters.marriage.futureYears.includes(cp.childYear!));
+      assert.deepEqual(plan.marriage.childYears, []);
     }
   });
   it("자녀 질문 전용 재료: 자녀 별·시주·관계 스타일, 십신 이름 없음", () => {

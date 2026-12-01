@@ -308,7 +308,7 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
       lines.push(
         m.childYears.length
           ? `- ${childWord}${adjustParticle(childWord, "이")} 선명해지는 해: ${yl(m.childYears)} (이 해를 확신 있게 짚는다)`
-          : `- ${childWord}${childWord.endsWith("계") ? "는" : "은"} 이 장에서 해를 따로 짚지 않는다(질문 장에서 가장 좋은 해를 짚는다).`,
+          : `- ${childWord}${childWord.endsWith("계") ? "는" : "은"} 이 장에서는 자녀 항목의 해를 말하지 않는다(자녀와의 관계 스타일을 2~3문장으로).`,
       );
     }
     if (ch === "love") {

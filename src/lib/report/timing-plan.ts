@@ -127,21 +127,26 @@ export function buildTimingPlan(chart: ChartFacts): TimingPlan {
     chapters.answer.monthBasis = "months:question-timing";
     chapters.futureLetters.months = questionMonths;
     chapters.futureLetters.monthBasis = "months:question-timing(편지는 질문 시기 달만, 최대 3번)";
-    if (qChapter && qChapter !== "love" && qChapter !== "marriage") {
-      chapters[qChapter].months = questionMonths;
-      chapters[qChapter].monthBasis = "months:question-timing";
-    }
   }
   // 질문 시기 달은 질문 도메인이 쓰고, 연애·결혼 장의 달은 그것과 겹치지 않는다
   const used = new Set<string>(questionMonths);
   const own: ("love" | "marriage")[] = [];
   for (const chapter of ["love", "marriage"] as const) {
-    if (qChapter === chapter) {
-      chapters[chapter].months = questionMonths.slice(0, 2);
-      chapters[chapter].monthBasis = "months:question-timing";
-    } else {
-      own.push(chapter);
-      chapters[chapter].monthBasis = `months:field:${chapter === "love" ? "bond" : "marriage"}`;
+    // 질문 분야 장도 질문 달을 받지 않는다: 그 장 본래 주제의 점수로 고른 다른 달만(질문 장과 같은 달 금지)
+    own.push(chapter);
+    chapters[chapter].monthBasis = `months:field:${chapter === "love" ? "bond" : "marriage"}`;
+  }
+  if (qChapter && qChapter !== "love" && qChapter !== "marriage") {
+    const f = CHAPTER_FIELD[qChapter];
+    if (f) {
+      const picks: string[] = [];
+      for (const ym of rankMonths(chart, f, new Set(questionMonths))) {
+        if (picks.length >= 2) break;
+        picks.push(ym);
+      }
+      chapters[qChapter].months = picks.sort();
+      chapters[qChapter].monthBasis = `months:field:${f}(질문 달과 다른 달)`;
+      for (const ym of picks) used.add(ym);
     }
   }
   // 후보가 모자라도 두 장이 한 달씩은 갖도록 번갈아 고른다(연애 1 → 결혼 1 → 결혼 2)
@@ -234,7 +239,8 @@ export function buildTimingPlan(chart: ChartFacts): TimingPlan {
   const qField = qChapter ? CHAPTER_FIELD[qChapter] : undefined;
   const isChildQ = hasQuestion(chart) && questionTypeOf(chart) === "child";
   if (isChildQ) {
-    const familyYear = [...futYears].sort((x, y) => sc("marriage", y) - sc("marriage", x) || x - y)[0] ?? null;
+    // 부부·가정 점수 1위 해는 분야 장(부부·가정운)의 본래 주제라 질문 장에는 배정하지 않는다
+    const familyYear: number | null = null;
     const childYear = [...futYears].sort((x, y) => sc("child", y) - sc("child", x) || x - y)[0] ?? null;
     // 질문 장은 반드시 구체적인 답을 낸다: 같은 해 장 수 상한(cap)에 걸려도 질문 장의 해는 배정한다
     for (const y of [childYear, familyYear]) {
@@ -303,6 +309,20 @@ export function buildTimingPlan(chart: ChartFacts): TimingPlan {
   chapters.futureLetters.futureYears = future.some((r) => r.year === letterYear) ? [letterYear] : [];
   chapters.futureLetters.futureBasis = "years:letter(신년 다음 해 대표 분야)";
   const marriage = mar;
+
+  // 질문 분야 장은 질문 장이 짚은 해(질문 주제의 해)를 받지 않는다: 그 장 본래 주제의 점수로 고른 다른 해만
+  if (hasQuestion(chart) && qChapter && qChapter !== "love" && qChapter !== "marriage" || (isChildQ && qChapter === "marriage")) {
+    const ay = new Set(chapters.answer.futureYears);
+    const c = qChapter as ChapterId;
+    chapters[c].futureYears = chapters[c].futureYears.filter((y) => !ay.has(y));
+    for (const y of ay) delete chapters[c].futureNotes?.[y];
+    if (isChildQ) {
+      const cy = chapters.answer.childPlan?.childYear;
+      mar.childYears = [];
+      mar.meetYears = mar.meetYears.filter((y) => y !== cy);
+      mar.marryYears = mar.marryYears.filter((y) => y !== cy);
+    }
+  }
 
   chapters.daewoon.futureYears = future.map((r) => r.year);
   chapters.daewoon.futureBasis = "years:daewoon-flow(연 단위 흐름, 개수 제한 제외)";

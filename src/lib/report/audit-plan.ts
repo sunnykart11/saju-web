@@ -75,9 +75,14 @@ export function checkPlan(chart: ChartFacts, secs: Record<string, string>, add: 
     [love, question, "love", "질문 시기"],
     [marriage, question, "marriage", "질문 시기"],
   ] as const) {
-    if (an === "love" && bn === "질문 시기" && plan.questionChapter === "love") continue;
-    if (an === "marriage" && bn === "질문 시기" && plan.questionChapter === "marriage") continue;
     for (const mo of a) if (b.has(mo)) add("F", "분야 간 같은 달 중복", an, 0, `${mo}월`, `${an}와 ${bn}이 같은 ${mo}월을 말함`);
+  }
+
+  // 질문 장과 질문 분야 장에 같은 달이 나오면 치명(역할 분리)
+  if (plan.questionChapter && plan.questionChapter !== "answer") {
+    const fieldM = mentionedBy.get(plan.questionChapter) ?? new Set<number>();
+    const ansM = mentionedBy.get("answer") ?? new Set<number>();
+    for (const mo of fieldM) if (ansM.has(mo)) add("F", "질문 장·분야 장 같은 달", plan.questionChapter, 0, `${mo}월`, `질문 장과 ${plan.questionChapter} 장이 같은 ${mo}월을 말함`);
   }
 
   // ---- 2) 미래 연도

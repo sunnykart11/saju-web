@@ -45,3 +45,13 @@ export function endsPlainDa(text: string): boolean {
     .split(/(?<=[.!?])\s+/)
     .some((p) => /[가-힣]다[.!]*$/.test(p.trim()));
 }
+
+/** 재료·본문 문장 중 평서체('~다.')로 끝나는 문장(해체가 아님). 따옴표 안·📜 줄·제목은 호출하는 쪽에서 거른다 */
+export function plainDaSentences(text: string): string[] {
+  return text
+    .split("\n")
+    .filter((l) => l.trim() && !/^\s*(?:#|📜|\[|-\s*\d+\.)/.test(l))
+    .flatMap((l) => l.split(/(?<=[.!?])\s+/))
+    .map((x) => x.trim())
+    .filter((x) => /[가-힣]다[.!]?$/.test(x));
+}

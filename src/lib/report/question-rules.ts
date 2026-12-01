@@ -95,17 +95,17 @@ export function childQuestionMaterials(chart: ChartFacts): string[] {
   const shown = [...new Set(where.map((p) => PLACE[p.palace]))];
   const hidden = [...new Set(hid.map((h) => PLACE[h.palace]))].filter((x) => !shown.includes(x));
   lines.push(
-    `- 자녀 인연을 보여 주는 ${QWORD[childGroup]}: ${shown.length ? `겉으로 ${shown.join("·")}에 드러나 있다` : "겉으로는 드러나 있지 않다"}${hidden.length ? `, 속에는 ${hidden.join("·")}에 숨어 있다` : ""}.`,
+    `- 자녀 인연을 보여 주는 ${QWORD[childGroup]}: ${shown.length ? `겉으로 ${shown.join("·")}에 드러나 있어` : "겉으로는 드러나 있지 않아"}${hidden.length ? `, 속에는 ${hidden.join("·")}에 숨어 있어` : ""}.`,
   );
-  lines.push(`- 자녀 별이 ${QWORD[childGroup]}이라, 자녀와의 관계의 바탕은 ${CHILD_STYLE[childGroup]}이다.`);
+  lines.push(`- 자녀 별이 ${QWORD[childGroup]}이라, 자녀와의 관계의 바탕은 ${CHILD_STYLE[childGroup]}야.`);
   // ② 시주 궁위
   const hs = a.positions.find((p) => p.slot === "hourStem");
   const hb = a.positions.find((p) => p.slot === "hourBranch");
   if (hs?.group && hb?.group) {
     const styles = [...new Set([hs.group, hb.group])].map((g) => CHILD_STYLE[g]);
-    lines.push(`- 자녀·말년 자리(시주)에는 ${[...new Set([hs.group, hb.group])].map((g) => QWORD[g]).join("과 ")}이 앉아 있어, 자녀와는 ${styles.join(" · ")}로 풀리기 쉽다.`);
+    lines.push(`- 자녀·말년 자리(시주)에는 ${[...new Set([hs.group, hb.group])].map((g) => QWORD[g]).join("과 ")}이 앉아 있어, 자녀와는 ${styles.join(" · ")}로 풀려.`);
   } else {
-    lines.push("- 출생 시각이 없어 자녀·말년 자리(시주)는 말하지 않는다.");
+    lines.push("- 출생 시각이 없어 자녀·말년 자리(시주)는 말하지 마.");
   }
   // ③ 일지·시지 관계, ④ 부부 관계 근거
   for (const [k, e] of Object.entries(a.evidenceIndex)) {
@@ -146,7 +146,8 @@ export function answerEvidence(chart: ChartFacts): Evidence[] | null {
   plan.questionMonths.slice(0, 3).forEach((ym, i) => {
     const m = list.find((x) => x.ym === ym);
     if (!m) return;
-    const tag = t === "child" ? (i === 0 ? "부부가 계획을 이야기하기 가장 좋은 달" : "그다음으로 좋은 달") : i === 0 ? "가장 좋은 때" : "그다음으로 좋은 때";
+    const ord = ["가장 좋은", "두 번째로 좋은", "세 번째로 좋은"][i];
+    const tag = t === "child" ? (i === 0 ? "부부가 계획을 이야기하기 가장 좋은 달" : `부부가 계획을 이야기하기 ${ord} 달`) : `${ord} 때`;
     items.push(mk(`q:month:${ym}`, "luck", `${ym.slice(0, 4)}년 ${Number(ym.slice(5, 7))}월(${tag}) — 일어나는 일: ${m.happen} / 할 일·피할 일: ${m.todo}`, i === 0 ? 3 : 2));
   });
   const f = QUESTION_FIELD[t];
