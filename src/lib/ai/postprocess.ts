@@ -1,3 +1,4 @@
+import { sentRe } from "./sentence-src";
 import {
   findBodyJargon,
   D_DAY_LEAK,
@@ -325,7 +326,7 @@ function lineHasMetaRule(text: string): boolean {
 
 /** "~로 읽어 줘" 같은 규칙 설명 문장은 고치지 말고 통째로 삭제한다. */
 export function stripMetaRuleSentences(markdown: string): string {
-  const sentenceRe = /[^.!?。…]+(?:[.!?。…]+|$)/g;
+  const sentenceRe = sentRe();
   const out: string[] = [];
   for (const line of markdown.split("\n")) {
     const trimmed = line.trim();
@@ -362,7 +363,7 @@ function isDevLog(): boolean {
   return process.env.NODE_ENV !== "production";
 }
 
-const SENTENCE_SPLIT_RE = /[^.!?。…]+(?:[.!?。…]+|$)/g;
+const SENTENCE_SPLIT_RE = sentRe();
 
 function normalizeSentenceKey(s: string): string {
   return s.replace(/[*_`~>#\-\s]+/g, " ").trim();
@@ -569,7 +570,7 @@ export function deduplicateNearSentences(
     const scrollIdx = rawLine.indexOf("📜");
     const bodyPart = scrollIdx >= 0 ? rawLine.slice(0, scrollIdx) : rawLine;
     const evPart = scrollIdx >= 0 ? rawLine.slice(scrollIdx) : "";
-    const parts = bodyPart.match(/[^.!?。…]+(?:[.!?。…]+|$)/g) ?? [bodyPart];
+    const parts = bodyPart.match(sentRe()) ?? [bodyPart];
     const kept: string[] = [];
     for (const part of parts) {
       const s = part.trim();
@@ -654,7 +655,7 @@ export function inspectNearDuplicateSentences(
     if (!trimmed || /^\s*#{1,6}\s/.test(rawLine) || /^\s*📜/.test(rawLine) || MONTH_CODE_HEADING_RE.test(rawLine)) return;
     const scrollIdx = rawLine.indexOf("📜");
     const bodyPart = scrollIdx >= 0 ? rawLine.slice(0, scrollIdx) : rawLine;
-    const parts = bodyPart.match(/[^.!?。…]+(?:[.!?。…]+|$)/g) ?? [bodyPart];
+    const parts = bodyPart.match(sentRe()) ?? [bodyPart];
     for (const part of parts) {
       const s = part.trim();
       const norm = normalizeSentenceForCompare(s);

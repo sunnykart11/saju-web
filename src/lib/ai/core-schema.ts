@@ -1,3 +1,4 @@
+import { toBanmal } from "../report/banmal";
 import type { CoreInsight } from "./types";
 
 /** Anthropic structured outputs용 JSON Schema — months에 line 없음(토큰 절약) */
@@ -210,7 +211,7 @@ export function validateCoreInsight(raw: unknown): {
   return {
     ok: true,
     value: {
-      oneLine: (o.oneLine as string).trim(),
+      oneLine: toBanmal((o.oneLine as string).trim()),
       keywords: o.keywords as [string, string, string],
       strength: o.strength as CoreInsight["strength"],
       usefulElement: o.usefulElement as string,

@@ -1,0 +1,113 @@
+/**
+ * 장 사이 조언 반복 방지. 장마다 '지금 할 일'과 '아씨의 한마디'의 주제를 코드가 미리 배정한다.
+ * 같은 주제는 리포트 전체에서 최대 2개 장. 순수 함수(AI 호출 없음).
+ */
+import type { ChapterId } from "../saju/analysis";
+
+export type ThemeId = "help" | "feel" | "rest" | "criteria" | "record" | "delay" | "show" | "meet" | "body" | "distance" | "share" | "talk" | "frame";
+
+export const THEME_MAX_CHAPTERS = 2;
+/** 참고/치명 기준: 조언 주제 키워드가 나온 장 수 */
+export const THEME_NOTE_AT = 3;
+export const THEME_FATAL_AT = 4;
+
+type Theme = { label: string; re: RegExp };
+
+export const THEMES: Record<ThemeId, Theme> = {
+  help: { label: "도움 청하기", re: /도움을?\s*(청|구)|도움\s*요청|도와\s*달라|도와줄\s*사람/ },
+  feel: { label: "서운함을 바로 말하기", re: /서운(한|함|하다)[^.\n]{0,24}(말|꺼내)|(말로|한\s*문장)[^.\n]{0,16}서운/ },
+  rest: { label: "쉬는 날·쉬는 간격을 먼저 정하기", re: /쉬는\s*(날|간격|시간)[^.\n]{0,16}(정|먼저)|(먼저|미리)[^.\n]{0,10}(쉬어|쉬는)|하루를\s*비워/ },
+  criteria: { label: "금액·돈 기준 미리 정하기", re: /(금액|돈|지출|가격|기대)[^.\n]{0,14}기준[^.\n]{0,10}(정|세|맞)|기준(부터|을)\s*(먼저\s*)?(정|세)/ },
+  record: { label: "메모·기록으로 남기기", re: /메모|기록(으로|해|을|하)|숫자나\s*사례|글로\s*(한\s*번\s*)?써|메시지로\s*한\s*번\s*더/ },
+  delay: { label: "결정·서명을 하루 미루기", re: /하루를?\s*묵|서명\s*전|결정[^.\n]{0,8}미루|미루고\s*(싶|버티)|미뤄/ },
+  show: { label: "재주·결과물 밖에 내놓기", re: /내놓|결과물|포트폴리오|밖에\s*꺼내|보여\s*주/ },
+  meet: { label: "사람 만나는 자리 만들기", re: /만나는\s*자리|소개\s*자리|모임[^.\n]{0,8}(열어|나가|참여)/ },
+  body: { label: "잠·걷기 같은 몸 습관", re: /잠드는\s*시간|걷는\s*시간|산책|수면\s*시간|하루\s*10분/ },
+  distance: { label: "거리·혼자 있는 시간 말하기", re: /거리\s*조절|혼자\s*있는\s*시간/ },
+  share: { label: "책임·부담을 나누기", re: /(책임|부담|짐)[^.\n]{0,12}(나눠|나누|분담)|혼자\s*(다\s*)?(지지|안지|떠안)/ },
+  talk: { label: "대화 시간·방식 정해 두기", re: /대화\s*(시간|방식)|이야기\s*(하는\s*)?시간|하루\s*한\s*번\s*(대화|이야기)/ },
+  frame: { label: "흔들리지 않을 틀 하나 만들기", re: /틀\s*(하나|을)\s*(만들|잡|세)|뼈대를?\s*(만들|세)/ },
+};
+
+/** 장별 후보 주제(앞에서부터 남은 자리가 있는 것을 2개 고른다) */
+const CANDIDATES: Partial<Record<ChapterId, ThemeId[]>> = {
+  myeongsik: ["share", "feel", "help"],
+  daewoon: ["frame", "share", "record"],
+  threeYears: ["delay", "record", "criteria"],
+  money: ["criteria", "record", "show"],
+  career: ["show", "help", "record"],
+  love: ["feel", "meet", "talk"],
+  marriage: ["talk", "distance", "criteria"],
+  health: ["rest", "body"],
+  people: ["help", "distance", "meet"],
+  answer: ["delay", "show", "criteria"],
+};
+
+const ORDER: ChapterId[] = ["myeongsik", "daewoon", "threeYears", "money", "career", "love", "marriage", "health", "people", "answer"];
+
+/** 조언 주제를 다루는 장 */
+export const ADVICE_CHAPTERS: ReadonlySet<ChapterId> = new Set(ORDER);
+
+let cache: Partial<Record<ChapterId, ThemeId[]>> | null = null;
+
+/** 장별 배정 주제(2개). 같은 주제는 전체에서 최대 2개 장 */
+export function adviceThemePlan(): Partial<Record<ChapterId, ThemeId[]>> {
+  if (cache) return cache;
+  const used: Partial<Record<ThemeId, number>> = {};
+  const out: Partial<Record<ChapterId, ThemeId[]>> = {};
+  for (const ch of ORDER) {
+    const picks: ThemeId[] = [];
+    for (const t of CANDIDATES[ch] ?? []) {
+      if (picks.length >= 2) break;
+      if ((used[t] ?? 0) >= THEME_MAX_CHAPTERS) continue;
+      picks.push(t);
+      used[t] = (used[t] ?? 0) + 1;
+    }
+    out[ch] = picks;
+  }
+  cache = out;
+  return out;
+}
+
+/** 프롬프트용 조언 주제 배정 줄 */
+export function adviceBlockForPrompt(chapters: ChapterId[]): string[] {
+  const plan = adviceThemePlan();
+  const lines: string[] = [];
+  for (const ch of chapters) {
+    const mine = plan[ch];
+    if (!mine?.length) continue;
+    const others = (Object.keys(THEMES) as ThemeId[]).filter((t) => !mine.includes(t)).map((t) => THEMES[t].label);
+    lines.push(
+      "",
+      `[조언 주제 배정 — ${ch}]`,
+      `- '지금 할 일'과 '아씨의 한마디'는 이 두 주제로만 쓴다: ${mine.map((t) => THEMES[t].label).join(" / ")}`,
+      `- 다른 장이 맡은 주제는 이 장의 조언으로 쓰지 않는다: ${others.join(" · ")}`,
+    );
+  }
+  return lines;
+}
+
+/** 감사: 장×주제 표. 조언 부분('지금 할 일' 소제목 본문, ✅ 줄)만 본다 */
+export function adviceTextOf(md: string): string {
+  const out: string[] = [];
+  let on = false;
+  for (const l of md.split("\n")) {
+    if (/^\s*#{2,3}\s/.test(l)) on = /(지금\s*할\s*일|오늘부터|할\s*일)/.test(l);
+    else if (/^\s*📜/.test(l)) continue;
+    else if (/^\s*✅/.test(l) || (on && l.trim())) out.push(l);
+  }
+  return out.join("\n");
+}
+
+export function themesIn(text: string): ThemeId[] {
+  return (Object.keys(THEMES) as ThemeId[]).filter((t) => THEMES[t].re.test(text));
+}
+
+export function adviceThemeCounts(secs: Record<string, string>): Record<string, string[]> {
+  const byTheme: Record<string, string[]> = {};
+  for (const [ch, md] of Object.entries(secs)) {
+    if (!md?.trim() || !ADVICE_CHAPTERS.has(ch as ChapterId)) continue;
+    for (const t of themesIn(adviceTextOf(md))) (byTheme[t] ??= []).push(ch);
+  }
+  return byTheme;
+}

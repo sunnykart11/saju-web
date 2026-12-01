@@ -23,6 +23,7 @@ export const FUTURE_MIN_MENTIONS = 6;
 export const LETTER_MONTHS_MAX = 3;
 /** 연도 배정에서 둘째 해를 붙이는 최소 점수 */
 const GOOD_MIN = 6;
+const NEG_FLAGS = new Set(["충", "삼형", "형", "기신 과다", "변동", "갈등 주의", "감당 부담"]);
 
 /** 분야 장 → 점수를 매기는 분야 */
 const CHAPTER_FIELD: Partial<Record<ChapterId, FieldId>> = {
@@ -311,4 +312,13 @@ export function buildTimingPlan(chart: ChartFacts): TimingPlan {
 export function chapterFieldLabel(chapter: ChapterId, married: boolean): string | null {
   const f = CHAPTER_FIELD[chapter];
   return f ? fieldLabel(f, married) : null;
+}
+
+/** 한 분야의 한 해 방향(good/caution/steady). 배정 여부와 상관없이 엔진 점수만으로 정한다 */
+export function yearPolarity(plan: TimingPlan, f: FieldId, y: number): FuturePolarity | null {
+  const row = plan.years.find((r) => r.year === y);
+  if (!row) return null;
+  const sc = row.scores[f].score;
+  const neg = row.scores[f].flags.some((x) => NEG_FLAGS.has(x));
+  return neg && sc < FIELD_W.base[f] + 1.5 ? "caution" : sc >= GOOD_MIN ? "good" : "steady";
 }

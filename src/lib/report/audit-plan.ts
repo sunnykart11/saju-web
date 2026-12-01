@@ -7,7 +7,11 @@ import type { ChapterId } from "../saju/analysis";
 import { fieldLabel } from "../saju/analysis/fields";
 import type { ChartFacts } from "../saju/compute";
 import { sectionTitle } from "../saju/preview";
-import { buildTimingPlan, FUTURE_CHAPTER_CAP, FUTURE_MIN_MENTIONS } from "./timing-plan";
+import { buildTimingPlan, FUTURE_CHAPTER_CAP, FUTURE_MIN_MENTIONS, yearPolarity } from "./timing-plan";
+import { daewoonGrades } from "./daewoon-grade";
+import { adviceThemeCounts, THEMES, THEME_FATAL_AT, THEME_NOTE_AT } from "./advice-themes";
+import { weakestElements } from "./materials";
+import type { FieldId } from "../saju/analysis/fields";
 import { plannedMonthChapters } from "./topic-policy";
 
 type Add = (sev: "F" | "N", code: string, section: string, line: number, snippet: string, note?: string) => void;
@@ -185,5 +189,130 @@ export function checkPlan(chart: ChartFacts, secs: Record<string, string>, add: 
   if (secs.marriage?.trim()) {
     if (!new RegExp(`^##\\s+${marT}`, "m").test(secs.marriage)) add("F", "결혼 여부 제목 분기", "marriage", 0, marT, `${married ? "기혼" : "미혼·선택 안 함"}의 결혼 장 제목은 "${marT}"`);
     if (!/^###\s+.*자녀/m.test(secs.marriage)) add("F", "자녀 소제목 없음", "marriage", 0, marT, "결혼·가정 장에 '자녀' 소제목이 있어야 함");
+  }
+  checkExtra(chart, secs, add, partial, plan);
+}
+
+const POS_DW = /가장\s*안정|안정적(?!으로\s*받는|인\s*도움)|무난|가장\s*좋|가장\s*힘이\s*실|순탄|편안|훨씬\s*편|가장\s*든든/;
+const CAU_DW = /부담|무거|조심|지키|정리|과열|과다|지치|버겁|함께\s*커|규모가\s*커|부딪|마찰|엇갈/;
+const CAU_STRICT_DW = /부담이\s*(?:크|커|되|더|를\s*크게)|지키는\s*구간|힘이\s*빠|지치/;
+const PREP_RE = /양가\s*(?:인사|상견례)|상견례|살림\s*(?:을\s*)?(?:합|섞)|동거|혼수|결혼\s*날짜|날짜를?\s*잡|청첩|예식|프러포즈|이사나\s*살림/;
+const EVAL_GOOD = /좋|유리|순탄|풀리|기회|무난|괜찮|나쁘지\s*않|안정|수월|넉넉/;
+const EVAL_BAD = /나쁘|힘들|어렵|조심|부담|불리|막히|안\s*좋|버거|흔들|위험|빠듯|지치/;
+const FIELD_OF: Partial<Record<ChapterId, FieldId>> = { money: "money", career: "work", love: "bond", marriage: "marriage", health: "health", people: "people" };
+
+/** 14차 보정: 대운 평가·연도 흐름, 조언 반복, 따옴표, 결혼 준비, 배정 밖 연도 평가, 건강·개운 모순, 재료 말투 */
+function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, partial: boolean, plan: ReturnType<typeof buildTimingPlan>): void {
+  const review = chart.yearRoles.review;
+  const main = chart.yearRoles.main;
+
+  // ---- 짝이 안 맞는 따옴표
+  for (const [ch, md] of Object.entries(secs)) {
+    md.split("\n").forEach((line, i) => {
+      if (!line.trim() || /^\s*#/.test(line)) return;
+      const straight = (line.match(/"/g) ?? []).length;
+      const open = (line.match(/“/g) ?? []).length;
+      const close = (line.match(/”/g) ?? []).length;
+      if (straight % 2 === 1 || open !== close) add("F", "짝이 안 맞는 따옴표", ch, i + 1, line, "따옴표가 닫히지 않음(문장이 잘렸을 수 있음)");
+    });
+  }
+
+  // ---- 대운 장: 용신 등급과 평가, 연도 흐름
+  const dw = secs.daewoon;
+  if (dw?.trim()) {
+    const grades = daewoonGrades(chart);
+    const items = chart.daewoon.map((d, i) => ({ d, g: grades[i], gz: `${d.stem}${d.branch}`, year: (d.startDate ?? String(d.startYear)).slice(0, 4), age: d.startAge })).filter((x) => x.g);
+    const mentioned = (sent: string) => items.filter((x) => sent.includes(x.gz) || sent.includes(`${x.year}년`) || new RegExp(`(?<![0-9])${x.age}세`).test(sent));
+    const perItem = new Map<number, { pos: string[]; cau: string[] }>();
+    for (const l of proseLines(dw)) {
+      for (const sent of sentencesOf(l.text)) {
+        const ms = mentioned(sent);
+        if (ms.length !== 1) continue;
+        const it = ms[0];
+        const pos = POS_DW.test(sent);
+        const cau = CAU_DW.test(sent);
+        if ((it.g.kind === "burden" || it.g.kind === "mixed") && pos && !cau) {
+          add("F", "대운 평가 불일치", "daewoon", l.no, sent, `${it.age}세 ${it.gz}: 용신 등급 천간 ${it.g.stemTier >= 0 ? "+" : ""}${it.g.stemTier}·지지 ${it.g.branchTier >= 0 ? "+" : ""}${it.g.branchTier} → ${it.g.label.replace(/\(.*\)/, "")}인데 안정·무난·좋다고 씀`);
+        }
+        const rec = perItem.get(it.d.startAge) ?? { pos: [], cau: [] };
+        if (pos && !cau) rec.pos.push(sent);
+        if (CAU_STRICT_DW.test(sent) && !pos) rec.cau.push(sent);
+        perItem.set(it.d.startAge, rec);
+      }
+    }
+    for (const [age, rec] of perItem) {
+      const it = items.find((x) => x.age === age)!;
+      if (it.g.kind === "mixed") continue;
+      if (rec.pos.length && rec.cau.length) add("F", "같은 대운 반대 평가", "daewoon", 0, `${rec.pos[0]} ↔ ${rec.cau[0]}`, `${age}세 ${it.gz}을 한 장에서 좋게도 나쁘게도 평가`);
+    }
+    if (!partial && plan.daewoonYears.length >= 3) {
+      const found = new Set<number>();
+      for (const l of proseLines(dw)) for (const m of l.text.matchAll(FUTURE_RE)) if (plan.daewoonYears.includes(Number(m[1]))) found.add(Number(m[1]));
+      if (found.size < 3) add("F", "대운 장 연도 흐름 부족", "daewoon", 0, `${[...found].join(", ") || "없음"}`, `대운 장은 ${plan.daewoonYears.join("·")}년 중 3개 이상 연도 흐름을 말해야 함`);
+    }
+  }
+
+  // ---- 조언 주제 반복
+  if (!partial) {
+    for (const [t, chs] of Object.entries(adviceThemeCounts(secs))) {
+      const label = THEMES[t as keyof typeof THEMES].label;
+      if (chs.length >= THEME_FATAL_AT) add("F", "조언 주제 반복", "all", 0, label, `${chs.join(", ")} (${chs.length}개 장, 최대 2개 장)`);
+      else if (chs.length >= THEME_NOTE_AT) add("N", "조언 주제 반복(참고)", "all", 0, label, `${chs.join(", ")} (${chs.length}개 장)`);
+    }
+  }
+
+  // ---- 미혼: 만나는 해보다 이른 달·해에 결혼 준비 행동
+  if (!plan.married && plan.marriage.meetYears.length) {
+    const meet = Math.min(...plan.marriage.meetYears);
+    for (const [ch, md] of Object.entries(secs)) {
+      for (const l of proseLines(md)) {
+        const sents = sentencesOf(l.text);
+        for (let si = 0; si < sents.length; si++) {
+          const sent = sents[si];
+          if (!PREP_RE.test(sent)) continue;
+          // 앞 문장의 달·연도가 이 문장의 행동 시점이다("2027년 9월에는 …. 양가 인사를 …")
+          const ctx = `${si > 0 ? sents[si - 1] : ""} ${sent}`;
+          const ys = [...ctx.matchAll(/(?<!\d)(20\d{2})\s*년/g)].map((m) => Number(m[1]));
+          const early = ys.some((y) => y < meet) || (!ys.length && /\d{1,2}\s*월/.test(ctx) && main < meet);
+          if (early) add("F", "결혼 준비 행동이 만남보다 이름", ch, l.no, sent, `만나는 해(${meet}년)보다 이른 달·해에 결혼 준비 행동(양가 인사·살림 합치기·날짜 잡기)을 씀`);
+        }
+      }
+    }
+  }
+
+  // ---- 배정 밖 연도 평가(복기·신년 해): 분야 점수 방향과 맞을 때만
+  for (const [ch, field] of Object.entries(FIELD_OF) as [ChapterId, FieldId][]) {
+    const md = secs[ch];
+    if (!md?.trim()) continue;
+    for (const l of proseLines(md)) {
+      for (const sent of sentencesOf(l.text)) {
+        if (/대운/.test(sent) || /\d{1,2}\s*월/.test(sent)) continue;
+        for (const y of [review, main]) {
+          if (!new RegExp(`(?<!\\d)${y}\\s*년`).test(sent)) continue;
+          const pol = yearPolarity(plan, field, y);
+          const good = EVAL_GOOD.test(sent);
+          const bad = EVAL_BAD.test(sent);
+          if (!good && !bad) continue;
+          const mismatch = pol === "steady" || pol == null ? true : pol === "good" ? bad && !good : good && !bad;
+          if (mismatch) add("F", "배정 밖 연도 평가", ch, l.no, sent, `${y}년은 이 분야 점수 방향이 ${pol === "good" ? "좋은 쪽" : pol === "caution" ? "조심 쪽" : "평가할 만큼 뚜렷하지 않음"}인데 ${good && bad ? "좋고 나쁨을 함께" : good ? "좋다고" : "나쁘다고"} 평가함`);
+        }
+      }
+    }
+  }
+
+  // ---- 건강운과 개운법 모순(가장 약한 기운이 물이면 찬물·시원한 물 권유 금지)
+  if (secs.gaewoon?.trim() && weakestElements(chart).includes("수")) {
+    for (const l of proseLines(secs.gaewoon)) {
+      const m = /시원한\s*물|찬\s*물|차가운\s*(?:물|음료)|냉수|얼음/.exec(l.text);
+      if (m) add("F", "건강·개운 모순", "gaewoon", l.no, l.text, `건강운은 몸이 차고 붓는 쪽(가장 약한 기운 물)이라 찬 음료를 피하라 했는데 개운법이 "${m[0]}"를 권함`);
+    }
+  }
+
+  // ---- 재료 말투(참고)
+  for (const [ch, md] of Object.entries(secs)) {
+    for (const l of proseLines(md)) {
+      const m = /도움\s*기운|책임\s*기운|나이\s*든\s*뒤의/.exec(l.text);
+      if (m) add("N", "재료 말투", ch, l.no, l.text, `"${m[0]}" — 생활 말로 바꿔 쓰기`);
+    }
   }
 }

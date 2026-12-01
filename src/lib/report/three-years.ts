@@ -2,6 +2,7 @@
  * 복기·신년운(threeYears)은 JSON(structured output)으로 받는다.
  * AI는 문단과 월별 본문만 쓰고, 제목·달 이름·별점·월 근거 줄·두 해 요약 목록은 코드가 조립한다.
  */
+import { toBanmal } from "./banmal";
 import { replaceRelativeYearsWithBase } from "../ai/postprocess";
 import type { CoreInsight } from "../ai/types";
 import type { ChartFacts } from "../saju/compute";
@@ -45,7 +46,7 @@ export const THREE_YEARS_JSON_SCHEMA = {
   additionalProperties: false,
   required: ["oneLine", "review", "reviewHeavy", "main", "months", "monthsAdvice", "summary"],
   properties: {
-    oneLine: { type: "string", description: "한 줄 요약. 80자 이내" },
+    oneLine: { type: "string", description: "한 줄 요약. 80자 이내. 반말 해체(~야/~해)로 끝내고 ~다로 끝내지 않는다" },
     review: PART_SCHEMA,
     reviewHeavy: PART_SCHEMA,
     main: PART_SCHEMA,
@@ -115,7 +116,7 @@ export function validateThreeYears(raw: unknown, expectedYms: readonly string[])
   return {
     ok: true,
     value: {
-      oneLine,
+      oneLine: toBanmal(oneLine),
       review: parts.review,
       reviewHeavy: parts.reviewHeavy,
       main: parts.main,

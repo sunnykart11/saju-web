@@ -4,6 +4,7 @@
  * 1문장 유지·마크다운 서식 유지·핵심 정보 유지·교정 후 금지어 잔존 시 폐기.
  * meta_rule("~로 읽어 줘" 등 규칙 설명 문장)은 고치지 않고 빈 문자열("")로 통째 삭제 허용.
  */
+import { sentRe } from "./sentence-src";
 import {
   findBodyJargon,
   D_DAY_LEAK,
@@ -156,7 +157,7 @@ export function collectCorrectableSentences(
 
 export function splitSentences(line: string): string[] {
   const parts: string[] = [];
-  const re = /[^.!?。…]+(?:[.!?。…]+|$)/g;
+  const re = sentRe();
   let m: RegExpExecArray | null;
   let last = 0;
   while ((m = re.exec(line)) !== null) {
@@ -227,6 +228,11 @@ export function sentenceHasMetaRule(text: string): boolean {
   return false;
 }
 
+/** 따옴표 짝이 맞는가(" 는 짝수, “ ” 는 같은 수) */
+export function quotesBalanced(t: string): boolean {
+  return (t.match(/"/g) ?? []).length % 2 === 0 && (t.match(/“/g) ?? []).length === (t.match(/”/g) ?? []).length;
+}
+
 /** 1문장·서식·핵심 정보·앞뒤 문장 비반복 (meta_rule 문장은 통째 삭제 "" 허용, 근거 줄은 간지 한자 허용) */
 export function isAcceptableRewrite(
   before: string,
@@ -247,6 +253,8 @@ export function isAcceptableRewrite(
     if (evidenceHasCorrectableIssue(trimmed)) return false;
     return true;
   }
+  // 따옴표가 짝이 안 맞게 되는 교정은 폐기(문장이 잘린 채 남는 일을 막는다)
+  if (!quotesBalanced(trimmed) && quotesBalanced(before)) return false;
   if (countSentences(trimmed) !== 1) return false;
   if (trimmed.length > Math.max(before.length * 2.5, before.length + 40)) return false;
   if (next && (sharesLongSubstring(trimmed, next) || sentenceSimilarity(trimmed, next) >= 0.8)) {

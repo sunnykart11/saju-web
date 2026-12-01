@@ -67,8 +67,10 @@ describe("① 달 언급 정책", () => {
     }
   });
   it("허용된 장에는 달 자료가 있다", () => {
-    assert.ok(prompt(moneyQ, "money").includes("추천 달:"));
-    assert.ok(prompt(chart, "career").includes("추천 달:"));
+    // 질문 분야 장은 추천·주의 달을 따로 받지 않고 [시기 배정]의 달만 쓴다(조심할 달이 배정표 밖으로 새지 않게)
+    assert.ok(prompt(moneyQ, "money").includes("[시기 배정]"));
+    assert.ok(!prompt(moneyQ, "money").includes("주의 달(조심할 달):"));
+    assert.ok(prompt(chart, "career").includes("[시기 배정]"));
     assert.ok(prompt(chart, "threeYears").includes("추천 달:"));
   });
   it("두 통의 편지: 질문 관련 달만 최대 3번이라고 말한다", () => {

@@ -18,6 +18,7 @@ import { formatOutlineForPrompt, outlineFor } from "./section-outlines";
 import { formatBriefForPrompt } from "../report/briefs";
 import { monthJobs, plannedMonthJobs, topicJobs } from "../report/topic-policy";
 import { formatMaterialsForPrompt } from "../report/materials";
+import { daewoonGrades } from "../report/daewoon-grade";
 import { threeYearsJsonGuide } from "../report/three-years";
 import { sectionMarker } from "./section-markers";
 import type { SectionJob } from "./sections";
@@ -91,6 +92,8 @@ export type DaewoonPromptItem = {
   ageRange: string;
   /** 코드가 계산한 해석 방향: 부족한 기운 들어옴(도움) / 이미 많은 기운 더해짐(과열·과다 주의). AI는 반대로 풀지 않는다 */
   effectLabel: string;
+  /** 엔진 용신 등급(천간·지지) 기준 평가. AI는 이 평가와 반대로 풀지 않는다(음수 대운을 안정·무난이라 쓰지 않는다) */
+  gradeLabel: string;
 };
 
 /** 대운마다 시작 나이·시작일·하늘/땅 오행·용신 오행 포함 여부를 한국어 단어로 계산 */
@@ -101,6 +104,7 @@ export function buildDaewoonPromptItems(chart: ChartFacts): DaewoonPromptItem[] 
     .map((e) => normalizeElementKo(e))
     .filter((e): e is ElementKo => !!e)
     .map((e) => ELEMENT_KO_WORD[e]);
+  const grades = daewoonGrades(chart);
   return chart.daewoon.map((d, di) => {
     const next = chart.daewoon[di + 1];
     const ageRange = next ? `${d.startAge}~${next.startAge - 1}세` : `${d.startAge}세~`;
@@ -123,7 +127,8 @@ export function buildDaewoonPromptItems(chart: ChartFacts): DaewoonPromptItem[] 
       includesUsefulElement: includesUseful,
       addsExcessElement: addedExcess.length > 0,
       ageRange,
-      effectLabel: effects.join(" / ") || "특별히 더해지는 기운 없음 → 무난",
+      effectLabel: effects.join(" / ") || "특별히 더해지는 기운 없음",
+      gradeLabel: grades[di]?.label ?? "큰 영향 없이 이어지는 구간",
       label: `${d.stem}${d.branch} → 하늘 ${sky} · 땅 ${earth} · ${includesUseful ? `${usefulWord} 기운 들어옴` : `${usefulWord} 기운 없음`}`,
     };
   });
@@ -302,7 +307,7 @@ export const SYSTEM_PROMPT = `[역할]
 11. 출생시가 없으면 시주를 언급하지 않는다.
 12. 같은 단락에서 같은 표현(“이런”, “~수 있어” 등)을 반복하지 않는다. 어미·지시어를 바꿔 쓴다.
 13. 핵심 결론의 한 줄 요약·질문 시기 결론과 모순되는 조언을 쓰지 않는다. 같은 달을 추천과 주의에 동시에 쓰지 마.
-14. 대운의 오행은 사주 데이터 daewoon의 라벨만 쓰고 스스로 추측하지 마. 각 대운의 effectLabel(코드가 계산)과 반대로 해석하지 마: '이미 많은 기운 더해짐 → 과열·과다 주의'인 대운을 '따뜻하고 안정'처럼 좋게 풀지 말고, '부족한 기운 들어옴'은 도움으로 풀어라. ‘물이 처음 들어온다’ 같은 말도 이 포함 여부와 nextUsefulElementDaewoon으로만 판단해. 대운 시점은 ‘40대 후반’ 같은 어림말 대신 정확한 나이와 연도로만 말해. 한 줄 요약도 이 값을 따라. "27세 대운"·"N세 구간"처럼 나이로 대운을 부르는 말은 대운 장(평생 대운 흐름)에서만 쓴다(시작 나이만, 현재 나이로 부르지 마). 다른 장에서는 "2017년에 시작한 대운", "2027년 8월 31일부터의 다음 대운"처럼 시작 연도·날짜로만 불러라.
+14. 대운의 오행은 사주 데이터 daewoon의 라벨만 쓰고 스스로 추측하지 마. 각 대운의 effectLabel·gradeLabel(코드가 계산)과 반대로 해석하지 마. gradeLabel이 '부담이 커서 지키는 구간'인 대운을 안정·무난·가장 좋다고 쓰지 말고, '도움은 이어지지만 부담이 함께 커지는 구간'인 대운을 '가장 안정적'이라 쓰지 마. 같은 대운을 장 안에서 한 번은 좋게, 한 번은 나쁘게 평가하지 마(한 대운은 한 가지 평가로 일관): '이미 많은 기운 더해짐 → 과열·과다 주의'인 대운을 '따뜻하고 안정'처럼 좋게 풀지 말고, '부족한 기운 들어옴'은 도움으로 풀어라. ‘물이 처음 들어온다’ 같은 말도 이 포함 여부와 nextUsefulElementDaewoon으로만 판단해. 대운 시점은 ‘40대 후반’ 같은 어림말 대신 정확한 나이와 연도로만 말해. 한 줄 요약도 이 값을 따라. "27세 대운"·"N세 구간"처럼 나이로 대운을 부르는 말은 대운 장(평생 대운 흐름)에서만 쓴다(시작 나이만, 현재 나이로 부르지 마). 다른 장에서는 "2017년에 시작한 대운", "2027년 8월 31일부터의 다음 대운"처럼 시작 연도·날짜로만 불러라.
 15. 반복 줄이기: 개운 색·방향·숫자·계절의 구체 목록은 ‘개운법’ 장에서만 쓴다. 다른 장에서는 “물 기운을 채우면 좋아” 같은 말도 쓰지 않는다. 고객 질문의 구체 시기(질문에 대한 월·날짜 등)는 첫마디·복기·신년운·직업·성취운·아씨에게 물은 한 가지에서만 쓴다. 나머지 장(재물·연애·결혼·건강·인간관계·개운법 등)에는 그 날짜를 쓰지 말고, 다른 장을 가리키는 “이직 시기는 ‘아씨에게 물은 한 가지’에서 따로 짚었어” 같은 안내 문장도 쓰지 않는다. 고객 질문의 추천 시기는 허용 장에서도 본문 1번 + 마무리 1번까지만 써라.
 16. 다른 장을 언급할 때는 프롬프트에 준 고객용 목차 제목으로만 불러라(예: ‘개운법’에서). ‘질문 답 장’, ‘개운 장’ 같은 내부 이름은 쓰지 말고, 다른 장 언급은 장마다 최대 1번만 허용한다.
 17. 달 이름은 반드시 ‘조심할 달’, ‘쉬어 가는 달’, ‘다지기 달’, ‘좋은 달’ 4가지만 써라(‘주의 달’, ‘휴식 달’ 금지). 복기·신년운의 열두 달 제목(달 이름·별점)과 월 근거 줄, 대운 목록, 개운 목록은 코드가 장에 붙인다. 이 내용을 직접 쓰지 말고 풀이만 써라. 일반 근거 줄에서도 십신 이름 대신 쉬운 말(비견·겁재→나와 같은 기운, 식신·상관→표현·재능 기운, 편재·정재→재물 기운, 편관·정관→책임·자리 기운, 편인·정인→도움·배움 기운)을 써라.
@@ -368,9 +373,11 @@ function coreConclusionBlock(core: CoreInsight, chart: ChartFacts, jobId: string
   const topicOk = topicJobs(chart).has(jobId);
   return [
     "[달·시기 기준 — 코드가 정한 값, 모순되는 조언 금지]",
-    monthOk ? `추천 달: ${recommendedStr} · 재물 최고 달: ${peak}` : null,
-    monthOk ? `주의 달(조심할 달): ${cautionStr}` : null,
-    monthOk
+    monthOk && jobId === "threeYears" ? `추천 달: ${recommendedStr} · 재물 최고 달: ${peak}` : null,
+    monthOk && jobId === "threeYears" ? `주의 달(조심할 달): ${cautionStr}` : null,
+    monthOk && jobId !== "threeYears"
+      ? "이 장에서 쓸 수 있는 달은 아래 [시기 배정]에 적힌 달뿐이다. 거기 없는 달(조심할 달 포함)은 쓰지 않는다. 달 이름은 조심할 달·쉬어 가는 달·다지기 달·좋은 달 4가지만 써."
+      : monthOk
       ? "같은 달을 추천과 주의에 동시에 쓰지 마. 달 이름은 조심할 달·쉬어 가는 달·다지기 달·좋은 달 4가지만 써."
       : plannedMonthJobs(chart).has(jobId)
         ? "이 장은 아래 [시기 배정]에 적힌 달만 쓸 수 있다. 다른 달·날짜는 쓰지 않는다(달 이름도 쓰지 않는다)."
@@ -381,7 +388,7 @@ function coreConclusionBlock(core: CoreInsight, chart: ChartFacts, jobId: string
     `태어난 달 계절: ${chart.pillars.month.branch}월(${birthSeason})`,
     topicOk ? `고민/질문 축: ${chart.concern}${chart.question ? ` / 질문: ${chart.question}` : ""}` : null,
     `결제 시점은 ${payY}년이고 신년은 ${chart.yearRoles.main}년이다. 시기는 "올해·내년"이 아니라 항상 "${payY}년"·"${chart.yearRoles.main}년"처럼 숫자 연도로 쓴다.`,
-    monthOk ? "월별·분야별 조언은 위 추천 달·주의 달·개운 안에서만 써라." : null,
+    monthOk && jobId === "threeYears" ? "월별·분야별 조언은 위 추천 달·주의 달·개운 안에서만 써라." : null,
   ]
     .filter((l): l is string => l !== null)
     .join("\n");
@@ -457,7 +464,7 @@ export function buildSectionUserPrompt(args: {
     "",
     "사주 데이터:",
     JSON.stringify(chartForPrompt(chart, job.jobId)),
-    ...(monthJobs(chart).has(job.jobId) ? ["", "달 기준(코드 고정):", JSON.stringify(coreSharedForJob(core, job.jobId))] : []),
+    ...(job.jobId === "threeYears" && monthJobs(chart).has(job.jobId) ? ["", "달 기준(코드 고정):", JSON.stringify(coreSharedForJob(core, job.jobId))] : []),
     "",
     formatMaterialsForPrompt(chart, job.jobId),
   ];

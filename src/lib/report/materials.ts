@@ -9,7 +9,8 @@ import { GROUP_SHORT, TEN_GOD_EASY, groupOfGod, type TenGod } from "../saju/anal
 import { adjustParticle } from "../ko-particle";
 import { classifyQuestion, type QuestionType } from "./question-type";
 import { agePhraseOf, futureYearLine, heavyMonthText, letterHopeLine, monthLinesForPrompt, yearFlowLine, yearLifeText } from "./life-language";
-import { buildTimingPlan } from "./timing-plan";
+import { buildTimingPlan, yearPolarity } from "./timing-plan";
+import { adviceBlockForPrompt } from "./advice-themes";
 import { findLowestEnergyMonth } from "../saju/preview";
 import type { FieldId } from "../saju/analysis/fields";
 
@@ -137,7 +138,7 @@ export function stripPlaceParens(text: string): string {
 /** 미혼·선택 안 함이면 자녀 영역 단어는 "가족"으로 쓴다('자녀'·'아이'는 결혼·가정 장의 자녀 소제목과 기혼 경로에서만) */
 export function familyWordForSingle(text: string): string {
   return text
-    .replace(/자녀/g, "가족")
+    .replace(/자녀(와|과|가|이|는|은|를|을|의|도|에게|에|로)?(?![가-힣]*[을를이가은는와과])/g, (_m, p?: string) => `가족${p ? adjustParticle("가족", p) : ""}`)
     .replace(/(?<![가-힣])아이(와|과|가|이|는|은|를|을|의|도|에게|에|로)?(?![가-힣])/g, (_m, p?: string) => `가족${p ? adjustParticle("가족", p) : ""}`);
 }
 
@@ -248,6 +249,8 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
     lines.push("", `[시기 배정 — ${ch} · 이 장에서 쓸 수 있는 달과 연도. 이 밖의 구체적인 달과 2028년 이후 연도는 쓰지 않는다]`);
     if (ch === "daewoon") {
       lines.push("- 대운은 구간마다 1~2문장으로만 풀고, 나머지 비중은 아래 연도 흐름(연 단위)으로 말한다. 달은 쓰지 않는다.");
+      lines.push(`- 아래 연도 중 최소 ${Math.min(3, plan.daewoonYears.length)}개 연도를 본문(지금 지나는 구간·앞으로의 흐름)에서 '2027년에는 ~'처럼 연도로 풀어 쓴다. 연도 없이 대운 이야기만 하면 안 된다.`);
+      lines.push("- 대운 평가는 사주 데이터 daewoon의 gradeLabel을 그대로 따른다: '부담이 커서 지키는 구간'을 안정·무난·가장 좋다고 쓰지 않고, '도움은 이어지지만 부담이 함께 커지는 구간'을 '가장 안정적'이라 쓰지 않는다. 같은 대운은 장 안에서 한 가지로만 평가한다.");
       for (const y of plan.daewoonYears) lines.push(`- ${yearFlowLine(chart, y)}`);
       continue;
     }
@@ -275,6 +278,11 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
       lines.push(`- 말할 수 있는 이후 연도(2028년 이후): ${t.futureYears.length ? t.futureYears.join("년 · ") + "년" : "없음"}`);
       for (const y of t.futureYears) lines.push(`  · ${futureYearLine(chart, y, field, t.futureNotes?.[y] ?? "good")}`);
       lines.push(`- ${t.futureYears.length ? "이 장은 이후 연도를 위 줄의 해로만 말하고, 대운 설명은 1~2문장으로 줄인다. 조심하라고 적힌 해만 조심으로, 나머지는 좋은 쪽으로 쓴다." : "이 장은 2028년 이후 연도를 쓰지 않는다."}`);
+      {
+        const ys = [chart.yearRoles.review, chart.yearRoles.main];
+        const words: Record<string, string> = { good: "좋은 쪽으로 말해도 된다", caution: "조심 쪽으로 말해도 된다", steady: "좋다·나쁘다·무난하다·괜찮다처럼 평가하지 않는다(사실만 담담히)" };
+        lines.push(`- ${ys.map((y) => `${y}년은 이 분야에서 ${words[yearPolarity(plan, field, y) ?? "steady"]}`).join(" / ")}. 위에 배정된 연도 밖의 해를 좋다·나쁘다로 평가하지 않는다.`);
+      }
       if (ch === "health") lines.push("- 건강은 '위험 신호가 있는 해 1개 + 습관 만들기 좋은 해 1개' 형식으로 쓴다(병명·수술·사고 예측 금지).");
     }
     if (ch === "marriage") {
@@ -282,6 +290,7 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
       if (married) {
         lines.push(`- 서로 멀어지기 쉬워 조심할 해: ${yl(m.cautionYears)}`);
       } else {
+        if (m.meetYears.length) lines.push(`- 결혼 준비 행동(양가 인사·상견례·살림 합치기·이사·날짜 잡기·혼수)은 만나는 해(${Math.min(...m.meetYears)}년)보다 이른 해·달에는 쓰지 않는다. 그 전의 달은 결혼관·생활 기준을 정리해 두는 달로만 쓴다.`);
         lines.push(`- 결혼 상대를 만나기 쉬운 해: ${yl(m.meetYears)} → 결혼으로 이어지기 쉬운 해: ${yl(m.marryYears)} (만나는 해를 한 번 짚고 이어지는 해까지 한 흐름으로 말한다)`);
       }
       const childWord = married ? "자녀와의 관계" : "자녀 인연";
@@ -297,6 +306,32 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
     }
   }
   return lines;
+}
+
+/** 건강운이 말하는 가장 약한 기운(엔진 근거 key element:weakest:*) */
+export function weakestElements(chart: ChartFacts): string[] {
+  return analysisOf(chart)
+    .facets.filter((e) => e.key.startsWith("element:weakest:"))
+    .map((e) => e.key.slice("element:weakest:".length));
+}
+
+const WEAK_GUIDE: Record<string, string> = {
+  수: "몸이 차가워지고 붓기 쉬운 쪽 → 찬 음료·찬물·냉수·얼음·시원한 물을 권하지 않는다. 따뜻한 물·미지근한 물, 몸을 덥히는 습관을 권한다(더운 날에도 찬 음료 대신 미지근한 물)",
+  화: "머리가 달아오르고 잠이 얕아지기 쉬운 쪽 → 늦은 밤 자극적인 음식·카페인·뜨겁게 달아오르는 환경을 권하지 않는다",
+  토: "속이 더부룩하고 식사 리듬이 흐트러지기 쉬운 쪽 → 차갑고 기름진 음식, 불규칙한 식사를 권하지 않는다",
+  금: "호흡이 얕아지고 목·피부가 건조해지기 쉬운 쪽 → 건조한 환경, 마른 공기를 권하지 않는다. 물을 자주 마시는 습관은 괜찮다",
+  목: "눈·목·어깨가 뻣뻣해지기 쉬운 쪽 → 오래 앉아 있기, 몸을 웅크리는 습관을 권하지 않는다",
+};
+
+/** 개운법 장에 넘기는 건강 요점: 건강운과 반대되는 생활 조언(찬 음료 피하라 ↔ 시원한 물)을 막는다 */
+export function healthHintForGaewoon(chart: ChartFacts): string[] {
+  const ws = weakestElements(chart);
+  if (!ws.length) return [];
+  return [
+    "",
+    "[건강 요점 — 건강운 장과 같은 근거. 개운법의 생활 조언은 이 요점과 반대로 말하지 않는다]",
+    ...ws.map((e) => `- 가장 약한 기운 ${e}: ${WEAK_GUIDE[e] ?? ""}`),
+  ];
 }
 
 const CHAPTER_FIELD_OF: Partial<Record<ChapterId, FieldId>> = { money: "money", career: "work", love: "bond", marriage: "marriage", health: "health", people: "people" };
@@ -329,5 +364,7 @@ export function formatMaterialsForPrompt(chart: ChartFacts, jobId: string): stri
     }
   }
   lines.push(...timingBlockForPrompt(chart, JOB_CHAPTERS[jobId] ?? []));
+  lines.push(...adviceBlockForPrompt(JOB_CHAPTERS[jobId] ?? []));
+  if ((JOB_CHAPTERS[jobId] ?? []).includes("gaewoon")) lines.push(...healthHintForGaewoon(chart));
   return lines.join("\n");
 }

@@ -3,7 +3,7 @@
  * 코드가 문장을 지운 결과 문단에 한두 문장만 남으면 말이 끊긴 조각이 되기 쉬우므로 그 문단을 통째로 지운다.
  * (삭제만으로 만들어진 문단에만 적용한다. 원래부터 짧던 문단은 건드리지 않는다.)
  */
-const SENT_RE = /[^.!?。…]+(?:[.!?。…]+|$)/g;
+const SENT_RE = sentRe();
 
 function sentencesOf(p: string): string[] {
   return (p.match(SENT_RE) ?? []).map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
@@ -41,4 +41,5 @@ export function isolatedParagraphs(markdown: string): { index: number; text: str
     if (sentencesOf(p).length === 1) out.push({ index: i, text: p.trim() });
   });
   return out;
-}
+}import { sentRe } from "../ai/sentence-src";
+

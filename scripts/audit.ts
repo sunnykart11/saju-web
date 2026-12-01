@@ -46,6 +46,7 @@ import {
 } from "../src/lib/report/audit-checks";
 import { assembleTocSections } from "../src/lib/ai/section-split";
 import { checkDepth } from "../src/lib/report/audit-depth";
+import { endsPlainDa } from "../src/lib/report/banmal";
 import { findDeletions } from "../src/lib/report/deletions";
 import { analysisOf } from "../src/lib/saju/analysis/chart-analysis";
 import { estimateUsd } from "../src/lib/ai/pricing";
@@ -751,6 +752,7 @@ function checkTiming(L: Loaded, secs: Record<string, string>) {
   for (const m of stripQuotes(L.core.oneLine ?? "").matchAll(/(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월/g)) {
     if (bad({ year: m[1] ? Number(m[1]) : null, month: Number(m[2]) })) add("F", "질문 시기 불일치", "core", 0, L.core.oneLine, `핵심 한 줄의 "${m[0]}"가 코드가 정한 최적 ${bestYear}년 ${bestMonth}월과 다름`);
   }
+  if (L.core.oneLine && endsPlainDa(L.core.oneLine)) add("N", "핵심 한 줄 말투", "core", 0, L.core.oneLine, "반말 해체(~야/~해)로 통일 — '~다'로 끝남");
   for (const [sid, md] of Object.entries(secs)) {
     for (const ln of toLines(md)) {
       if (ln.isHeading || /^\s*[📜]/.test(ln.raw)) continue;

@@ -4,7 +4,7 @@
  * - 마지막 문장은 다음 장(사주명식풀이)으로 넘기는 문장.
  */
 
-const SENTENCE_RE = /[^.!?。…]+(?:[.!?。…]+|$)/g;
+const SENTENCE_RE = sentRe();
 
 /** 다음 장으로 넘기는 문장: 사주/명식을 풀어 보겠다는 말 */
 export const INTRO_HANDOFF_RE =
@@ -85,4 +85,5 @@ export function lastSentence(markdown: string): string {
   const lastLine = lines[lines.length - 1] ?? "";
   const parts = (lastLine.match(SENTENCE_RE) ?? [lastLine]).map((p) => p.trim()).filter(Boolean);
   return parts[parts.length - 1] ?? "";
-}
+}import { sentRe } from "../ai/sentence-src";
+

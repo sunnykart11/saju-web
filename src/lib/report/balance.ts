@@ -3,6 +3,7 @@
  * "쇠·불 기운이 많고 물이 없다" 같은 문장과 일주 약점 설명은 사주명식풀이가 전담한다.
  * 다른 장에서는 쓰지 않고, 개운법만 부족한 기운을 채우는 이유로 한 문장 허용한다.
  */
+import { sentRe } from "../ai/sentence-src";
 import { BALANCE_OWNER_SECTION_ID, BALANCE_ONE_SENTENCE_SECTION_ID } from "./briefs";
 
 const EL = "나무|불|흙|쇠|물";
@@ -60,7 +61,7 @@ export function isWeaknessRestatement(sentence: string, weaknessItems: readonly 
   });
 }
 
-const SENTENCE_RE = /[^.!?。…]+(?:[.!?。…]+|$)/g;
+const SENTENCE_RE = sentRe();
 
 /**
  * 한 장 본문에서 균형 설명 문장을 keep개만 남기고, 일주 약점을 다시 설명한 문장은 모두 지운다

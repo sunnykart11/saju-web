@@ -339,7 +339,7 @@ export async function generateCore(args: {
   const user = [
     buildCoreUserPrompt(args.chart, args.ilju, args.previewText),
     "",
-    "months는 ym·tag·grade만(숫자 점수 금지). line 넣지 마. oneLine은 짧게(월·날짜·시기는 쓰지 마, 코드가 정한다). 출력은 structured JSON만.",
+    "months는 ym·tag·grade만(숫자 점수 금지). line 넣지 마. oneLine은 짧게(월·날짜·시기는 쓰지 마, 코드가 정한다). oneLine은 반말 해체(~야/~해/~어)로 끝내고 '~다'로 끝내지 마. 출력은 structured JSON만.",
   ].join("\n");
 
   const first = await anthropicMessages({

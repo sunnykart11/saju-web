@@ -2,13 +2,14 @@
  * 후처리 삭제 감사 — 후처리 전 원문(report:{id}:raw)과 최종 본문을 견줘 지워진 문장·문단과 이유를 찾는다.
  * 순수 함수(AI 호출 없음). 문장이 조금 고쳐졌을 뿐이면(치환·조사 보정) 삭제로 세지 않는다.
  */
+import { sentRe } from "../ai/sentence-src";
 import { INTERNAL_NAME_LEAK, META_RULE_LEAK, findBodyJargon } from "../ai/forbidden-phrases";
 import { isBalanceSentence } from "./balance";
 
 export type Deletion = { line: number; text: string; reason: string };
 export type DeletionReport = { sentences: Deletion[]; paragraphs: { line: number; text: string }[]; byReason: Record<string, number> };
 
-const SENT_RE = /[^.!?。…]+(?:[.!?。…]+|$)/g;
+const SENT_RE = sentRe();
 
 const key = (s: string): string => s.replace(/[^가-힣0-9A-Za-z]/g, "");
 

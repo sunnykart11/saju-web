@@ -2,6 +2,7 @@
  * 11개 생성 장 → 14개 목차 분할.
  * 모델이 출력하는 고정 표식 <<<SAJU:{sectionId}>>> 로 자른다.
  */
+import { sentRe } from "./sentence-src";
 import { SECTION_ORDER, sectionTitle } from "../saju/preview";
 import { balanceAllowance, stripBalanceSentences } from "../report/balance";
 import { NO_ADVICE_SECTION_IDS, NO_EVIDENCE_SECTION_IDS, NO_SUBHEADING_SECTION_IDS } from "../report/briefs";
@@ -161,7 +162,7 @@ export function dedupeAcrossSections(
     if (md === undefined) continue;
     const lines = md.split("\n").map((line) => {
       if (/^\s*#{1,6}\s/.test(line) || /^\s*[📜✅]/.test(line) || !line.trim()) return line;
-      const parts = line.match(/[^.!?。…]+(?:[.!?。…]+|$)/g) ?? [line];
+      const parts = line.match(sentRe()) ?? [line];
       const kept = parts.filter((part) => {
         const key = keyOf(part);
         return key.length < 25 || opener.test(part.trim()) || !seen.has(key);

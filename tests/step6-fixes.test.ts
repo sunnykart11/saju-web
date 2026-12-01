@@ -391,7 +391,7 @@ describe("8차: 한자 조사·편지 연도·대운 라벨·달 개수", () => 
     assert.match(by.get("丁亥")!.effectLabel, /이미 많은 기운\(불\)/);
     const p = buildSectionUserPrompt({ chart: golden.chart, core: golden.core, ilju: getIljuProfile(golden.chart.ilju), previewText: "", job: SECTION_JOBS.find((j) => j.jobId === "daewoon")! });
     assert.match(p, /effectLabel/);
-    assert.match(SYSTEM_PROMPT, /effectLabel\(코드가 계산\)과 반대로 해석하지 마/);
+    assert.match(SYSTEM_PROMPT, /effectLabel·gradeLabel\(코드가 계산\)과 반대로 해석하지 마/);
   });
 
   it("달 개수 숫자 모순: '달이 하나 있어' 뒤에 두 달 나열", () => {
