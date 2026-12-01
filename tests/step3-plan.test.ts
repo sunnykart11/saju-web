@@ -99,7 +99,7 @@ describe("결혼 여부 분기 (3-4)", () => {
       const heads = outlineFor("marriage", married).items.map((x) => x.heading);
       assert.ok(heads.some((h) => h.includes("자녀")), String(married));
     }
-    assert.ok(outlineFor("marriage", false).items.some((x) => x.heading === "결혼 상대를 만나기 쉬운 해"));
+    assert.ok(outlineFor("marriage", false).items.some((x) => x.heading === "결혼 상대를 만나는 해"));
     assert.ok(outlineFor("marriage", true).items.some((x) => x.heading === "갈등 주의 해"));
     assert.ok(outlineFor("love", true).items.some((x) => x.heading === "설렘을 되찾는 방법"));
   });

@@ -28,7 +28,7 @@ describe("운 재료: 엔진 신호 우선 (1)", () => {
         const count = new Map<string, number>();
         for (const m of list) count.set(m.domain, (count.get(m.domain) ?? 0) + 1);
         for (const [k, n] of count) assert.ok(n <= 3, `${k} ${n}`);
-        for (const m of list) if (m.moving && !m.question) assert.match(m.happen, /크게 바뀌거나 흔들리기 쉬운 달/);
+        for (const m of list) if (m.moving && !m.question) assert.match(m.happen, /크게 바뀌거나 흔들리는 달/);
         assert.equal(new Set(list.map((m) => m.happen)).size, 12);
       });
     }

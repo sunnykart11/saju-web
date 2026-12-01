@@ -381,29 +381,29 @@ export function relationPlain(r: Rel, ctx: RelCtx): string {
         s2 = `${domain} ${gmPair} 부딪히며 정리되는 쪽이야.`;
       } else if (j.verdict === "해로움" && directional) {
         s1 = `${withJosa(badL, "이")} ${withJosa(goodL, "을")} 정면으로 흔들어 놓아.`;
-        s2 = `${domain} ${gmPair} 부딪혀서, 바뀌고 흔들리기 쉬워.`;
+        s2 = `${domain} ${gmPair} 부딪혀서, 바뀌고 흔들려.`;
       } else {
         s1 = `${withJosa(A, "과")} ${withJosa(B, "이")} 정면으로 맞서.`;
-        s2 = `${domain} ${gmPair} 밀고 당기며 ${j.verdict === "해로움" ? "필요한 기운이 흔들려 부담이 되기 쉬워" : "흔들리기 쉬워"}.`;
+        s2 = `${domain} ${gmPair} 밀고 당기며 ${j.verdict === "해로움" ? "필요한 기운이 흔들려 부담이 돼" : "흔들려"}.`;
       }
       const tag = j.tag && directional && j.verdict === "이로움" && !incoming ? TAGS[`${itemGroup(slotItem(j.good[0]), ctx.dayStem)}>${itemGroup(slotItem(j.bad[0]), ctx.dayStem)}`] : undefined;
       return `${s1} ${s2}${extra}${tag ? ` ${tag.plain}` : ""}`;
     }
     case "삼형":
       s1 = `${names.join(", ")}이 서로 엉켜 마찰을 일으켜.`;
-      s2 = `${domain} 일이 한꺼번에 겹치며 압박이 커지고, 몸과 마음을 돌볼 일이 생기기 쉬워.`;
+      s2 = `${domain} 일이 한꺼번에 겹치며 압박이 커지고, 몸과 마음을 돌볼 일이 생겨.`;
       break;
     case "형(일부)":
       s1 = `${withJosa(A, "과")} ${withJosa(B, "이")} 서로 맞물려 삐걱거려.`;
-      s2 = `${domain} ${gmPair} 서로 얽혀 작은 마찰이 쌓이기 쉬워.`;
+      s2 = `${domain} ${gmPair} 서로 얽혀 작은 마찰이 쌓여.`;
       break;
     case "상형":
       s1 = `${withJosa(A, "과")} ${withJosa(B, "이")} 서로 가시를 세워.`;
-      s2 = `${domain} 무심한 말 한마디가 서운함으로 번지기 쉬워.`;
+      s2 = `${domain} 무심한 말 한마디가 서운함으로 번져.`;
       break;
     case "자형":
       s1 = `${withJosa(A, "과")} ${withJosa(B, "이")} 같은 기운으로 겹쳐.`;
-      s2 = `${domain} ${withJosa(gA, "을")} 스스로 몰아붙이거나 되풀이하기 쉬워.`;
+      s2 = `${domain} ${withJosa(gA, "을")} 스스로 몰아붙이거나 되풀이해.`;
       break;
     case "육합":
     case "천간합": {
@@ -411,24 +411,24 @@ export function relationPlain(r: Rel, ctx: RelCtx): string {
       const bound = r.items.filter((i) => ctx.tier[itemEl(i)] === 2);
       if (bound.length === 1 && j.verdict !== "이로움" && !ctx.neutral) {
         s1 = `${withJosa(A, "과")} ${withJosa(B, "이")} 서로 끌려 묶이는데, 나에게 꼭 필요한 기운인 ${withJosa(godLabel(bound[0], ctx), "이")} 묶여 힘을 제대로 못 써.`;
-        s2 = `${domain} ${gmPair} 얽혀서 필요한 힘이 잠깐 가려지기 쉬워.`;
+        s2 = `${domain} ${gmPair} 얽혀서 필요한 힘이 잠깐 가려져.`;
         break;
       }
       if (j.verdict === "이로움") {
         s1 = `${withJosa(A, "과")} ${withJosa(B, "이")} 서로 끌려 묶여, 필요한 기운이 힘을 얻어.`;
-        s2 = `${domain} ${gmPair} 서로 힘을 보태기 쉬워.`;
+        s2 = `${domain} ${gmPair} 서로 힘을 보태.`;
       } else if (j.verdict === "해로움") {
         s1 = `${withJosa(A, "과")} ${withJosa(B, "이")} 서로 끌려 묶이는데, 부담을 더하는 기운이 더 단단해져.`;
-        s2 = `${domain} ${gmPair} 서로 발목을 잡기 쉬워.`;
+        s2 = `${domain} ${gmPair} 서로 발목을 잡아.`;
       } else {
         s1 = `${withJosa(A, "과")} ${withJosa(B, "이")} 서로 끌려 묶여.`;
-        s2 = `${domain} ${gmPair} 얽혀 붙어 다니기 쉬워.`;
+        s2 = `${domain} ${gmPair} 얽혀 붙어 다녀.`;
       }
       break;
     }
     case "삼합":
       s1 = `${names.join(", ")}이 하나로 모여 ${el} 기운이 한쪽으로 크게 쏠려.`;
-      s2 = `${domain} ${j.verdict === "이로움" ? "나에게 꼭 필요한 기운이라 힘을 받아." : j.verdict === "해로움" ? "부담을 더하는 기운이라 쏠림이 짐이 돼." : "그 기운이 도드라져 보이기 쉬워."}`;
+      s2 = `${domain} ${j.verdict === "이로움" ? "나에게 꼭 필요한 기운이라 힘을 받아." : j.verdict === "해로움" ? "부담을 더하는 기운이라 쏠림이 짐이 돼." : "그 기운이 도드라져 보여."}`;
       break;
     case "반합":
       s1 = `${withJosa(A, "과")} ${withJosa(B, "이")} 절반쯤 모여 ${el} 기운을 살리려 해.`;

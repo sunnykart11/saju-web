@@ -135,7 +135,7 @@ export function detectStructures(positions: Position[], st: StrengthResult): Evi
       owner: "career",
       strength: 3,
       where: [...new Set([...godPalaces(positions, "상관"), ...godPalaces(positions, "정관")])],
-      plain: `날카로운 재주 기운(${placesText(godPalaces(positions, "상관"))})이 반듯한 책임 기운(${placesText(godPalaces(positions, "정관"))})과 맞부딪히는 구조야. 규칙이나 윗사람 앞에서 하고 싶은 말을 삼키다 한 번에 터뜨리기 쉬워.${resolved ? " 다만 도움 기운이 있어서 말을 다듬어 내놓는 길도 열려 있어." : ""}`,
+      plain: `날카로운 재주 기운(${placesText(godPalaces(positions, "상관"))})이 반듯한 책임 기운(${placesText(godPalaces(positions, "정관"))})과 맞부딪히는 구조야. 규칙이나 윗사람 앞에서 하고 싶은 말을 삼키다 한 번에 터뜨려.${resolved ? " 다만 도움 기운이 있어서 말을 다듬어 내놓는 길도 열려 있어." : ""}`,
       keywords: ["날카로운", "윗사람", "터뜨"],
     });
   }
@@ -157,7 +157,7 @@ export function detectStructures(positions: Position[], st: StrengthResult): Evi
       owner: "career",
       strength: 3,
       where: [...new Set([...godPalaces(positions, "편관"), ...godPalaces(positions, "정관")])],
-      plain: "책임 기운이 반듯한 것과 거센 것, 두 갈래로 섞여 있어. 요구하는 사람이 여럿이라 마음이 늘 눈치를 보기 쉬워.",
+      plain: "책임 기운이 반듯한 것과 거센 것, 두 갈래로 섞여 있어. 요구하는 사람이 여럿이라 마음이 늘 눈치를 봐.",
       keywords: ["두 갈래", "눈치"],
     });
   }
@@ -174,7 +174,7 @@ export function detectStructures(positions: Position[], st: StrengthResult): Evi
   }
   // 과다: 겉에 3개 이상(또는 인성은 가중 3.5 이상)
   const overDefs: [Group, ChapterId, string, string[]][] = [
-    ["인성", "career", "생각과 준비는 깊은데 시작이 느리고, 받는 데 익숙해지기 쉬워.", ["도움 기운", "시작이 느"]],
+    ["인성", "career", "생각과 준비는 깊은데 시작이 느리고, 받는 데 익숙해져.", ["도움 기운", "시작이 느"]],
     ["비겁", "people", "내 몫을 지키는 힘이 세서 사람 사이에서 양보가 어려운 편이야.", ["내 몫", "양보"]],
     ["식상", "career", "하고 싶은 말과 만들고 싶은 게 많아서 한곳에 오래 머물기 어려워.", ["재주 기운", "한곳에"]],
     ["재성", "money", "현실 감각은 빠른데, 챙길 게 많아 늘 바빠.", ["현실 감각", "바빠"]],
@@ -266,17 +266,17 @@ const ATTRACT_MARRIED: Record<Group, string> = {
   인성: "나를 감싸 주고 이해해 주는 모습",
 };
 const MEET: Record<Palace, string> = {
-  year: "어릴 때부터 알던 환경이나 집안 쪽으로 인연이 닿기 쉬워",
+  year: "어릴 때부터 알던 환경이나 집안 쪽으로 인연이 닿아",
   month: "일터·사회 활동이나 소개로 닿는 인연이 먼저야",
   day: "내 속마음 바로 곁에 두고 가까이에서 자리 잡는 편이야",
   hour: "늦게 정해지거나 나이가 들수록 안정되는 편이야",
 };
 const ELEMENT_BODY: Record<El, string> = {
-  목: "눈·목·어깨가 뻣뻣해지기 쉬운 쪽",
-  화: "머리가 달아오르고 잠이 얕아지기 쉬운 쪽",
-  토: "속이 더부룩하고 식사 리듬이 흐트러지기 쉬운 쪽",
-  금: "호흡이 얕아지고 목·피부가 건조해지기 쉬운 쪽",
-  수: "몸이 차가워지고 붓거나 피로가 쌓이기 쉬운 쪽",
+  목: "눈·목·어깨가 뻣뻣해지는 쪽",
+  화: "머리가 달아오르고 잠이 얕아지는 쪽",
+  토: "속이 더부룩하고 식사 리듬이 흐트러지는 쪽",
+  금: "호흡이 얕아지고 목·피부가 건조해지는 쪽",
+  수: "몸이 차가워지고 붓거나 피로가 쌓이는 쪽",
 };
 
 function ev(
@@ -342,7 +342,7 @@ export function buildFacets(
   const SAME_TEXT: Record<string, string> = {
     "year+month": "어린 시절 자리와 일터 자리에 똑같은 기둥이 두 번 앉아 있어서, 어릴 때 몸에 밴 성향이 사회생활까지 그대로 이어져. 환경이 바뀌어도 일하는 방식과 사람을 대하는 태도가 크게 달라지지 않아.",
     "month+day": "일터 자리와 속마음 자리에 똑같은 기둥이 앉아 있어서, 밖에서 보이는 모습과 속마음이 거의 같아. 일할 때와 혼자 있을 때의 차이가 적어.",
-    "day+hour": "속마음 자리와 말년 자리에 똑같은 기둥이 앉아 있어서, 지금의 속마음이 말년까지 그대로 이어지기 쉬워.",
+    "day+hour": "속마음 자리와 말년 자리에 똑같은 기둥이 앉아 있어서, 지금의 속마음이 말년까지 그대로 이어져.",
   };
   for (const [a, b] of mergedPairs) {
     const pa = input.pillars[a]!;
@@ -613,7 +613,7 @@ export function buildFacets(
         `element:weakest:${e}`,
         "element",
         [],
-        `속(지장간)까지 힘을 따져 보면 ${EL_EASY[e]} 기운이 가장 약해. ${ELEMENT_BODY[e]}에서 컨디션이 가장 먼저 흔들리기 쉬워.`,
+        `속(지장간)까지 힘을 따져 보면 ${EL_EASY[e]} 기운이 가장 약해. ${ELEMENT_BODY[e]}에서 컨디션이 가장 먼저 흔들려.`,
         ["health"],
         3,
         [EL_EASY[e]],
@@ -621,7 +621,7 @@ export function buildFacets(
     );
   }
   for (const e of excess) {
-    out.push(ev(`element:excess:${e}`, "element", [], `${EL_EASY[e]} 기운이 넘쳐서, ${ELEMENT_BODY[e]}이 컨디션 습관으로 나타나기 쉬워.`, ["health"], 2, [EL_EASY[e]]));
+    out.push(ev(`element:excess:${e}`, "element", [], `${EL_EASY[e]} 기운이 넘쳐서, ${ELEMENT_BODY[e]}이 컨디션 습관으로 나타나.`, ["health"], 2, [EL_EASY[e]]));
   }
   for (const e of lack.filter((x) => !weakest.includes(x))) {
     out.push(ev(`element:lack:${e}`, "element", [], `${EL_EASY[e]} 기운이 겉에는 없어서, ${ELEMENT_BODY[e]}에서 쉽게 균형이 깨져.`, ["health"], 2, [EL_EASY[e]]));
@@ -642,7 +642,7 @@ export function buildFacets(
         `health:clash:${key}`,
         "relation",
         ps,
-        `${subject} ${verb} 있어서, 이 자리가 걸린 일이 쌓이면 몸이 먼저 신호를 보내기 쉬워.`,
+        `${subject} ${verb} 있어서, 이 자리가 걸린 일이 쌓이면 몸이 먼저 신호를 보내.`,
         ["health"],
         r.far ? 1 : 2,
         ["신호"],
@@ -654,7 +654,7 @@ export function buildFacets(
       "health:stress",
       "strength",
       ["day"],
-      st.verdict === "신약" ? "힘이 약한 쪽이라, 무리한 뒤 한꺼번에 방전되기 쉬워. 쉬는 간격을 먼저 정해 두는 쪽이 맞아." : "힘이 센 쪽이라, 쓰지 않은 에너지가 안에 쌓이기 쉬워. 몸을 움직여 풀어 주는 습관이 맞아.",
+      st.verdict === "신약" ? "힘이 약한 쪽이라, 무리한 뒤 한꺼번에 방전돼. 쉬는 간격을 먼저 정해 두는 쪽이 맞아." : "힘이 센 쪽이라, 쓰지 않은 에너지가 안에 쌓여. 몸을 움직여 풀어 주는 습관이 맞아.",
       ["health"],
       1,
       ["방전", "쌓이"],
@@ -665,6 +665,6 @@ export function buildFacets(
   const y = st.yongshin;
   out.push(ev("yongshin", "strength", [], yongshinReasonPlain({ stage: y.stage, element: y.element, strength: st.verdict, group: y.group }), ["gaewoon"], 3, [EL_EASY[y.element]]));
   out.push(ev("heesin", "strength", [], y.hee.length ? `${y.hee.map((e) => EL_EASY[e]).join("·")} 기운은 필요한 기운을 거들어 줘.` : "필요한 기운을 직접 거드는 기운은 뚜렷하지 않아.", ["gaewoon"], 2, y.hee.map((e) => EL_EASY[e])));
-  out.push(ev("gisin", "strength", [], y.gi.length ? `${y.gi.map((e) => EL_EASY[e]).join("·")} 기운은 부담이 되기 쉬워서 많이 접하면 지쳐.` : "균형을 깨는 기운은 뚜렷하지 않아.", ["gaewoon"], 2, y.gi.map((e) => EL_EASY[e])));
+  out.push(ev("gisin", "strength", [], y.gi.length ? `${y.gi.map((e) => EL_EASY[e]).join("·")} 기운은 부담이 돼서 많이 접하면 지쳐.` : "균형을 깨는 기운은 뚜렷하지 않아.", ["gaewoon"], 2, y.gi.map((e) => EL_EASY[e])));
   return out;
 }

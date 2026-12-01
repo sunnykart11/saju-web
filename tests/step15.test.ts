@@ -15,7 +15,7 @@ import { fieldChapterOf } from "../src/lib/report/topic-policy.ts";
 import { buildTimingPlan } from "../src/lib/report/timing-plan.ts";
 import { elementMeaning, elementMeaningViolations, TRAITS, traitSentenceCount, traitBlockForPrompt } from "../src/lib/report/trait-owners.ts";
 import { stripDisallowedMonths } from "../src/lib/report/month-policy.ts";
-import { formatMaterialsForPrompt } from "../src/lib/report/materials.ts";
+import { formatMaterialsForPrompt, materialsForChapter } from "../src/lib/report/materials.ts";
 import { adviceThemePlan } from "../src/lib/report/advice-themes.ts";
 
 /* 합성 입력 — 실제 인물과 무관 */
@@ -91,7 +91,8 @@ describe("15차 질문 분류별 규칙", () => {
     assert.match(lines, /자녀 인연을 보여 주는/);
     assert.match(lines, /시주|자녀·말년 자리|출생 시각이 없어/);
     assert.ok(!/식신|상관|편관|정관|편인|정인|식상|관성|인성/.test(lines));
-    assert.match(formatMaterialsForPrompt(chart, "answer_futureLetters"), /\[자녀 질문 전용 재료/);
+    const ans = materialsForChapter(chart, "answer").items;
+    assert.ok(ans.some((e) => e.key === "q:child:star") && ans.some((e) => e.key.startsWith("q:month:")) && ans.some((e) => e.key.startsWith("q:year:")));
     assert.ok(!formatMaterialsForPrompt(chart, "answer_futureLetters").includes("전문의"));
     assert.match(formatMaterialsForPrompt(chart, "answer_futureLetters"), /자녀 인연이 들어오는 해/);
   });
@@ -121,6 +122,29 @@ describe("15차 질문 분류별 규칙", () => {
     assert.ok(f.some((x) => x.code === "완곡 어미 과다" && x.sev === "N"));
     const firm = Array.from({ length: 10 }, (_, i) => `${i + 1}번째 일이 들어와.`).join(" ");
     assert.ok(!checkDepth(chart, { money: `## 재물운\n\n${firm}` }, { partial: true }).some((x) => x.code === "완곡 어미 과다"));
+  });
+});
+
+describe("16차 질문 장과 분야 장의 역할 나누기", () => {
+  for (const c of CASES.filter((x) => x.question && x.chapter)) {
+    for (const ms of ["single", "married"] as const) {
+      it(`${c.type} · ${ms}: 같은 근거 key 공유 1개 이하, 질문 전용 재료가 주재료`, () => {
+        const chart = computeChart({ ...BASE, question: c.question, concern: c.concern, maritalStatus: ms });
+        const ans = materialsForChapter(chart, "answer").items;
+        const field = new Set(materialsForChapter(chart, c.chapter as never).items.map((e) => e.key));
+        assert.ok(ans.filter((e) => field.has(e.key)).length <= 1);
+        assert.ok(ans.filter((e) => e.key.startsWith("q:")).length >= 2, "질문 전용 재료");
+      });
+    }
+  }
+  it("질문 분야 장 프롬프트는 질문 주제 2~3문장·시기 되풀이 금지·메타 문장 금지를 말한다", () => {
+    const chart = computeChart({ ...BASE, question: "자녀가 생길 시기", concern: "가족", maritalStatus: "married" });
+    const t = formatMaterialsForPrompt(chart, "marriage");
+    assert.match(t, /2~3문장으로만 다룬다/);
+    assert.match(t, /자세한 시기는 질문 장에서/);
+  });
+  it("질문 장을 가리키는 메타 문장은 규칙 문장 누출", () => {
+    assert.ok(META_RULE_LEAK.some((re) => { re.lastIndex = 0; return re.test("자세한 시기는 질문 장에서 말할게."); }));
   });
 });
 

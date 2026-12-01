@@ -11,7 +11,8 @@ import { classifyQuestion, type QuestionType } from "./question-type";
 import { agePhraseOf, futureYearLine, heavyMonthText, letterHopeLine, monthLinesForPrompt, yearFlowLine, yearLifeText } from "./life-language";
 import { buildTimingPlan } from "./timing-plan";
 import { adviceBlockForPrompt } from "./advice-themes";
-import { questionRuleLines } from "./question-rules";
+import { answerEvidence, QUESTION_RULES, questionRuleLines, typeOfChart } from "./question-rules";
+import { hasQuestion } from "./topic-policy";
 import { elementMeaningBlock, traitBlockForPrompt } from "./trait-owners";
 import { findLowestEnergyMonth } from "../saju/preview";
 import type { FieldId } from "../saju/analysis/fields";
@@ -77,6 +78,8 @@ function rawMaterialsForChapter(chart: ChartFacts, chapter: ChapterId): ChapterM
   const cap = MATERIAL_CAPS[chapter];
   let keys: string[];
   if (chapter === "answer") {
+    const special = answerEvidence(chart);
+    if (special) return { chapter, items: special };
     const mapped = ANSWER_CHAPTER[classifyQuestion(chart.question, chart.concern)];
     const base = mapped ? a.chapterPlan[mapped] : a.chapterPlan.intro;
     keys = base.filter((k) => !k.startsWith("wolun:") && !k.startsWith("seun:"));
@@ -237,8 +240,8 @@ export const MATERIAL_RULES = [
   "- 재료는 판정 투로 적혀 있다. '해로운 쪽·이로운 쪽·풀리는 방향·균형을 깨서·힘이 붙어' 같은 표현은 본문에 쓰지 말고, 이 사람의 생활 장면(일·돈·사람·집)의 말로 풀어 써라.",
   "- 재료에 적힌 'N살 무렵' 같은 나이는 그 값만 쓴다. 나이를 새로 계산하거나 지어내지 않는다. 재료에 없는 연도의 나이는 말하지 않는다. 나이가 적힌 연도와 다른 숫자 나이를 붙이지 않는다.",
   "- 도화·역마·화개·천을귀인·문창귀인(양인·괴강은 근거에 있을 때만)은 근거 재료에 나온 것만 쓰고, 처음 나올 때 한 문장으로 쉽게 풀어 준다. 백호·공망은 쓰지 않는다.",
-  "- 성격·성향은 현재형으로 자신 있게 쓴다. 과거 연도는 근거에 적힌 연도만, '~였을 거야', '~가 있었지?'처럼 확신형으로 쓴다('반드시 ~했다'처럼 100%를 못 박는 말만 피한다). 재료의 '~하기 쉬워·~일 수 있어' 같은 완곡한 어미는 '~해·~가 들어와·~할 거야'처럼 확신형으로 바꿔 쓴다.",
-  "- 몸에 관한 말은 컨디션·생활 습관까지만. 앞으로의 수술·질병·사고는 예측하지 않는다. 과거는 '몸을 돌봐야 할 일이 생겼을 수 있어' 수준이다.",
+  "- 성격·성향은 현재형으로 자신 있게 쓴다. 과거 연도는 근거에 적힌 연도만, '~였을 거야', '~가 있었지?'처럼 확신형으로 쓴다('반드시 ~했다'처럼 100%를 못 박는 말만 피한다). 재료의 '~해·~일 수 있어' 같은 완곡한 어미는 '~해·~가 들어와·~할 거야'처럼 확신형으로 바꿔 쓴다.",
+  "- 몸에 관한 말은 컨디션·생활 습관까지만. 앞으로의 수술·질병·사고는 예측하지 않는다. 과거는 '몸을 돌봐야 할 일이 생겼을 거야' 수준이다.",
 ].join("\n");
 
 /** 이 장이 말할 수 있는 달·미래 연도(코드가 정한 시기 배정표). 배정되지 않은 달·미래 연도는 이 장에서 쓰지 않는다 */
@@ -272,7 +275,7 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
         const f = CHAPTER_FIELD_OF[plan.questionChapter ?? "money"] ?? "money";
         lines.push(
           o.basis.startsWith("daewoon:")
-            ? `- 2028년 이후 전망 1개: ${plan.questionChapter === "career" ? "일" : "돈"}은 ${chart.yearRoles.main}년에 연 길이 ${o.year}년(${agePhraseOf(chart, o.year)})부터 더 크게 넓어지기 쉬워. 규모가 커지는 만큼 관리도 필요해(관리 문구 필수).`
+            ? `- 2028년 이후 전망 1개: ${plan.questionChapter === "career" ? "일" : "돈"}은 ${chart.yearRoles.main}년에 연 길이 ${o.year}년(${agePhraseOf(chart, o.year)})부터 더 크게 넓어져. 규모가 커지는 만큼 관리도 필요해(관리 문구 필수).`
             : `- 2028년 이후 전망 1개: ${futureYearLine(chart, o.year, f, t.futureNotes?.[o.year] ?? "good")}`,
         );
       }
@@ -290,13 +293,16 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
       }
       if (ch === "health") lines.push("- 건강은 '위험 신호가 있는 해 1개 + 습관 만들기 좋은 해 1개' 형식으로 쓴다(병명·수술·사고 예측 금지).");
     }
+    if (hasQuestion(chart) && plan.questionChapter === ch) {
+      lines.push(`- 이 장은 질문 주제(${QUESTION_RULES[typeOfChart(chart)].label})를 2~3문장으로만 다룬다. 질문 장이 답한 시기(해·달)와 직답을 되풀이하지 않고, 이 장 본래 주제(구조·관리)는 근거대로 충분히 쓴다. 다른 장을 가리키는 말("자세한 시기는 질문 장에서" 등)은 쓰지 않는다.`);
+    }
     if (ch === "marriage") {
       const m = plan.marriage;
       if (married) {
-        lines.push(`- 서로 멀어지기 쉬워 조심할 해: ${yl(m.cautionYears)}`);
+        lines.push(`- 서로 멀어져 조심할 해: ${yl(m.cautionYears)}`);
       } else {
         if (m.meetYears.length) lines.push(`- 결혼 준비 행동(양가 인사·상견례·살림 합치기·이사·날짜 잡기·혼수)은 만나는 해(${Math.min(...m.meetYears)}년)보다 이른 해·달에는 쓰지 않는다. 그 전의 달은 결혼관·생활 기준을 정리해 두는 달로만 쓴다.`);
-        lines.push(`- 결혼 상대를 만나기 쉬운 해: ${yl(m.meetYears)} → 결혼으로 이어지기 쉬운 해: ${yl(m.marryYears)} (만나는 해를 한 번 짚고 이어지는 해까지 한 흐름으로 말한다)`);
+        lines.push(`- 결혼 상대를 만나는 해: ${yl(m.meetYears)} → 결혼으로 이어지는 해: ${yl(m.marryYears)} (만나는 해를 한 번 짚고 이어지는 해까지 한 흐름으로 말한다)`);
       }
       const childWord = married ? "자녀와의 관계" : "자녀 인연";
       lines.push(
@@ -307,7 +313,7 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
     }
     if (ch === "love") {
       const m = plan.marriage;
-      lines.push(married ? `- 부부 사이가 특히 가까워지기 쉬운 해: ${yl(plan.chapters.love.futureYears)}` : `- 인연이 들어오기 쉬운 해: ${yl(m.meetYears)}`);
+      lines.push(married ? `- 부부 사이가 특히 가까워지는 해: ${yl(plan.chapters.love.futureYears)}` : `- 인연이 들어오는 해: ${yl(m.meetYears)}`);
     }
   }
   return lines;
@@ -321,11 +327,11 @@ export function weakestElements(chart: ChartFacts): string[] {
 }
 
 const WEAK_GUIDE: Record<string, string> = {
-  수: "몸이 차가워지고 붓기 쉬운 쪽 → 찬 음료·찬물·냉수·얼음·시원한 물을 권하지 않는다. 따뜻한 물·미지근한 물, 몸을 덥히는 습관을 권한다(더운 날에도 찬 음료 대신 미지근한 물)",
-  화: "머리가 달아오르고 잠이 얕아지기 쉬운 쪽 → 늦은 밤 자극적인 음식·카페인·뜨겁게 달아오르는 환경을 권하지 않는다",
-  토: "속이 더부룩하고 식사 리듬이 흐트러지기 쉬운 쪽 → 차갑고 기름진 음식, 불규칙한 식사를 권하지 않는다",
-  금: "호흡이 얕아지고 목·피부가 건조해지기 쉬운 쪽 → 건조한 환경, 마른 공기를 권하지 않는다. 물을 자주 마시는 습관은 괜찮다",
-  목: "눈·목·어깨가 뻣뻣해지기 쉬운 쪽 → 오래 앉아 있기, 몸을 웅크리는 습관을 권하지 않는다",
+  수: "몸이 차가워지고 붓는 쪽 → 찬 음료·찬물·냉수·얼음·시원한 물을 권하지 않는다. 따뜻한 물·미지근한 물, 몸을 덥히는 습관을 권한다(더운 날에도 찬 음료 대신 미지근한 물)",
+  화: "머리가 달아오르고 잠이 얕아지는 쪽 → 늦은 밤 자극적인 음식·카페인·뜨겁게 달아오르는 환경을 권하지 않는다",
+  토: "속이 더부룩하고 식사 리듬이 흐트러지는 쪽 → 차갑고 기름진 음식, 불규칙한 식사를 권하지 않는다",
+  금: "호흡이 얕아지고 목·피부가 건조해지는 쪽 → 건조한 환경, 마른 공기를 권하지 않는다. 물을 자주 마시는 습관은 괜찮다",
+  목: "눈·목·어깨가 뻣뻣해지는 쪽 → 오래 앉아 있기, 몸을 웅크리는 습관을 권하지 않는다",
 };
 
 /** 개운법 장에 넘기는 건강 요점: 건강운과 반대되는 생활 조언(찬 음료 피하라 ↔ 시원한 물)을 막는다 */
@@ -345,7 +351,7 @@ const CHAPTER_FIELD_OF: Partial<Record<ChapterId, FieldId>> = { money: "money", 
 export function heavyMonthLine(chart: ChartFacts): string {
   const m = findLowestEnergyMonth(chart);
   const ym = `${chart.yearRoles.review}-${String(m).padStart(2, "0")}`;
-  return `- ${chart.yearRoles.review}년 ${m}월 — 일어났을 수 있는 일: ${heavyMonthText(chart, ym)}`;
+  return `- ${chart.yearRoles.review}년 ${m}월 — 일어났을 일: ${heavyMonthText(chart, ym)}`;
 }
 
 export function formatMaterialsForPrompt(chart: ChartFacts, jobId: string): string {
@@ -363,7 +369,7 @@ export function formatMaterialsForPrompt(chart: ChartFacts, jobId: string): stri
         "[복기에서 특히 무거운 달 — 생활 언어 재료]",
         heavyMonthLine(chart),
         "",
-        "[신년 열두 달 — 달 이름·별점은 이미 붙어 있다. 각 달은 두 문장: ① 이 달에 일어나기 쉬운 일 ② 할 일과 피할 일. 아래 줄의 뜻만 쓰고 근거 줄은 쓰지 않는다]",
+        "[신년 열두 달 — 달 이름·별점은 이미 붙어 있다. 각 달은 두 문장: ① 이 달에 일어나는 일 ② 할 일과 피할 일. 아래 줄의 뜻만 쓰고 근거 줄은 쓰지 않는다]",
         ...monthLinesForPrompt(chart),
       );
     }

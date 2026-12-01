@@ -47,7 +47,7 @@ export type ChapterTiming = {
   futureNotes?: Record<number, FuturePolarity>;
   /** 질문 장의 2028년 이후 전망 1개(점수가 평평하면 다음 재성·관성 대운이 시작되는 연도, 2030년 뒤일 수 있다) */
   outlook?: { year: number; basis: string };
-  /** 자녀 질문 전용: 자녀 인연이 밝아지기 쉬운 해(점수 기준 이상일 때만)와 가족 계획을 함께 그리기 좋은 해(부부·가정 점수 1위) */
+  /** 자녀 질문 전용: 자녀 인연이 밝아지는 해(점수 기준 이상일 때만)와 가족 계획을 함께 그리기 좋은 해(부부·가정 점수 1위) */
   childPlan?: { childYear: number | null; familyYear: number | null };
 };
 export type FuturePolarity = "good" | "caution" | "steady";
@@ -65,9 +65,9 @@ export type TimingPlan = {
   letter: { year: number; fields: FieldId[] };
   /** 결혼·가정 장 연도 배정(허용 연도 안에서만) */
   marriage: {
-    /** 미혼: 결혼 상대를 만나기 쉬운 해(1~2) */
+    /** 미혼: 결혼 상대를 만나는 해(1~2) */
     meetYears: number[];
-    /** 미혼: 결혼으로 이어지기 쉬운 해(1~2) */
+    /** 미혼: 결혼으로 이어지는 해(1~2) */
     marryYears: number[];
     /** 기혼: 갈등 주의 해(0~2) */
     cautionYears: number[];
@@ -184,7 +184,7 @@ export function buildTimingPlan(chart: ChartFacts): TimingPlan {
   // 1) 연애·결혼: 결혼 여부별로 해를 정한다
   const mar = { meetYears: [] as number[], marryYears: [] as number[], cautionYears: [] as number[], childYears: [] as number[] };
   if (!married) {
-    // 연애 장 = 만나기 쉬운 해(인연 점수 1위). 결혼 장 = 결혼으로 이어지기 쉬운 해(만나는 해와 같거나 뒤, 점수 차 1.5 이내면 다른 해 우선)
+    // 연애 장 = 만나는 해(인연 점수 1위). 결혼 장 = 결혼으로 이어지는 해(만나는 해와 같거나 뒤, 점수 차 1.5 이내면 다른 해 우선)
     const meetOrder = [...allYears].sort((x, y) => sc("bond", y) - sc("bond", x) || x - y);
     let meet = meetOrder[0];
     let marry = meet;

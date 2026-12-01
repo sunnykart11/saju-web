@@ -6,6 +6,9 @@ import { analysisOf } from "../saju/analysis/chart-analysis";
 import type { ChartFacts } from "../saju/compute";
 import { classifyQuestion, type QuestionType } from "./question-type";
 import { buildTimingPlan } from "./timing-plan";
+import { futureYearLine, monthLifeList } from "./life-language";
+import type { Evidence, ChapterId } from "../saju/analysis";
+import type { FieldId } from "../saju/analysis/fields";
 
 export type QuestionRule = {
   label: string;
@@ -119,19 +122,65 @@ export function childQuestionMaterials(chart: ChartFacts): string[] {
   return married ? lines : lines.map((l) => l.replace(/자녀와는/g, "가족과는"));
 }
 
+/** 질문 분류 → 질문 분야 장이 쓰는 점수 분야(연도 전망) */
+const QUESTION_FIELD: Partial<Record<QuestionType, FieldId>> = { money: "money", career: "work", exam: "work", love: "bond", marriage: "marriage", child: "child", health: "health", family: "people" };
+
+const MAPPED_CHAPTER: Partial<Record<QuestionType, ChapterId>> = { money: "money", career: "career", exam: "career", love: "love", marriage: "marriage", child: "marriage", health: "health", family: "people" };
+
+/**
+ * 질문 장의 주재료: 질문 주제 전용 재료(자녀면 자녀 별·시주·관계 스타일) + 질문 달의 신호 + 연도 전망 + 분야 장 근거 맥락용 최대 1개.
+ * 분야 장과 같은 근거 key는 최대 1개만 공유한다(질문 장 = 시기와 직답, 분야 장 = 구조·관리).
+ */
+export function answerEvidence(chart: ChartFacts): Evidence[] | null {
+  if (!chart.question?.trim()) return null;
+  const t = typeOfChart(chart);
+  const a = analysisOf(chart);
+  const plan = buildTimingPlan(chart);
+  const items: Evidence[] = [];
+  const mk = (key: string, kind: Evidence["kind"], plain: string, strength: 1 | 2 | 3): Evidence => ({ key, kind, where: [], plain, chapters: ["answer"], strength, keywords: [], });
+  if (t === "child") {
+    const lines = childQuestionMaterials(chart).slice(0, 3).map((l) => l.replace(/^- /, ""));
+    ["star", "style", "palace"].forEach((k, i) => lines[i] && items.push(mk(`q:child:${k}`, "kin", lines[i], 3)));
+  }
+  const list = monthLifeList(chart);
+  plan.questionMonths.slice(0, 3).forEach((ym, i) => {
+    const m = list.find((x) => x.ym === ym);
+    if (!m) return;
+    const tag = t === "child" ? (i === 0 ? "부부가 계획을 이야기하기 가장 좋은 달" : "그다음으로 좋은 달") : i === 0 ? "가장 좋은 때" : "그다음으로 좋은 때";
+    items.push(mk(`q:month:${ym}`, "luck", `${ym.slice(0, 4)}년 ${Number(ym.slice(5, 7))}월(${tag}) — 일어나는 일: ${m.happen} / 할 일·피할 일: ${m.todo}`, i === 0 ? 3 : 2));
+  });
+  const f = QUESTION_FIELD[t];
+  const years = new Set<number>();
+  const cp = plan.chapters.answer.childPlan;
+  if (cp?.childYear != null) years.add(cp.childYear);
+  if (plan.chapters.answer.outlook) years.add(plan.chapters.answer.outlook.year);
+  if (cp?.familyYear != null) years.add(cp.familyYear);
+  if (f) {
+    for (const y of years) {
+      const pol = plan.chapters.answer.futureNotes?.[y] ?? "good";
+      const body = t === "child" && y === cp?.childYear ? `자녀 인연이 들어오는 해. ${futureYearLine(chart, y, "child", "good")}` : y === cp?.familyYear && t === "child" ? `가족 계획을 함께 그리기 좋은 해. ${futureYearLine(chart, y, "marriage", "good")}` : futureYearLine(chart, y, f, pol);
+      items.push(mk(`q:year:${y}`, "luck", `${y}년: ${body}`, 2));
+    }
+  }
+  const mapped = MAPPED_CHAPTER[t];
+  const ctxKeys = (mapped ? a.chapterPlan[mapped] : a.chapterPlan.intro).filter((k) => !/^(wolun|seun|daeun|past):/.test(k));
+  const ctx = ctxKeys.map((k) => a.evidenceIndex[k]).filter(Boolean).sort((x, y) => y.strength - x.strength)[0];
+  if (ctx) items.push({ ...ctx, strength: 1 });
+  return items;
+}
+
 /** 질문 장(answer) 프롬프트에 붙는 질문 분류별 규칙 줄 */
 export function questionRuleLines(chart: ChartFacts): string[] {
   if (!chart.question?.trim()) return [];
   const t = typeOfChart(chart);
   const r = QUESTION_RULES[t];
-  const lines = ["", `[질문 분류 규칙 — ${r.label}]`, `- 질문 분류: ${r.label}. 시기 달은 ${r.monthScore}로 정해져 있다. 다른 분야(돈 질문 등)의 달을 쓰지 않는다.`, `- 이 장의 '지금 할 일'과 ✅ 한마디는 질문 주제에서만 나온다. 질문과 다른 분야 조언(돈 벌기·직장·건강 습관 등)은 쓰지 않는다.`, `- 금지: ${r.ban}.`];
+  const lines = ["", `[질문 분류 규칙 — ${r.label}]`, `- 질문 분류: ${r.label}. 시기 달은 ${r.monthScore}로 정해져 있다. 다른 분야(돈 질문 등)의 달을 쓰지 않는다.`, `- 이 장의 '지금 할 일'과 ✅ 한마디는 질문 주제에서만 나온다. 질문과 다른 분야 조언(돈 벌기·직장·건강 습관 등)은 쓰지 않는다.`, `- 금지: ${r.ban}.`,
+    "- 이 장은 시기와 질문 직답이 중심이다. 근거 재료는 질문 전용 재료(달·해 신호 포함)와 맥락용 근거 1개뿐이다. 분야 장이 맡은 구조·관리 설명을 되풀이하지 않는다.",
+  ];
   if (t === "child") {
     lines.push(
       "- 자녀 인연이 들어오는 해와 가장 좋은 달을 확신 있게 말한다(\"서두르지 마\"로 끝내지 말고, 언제 들어오는지 짚는다). 달은 아래 배정된 달에서만 고른다.",
       "- 나쁜 쪽은 \"자녀 인연이 없다\"가 아니라 \"○년은 서두르지 말고, ○년에 들어오는 인연을 잡아\"처럼 쓴다.",
-      "",
-      "[자녀 질문 전용 재료 — 사실]",
-      ...childQuestionMaterials(chart),
     );
   }
   return lines;

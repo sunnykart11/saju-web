@@ -12,7 +12,7 @@ import { daewoonGrades } from "./daewoon-grade";
 import { adviceTextOf, adviceThemeCounts, THEME_ALIASES, THEMES, THEME_FATAL_AT, THEME_NOTE_AT } from "./advice-themes";
 import { elementMeaningViolations, TRAITS, traitSentenceCount } from "./trait-owners";
 import { foreignAdviceFields, MEDICAL_BAN, typeOfChart } from "./question-rules";
-import { weakestElements } from "./materials";
+import { materialsForChapter, weakestElements } from "./materials";
 import type { FieldId } from "../saju/analysis/fields";
 import { plannedMonthChapters } from "./topic-policy";
 
@@ -390,6 +390,13 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
     if (sents.length < 8) continue;
     const hedged = sents.filter((x) => HEDGE_RE.test(x)).length;
     if (hedged / sents.length > 0.3) add("N", "완곡 어미 과다", ch, 0, hedged + "/" + sents.length + "문장", "확신형(~해야/~가 들어와/~할 거야)으로: '~수 있어·~쉬워·~기 쉬운'이 30% 초과");
+  }
+
+  // ---- 질문 장과 질문 분야 장이 같은 근거 key를 주재료로 2개 이상 공유하면 치명(역할 분리)
+  if (chart.question?.trim() && plan.questionChapter && plan.questionChapter !== "answer") {
+    const mine = new Set(materialsForChapter(chart, "answer").items.map((e) => e.key));
+    const shared = materialsForChapter(chart, plan.questionChapter).items.map((e) => e.key).filter((k) => mine.has(k));
+    if (shared.length >= 2) add("F", "질문 장·분야 장 근거 중복", "answer", 0, shared.join(", "), "질문 장과 " + plan.questionChapter + " 장이 같은 근거 " + shared.length + "개를 주재료로 씀(맥락용 최대 1개)");
   }
 
   // ---- 재료 말투(참고)

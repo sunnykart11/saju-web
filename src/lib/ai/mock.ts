@@ -140,13 +140,13 @@ function mockPlanSentences(chart: ChartFacts, id: ChapterId): string[] {
   if (id === "answer" && t.outlook) {
     const o = t.outlook;
     const qf = field[plan.questionChapter ?? "money"] ?? "money";
-    out.push(o.basis.startsWith("daewoon:") ? `${chart.yearRoles.main}년에 연 길이 ${o.year}년(${agePhraseOf(chart, o.year)})부터 더 크게 넓어지기 쉬워. 규모가 커지는 만큼 관리도 필요해.` : futureYearLine(chart, o.year, qf, t.futureNotes?.[o.year] ?? "good").replace(": ", "에는 ") + ".");
+    out.push(o.basis.startsWith("daewoon:") ? `${chart.yearRoles.main}년에 연 길이 ${o.year}년(${agePhraseOf(chart, o.year)})부터 더 크게 넓어져. 규모가 커지는 만큼 관리도 필요해.` : futureYearLine(chart, o.year, qf, t.futureNotes?.[o.year] ?? "good").replace(": ", "에는 ") + ".");
   }
-  if (id === "love") out.push(plan.married ? `부부 사이가 특히 가까워지기 쉬운 해는 ${yl(t.futureYears) || "뚜렷하지 않아"}.` : `인연이 들어오기 쉬운 해는 ${yl(plan.marriage.meetYears)}이야.`);
+  if (id === "love") out.push(plan.married ? `부부 사이가 특히 가까워지는 해는 ${yl(t.futureYears) || "뚜렷하지 않아"}.` : `인연이 들어오는 해는 ${yl(plan.marriage.meetYears)}이야.`);
   if (id === "marriage") {
     const m = plan.marriage;
-    if (plan.married) out.push(`서로 멀어지기 쉬워 조심할 해는 ${yl(m.cautionYears) || "뚜렷하지 않아"}.`);
-    else out.push(`결혼 상대를 만나기 쉬운 해는 ${yl(m.meetYears)}, 결혼으로 이어지기 쉬운 해는 ${yl(m.marryYears)}이야.`);
+    if (plan.married) out.push(`서로 멀어져 조심할 해는 ${yl(m.cautionYears) || "뚜렷하지 않아"}.`);
+    else out.push(`결혼 상대를 만나는 해는 ${yl(m.meetYears)}, 결혼으로 이어지는 해는 ${yl(m.marryYears)}이야.`);
     const cw = plan.married ? "자녀와의 관계" : "자녀 인연";
     out.push(m.childYears.length ? `${cw}가 들어오는 해는 ${yl(m.childYears)}이야.` : `${cw}은 이 장에서 해를 따로 짚지 않아.`);
   }
@@ -161,7 +161,7 @@ export async function mockSectionMarkdown(chart: ChartFacts, job: SectionJob): P
   if (job.jobId === "threeYears") {
     const month = findLowestEnergyMonth(chart);
     const title = sectionTitle("threeYears", chart.yearRoles.main);
-    parts.push(`## ${title}`, "", `**${chart.yearRoles.review}년 복기 — ${chart.yearRoles.review}년 ${month}월이 가장 기운이 낮았을 수 있어.**`, "");
+    parts.push(`## ${title}`, "", `**${chart.yearRoles.review}년 복기 — ${chart.yearRoles.review}년 ${month}월이 가장 기운이 낮았을 거야.**`, "");
     const d = mockThreeYearsData(chart);
     parts.push(d.review.text, "", d.main.text, "", "### 두 해 한눈에", "", d.summary.text);
     return parts.join("\n").trim();
