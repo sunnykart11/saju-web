@@ -112,8 +112,10 @@ const QUESTION_MONTH_FIELD: Partial<Record<QuestionType, FieldId>> = {
   career: "work",
   love: "bond",
   marriage: "bond",
+  child: "marriage",
   health: "health",
   family: "people",
+  exam: "work",
 };
 
 /** 달의 대표 분야: 방향에 따라 기준 대비 가장 높은(또는 가장 낮은) 분야 */

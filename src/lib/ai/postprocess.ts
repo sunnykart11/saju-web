@@ -237,7 +237,9 @@ export function normalizeElementHanja(markdown: string): string {
     .replace(new RegExp(`([木火土金水])(?:(${alt})(?![가-힣]))?`, "g"), (_, ch: string, p?: string) => {
       const ko = ELEMENT_HANJA_KO[ch] ?? ch;
       return `${ko}${josa(ko, p)}`;
-    });
+    })
+    // "흙(흙)"처럼 같은 말을 괄호로 되풀이한 것은 한 번만
+    .replace(/(나무|불|흙|쇠|물)\(\1\)/g, "$1");
 }
 
 export const EVIDENCE_TEN_GOD_MAP: Record<string, string> = {

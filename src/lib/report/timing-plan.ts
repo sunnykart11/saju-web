@@ -16,7 +16,7 @@ import { FIELD_W, fieldLabel, type FieldId, type YearFieldRow } from "../saju/an
 import { groupOfGod } from "../saju/analysis/tables";
 import type { ChartFacts } from "../saju/compute";
 import { buildFixedCoreMonths, daewoonChangeYms, isCandidateTag, planQuestionTimingForChart } from "../saju/month-scores";
-import { fieldChapterOf, hasQuestion } from "./topic-policy";
+import { fieldChapterOf, hasQuestion, questionTypeOf } from "./topic-policy";
 
 export const FUTURE_CHAPTER_CAP = 3;
 export const FUTURE_MIN_MENTIONS = 6;
@@ -47,6 +47,8 @@ export type ChapterTiming = {
   futureNotes?: Record<number, FuturePolarity>;
   /** 질문 장의 2028년 이후 전망 1개(점수가 평평하면 다음 재성·관성 대운이 시작되는 연도, 2030년 뒤일 수 있다) */
   outlook?: { year: number; basis: string };
+  /** 자녀 질문 전용: 자녀 인연이 밝아지기 쉬운 해(점수 기준 이상일 때만)와 가족 계획을 함께 그리기 좋은 해(부부·가정 점수 1위) */
+  childPlan?: { childYear: number | null; familyYear: number | null };
 };
 export type FuturePolarity = "good" | "caution" | "steady";
 
@@ -228,8 +230,17 @@ export function buildTimingPlan(chart: ChartFacts): TimingPlan {
 
   // 2) 질문 장: 질문 분야의 2028년 이후 전망 1개(점수가 평평하면 다음 재성·관성 대운이 시작되는 연도)
   let outlook: { year: number; basis: string } | null = null;
+  let childPlan: { childYear: number | null; familyYear: number | null } | undefined;
   const qField = qChapter ? CHAPTER_FIELD[qChapter] : undefined;
-  if (qField && qChapter) {
+  const isChildQ = hasQuestion(chart) && questionTypeOf(chart) === "child";
+  if (isChildQ) {
+    const familyYear = [...futYears].sort((x, y) => sc("marriage", y) - sc("marriage", x) || x - y)[0] ?? null;
+    const childYear = mar.childYears[0] ?? null;
+    if (familyYear != null && room("answer", familyYear)) put("answer", familyYear, "good");
+    if (childYear != null && room("answer", childYear)) put("answer", childYear, "good");
+    childPlan = { childYear, familyYear };
+  }
+  if (qField && qChapter && !isChildQ) {
     const spread = Math.max(...futYears.map((y) => sc(qField, y))) - Math.min(...futYears.map((y) => sc(qField, y)));
     const group = qField === "money" ? "재성" : qField === "work" ? "관성" : null;
     const daeunYear = group
@@ -281,6 +292,7 @@ export function buildTimingPlan(chart: ChartFacts): TimingPlan {
     chapters[c].futureBasis = c === "answer" ? "years:question-outlook" : `years:field:${CHAPTER_FIELD[c]}`;
   }
   if (outlook) chapters.answer.outlook = outlook;
+  if (childPlan) chapters.answer.childPlan = childPlan;
   chapters.futureLetters.futureYears = future.some((r) => r.year === letterYear) ? [letterYear] : [];
   chapters.futureLetters.futureBasis = "years:letter(신년 다음 해 대표 분야)";
   const marriage = mar;

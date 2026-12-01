@@ -1,3 +1,4 @@
+import { stripDisallowedMonths } from "../report/month-policy";
 import type { ChartFacts } from "../saju/compute";
 import { getIljuProfile, type IljuProfile } from "../saju/ilju";
 import { dayElementWord } from "../report/typos";
@@ -680,6 +681,7 @@ export async function generateSection(args: {
     dayElementWord: dayElementWord(args.chart.dayMaster?.element),
   };
   const processed = postprocessSection(markdown, args.chart.age, styleOpts);
+  processed.markdown = stripDisallowedMonths(processed.markdown, args.chart, args.job.jobId);
   const rawBody = processed.markdown;
   let finalMarkdown = processed.markdown;
   let styleIssues = processed.styleIssues;
@@ -822,6 +824,7 @@ export async function reprocessStoredSection(args: {
   };
 
   const processed = postprocessSection(args.rawMarkdown, args.chart.age, styleOpts);
+  processed.markdown = stripDisallowedMonths(processed.markdown, args.chart, args.job.jobId);
   let finalMarkdown = processed.markdown;
   let styleIssues = processed.styleIssues;
   let styleRewrites: StyleRewrite[] = [];

@@ -29,6 +29,21 @@ export const THEMES: Record<ThemeId, Theme> = {
   frame: { label: "흔들리지 않을 틀 하나 만들기", re: /틀\s*(하나|을)\s*(만들|잡|세)|뼈대를?\s*(만들|세)/ },
 };
 
+/** 주제 이름을 줄여 쓴 말(본문·소제목에 그대로 쓰면 감사 치명) */
+export const THEME_ALIASES: Partial<Record<ThemeId, string[]>> = {
+  help: ["도움 청하기"],
+  feel: ["서운함 바로 말하기", "서운함 말하기"],
+  rest: ["쉬는 날 먼저 정하기", "쉬는 간격 정하기"],
+  distance: ["거리·혼자 있는 시간 말하기", "거리 조절 말하기", "혼자 있는 시간 말하기"],
+  criteria: ["금액 기준 정하기", "돈 기준 정하기"],
+  record: ["메모로 남기기", "기록으로 남기기"],
+  delay: ["결정 미루기", "서명 하루 미루기"],
+  show: ["결과물 내놓기", "재주 내놓기"],
+  meet: ["만나는 자리 만들기"],
+  talk: ["대화 시간 정하기"],
+  share: ["부담 나누기", "책임 나누기"],
+};
+
 /** 장별 후보 주제(앞에서부터 남은 자리가 있는 것을 2개 고른다) */
 const CANDIDATES: Partial<Record<ChapterId, ThemeId[]>> = {
   myeongsik: ["share", "feel", "help"],
@@ -40,10 +55,10 @@ const CANDIDATES: Partial<Record<ChapterId, ThemeId[]>> = {
   marriage: ["talk", "distance", "criteria"],
   health: ["rest", "body"],
   people: ["help", "distance", "meet"],
-  answer: ["delay", "show", "criteria"],
 };
 
-const ORDER: ChapterId[] = ["myeongsik", "daewoon", "threeYears", "money", "career", "love", "marriage", "health", "people", "answer"];
+// 질문 장(answer)의 조언은 질문 주제에서만 나오므로 주제 배정에서 뺀다
+const ORDER: ChapterId[] = ["myeongsik", "daewoon", "threeYears", "money", "career", "love", "marriage", "health", "people"];
 
 /** 조언 주제를 다루는 장 */
 export const ADVICE_CHAPTERS: ReadonlySet<ChapterId> = new Set(ORDER);
@@ -82,6 +97,7 @@ export function adviceBlockForPrompt(chapters: ChapterId[]): string[] {
       `[조언 주제 배정 — ${ch}]`,
       `- '지금 할 일'과 '아씨의 한마디'는 이 두 주제로만 쓴다: ${mine.map((t) => THEMES[t].label).join(" / ")}`,
       `- 다른 장이 맡은 주제는 이 장의 조언으로 쓰지 않는다: ${others.join(" · ")}`,
+      "- 주제 이름(위 목록의 말)을 소제목·문장에 그대로 쓰지 않는다. 이 사람의 생활 장면으로 풀어 쓴다.",
     );
   }
   return lines;

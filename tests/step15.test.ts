@@ -1,0 +1,238 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { generateCore, generateSection } from "../src/lib/ai/generate.ts";
+import { assembleTocSections } from "../src/lib/ai/section-split.ts";
+import { SECTION_JOBS, sectionStorageKey } from "../src/lib/ai/sections.ts";
+import { META_RULE_LEAK } from "../src/lib/ai/forbidden-phrases.ts";
+import { normalizeElementHanja } from "../src/lib/ai/postprocess.ts";
+import { computeChart, type ComputeInput } from "../src/lib/saju/compute.ts";
+import { analysisOf } from "../src/lib/saju/analysis/chart-analysis.ts";
+import { getIljuProfile } from "../src/lib/saju/ilju.ts";
+import { checkDepth } from "../src/lib/report/audit-depth.ts";
+import { classifyQuestion, type QuestionType } from "../src/lib/report/question-type.ts";
+import { QUESTION_RULES, childQuestionMaterials, foreignAdviceFields, PREGNANCY_BAN, HONEST_ANSWER_RE } from "../src/lib/report/question-rules.ts";
+import { fieldChapterOf } from "../src/lib/report/topic-policy.ts";
+import { buildTimingPlan } from "../src/lib/report/timing-plan.ts";
+import { elementMeaning, elementMeaningViolations, TRAITS, traitSentenceCount, traitBlockForPrompt } from "../src/lib/report/trait-owners.ts";
+import { stripDisallowedMonths } from "../src/lib/report/month-policy.ts";
+import { formatMaterialsForPrompt } from "../src/lib/report/materials.ts";
+import { adviceThemePlan } from "../src/lib/report/advice-themes.ts";
+
+/* 합성 입력 — 실제 인물과 무관 */
+const BASE: ComputeInput = {
+  name: "합성",
+  gender: "F",
+  calendar: "solar",
+  year: 1988,
+  month: 9,
+  day: 12,
+  hour: 14,
+  minute: 0,
+  concern: "돈",
+  question: "돈을 모을 수 있을까?",
+  maritalStatus: "single",
+  asOf: "2026-12-01T12:00:00+09:00",
+};
+
+const CASES: { type: QuestionType; question: string | null; concern: string; chapter: string | null }[] = [
+  { type: "money", question: "돈을 모을 수 있을까?", concern: "돈", chapter: "money" },
+  { type: "career", question: "이직해도 될까?", concern: "일", chapter: "career" },
+  { type: "love", question: "연애는 언제 할까?", concern: "사랑", chapter: "love" },
+  { type: "marriage", question: "결혼은 언제 할까?", concern: "사랑", chapter: "marriage" },
+  { type: "child", question: "자녀가 생길 시기", concern: "가족", chapter: "marriage" },
+  { type: "health", question: "몸이 걱정돼", concern: "건강", chapter: "health" },
+  { type: "family", question: "부모님과 잘 지낼 수 있을까?", concern: "가족", chapter: "people" },
+  { type: "move", question: "이사해도 될까?", concern: "방향", chapter: null },
+  { type: "exam", question: "시험에 합격할 수 있을까?", concern: "일", chapter: "career" },
+  { type: "direction", question: null, concern: "방향", chapter: null },
+];
+
+const run = (chart: ReturnType<typeof computeChart>, secs: Record<string, string>) => checkDepth(chart, secs, { partial: true });
+
+describe("15차 질문 분류별 규칙", () => {
+  for (const c of CASES) {
+    it(`${c.type}: 분류·분야 장·표에 규칙이 있다`, () => {
+      assert.equal(classifyQuestion(c.question, c.concern), c.type);
+      const chart = computeChart({ ...BASE, question: c.question, concern: c.concern });
+      assert.equal(c.question ? fieldChapterOf(chart) : null, c.chapter);
+      assert.ok(QUESTION_RULES[c.type].monthScore.length > 0);
+    });
+  }
+  it("'아이디어'는 자녀 질문이 아니다", () => {
+    assert.notEqual(classifyQuestion("아이디어로 돈을 벌 수 있을까?", "돈"), "child");
+  });
+  it("자녀 질문의 달은 부부·가정 월 점수 순이다(돈 질문 달을 재사용하지 않는다)", () => {
+    const chart = computeChart({ ...BASE, question: "자녀가 생길 시기", concern: "가족", maritalStatus: "married" });
+    const plan = buildTimingPlan(chart);
+    assert.equal(plan.questionChapter, "marriage");
+    const a = analysisOf(chart);
+    const sc = (ym: string) => a.monthFields.find((m) => m.ym === ym)!.scores.marriage.score;
+    const [best, ...rest] = plan.questionMonths;
+    for (const r of rest) assert.ok(sc(best) >= sc(r));
+    assert.deepEqual(plan.chapters.marriage.months, plan.questionMonths.slice(0, 2));
+    assert.ok(plan.chapters.answer.childPlan, "자녀 계획");
+  });
+  it("자녀 해: 기준 이상이면 그 해만, 아니면 해를 짚지 않는다", () => {
+    for (const ms of ["single", "married"] as const) {
+      const chart = computeChart({ ...BASE, question: "자녀가 생길 시기", concern: "가족", maritalStatus: ms });
+      const cp = buildTimingPlan(chart).chapters.answer.childPlan!;
+      assert.equal(cp.childYear, buildTimingPlan(chart).marriage.childYears[0] ?? null);
+    }
+  });
+  it("자녀 질문 전용 재료: 자녀 별·시주·관계 스타일, 십신 이름 없음", () => {
+    const chart = computeChart({ ...BASE, question: "자녀가 생길 시기", concern: "가족", maritalStatus: "married" });
+    const lines = childQuestionMaterials(chart).join("\n");
+    assert.match(lines, /자녀 인연을 보여 주는/);
+    assert.match(lines, /시주|자녀·말년 자리|출생 시각이 없어/);
+    assert.ok(!/식신|상관|편관|정관|편인|정인|식상|관성|인성/.test(lines));
+    assert.match(formatMaterialsForPrompt(chart, "answer_futureLetters"), /\[자녀 질문 전용 재료/);
+    assert.match(formatMaterialsForPrompt(chart, "answer_futureLetters"), /전문의/);
+  });
+  it("질문 장 조언에 다른 분야 키워드가 있으면 치명", () => {
+    assert.ok(foreignAdviceFields("child", "재주를 밖으로 꺼내 보여 줘.").length > 0);
+    assert.ok(foreignAdviceFields("child", "이직 준비를 해.").length > 0);
+    assert.equal(foreignAdviceFields("money", "견적을 정리해 둬.").length, 0);
+    const chart = computeChart({ ...BASE, question: "자녀가 생길 시기", concern: "가족", maritalStatus: "married" });
+    const bad = run(chart, { answer: "## 아씨에게 물은 한 가지\n\n사주로 임신 시기를 짚을 수는 없어.\n\n✅ 아씨의 한마디: 네 재주를 밖으로 내놓을 것 하나를 준비해 둬." });
+    assert.ok(bad.some((f) => f.code === "질문 장 조언 분야 불일치"));
+  });
+  it("임신 단정·달 암시와 정직한 직답", () => {
+    assert.ok(PREGNANCY_BAN.test("2027년 8월은 몸과 마음이 맞아떨어지는 달이야."));
+    assert.ok(PREGNANCY_BAN.test("임신 가능성이 높아."));
+    assert.ok(!PREGNANCY_BAN.test("부부가 계획을 이야기하기 좋은 달이야."));
+    assert.ok(HONEST_ANSWER_RE.test("사주로 임신 시기나 달을 짚을 수는 없어."));
+    const chart = computeChart({ ...BASE, question: "자녀가 생길 시기", concern: "가족", maritalStatus: "married" });
+    const noHonest = run(chart, { answer: "## 아씨에게 물은 한 가지\n\n2027년 8월이 가장 좋아." });
+    assert.ok(noHonest.some((f) => f.code === "자녀 질문 직답 누락"));
+    const preg = run(chart, { love: "## 부부 애정운\n\n2027년 8월은 몸과 마음이 맞아떨어지는 달이야." });
+    assert.ok(preg.some((f) => f.code === "임신 단정·암시"));
+  });
+});
+
+describe("15차 분류별 MOCK 전체 생성: 치명 0", () => {
+  for (const c of CASES) {
+    for (const ms of ["single", "married"] as const) {
+      it(`${c.type} · ${ms}`, async () => {
+        const prev = { ai: process.env.MOCK_AI, fast: process.env.MOCK_AI_FAST };
+        process.env.MOCK_AI = "1";
+        process.env.MOCK_AI_FAST = "1";
+        try {
+          const chart = computeChart({ ...BASE, question: c.question, concern: c.concern, maritalStatus: ms });
+          const ilju = getIljuProfile(chart.ilju);
+          const { core } = await generateCore({ chart, ilju, previewText: "" });
+          const stored: Record<string, string> = {};
+          for (const job of SECTION_JOBS) stored[sectionStorageKey(job)] = (await generateSection({ chart, core, ilju, previewText: "", job })).markdown;
+          const secs = assembleTocSections(stored, chart.yearRoles.main, ms === "married");
+          const f = checkDepth(chart, secs, { core }).filter((x) => x.sev === "F" && x.code !== "강도3 근거 미반영" && x.code !== "근거 0개 반영");
+          assert.deepEqual(f.map((x) => `${x.code}:${x.section}:${x.note ?? x.snippet}`), []);
+        } finally {
+          if (prev.ai === undefined) delete process.env.MOCK_AI;
+          else process.env.MOCK_AI = prev.ai;
+          if (prev.fast === undefined) delete process.env.MOCK_AI_FAST;
+          else process.env.MOCK_AI_FAST = prev.fast;
+        }
+      });
+    }
+  }
+});
+
+describe("15차 ② 대운 날짜 지어내기", () => {
+  it("대운과 함께 나온 연·월·나이가 대운 목록과 다르면 치명", () => {
+    const chart = computeChart(BASE);
+    const d = chart.daewoon.find((x) => Number((x.startDate ?? "").slice(0, 4)) > 2026)!;
+    const y = Number(d.startDate!.slice(0, 4));
+    const bad = run(chart, { love: "## 연애운\n\n2027년 8월은 새 대운이 시작되는 절기 무렵이야." });
+    assert.ok(bad.some((f) => f.code === "대운 날짜 불일치"));
+    const ok = run(chart, { love: `## 연애운\n\n${y}년에 새 대운이 시작돼.` });
+    assert.ok(!ok.some((f) => f.code === "대운 날짜 불일치"));
+    const wrongMonth = run(chart, { love: `## 연애운\n\n${y}년 ${(Number(d.startDate!.slice(5, 7)) % 12) + 1}월에 대운이 바뀌어.` });
+    assert.ok(wrongMonth.some((f) => f.code === "대운 날짜 불일치"));
+    const age = run(chart, { daewoon: "## 평생 대운 흐름\n\n47세 대운이 열려." });
+    assert.ok(age.some((f) => f.code === "대운 날짜 불일치"));
+  });
+});
+
+describe("15차 ③ 규칙 문장 누출", () => {
+  it("작성 규칙을 설명하는 문장은 규칙 문장 누출로 잡힌다", () => {
+    for (const t of ["평가를 덧붙이지 않고 말할게.", "사실만 말할게.", "좋은 쪽으로 말해도 되는 해야.", "조심 쪽으로 읽어 둬.", "좋다·나쁘다로 가르기보다 봐.", "이 분야에서 볼 때", "달을 못 박기보다 해로 봐.", "단정하기보다는 흐름으로 봐."]) {
+      assert.ok(META_RULE_LEAK.some((re) => { re.lastIndex = 0; return re.test(t); }), t);
+    }
+  });
+});
+
+describe("15차 ④ 성격 특성 담당 장", () => {
+  it("특성마다 담당 장이 있고, 담당이 아닌 장의 재료에 담당 안내가 들어간다", () => {
+    const chart = computeChart(BASE);
+    const txt = formatMaterialsForPrompt(chart, "money");
+    assert.match(txt, /\[특성 담당 — money\]/);
+    assert.match(txt, /인간관계에서 다룬다/);
+    assert.ok(!txt.includes("재물운에서 다룬다"));
+    assert.match(formatMaterialsForPrompt(chart, "intro_letter"), /예고만/);
+    assert.ok(traitBlockForPrompt(chart, ["love"]).join("\n").includes("연애운은 끌림·만남만"));
+    const married = computeChart({ ...BASE, maritalStatus: "married" });
+    assert.ok(traitBlockForPrompt(married, ["marriage"]).join("\n").includes("부부 애정운이 맡는다"));
+  });
+  it("같은 특성을 4개 장 이상에서 2문장 넘게 설명하면 치명, 3개 장이면 참고", () => {
+    const chart = computeChart(BASE);
+    const para = "혼자 다 짊어지는 습관이 있어. 혼자 버티다 지쳐. 도움을 못 청해서 힘들어. 그래서 더 외로워.";
+    const mk = (chs: string[]) => Object.fromEntries(chs.map((c) => [c, `## ${c}\n\n${para}`]));
+    const full = (secs: Record<string, string>) => checkDepth(chart, secs, {});
+    assert.ok(full(mk(["money", "career", "love", "marriage"])).some((f) => f.code === "성격 특성 반복" && f.sev === "F"));
+    assert.ok(full(mk(["money", "career", "love"])).some((f) => f.code === "성격 특성 반복(참고)"));
+    assert.ok(traitSentenceCount(para, TRAITS.carry.re) >= 3);
+  });
+  it("조언 주제 이름을 그대로 쓰면 치명, 질문 장은 주제 배정에서 빠진다", () => {
+    const chart = computeChart(BASE);
+    const f = run(chart, { people: "## 인간관계\n\n### 지금 할 일\n첫째, 도움 청하기. 둘째, 거리·혼자 있는 시간 말하기." });
+    assert.ok(f.some((x) => x.code === "조언 주제 이름 노출"));
+    assert.equal(adviceThemePlan().answer, undefined);
+  });
+});
+
+describe("15차 ⑤ 오행 뜻 표", () => {
+  it("일간 오행 기준 표를 만든다(물 일간: 나무=재주, 불=돈, 흙=책임, 쇠=도움, 물=나)", () => {
+    const chart = computeChart({ ...BASE, year: 1983, month: 7, day: 20 });
+    const t = elementMeaning(chart);
+    assert.equal(t.length, 5);
+    assert.equal(new Set(t.map((x) => x.element)).size, 5);
+    const day = chart.dayMaster.element;
+    const idx = ["목", "화", "토", "금", "수"].indexOf(day.replace("木", "목").replace("火", "화").replace("土", "토").replace("金", "금").replace("水", "수"));
+    assert.equal(t[0].element, ["나무", "불", "흙", "쇠", "물"][idx]);
+    assert.match(formatMaterialsForPrompt(chart, "myeongsik"), /\[오행 뜻 표/);
+  });
+  it("오행에 다른 뜻을 붙이면 치명, '흙(흙)'은 교정되고 감사도 잡는다", () => {
+    const chart = computeChart(BASE);
+    const t = elementMeaning(chart);
+    const money = t.find((x) => x.meaning === "돈")!.element;
+    const duty = t.find((x) => x.meaning === "책임")!.element;
+    assert.equal(elementMeaningViolations(chart, `${money} 기운은 돈이야.`).length, 0);
+    assert.ok(elementMeaningViolations(chart, `${duty} 기운은 크게 오가는 돈이야.`).length > 0);
+    assert.equal(normalizeElementHanja("흙(흙)과 나무(나무)"), "흙과 나무");
+    assert.ok(run(chart, { myeongsik: "## 사주명식풀이\n\n흙(흙)이 두터워." }).some((f) => f.code === "중복 괄호"));
+  });
+});
+
+describe("15차 ⑥ 배우자 표현", () => {
+  it("남편·아내는 치명, 배우자는 통과", () => {
+    const chart = computeChart({ ...BASE, maritalStatus: "married" });
+    assert.ok(run(chart, { love: "## 부부 애정운\n\n남편은 말이 없어." }).some((f) => f.code === "배우자 성별 단정"));
+    assert.ok(!run(chart, { love: "## 부부 애정운\n\n배우자는 말이 없어." }).some((f) => f.code === "배우자 성별 단정"));
+  });
+});
+
+describe("15차 ⑦ 허용되지 않은 달은 교정한다", () => {
+  it("배정 밖 달은 연 단위로, 배정된 달은 그대로", () => {
+    const chart = computeChart(BASE);
+    const plan = buildTimingPlan(chart);
+    const ok = plan.chapters.money.months[0];
+    const okText = ok ? `${ok.slice(0, 4)}년 ${Number(ok.slice(5, 7))}월` : null;
+    const md = `시기로 보면 2027년 3월이 사람 문이 가장 열려. 2027년 10월과 12월도 좋아.${okText ? ` ${okText}은 그대로.` : ""}`;
+    const out = stripDisallowedMonths(md, chart, "people_gaewoon");
+    assert.ok(!/\d{1,2}월/.test(out), out);
+    assert.match(out, /2027년이 사람 문이/);
+    const money = stripDisallowedMonths(md, chart, "money");
+    if (okText) assert.ok(money.includes(okText));
+    assert.equal(stripDisallowedMonths("2033년 6월 13일에 대운이 바뀌어.", chart, "love"), "2033년 6월 13일에 대운이 바뀌어.");
+    assert.equal(stripDisallowedMonths(md, chart, "threeYears"), md);
+  });
+});

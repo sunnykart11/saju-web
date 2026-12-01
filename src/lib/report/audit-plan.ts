@@ -7,9 +7,11 @@ import type { ChapterId } from "../saju/analysis";
 import { fieldLabel } from "../saju/analysis/fields";
 import type { ChartFacts } from "../saju/compute";
 import { sectionTitle } from "../saju/preview";
-import { buildTimingPlan, FUTURE_CHAPTER_CAP, FUTURE_MIN_MENTIONS, yearPolarity } from "./timing-plan";
+import { buildTimingPlan, FUTURE_CHAPTER_CAP, FUTURE_MIN_MENTIONS } from "./timing-plan";
 import { daewoonGrades } from "./daewoon-grade";
-import { adviceThemeCounts, THEMES, THEME_FATAL_AT, THEME_NOTE_AT } from "./advice-themes";
+import { adviceTextOf, adviceThemeCounts, THEME_ALIASES, THEMES, THEME_FATAL_AT, THEME_NOTE_AT } from "./advice-themes";
+import { elementMeaningViolations, TRAITS, traitSentenceCount } from "./trait-owners";
+import { foreignAdviceFields, HONEST_ANSWER_RE, PREGNANCY_BAN, typeOfChart } from "./question-rules";
 import { weakestElements } from "./materials";
 import type { FieldId } from "../saju/analysis/fields";
 import { plannedMonthChapters } from "./topic-policy";
@@ -280,22 +282,17 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
     }
   }
 
-  // ---- 배정 밖 연도 평가(복기·신년 해): 분야 점수 방향과 맞을 때만
-  for (const [ch, field] of Object.entries(FIELD_OF) as [ChapterId, FieldId][]) {
+  // ---- 배정 밖 연도 평가: 분야 장은 복기·신년 해(2026·2027)를 분야 평가로 쓰지 않는다(언급 금지)
+  for (const [ch] of Object.entries(FIELD_OF) as [ChapterId, FieldId][]) {
     const md = secs[ch];
     if (!md?.trim()) continue;
     for (const l of proseLines(md)) {
       for (const sent of sentencesOf(l.text)) {
         if (/대운/.test(sent) || /\d{1,2}\s*월/.test(sent)) continue;
-        for (const y of [review, main]) {
-          if (!new RegExp(`(?<!\\d)${y}\\s*년`).test(sent)) continue;
-          const pol = yearPolarity(plan, field, y);
-          const good = EVAL_GOOD.test(sent);
-          const bad = EVAL_BAD.test(sent);
-          if (!good && !bad) continue;
-          const mismatch = pol === "steady" || pol == null ? true : pol === "good" ? bad && !good : good && !bad;
-          if (mismatch) add("F", "배정 밖 연도 평가", ch, l.no, sent, `${y}년은 이 분야 점수 방향이 ${pol === "good" ? "좋은 쪽" : pol === "caution" ? "조심 쪽" : "평가할 만큼 뚜렷하지 않음"}인데 ${good && bad ? "좋고 나쁨을 함께" : good ? "좋다고" : "나쁘다고"} 평가함`);
-        }
+        const yrs = [review, main].filter((y) => new RegExp("(?<!\\d)" + y + "\\s*년").test(sent));
+        if (!yrs.length) continue;
+        if (!EVAL_GOOD.test(sent) && !EVAL_BAD.test(sent)) continue;
+        add("F", "배정 밖 연도 평가", ch, l.no, sent, yrs.join("·") + "년은 이 장에 배정되지 않아 분야 평가로 쓰지 않음(언급 금지)");
       }
     }
   }
@@ -304,7 +301,85 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
   if (secs.gaewoon?.trim() && weakestElements(chart).includes("수")) {
     for (const l of proseLines(secs.gaewoon)) {
       const m = /시원한\s*물|찬\s*물|차가운\s*(?:물|음료)|냉수|얼음/.exec(l.text);
-      if (m) add("F", "건강·개운 모순", "gaewoon", l.no, l.text, `건강운은 몸이 차고 붓는 쪽(가장 약한 기운 물)이라 찬 음료를 피하라 했는데 개운법이 "${m[0]}"를 권함`);
+      // "찬 음료와 얼음물은 멀리해"처럼 피하라는 말이면 모순이 아니다
+      if (m && !/멀리|피해|피하|말고|마시지|삼가|줄여|대신|금물/.test(l.text)) add("F", "건강·개운 모순", "gaewoon", l.no, l.text, `건강운은 몸이 차고 붓는 쪽(가장 약한 기운 물)이라 찬 음료를 피하라 했는데 개운법이 "${m[0]}"를 권함`);
+    }
+  }
+
+  // ---- 대운 날짜 지어내기: '대운'과 함께 나오는 연·월·나이는 대운 목록의 값이어야 한다
+  {
+    const startYears = new Set(chart.daewoon.map((d) => Number((d.startDate ?? String(d.startYear)).slice(0, 4))));
+    const startYm = new Map(chart.daewoon.map((d) => [Number((d.startDate ?? String(d.startYear)).slice(0, 4)), d.startDate ? Number(d.startDate.slice(5, 7)) : null]));
+    const startAges = new Set(chart.daewoon.map((d) => d.startAge));
+    for (const [ch, md] of Object.entries(secs)) {
+      for (const l of proseLines(md)) {
+        for (const sent of sentencesOf(l.text)) {
+          if (!sent.includes("대운")) continue;
+          for (const m of sent.matchAll(/(?<!\d)(20\d{2})\s*년(?:\s*(\d{1,2})\s*월)?/g)) {
+            const near = sent.slice(Math.max(0, (m.index ?? 0) - 14), (m.index ?? 0) + m[0].length + 14);
+            if (!near.includes("대운")) continue;
+            const y = Number(m[1]);
+            if (!startYears.has(y)) add("F", "대운 날짜 불일치", ch, l.no, sent, y + "년은 대운 교체 연도(" + [...startYears].filter((x) => x >= review).join(", ") + ")가 아님");
+            else if (m[2] && startYm.get(y) != null && startYm.get(y) !== Number(m[2])) add("F", "대운 날짜 불일치", ch, l.no, sent, y + "년 " + m[2] + "월은 대운 교체 월(" + startYm.get(y) + "월)이 아님");
+          }
+          for (const m of sent.matchAll(/(\d{1,2})\s*(?:세|살)/g)) {
+            const near = sent.slice(Math.max(0, (m.index ?? 0) - 10), (m.index ?? 0) + m[0].length + 10);
+            if (!/대운|구간/.test(near) || !near.includes("대운")) continue;
+            if (!startAges.has(Number(m[1]))) add("F", "대운 날짜 불일치", ch, l.no, sent, m[1] + "세는 대운 시작 나이(" + [...startAges].join(", ") + ")가 아님");
+          }
+        }
+      }
+    }
+  }
+
+  // ---- 오행 뜻 표 위반, 같은 말 괄호 되풀이, 배우자 성별 단정
+  for (const [ch, md] of Object.entries(secs)) {
+    for (const l of proseLines(md)) {
+      for (const v of elementMeaningViolations(chart, l.text)) add("F", "오행 뜻 불일치", ch, l.no, l.text, '"' + v.snippet + '" — 이 사주에서 ' + v.element + "은(는) 그 뜻이 아님(오행 뜻 표 참고)");
+      const dup = /(나무|불|흙|쇠|물)\(\1\)/.exec(l.text);
+      if (dup) add("F", "중복 괄호", ch, l.no, l.text, '"' + dup[0] + '" — 같은 말을 괄호로 되풀이');
+      const sp = /남편|아내|신랑|색시/.exec(l.text);
+      if (sp) add("F", "배우자 성별 단정", ch, l.no, l.text, '"' + sp[0] + '" — 배우자 성별은 입력에 없으니 "배우자"로');
+    }
+  }
+
+  // ---- 조언 주제 이름을 그대로 쓰면 치명
+  for (const [ch, md] of Object.entries(secs)) {
+    for (const l of proseLines(md).concat(md.split("\n").map((t, i) => ({ no: i + 1, text: t })).filter((x) => /^\s*#{2,3}\s/.test(x.text)))) {
+      for (const [t, th] of Object.entries(THEMES)) {
+        const labels = [th.label, ...(THEME_ALIASES[t as keyof typeof THEMES] ?? [])];
+        const hit = labels.find((x) => l.text.replace(/\s+/g, "").includes(x.replace(/\s+/g, "")));
+        if (hit) add("F", "조언 주제 이름 노출", ch, l.no, l.text, '"' + hit + '" — 주제 이름을 그대로 쓰지 말고 생활 장면으로');
+      }
+    }
+  }
+
+  // ---- 성격 특성 반복: 같은 특성을 3개 장 이상에서 2문장 넘게 설명하면 참고, 4개 장 이상이면 치명
+  if (!partial) {
+    for (const [k, tr] of Object.entries(TRAITS)) {
+      const chs = Object.entries(secs).filter(([, md]) => traitSentenceCount(md, tr.re) > 2).map(([c]) => c);
+      if (chs.length >= 4) add("F", "성격 특성 반복", "all", 0, tr.label, chs.join(", ") + " (" + chs.length + "개 장, 담당 " + tr.owner + ")");
+      else if (chs.length >= 3) add("N", "성격 특성 반복(참고)", "all", 0, tr.label, chs.join(", ") + " (" + chs.length + "개 장, 담당 " + tr.owner + ")");
+      void k;
+    }
+  }
+
+  // ---- 질문 분류: 질문 장 조언은 질문 주제에서만, 임신 단정 금지, 자녀 질문의 정직한 직답
+  {
+    const qType = chart.question?.trim() ? typeOfChart(chart) : null;
+    const ans = secs.answer;
+    if (qType && ans?.trim()) {
+      for (const f of foreignAdviceFields(qType, adviceTextOf(ans))) add("F", "질문 장 조언 분야 불일치", "answer", 0, f.word, "질문 분류(" + qType + ")와 다른 분야(" + f.field + ") 조언");
+      if (qType === "child") {
+        const first = sentencesOf(proseLines(ans).map((x) => x.text).join(" ")).slice(0, 4).join(" ");
+        if (!HONEST_ANSWER_RE.test(first)) add("F", "자녀 질문 직답 누락", "answer", 0, first.slice(0, 120), "첫 문단에서 사주로 임신 시기·달을 짚을 수 없다고 정직하게 답해야 함");
+      }
+    }
+    for (const [ch, md] of Object.entries(secs)) {
+      for (const l of proseLines(md)) {
+        const m = PREGNANCY_BAN.exec(l.text);
+        if (m) add("F", "임신 단정·암시", ch, l.no, l.text, '"' + m[0] + '" — 임신 가능성·달 암시 금지');
+      }
     }
   }
 

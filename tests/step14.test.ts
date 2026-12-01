@@ -7,7 +7,7 @@ import { ADVICE_CHAPTERS, adviceThemeCounts, adviceThemePlan, THEME_MAX_CHAPTERS
 import { toBanmal, endsPlainDa } from "../src/lib/report/banmal.ts";
 import { sentRe } from "../src/lib/ai/sentence-src.ts";
 import { isAcceptableRewrite, quotesBalanced } from "../src/lib/ai/style-rewrite.ts";
-import { buildTimingPlan, yearPolarity } from "../src/lib/report/timing-plan.ts";
+import { buildTimingPlan } from "../src/lib/report/timing-plan.ts";
 import { formatMaterialsForPrompt, healthHintForGaewoon, weakestElements } from "../src/lib/report/materials.ts";
 import { buildSectionUserPrompt } from "../src/lib/ai/prompts.ts";
 import { SECTION_JOBS } from "../src/lib/ai/sections.ts";
@@ -169,31 +169,23 @@ describe("14차 ④ 장 사이 모순", () => {
   });
 });
 
-describe("14차 ⑤ 배정 밖 연도 평가", () => {
-  it("점수 방향이 뚜렷하지 않은 해를 좋다·나쁘다로 평가하면 치명, 방향이 맞으면 통과", () => {
-    let checked = 0;
-    for (const s of SAMPLES) {
-      const chart = computeChart(s);
-      const plan = buildTimingPlan(chart);
-      const y = chart.yearRoles.main;
-      const pol = yearPolarity(plan, "people", y);
-      const bad = run(chart, { people: `## 인간관계\n\n${y}년은 인연을 넓히기에 나쁘지 않은 흐름이야.` });
-      if (pol === "steady") {
-        assert.ok(bad.some((x) => x.code === "배정 밖 연도 평가"));
-        checked++;
-      }
-      if (pol === "good") {
-        const ok = run(chart, { people: `## 인간관계\n\n${y}년은 인연을 넓히기에 좋은 흐름이야.` });
-        assert.ok(!ok.some((x) => x.code === "배정 밖 연도 평가"));
-      }
-      // 평가 말 없이 사실만 말하면 통과
-      assert.ok(!run(chart, { people: `## 인간관계\n\n${y}년에는 모임이 늘었어.` }).some((x) => x.code === "배정 밖 연도 평가"));
-    }
-    assert.ok(checked > 0, "steady 해가 하나도 없음");
-  });
-  it("프롬프트에 복기·신년 해의 평가 방향이 들어간다", () => {
+describe("14차 ⑤ 배정 밖 연도 평가(15차: 언급 금지)", () => {
+  it("분야 장이 복기·신년 해를 좋다·나쁘다로 평가하면 치명, 사실만 말하면 통과", () => {
     const chart = computeChart(BASE);
-    assert.match(formatMaterialsForPrompt(chart, "people_gaewoon"), /이 분야에서/);
+    const y = chart.yearRoles.main;
+    assert.ok(run(chart, { people: `## 인간관계
+
+${y}년은 인연을 넓히기에 나쁘지 않은 흐름이야.` }).some((x) => x.code === "배정 밖 연도 평가"));
+    assert.ok(run(chart, { health: `## 건강운
+
+조심할 해는 ${chart.yearRoles.review}년·${y}년이야.` }).some((x) => x.code === "배정 밖 연도 평가"));
+    assert.ok(!run(chart, { people: `## 인간관계
+
+${y}년에는 모임이 늘었어.` }).some((x) => x.code === "배정 밖 연도 평가"));
+  });
+  it("프롬프트는 복기·신년 해를 언급하지 않는다고 말한다", () => {
+    const chart = computeChart(BASE);
+    assert.match(formatMaterialsForPrompt(chart, "people_gaewoon"), /언급하지 않는다/);
   });
 });
 

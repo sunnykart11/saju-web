@@ -121,8 +121,11 @@ const TOPIC_WORDS: Record<string, string> = {
   career: "일|이직|직장|커리어",
   love: "사랑|연애|인연",
   marriage: "결혼|배우자",
+  child: "자녀|임신|아이",
   health: "건강|몸",
   family: "가족|부모|자녀",
+  move: "이사|집",
+  exam: "시험|공부|합격",
   direction: "방향|진로",
 };
 

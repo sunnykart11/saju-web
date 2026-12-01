@@ -9,8 +9,10 @@ import { GROUP_SHORT, TEN_GOD_EASY, groupOfGod, type TenGod } from "../saju/anal
 import { adjustParticle } from "../ko-particle";
 import { classifyQuestion, type QuestionType } from "./question-type";
 import { agePhraseOf, futureYearLine, heavyMonthText, letterHopeLine, monthLinesForPrompt, yearFlowLine, yearLifeText } from "./life-language";
-import { buildTimingPlan, yearPolarity } from "./timing-plan";
+import { buildTimingPlan } from "./timing-plan";
 import { adviceBlockForPrompt } from "./advice-themes";
+import { questionRuleLines } from "./question-rules";
+import { elementMeaningBlock, traitBlockForPrompt } from "./trait-owners";
 import { findLowestEnergyMonth } from "../saju/preview";
 import type { FieldId } from "../saju/analysis/fields";
 
@@ -51,8 +53,11 @@ const ANSWER_CHAPTER: Record<QuestionType, ChapterId | null> = {
   money: "money",
   love: "love",
   marriage: "marriage",
+  child: "marriage",
   health: "health",
-  family: "marriage",
+  family: "people",
+  move: null,
+  exam: "career",
   direction: null,
 };
 
@@ -261,6 +266,7 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
     }
     if (ch === "answer") {
       lines.push(`- 쓸 수 있는 달: ${t.months.length ? t.months.map(ym).join(" · ") : "없음"}`);
+      if (t.childPlan) lines.push(`- 말할 수 있는 이후 연도(2028년 이후): ${t.futureYears.length ? t.futureYears.join("년 · ") + "년" : "없음"}`);
       if (t.outlook) {
         const o = t.outlook;
         const f = CHAPTER_FIELD_OF[plan.questionChapter ?? "money"] ?? "money";
@@ -280,8 +286,7 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
       lines.push(`- ${t.futureYears.length ? "이 장은 이후 연도를 위 줄의 해로만 말하고, 대운 설명은 1~2문장으로 줄인다. 조심하라고 적힌 해만 조심으로, 나머지는 좋은 쪽으로 쓴다." : "이 장은 2028년 이후 연도를 쓰지 않는다."}`);
       {
         const ys = [chart.yearRoles.review, chart.yearRoles.main];
-        const words: Record<string, string> = { good: "좋은 쪽으로 말해도 된다", caution: "조심 쪽으로 말해도 된다", steady: "좋다·나쁘다·무난하다·괜찮다처럼 평가하지 않는다(사실만 담담히)" };
-        lines.push(`- ${ys.map((y) => `${y}년은 이 분야에서 ${words[yearPolarity(plan, field, y) ?? "steady"]}`).join(" / ")}. 위에 배정된 연도 밖의 해를 좋다·나쁘다로 평가하지 않는다.`);
+        lines.push(`- ${ys[0]}년과 ${ys[1]}년은 이 장에서 언급하지 않는다(그 두 해의 흐름은 복기·신년운이 맡는다). 위에 배정된 연도와 달 밖의 해는 좋다·나쁘다를 말하지 않는다.`);
       }
       if (ch === "health") lines.push("- 건강은 '위험 신호가 있는 해 1개 + 습관 만들기 좋은 해 1개' 형식으로 쓴다(병명·수술·사고 예측 금지).");
     }
@@ -296,8 +301,8 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
       const childWord = married ? "자녀와의 관계" : "자녀 인연";
       lines.push(
         m.childYears.length
-          ? `- ${childWord}가 선명해지는 해: ${yl(m.childYears)} (임신·출산은 단정하지 않는다. 자녀를 원하지 않을 수도 있다는 전제로 부드럽게)`
-          : `- ${childWord}은 해를 짚지 않는다. "서두르지 않아도 되는 흐름"이라고 부드럽게 쓴다(임신·출산 단정 금지, 자녀를 원하지 않을 수도 있다는 전제).`,
+          ? `- ${adjustParticle(childWord, "이")} 선명해지는 해: ${yl(m.childYears)} (임신·출산은 단정하지 않는다. 자녀를 원하지 않을 수도 있다는 전제로 부드럽게)`
+          : `- ${childWord}${childWord.endsWith("계") ? "는" : "은"} 해를 짚지 않는다. "서두르지 않아도 되는 흐름"이라고 부드럽게 쓴다(임신·출산 단정 금지, 자녀를 원하지 않을 수도 있다는 전제).`,
       );
     }
     if (ch === "love") {
@@ -365,6 +370,9 @@ export function formatMaterialsForPrompt(chart: ChartFacts, jobId: string): stri
   }
   lines.push(...timingBlockForPrompt(chart, JOB_CHAPTERS[jobId] ?? []));
   lines.push(...adviceBlockForPrompt(JOB_CHAPTERS[jobId] ?? []));
+  lines.push(...traitBlockForPrompt(chart, JOB_CHAPTERS[jobId] ?? []));
+  lines.push(...elementMeaningBlock(chart));
   if ((JOB_CHAPTERS[jobId] ?? []).includes("gaewoon")) lines.push(...healthHintForGaewoon(chart));
+  if ((JOB_CHAPTERS[jobId] ?? []).includes("answer")) lines.push(...questionRuleLines(chart));
   return lines.join("\n");
 }

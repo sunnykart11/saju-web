@@ -729,7 +729,8 @@ export function ReportView({
 
       {done && !failed && (
         <footer className="border-t border-white/10 px-4 py-6 text-center text-sm text-white/70">
-          <p>같은 내용을 메일로도 보낼 자리야. (지금은 발송 자리표시)</p>
+          {/* 개발용 자리표시 문구는 고객 화면에 보이지 않는다(dev 화면에서만) */}
+          {showDevDiagnostics && <p>같은 내용을 메일로도 보낼 자리야. (지금은 발송 자리표시)</p>}
           <button
             type="button"
             className="mt-3 rounded-full border border-[#C9A35B]/50 px-5 py-2 text-[#C9A35B]"

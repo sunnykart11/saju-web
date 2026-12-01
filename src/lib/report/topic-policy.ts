@@ -14,8 +14,11 @@ const FIELD_JOB: Record<QuestionType, string | null> = {
   career: "career",
   love: "love",
   marriage: "marriage",
+  child: "marriage",
   health: "health",
   family: "people_gaewoon",
+  move: null,
+  exam: "career",
   direction: null,
 };
 
@@ -24,8 +27,11 @@ const FIELD_CHAPTER: Record<QuestionType, ChapterId | null> = {
   career: "career",
   love: "love",
   marriage: "marriage",
+  child: "marriage",
   health: "health",
   family: "people",
+  move: null,
+  exam: "career",
   direction: null,
 };
 

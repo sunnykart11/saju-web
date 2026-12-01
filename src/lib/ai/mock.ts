@@ -1,3 +1,4 @@
+import { questionTypeOf } from "../report/topic-policy";
 import { mainYearMonthYms } from "../report/facts";
 import type { ThreeYearsData } from "../report/three-years";
 import type { ChartFacts } from "../saju/compute";
@@ -124,7 +125,12 @@ function mockPlanSentences(chart: ChartFacts, id: ChapterId): string[] {
   const ym = (v: string) => `${v.slice(0, 4)}년 ${Number(v.slice(5, 7))}월`;
   const field: Partial<Record<ChapterId, FieldId>> = { money: "money", career: "work", love: "bond", marriage: "marriage", health: "health", people: "people" };
   const f = field[id];
-  if (id === "answer" && t.months.length) {
+  if (id === "answer" && t.childPlan) {
+    if (t.months.length) out.push(`부부가 계획을 이야기하기 좋은 달은 ${t.months.map(ym).join("과 ")}이야.`);
+    const cp = t.childPlan;
+    out.push(cp.childYear != null ? `${cp.childYear}년은 자녀 인연이 밝아지기 쉬운 해야.` : "자녀 인연은 서두르지 않아도 되는 흐름이야.");
+    if (cp.familyYear != null) out.push(`${cp.familyYear}년은 가족 계획을 함께 그리기 좋은 해야.`);
+  } else if (id === "answer" && t.months.length) {
     out.push(`가장 좋은 때는 ${ym(t.months[0])}이야.${t.months[1] ? ` 차선은 ${ym(t.months[1])}이야.` : ""}`);
   } else if (f && t.months.length) {
     out.push(`시기는 ${t.months.map(ym).join("과 ")}이 좋아.`);
@@ -172,6 +178,7 @@ export async function mockSectionMarkdown(chart: ChartFacts, job: SectionJob): P
     if (job.sectionIds.length > 1) parts.push(sectionMarker(id));
     parts.push(`## ${title}`, "");
     if (id === "answer" && chart.question) parts.push(`「${chart.question}」`, "");
+    if (id === "answer" && chart.question && questionTypeOf(chart) === "child") parts.push("사주로 임신 시기나 달을 짚을 수는 없어. 자녀 인연의 흐름과 부부가 준비하기 좋은 때를 말해 줄게.", "");
     if (id === "futureLetters") {
       parts.push(mockLetter(chart), "");
       continue;
