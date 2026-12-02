@@ -1,0 +1,10 @@
+{
+  "_설명": "일괄 테스트 입력(전부 합성 가명). time이 null이면 시간 모름, question이 null이면 질문 없음, asOf가 null이면 서버가 정한 결제 시각(DEV_NOW 또는 지금).",
+  "cases": [
+    { "no": 1, "name": "가온", "gender": "M", "birth": "1978-12-14", "time": "08:30", "maritalStatus": "married", "concern": "돈", "question": "돈을 크게 벌 수 있을까?", "asOf": null },
+    { "no": 2, "name": "나래", "gender": "F", "birth": "1998-07-22", "time": null, "maritalStatus": "single", "concern": "사랑", "question": "지금 남친이랑 헤어져야 할까?", "asOf": null },
+    { "no": 3, "name": "다온", "gender": "M", "birth": "1991-03-09", "time": "21:10", "maritalStatus": "unknown", "concern": "일", "question": "이직은 언제쯤 하는 게 좋을까?", "asOf": "2027-03-15T12:00:00+09:00" },
+    { "no": 4, "name": "라희", "gender": "F", "birth": "1985-09-30", "time": "14:00", "maritalStatus": "married", "concern": "가족", "question": "둘째 임신했는데 딸일까 아들일까?", "asOf": "2027-06-25T12:00:00+09:00" },
+    { "no": 5, "name": "마루", "gender": "M", "birth": "1964-04-17", "time": null, "maritalStatus": "single", "concern": "방향", "question": null, "asOf": "2027-01-05T12:00:00+09:00" }
+  ]
+}
