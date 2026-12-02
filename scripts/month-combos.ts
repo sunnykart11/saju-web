@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { BROKE, CUR_DOWN, CUR_STEADY, CUR_UP, PARTNER, PAST_DOWN, PAST_STEADY, PAST_UP, PREG, TOPIC_CUR, TOPIC_PAST } from "../src/lib/report/life-language";
-import { markerOf } from "../src/lib/report/life-language";
+import { markerFrames } from "../src/lib/report/life-language";
 import { MEANING, MEANING_STRONG, PLACE_OK, PRED, TAKE, placed, placeOfDomain, type Domain } from "../src/lib/report/signals";
 
 const ROOT = path.resolve(__dirname, "..");
@@ -67,12 +67,12 @@ for (const [name, o] of [["이미 임신 중(건강 달)", PREG], ["지금 만�
   L.push(`### ${name}`, "", `- 일어나는 일: ${o.event.join(" / ")}`, `- 할 일: ${o.todo.join(" / ")}`, "");
 }
 
-L.push("## 6. 분야 표식 틀(6종)", "");
-for (const p of ["이직 이야기를 꺼내기", "둘 사이를 솔직하게 짚어 보기", "엄마 몸을 챙기고 출산 준비를 해 두기"]) {
+L.push("## 6. 분야 표식 틀(한 문장)", "", "같은 블록에서는 앞 세 어절이 겹치지 않게 달마다 하나씩 배정한다(assignMarkers).", "");
+for (const p of ["이직 이야기를 꺼내기", "둘 사이를 솔직하게 짚어 보기", "몸을 챙기며 출산 준비하기"]) {
   L.push(`### ${p}`, "");
   for (const [label, r] of [["1순위", 1], ["2순위", 2], ["3순위", 3], ["장이 짚은 달", null]] as const) {
     L.push(`- ${label}`);
-    for (let i = 0; i < 6; i++) L.push(`  ${i + 1}. ${markerOf(p, r, i)}`);
+    markerFrames(p, r).forEach((s, i) => L.push(`  ${i + 1}. ${s}`));
   }
   L.push("");
 }

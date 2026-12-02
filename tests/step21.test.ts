@@ -66,11 +66,11 @@ describe("21차 열두 달 블록은 코드가 쓴다", () => {
     const plan = buildTimingPlan(chart);
     const list = monthLifeList(chart);
     const first = list.find((m) => m.ym === plan.questionMonths[0])!;
-    assert.match(first.text, /이직 이야기를 꺼내(?:기|고 싶다면)/);
-    if (plan.questionMonths[1]) assert.match(list.find((m) => m.ym === plan.questionMonths[1])!.text, /이직 이야기를 꺼내(?:기|고 싶다면)|한 번 더 기회를 잡는다면 이 달이야/);
+    assert.match(first.text, /이직 이야기를 꺼내(?:기|려면)/);
+    if (plan.questionMonths[1]) assert.match(list.find((m) => m.ym === plan.questionMonths[1])!.text, /이직 이야기를 꺼내(?:기| 봐)|한 번 더 기회를 잡는다면 이 달이야/);
     const preg = computeChart(SAMPLES[1]);
     const p0 = monthLifeList(preg).find((m) => m.question)!;
-    assert.match(p0.text, /엄마 몸을 챙기고 출산 준비를 해 두(?:기|고 싶다면)|한 번 더 기회를 잡는다면 이 달이야/);
+    assert.match(p0.text, /몸을 챙기며 출산 준비(?:하기|를 해 봐|하려면)|한 번 더 기회를 잡는다면 이 달이야|앞선 두 달이 어렵다면/);
   });
 
   for (const [i, input] of SAMPLES.entries()) {
@@ -79,7 +79,7 @@ describe("21차 열두 달 블록은 코드가 쓴다", () => {
       const list = monthLifeList(chart);
       const count = new Map<string, number>();
       for (const m of list) {
-        const sents = m.text.split(/(?<=[.!?])s+/);
+        const sents = m.text.split(/(?<=[.!?])\s+/);
         for (const s of sents) count.set(s.slice(0, 6), (count.get(s.slice(0, 6)) ?? 0) + 1);
         if (!m.past && sents.length >= 2) assert.notEqual(sents[0].replace(/^(?:이 달은|이 달에는) /, "").split(" ")[0], sents[1].split(" ")[0], m.text);
       }
@@ -87,7 +87,7 @@ describe("21차 열두 달 블록은 코드가 쓴다", () => {
     });
     it(`샘플 ${i + 1}: 분야 표식이 한 블록 안에서 똑같이 반복되지 않는다`, () => {
       const chart = computeChart(input);
-      const marks = monthLifeList(chart).filter((m) => !m.past && (m.question || m.chapterConclusion)).map((m) => m.text.split(/(?<=[.!?])s+/).pop()!);
+      const marks = monthLifeList(chart).filter((m) => !m.past && (m.question || m.chapterConclusion)).map((m) => m.text.split(/(?<=[.!?])\s+/).pop()!);
       for (let k = 0; k + 1 < marks.length && k < 2; k++) assert.notEqual(marks[k], marks[k + 1]);
     });
   }
@@ -315,8 +315,8 @@ describe("21차 결제월·세기·말투·상황별 문장(추가 수정)", () 
     for (const m of marked) {
       assert.ok(!/인연을 만나|만남 자리|새로운 만남/.test(m.text), m.text);
     }
-    assert.ok(marked.some((m) => /둘 사이를 솔직하게 짚어 보(?:기|고 싶다면)/.test(m.text)));
-    assert.match(answerEvidenceLine(chart), /둘 사이를 솔직하게 짚어 보기/); // 근거 줄은 항상 -기 형태
+    assert.ok(marked.some((m) => /둘 사이를 솔직하게 짚어 (?:보기|보려면|봐)/.test(m.text)));
+    assert.match(answerEvidenceLine(chart), /둘 사이를 솔직하게 짚어 보기에 (?:가장|두 번째로|세 번째로) 알맞은 달/);
   });
 
   it("임신 중 질문: 표식은 출산 시기를 가정하지 않고, 달 문장은 몸 컨디션 신호", () => {
@@ -326,7 +326,7 @@ describe("21차 결제월·세기·말투·상황별 문장(추가 수정)", () 
       assert.ok(!/출산 전후/.test(m.text), m.text);
       assert.ok(!/운동이나 생활 습관을 바로잡기/.test(m.text), m.text);
     }
-    assert.ok(marked.some((m) => /엄마 몸을 챙기고 출산 준비를 해 두(?:기|고 싶다면)/.test(m.text)));
+    assert.ok(marked.some((m) => /몸을 챙기며 출산 준비(?:하기|를 해 봐|하려면)/.test(m.text)));
   });
 
   it("관계 문장에는 주어가 있다(서로 …로 시작하지 않는다)", () => {
@@ -389,11 +389,82 @@ describe("21차 자리 × 십신 화이트리스트·표식 틀·상황 문장(2
     const md = "## 신년\n\n### 신년 열두 달\n**2027년 6월 · 다지기 달 · ★★★☆☆**\n일 이야기가 움직여. 이 달은 이직 이야기를 꺼내기에 가장 알맞아.\n\n**2027년 7월 · 다지기 달 · ★★★☆☆**\n자리가 달라져. 이 달은 이직 이야기를 꺼내기에 두 번째로 좋은 때야.\n";
     assert.ok(checkDepth(chart, { threeYears: md }, { partial: true }).some((f) => f.code === "분야 표식 틀 중복"));
   });
-  it("표식 문장에 조사가 들어간다(…기에·…기엔)", async () => {
-    const { markerOf } = await import("../src/lib/report/life-language.ts");
-    for (let k = 0; k < 6; k++) for (const r of [1, 2, 3, null] as const) {
-      const s = markerOf("둘 사이를 솔직하게 짚어 보기", r, k);
-      assert.ok(!/보기 (?:맞는|가장|두 번째로)/.test(s) && !/기 (?:맞|알맞)/.test(s.replace(/s/g," ").replace(/기에 /g,"")), s);
+  it("표식 틀은 한 문장이고 조사가 들어가며 '만약'·'차선'·'고 싶다면'이 없다", async () => {
+    const { markerFrames } = await import("../src/lib/report/life-language.ts");
+    for (const p of ["둘 사이를 솔직하게 짚어 보기", "몸을 챙기며 출산 준비하기", "이직 이야기를 꺼내기"]) {
+      for (const r of [1, 2, 3, null] as const) {
+        for (const s of markerFrames(p, r)) {
+          assert.ok(!/[,，]/.test(s), s);
+          assert.equal((s.match(/[.!?]/g) ?? []).length, 1, s);
+          assert.ok(!/만약|차선|고 싶다면|올해/.test(s), s);
+          assert.ok(!/기 (?:맞|알맞|가장|두 번째로|세 번째로)/.test(s), s);
+        }
+      }
     }
+  });
+});
+
+describe("21차 자리 말 문법(3차 수정)", () => {
+  const il = (s: string) => (s.match(/일/g) ?? []).length;
+  const sentences = (s: string) => s.split(/(?<=[.!?])\s+/);
+
+  it("관계형 자리 말(…과의 사이에서)은 관계 서술에만, 사물형 서술에는 붙지 않는다", () => {
+    for (const input of SAMPLES) {
+      for (const m of monthLifeList(computeChart(input))) {
+        for (const s of sentences(m.text)) {
+          if (/사이에서/.test(s)) assert.ok(!/(?:돈|수입|맡은 일|결과물|솜씨|성과|인정받을 자리)/.test(s), s);
+          assert.ok(!/사이에서.*사이/.test(s), s);
+          assert.ok(!/가까운 (?:사람과의 )?사이에서 윗사람/.test(s) && !/(?:가까운 사람과의|배우자와의) 사이에서 윗사람/.test(s), s);
+        }
+      }
+    }
+  });
+
+  it("기혼이면 일지 관계형 자리 말은 '배우자와의 사이에서'", async () => {
+    const { placed } = await import("../src/lib/report/signals.ts");
+    assert.match(placed("close", "인성", "neg", "기대던 도움이 크게 흔들리고 달라져", { kids: true, married: true }, 1), /^배우자와의 사이에서 /);
+    assert.match(placed("close", "인성", "neg", "기대던 도움이 크게 흔들리고 달라져", { kids: false }, 1), /^가까운 사람과의 사이에서 /);
+    assert.equal(placed("close", "비겁", "pos", "내 편과의 사이가 무난하게 자리 잡아", { kids: false }, 1), "내 편과의 사이가 무난하게 자리 잡아");
+    assert.equal(placed("close", "인성", "pos", "윗사람의 도움이 눈에 띄게 따라와", { kids: false }, 1), "가까운 사람과의 사이에서 가까운 사람의 도움이 눈에 띄게 따라와");
+    assert.match(placed("family", "재성", "pos", "수입을 넓힐 기회가 눈에 띄게 와", { kids: false }, 1), /^집안에서 /);
+  });
+
+  for (const [i, input] of SAMPLES.entries()) {
+    it(`샘플 ${i + 1}: 같은 문장 안에서 '일'이 두 번 나오지 않는다(월 문장 전체)`, () => {
+      for (const m of monthLifeList(computeChart(input))) for (const s of sentences(m.text)) assert.ok(il(s) <= 1, s);
+    });
+    it(`샘플 ${i + 1}: 지난 달·지금 달 문장에 미래를 가리키는 자리 말이 없다`, () => {
+      for (const m of monthLifeList(computeChart(input))) {
+        if (m.past || m.current) assert.ok(!/앞으로|이어 갈 계획|챙길 계획|앞에 둔/.test(m.text), m.text);
+      }
+    });
+  }
+
+  it("'뜻대로'와 어색한 서술이 PRED에 없다", async () => {
+    const { PRED } = await import("../src/lib/report/signals.ts");
+    const all = JSON.stringify(PRED);
+    assert.ok(!/뜻대로/.test(all));
+    assert.ok(!/몫이 크게 부딪혀/.test(all));
+    assert.ok(all.includes("도움이 먼저 다가와") && all.includes("솜씨가 눈에 띄게 인정받아") && all.includes("몫을 두고 크게 부딪혀"));
+  });
+
+  it("지금 달의 할 일은 그 달 분야에 맞는다(돈 흐름 달에 의견 정리 할 일이 없다)", async () => {
+    const chart = computeChart(SAMPLES[1]);
+    const cur = monthLifeList(chart).find((m) => m.current)!;
+    assert.ok(/남은 날에는 .+\.$/.test(cur.text), cur.text);
+    const { CUR_TODO } = await import("../src/lib/report/life-language.ts");
+    const key = cur.domain;
+    if (CUR_TODO[key]) assert.ok(Object.values(CUR_TODO[key]).flat().some((s) => cur.text.includes(s)), cur.text);
+  });
+
+  it("임신 중 질문에서 시주 자리 말은 앞으로·미래 표현 없이(지난·지금 달) 또는 앞으로의 계획(앞으로 달)", () => {
+    const chart = computeChart(SAMPLES[1]);
+    for (const m of monthLifeList(chart)) if (m.past || m.current) assert.ok(!/앞으로/.test(m.text), m.text);
+  });
+
+  it("body·rival 문장 수정", async () => {
+    const { TOPIC_PAST } = await import("../src/lib/report/life-language.ts");
+    assert.ok(TOPIC_PAST.rival.steady.includes("주변 사람들과 큰일 없이 지냈을 거야."));
+    assert.ok(TOPIC_PAST.body.up.includes("몸 컨디션이 좋았을 거야."));
   });
 });

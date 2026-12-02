@@ -7,7 +7,7 @@ import { questionMonthSignal } from "../saju/month-scores";
 import { analysisOf } from "../saju/analysis/chart-analysis";
 import { FIELD_W, fieldLabel as rawFieldLabel, type FieldId, type FieldScores } from "../saju/analysis/fields";
 import type { ChartFacts } from "../saju/compute";
-import { isPregnantQuestion, lovePhraseOf, parseQuestionIntent, questionPhraseOf } from "./question-intent";
+import { isPregnantQuestion, lovePhraseOf, parseQuestionIntent, phraseForms, questionPhraseOf } from "./question-intent";
 import { buildFixedCoreMonths, daewoonChangeYms, tenseOfMonth, monthTagToCustomerLabel, planQuestionTimingForChart } from "../saju/month-scores";
 import { classifyQuestion, type QuestionType } from "./question-type";
 import { ageInYear } from "./timing-plan";
@@ -176,8 +176,8 @@ export const TOPIC_PAST: Record<string, { up: string[]; steady: string[]; down: 
   money: { up: ["돈 쪽으로 반가운 소식이 따랐을 거야.", "수입이 늘 만한 일이 있었을 거야."], steady: ["돈의 흐름은 큰 변화 없이 지나갔을 거야.", "수입과 지출이 평소대로 돌아갔을 거야."], down: ["돈 때문에 마음 쓸 일이 있었을 거야.", "나가는 돈이 신경 쓰였을 거야."] },
   study: { up: ["배울 거리와 도움이 따랐을 거야.", "도움받을 일이 반갑게 이어졌을 거야."], steady: ["배움과 도움은 하던 대로 이어졌을 거야.", "도움받는 일이 무난하게 지나갔을 거야."], down: ["기대한 도움이 더디게 왔을 거야.", "도움받을 일이 마음처럼 풀리지 않았을 거야."] },
   expr: { up: ["내 말과 결과물이 잘 받아들여졌을 거야.", "내놓은 솜씨가 인정받았을 거야."], steady: ["말과 결과물은 차분히 지나갔을 거야.", "내놓은 일이 큰 변화 없이 이어졌을 거야."], down: ["말 한마디로 마음 쓸 일이 있었을 거야.", "내놓은 결과물이 기대만큼 안 따라왔을 거야."] },
-  rival: { up: ["함께하는 사람의 힘을 받았을 거야.", "내 편의 응원이 힘이 됐을 거야."], steady: ["함께하는 사람들과 무난히 지냈을 거야.", "나눌 일 없이 평소처럼 지냈을 거야."], down: ["나눠야 할 몫으로 마음 쓸 일이 있었을 거야.", "함께하는 사람과 몫을 두고 신경 쓰였을 거야."] },
-  body: { up: ["몸 컨디션이 좋은 쪽으로 지나갔을 거야.", "몸이 한결 가벼웠을 거야."], steady: ["몸은 평소대로 지나갔을 거야.", "큰 탈 없이 무난하게 지냈을 거야."], down: ["몸이 피곤 신호를 보냈을 거야.", "무리한 일정 뒤에 몸이 지쳤을 거야."] },
+  rival: { up: ["함께하는 사람의 힘을 받았을 거야.", "내 편의 응원이 힘이 됐을 거야."], steady: ["함께하는 사람들과 무난히 지냈을 거야.", "주변 사람들과 큰일 없이 지냈을 거야."], down: ["나눠야 할 몫으로 마음 쓸 일이 있었을 거야.", "함께하는 사람과 몫을 두고 신경 쓰였을 거야."] },
+  body: { up: ["몸 컨디션이 좋았을 거야.", "몸이 한결 가벼웠을 거야."], steady: ["몸은 평소대로 지나갔을 거야.", "큰 탈 없이 무난하게 지냈을 거야."], down: ["몸이 피곤 신호를 보냈을 거야.", "무리한 일정 뒤에 몸이 지쳤을 거야."] },
   people: { up: ["사람 덕을 본 일이 있었을 거야.", "도와줄 사람이 먼저 손을 내밀었을 거야."], steady: ["사람 관계가 무난했을 거야.", "가까운 사람들과 평소처럼 지냈을 거야."], down: ["사람 사이에서 마음 쓸 일이 있었을 거야.", "말이 어긋난 일이 있었을 거야."] },
 };
 export const TOPIC_CUR: Record<string, { up: string[]; steady: string[]; down: string[] }> = {
@@ -188,11 +188,27 @@ export const TOPIC_CUR: Record<string, { up: string[]; steady: string[]; down: s
   body: { up: ["요즘 몸 컨디션이 좋은 쪽으로 이어지고 있지."], steady: ["요즘 몸은 평소대로 이어지고 있지."], down: ["요즘 몸이 피곤 신호를 보내고 있지."] },
   people: { up: ["요즘 사람 덕을 보는 일이 이어지고 있지."], steady: ["요즘 사람 관계가 무난하게 이어지고 있지."], down: ["요즘 사람 사이에서 마음 쓸 일이 이어지고 있지."] },
 };
+/** 지금 달의 가벼운 할 일: 그 달의 분야(키)에 맞춘다 */
+export const CUR_TODO: Record<string, { up: string[]; steady: string[]; down: string[] }> = {
+  money: { up: ["미뤄 둔 돈 이야기를 하나만 정리해 봐"], steady: ["수입과 지출을 한 번 점검해 둬"], down: ["나가는 돈은 한 번 더 따져 보고 정해"] },
+  study: { up: ["배울 거리 하나를 정해서 시작해 봐"], steady: ["하던 공부를 한 줄로 정리해 둬"], down: ["도움을 청할 사람을 미리 적어 둬"] },
+  expr: { up: ["내놓을 결과물 하나를 다듬어 봐"], steady: ["내 결과물을 한 번 정리해 둬"], down: ["중요한 말은 한 번 더 확인한 뒤에 전해"] },
+  rival: { up: ["함께하는 사람에게 먼저 고마움을 전해 봐"], steady: ["함께 나눌 몫을 한 번 정리해 둬"], down: ["나눌 몫 이야기는 감정이 가라앉은 날에 꺼내"] },
+  body: { up: ["가벼운 걷기로 컨디션을 이어 가 봐"], steady: ["잠과 식사 리듬을 한 번 점검해 둬"], down: ["쉬는 시간을 일정에 먼저 넣어 둬"] },
+  people: { up: ["가까운 사람에게 안부를 먼저 전해 봐"], steady: ["연락이 뜸했던 사람에게 안부를 전해 봐"], down: ["부탁은 한꺼번에 받지 말고 하나씩 정리해"] },
+  family: { up: ["집안 어른께 안부를 먼저 전해 봐"], steady: ["집안 이야기는 서두르지 말고 들어 봐"], down: ["집안 일은 한꺼번에 정하지 말고 하나씩 정리해"] },
+  work: { up: ["맡은 일 하나를 마무리해 봐"], steady: ["하던 일을 한 번 점검해 둬"], down: ["무리한 일정은 줄이고 하나만 먼저 끝내"] },
+  close: { up: ["가까운 사람과 짧은 대화를 나눠 봐"], steady: ["가까운 사람의 얘기를 끝까지 들어 봐"], down: ["서운한 말은 하루 묵힌 뒤에 꺼내"] },
+  plan: { up: ["진행 중인 계획을 한 번 점검해 봐"], steady: ["계획의 순서를 종이에 적어 둬"], down: ["새 계획은 미루고 하던 것부터 챙겨"] },
+  multi: { up: ["하루 일정에 여유를 한 칸 만들어 봐"], steady: ["이번 주 할 것을 세 줄로 정리해 둬"], down: ["급한 결정은 하루 묵힌 뒤에 내려"] },
+};
 const PLACE_KEYS = new Set(["family", "work", "close", "plan", "multi"]);
 
 /** 키 → 장소 말(장소 영역만). 임신 중이면 시주는 앞으로의 계획, 기혼·자녀 질문이면 아이 쪽 */
 function placeForKey(key: string, ctx: PlaceCtx, seed: number): string {
-  return PLACE_KEYS.has(key) ? placeOfDomain(key as Domain, ctx, seed) : "생활 전반에서";
+  // 지난 달·지금 달 문장: 미래를 가리키는 말을 쓰지 않고, 사이 말은 쓰지 않는다(서술이 관계형인지 모르므로 장소형만)
+  const p = PLACE_KEYS.has(key) ? placeOfDomain(key as Domain, { ...ctx, future: false }, seed, "thing") : "생활 전반에서";
+  return p || "생활 전반에서";
 }
 
 type MonthParts = { ym: string; mo: number; dir: Dir; happen: string; todo: string; key: string; tense: "past" | "current" | "future"; question?: "최적" | "차선"; qRank?: 1 | 2 | 3; chapterConc?: "love" | "marriage" };
@@ -202,48 +218,72 @@ const START_FUTURE = ["", "이 달은 ", "이 달에는 "];
 const START_PAST = ["", "그 달에는 ", "그때는 "];
 
 /**
- * 분야 표식: 같은 블록 안에서 문장 틀 자체가 겹치지 않게 6종을 돌려 쓴다(앞 세 어절이 같으면 감사 실패).
- * p는 "이직 이야기를 꺼내기"처럼 -기로 끝나는 말, 조건형은 "-고 싶다면"으로 바꿔 쓴다. 조사는 "-기에"·"-기엔"을 쓴다.
+ * 분야 표식 틀(한 문장). p는 "이직 이야기를 꺼내기"처럼 -기로 끝나는 말이고 "…기에/…기엔" 조사를 붙인다.
+ * 같은 블록 안에서 표식 문장의 앞 세 어절이 같으면 감사 실패라서, 블록 단위로 겹치지 않게 틀을 배정한다(assignMarkers).
+ * "만약"·"차선"·"올해"는 쓰지 않는다.
  */
-export function markerOf(p: string, rank: 1 | 2 | 3 | null, idx: number): string {
-  const c = p.replace(/기$/, "고 싶다면");
-  const v = ((idx % 6) + 6) % 6;
+export function markerFrames(p: string, rank: 1 | 2 | 3 | null): string[] {
+  const f = phraseForms(p);
   if (rank == null) {
-    return [`이 달은 ${p}에 알맞은 달이야.`, `만약 ${c} 이 달을 눈여겨봐.`, `눈여겨볼 달은 이 달이야, ${p}에 잘 맞아.`, `좋은 때가 이 달에 와, ${p}에 알맞아.`, `알맞은 흐름이 이 달에 열려, ${p}에 좋아.`, `마음에 두면 좋은 달은 이 달이야, ${p}에 어울려.`][v];
+    return [`${p}에 잘 맞는 달이야.`, `${f.cond} 이 달을 눈여겨봐.`, `이 달엔 ${p} 좋은 흐름이 열려.`, `이 달은 ${p}에 알맞은 달이야.`, `${p}엔 이 달이 제격이야.`];
   }
   if (rank === 1) {
-    return [`이 달은 ${p}에 가장 알맞아.`, `만약 ${c} 이 달이 제일이야.`, `제일 알맞은 때를 꼽자면 이 달이야, ${p}에 딱이야.`, `딱 맞는 달을 찾는다면 이 달이야, ${p}에 어울려.`, `첫손에 꼽을 달은 이 달이야, ${p}에 제일 알맞아.`, `가장 먼저 잡을 달은 이 달이야, ${p}에 가장 맞아.`][v];
+    return [`이 달은 ${p}에 가장 알맞아.`, `${f.cond} 이 달이 제일 좋아.`, `${p}엔 이 달만 한 때가 없어.`, `${p}에 첫손에 꼽을 달이야.`];
   }
   if (rank === 2) {
-    return [`이 달은 ${p}에 두 번째로 좋은 때야.`, `만약 ${c} 이 달이 차선이야.`, `한 번 더 기회를 잡는다면 이 달이야, ${p}에 두 번째로 알맞아.`, `차선을 꼽자면 이 달이야, ${p}에 두 번째로 맞아.`, `첫 번째 달을 놓쳤다면 이 달이 좋은 기회야, ${p}에 맞아.`, `둘째로 꼽을 달은 이 달이야, ${p}에 알맞아.`][v];
+    return [`${p}에 두 번째로 좋은 때야.`, `첫 번째 달을 놓쳤다면 이 달에 ${f.imp}.`, "한 번 더 기회를 잡는다면 이 달이야."];
   }
-  return [`이 달은 ${p}에 세 번째로 좋은 때야.`, `만약 ${c} 이 달도 후보야.`, `마지막 후보를 꼽자면 이 달이야, ${p}에 어울려.`, `앞선 두 달이 어렵다면 이 달도 괜찮아, ${p}에 맞아.`, `세 번째로 꼽을 달은 이 달이야, ${p}에 알맞아.`, `셋째 후보는 이 달이야, ${p}에 맞는 때야.`][v];
+  return [`${p}에 세 번째로 좋은 때야.`, "앞선 두 달이 어렵다면 이 달도 괜찮아."];
+}
+const markerKey3 = (s: string): string => s.replace(/[.,!?]/g, "").split(/\s+/).slice(0, 3).join(" ");
+
+/** 표식이 필요한 달들(달력 순서)에 블록 안에서 앞 세 어절이 겹치지 않는 틀을 배정한다(되짚기). 불가능하면 앞쪽 틀로 채운다 */
+export function assignMarkers(items: { p: string; rank: 1 | 2 | 3 | null }[]): string[] {
+  const frames = items.map((it) => markerFrames(it.p, it.rank));
+  const pick: number[] = [];
+  const used = new Set<string>();
+  const dfs = (i: number): boolean => {
+    if (i === items.length) return true;
+    for (let k = 0; k < frames[i].length; k++) {
+      const key = markerKey3(frames[i][(k + i) % frames[i].length]);
+      if (used.has(key)) continue;
+      used.add(key);
+      pick[i] = (k + i) % frames[i].length;
+      if (dfs(i + 1)) return true;
+      used.delete(key);
+    }
+    return false;
+  };
+  if (!dfs(0)) return frames.map((fr, i) => fr[i % fr.length]);
+  return frames.map((fr, i) => fr[pick[i]]);
 }
 
-function monthTextOf(chart: ChartFacts, m: MonthParts, startIdx = 0, markerIdx = 0): string {
+function monthTextOf(chart: ChartFacts, m: MonthParts, startIdx = 0, marker = ""): string {
   const married = chart.maritalStatus === "married";
   const kids = married || classifyQuestion(chart.question, chart.concern) === "child";
-  const ctx: PlaceCtx = { kids, pregnant: isPregnantQuestion(chart.question, chart.concern) };
+  const ctx: PlaceCtx = { kids, pregnant: isPregnantQuestion(chart.question, chart.concern), married };
   const sentence = (tense: "past" | "current"): string => {
     const topic = tense === "past" ? TOPIC_PAST[m.key] : TOPIC_CUR[m.key];
     if (topic) {
       const pool = m.dir === "up" ? topic.up : m.dir === "down" ? topic.down : topic.steady;
       return pool[m.mo % pool.length];
     }
-    const P = placeForKey(m.key, ctx, m.mo);
+    let P = placeForKey(m.key, ctx, m.mo);
     const pool = tense === "past" ? (m.dir === "up" ? PAST_UP : m.dir === "down" ? PAST_DOWN : PAST_STEADY) : m.dir === "up" ? CUR_UP : m.dir === "down" ? CUR_DOWN : CUR_STEADY;
-    return pool[m.mo % pool.length].replace("{P}", P);
+    const raw = pool[m.mo % pool.length];
+    // 한 문장에 "일"이 두 번 나오지 않게: 자리 말에 "일"이 있으면(일터에서) 직장으로, 그래도 겹치면 생활 전반으로
+    if ((raw.match(/일/g) ?? []).length + (P.match(/일/g) ?? []).length > 1) P = P.includes("일터") ? "직장에서" : "생활 전반에서";
+    if ((raw.match(/일/g) ?? []).length + (P.match(/일/g) ?? []).length > 1) P = "생활 전반에서";
+    return raw.replace("{P}", P);
   };
   if (m.tense === "past") return START_PAST[startIdx % START_PAST.length] + sentence("past");
-  if (m.tense === "current") return `${sentence("current")} 남은 날에는 ${GENERIC_TODO[m.dir][m.mo % 8]}.`;
-  const body = `${START_FUTURE[startIdx % START_FUTURE.length]}${m.happen}. ${m.todo}.`;
-  let mark = "";
-  if (m.question) {
-    mark = ` ${markerOf(questionPhraseOf(chart.question, chart.concern, chart.maritalStatus), (m.qRank ?? 1) as 1 | 2 | 3, markerIdx)}`;
-  } else if (m.chapterConc) {
-    const phrase = m.chapterConc === "love" ? lovePhraseOf(chart) : married ? "가정 이야기를 나누기" : "결혼 이야기를 꺼내기";
-    mark = ` ${markerOf(phrase, null, markerIdx)}`;
+  if (m.tense === "current") {
+    const td = CUR_TODO[m.key];
+    const todo = td ? (m.dir === "up" ? td.up : m.dir === "down" ? td.down : td.steady)[m.mo % (m.dir === "up" ? td.up : m.dir === "down" ? td.down : td.steady).length] : m.todo;
+    return `${sentence("current")} 남은 날에는 ${todo}.`;
   }
+  const body = `${START_FUTURE[startIdx % START_FUTURE.length]}${m.happen}. ${m.todo}.`;
+  const mark = marker ? ` ${marker}` : "";
   return `${body}${mark}`;
 }
 
@@ -471,21 +511,28 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
   // 달력 순서로 풀이를 만든다: 문장 시작이 열두 달에 3번 넘게 겹치지 않게 첫 문장 시작 변형을 고르고, 분야 표식은 달마다 돌려 쓴다
   const startCount = new Map<string, number>();
   const keyOf = (s: string) => s.replace(/^\s+/, "").slice(0, 6);
-  let markerSeq = 0;
+  // 표식이 필요한 달들에 틀을 한 번에 배정한다(블록 안에서 앞 세 어절이 겹치지 않게)
+  const markedPlans = plans.filter((pl) => partsOf.get(pl.t.ym)!.tense === "future" && (partsOf.get(pl.t.ym)!.question || partsOf.get(pl.t.ym)!.chapterConc));
+  const markerOfYm = new Map<string, string>();
+  {
+    const items = markedPlans.map((pl) => {
+      const q = partsOf.get(pl.t.ym)!;
+      return q.question ? { p: questionPhraseOf(chart.question, chart.concern, chart.maritalStatus), rank: (q.qRank ?? 1) as 1 | 2 | 3 } : { p: q.chapterConc === "love" ? lovePhraseOf(chart) : married ? "가정 이야기를 나누기" : "결혼 이야기를 꺼내기", rank: null };
+    });
+    assignMarkers(items).forEach((s, i) => markerOfYm.set(markedPlans[i].t.ym, s));
+  }
   for (const pl of plans) {
     const parts = partsOf.get(pl.t.ym)!;
-    const markerKey = parts.tense !== "future" ? null : parts.question ? `q${parts.qRank ?? 1}` : parts.chapterConc ? `c${parts.chapterConc}` : null;
-    const markerIdx = markerSeq;
+    const marker = markerOfYm.get(pl.t.ym) ?? "";
     let best: { text: string; cost: number; idx: number } | null = null;
     for (let s = 0; s < 3; s++) {
-      const text = monthTextOf(chart, parts, s, markerIdx);
+      const text = monthTextOf(chart, parts, s, marker);
       const sents = text.split(/(?<=[.!?])\s+/);
       const cost = Math.max(...sents.map((x) => (startCount.get(keyOf(x)) ?? 0) + 1)) * 10 + s;
       if (!best || cost < best.cost) best = { text, cost, idx: s };
     }
     for (const x of best!.text.split(/(?<=[.!?])\s+/)) startCount.set(keyOf(x), (startCount.get(keyOf(x)) ?? 0) + 1);
     result.get(pl.t.ym)!.text = best!.text;
-    if (markerKey) markerSeq += 1;
   }
   return plans.map((pl) => result.get(pl.t.ym)!);
 }

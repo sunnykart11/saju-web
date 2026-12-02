@@ -145,7 +145,7 @@ export function isPregnantQuestion(question: string | null | undefined, concern:
 
 /** 질문 시기 문구에 쓰는 말(임신 중이면 엄마 몸·출산 준비 시기) */
 export function questionFocusFor(question: string | null | undefined, concern: string | null | undefined): string {
-  if (isPregnantQuestion(question, concern)) return "엄마 몸을 챙기고 출산 준비를 해 두기 좋은 시기";
+  if (isPregnantQuestion(question, concern)) return "몸을 챙기며 출산 준비하기 좋은 시기";
   return questionFocus(classifyQuestion(question, concern));
 }
 
@@ -158,7 +158,7 @@ export function intentRuleLines(intent: QuestionIntent): string[] {
     lines.push(
       "- 태아 성별 질문 정책: 성별(아들·딸)은 짚지 않는다. 사주로 성별을 예측하거나 암시하는 문장도 쓰지 않는다(예: '아들일 가능성', '딸 쪽', '남자아이 기운').",
       "- 첫 문장은 자연스럽게 넘어간다. 예: \"성별은 곧 확인하게 될 테니, 아씨는 이 아이가 어떤 아이로 오는지를 짚어 줄게.\" '병원이 알려 주는 일이니' 같은 회피성 문장은 쓰지 않는다.",
-      "- 고객이 실제로 쓸 수 있는 것을 확신 있게 답한다: ① 들어오는 아이의 기질(출산 예정 해의 흐름, 부모 사주의 자녀 별과 시주로 '어떤 아이로 오는지') ② 아이가 태어나는 해의 흐름과 그해 가정에 생기는 변화 ③ 첫째와 둘째의 관계, 아이가 늘어난 뒤 부부·가정의 리듬 ④ 엄마 몸을 챙기고 출산 준비를 해 둘 시기(출산 시기를 가정하지 않는다)(배정된 달에서만).",
+      "- 고객이 실제로 쓸 수 있는 것을 확신 있게 답한다: ① 들어오는 아이의 기질(출산 예정 해의 흐름, 부모 사주의 자녀 별과 시주로 '어떤 아이로 오는지') ② 아이가 태어나는 해의 흐름과 그해 가정에 생기는 변화 ③ 첫째와 둘째의 관계, 아이가 늘어난 뒤 부부·가정의 리듬 ④ 몸을 챙기며 출산 준비할 시기(출산 시기를 가정하지 않는다)(배정된 달에서만).",
       "- 출산 예정 연도를 알 수 없으면 리포트 연도 안에서 태어난다고 보고 쓰되, 연도를 단정하지 말고 '아이가 태어나는 해'로 쓴다.",
     );
   }
@@ -253,7 +253,7 @@ const QUESTION_PHRASE: Record<string, string> = {
 export function questionPhraseOf(question: string | null | undefined, concern: string | null | undefined, maritalStatus: string): string {
   const intent = parseQuestionIntent(question, concern);
   const s = intent?.situation?.key;
-  if (s === "pregnant") return "엄마 몸을 챙기고 출산 준비를 해 두기";
+  if (s === "pregnant") return "몸을 챙기며 출산 준비하기";
   if (s === "has_partner") return "둘 사이를 솔직하게 짚어 보기";
   if (s === "broke_up") return "마음을 정리하고 다음을 준비하기";
   if (s === "already_married") return "부부 사이의 답을 천천히 정하기";
@@ -261,4 +261,29 @@ export function questionPhraseOf(question: string | null | undefined, concern: s
   const type = classifyQuestion(question, concern);
   if (type === "love" && maritalStatus === "married") return "부부 사이를 솔직하게 나누기";
   return QUESTION_PHRASE[type] ?? "큰 결정을 내리기";
+}
+
+const PHRASE_IMP: Record<string, string> = {
+  "이직 이야기를 꺼내기": "이직 이야기를 꺼내 봐",
+  "돈 이야기를 꺼내기": "돈 이야기를 꺼내 봐",
+  "인연을 만나기": "인연을 만나 봐",
+  "결혼 이야기를 꺼내기": "결혼 이야기를 꺼내 봐",
+  "가족 계획을 이야기하기": "가족 계획을 이야기해 봐",
+  "몸을 챙기기": "몸을 챙겨 봐",
+  "가족과 큰 이야기를 나누기": "가족과 큰 이야기를 나눠 봐",
+  "이사를 의논하기": "이사를 의논해 봐",
+  "시험 준비에 힘을 모으기": "시험 준비에 힘을 모아 봐",
+  "큰 결정을 내리기": "큰 결정을 내려 봐",
+  "몸을 챙기며 출산 준비하기": "몸을 챙기며 출산 준비를 해 봐",
+  "둘 사이를 솔직하게 짚어 보기": "둘 사이를 솔직하게 짚어 봐",
+  "마음을 정리하고 다음을 준비하기": "마음을 정리하고 다음을 준비해 봐",
+  "부부 사이의 답을 천천히 정하기": "부부 사이의 답을 천천히 정해 봐",
+  "새 일터에서 자리 잡을 준비를 하기": "새 일터에서 자리 잡을 준비를 해 봐",
+  "부부 사이를 솔직하게 나누기": "부부 사이를 솔직하게 나눠 봐",
+  "부부 사이를 가까이하기": "부부 사이를 가까이해 봐",
+  "가정 이야기를 나누기": "가정 이야기를 나눠 봐",
+};
+/** 표식 문구("…하기")의 활용형: 조건형(…려면)과 권유형(…해 봐) */
+export function phraseForms(ger: string): { ger: string; cond: string; imp: string } {
+  return { ger, cond: ger.replace(/기$/, "려면"), imp: PHRASE_IMP[ger] ?? ger.replace(/기$/, "해 봐") };
 }

@@ -17,10 +17,10 @@ export function answerEvidenceLine(chart: ChartFacts): string {
   };
   if (chart.question?.trim() && plan.questionMonths.length) {
     const focus = questionPhraseOf(chart.question, chart.concern, chart.maritalStatus);
-    const rank = ["가장 맞는", "두 번째로 맞는", "세 번째로 맞는"];
+    const rank = ["가장 알맞은", "두 번째로 알맞은", "세 번째로 알맞은"];
     const parts = plan.questionMonths.map((ym, i) => {
       const m = chart.monthly.find((x) => x.ym === ym);
-      return `${ym.slice(0, 4)}년 ${Number(ym.slice(5, 7))}월${m ? ` ${m.stem}${m.branch}월` : ""}(${focus} ${rank[i] ?? "맞는"} 달)`;
+      return `${ym.slice(0, 4)}년 ${Number(ym.slice(5, 7))}월${m ? ` ${m.stem}${m.branch}월` : ""}(${focus}에 ${rank[i] ?? "알맞은"} 달)`;
     });
     return `📜 근거: ${parts.join(" · ")}`;
   }

@@ -243,7 +243,7 @@ describe("20차 P1 질문 의도(상황·묻는 대상)", () => {
     assert.ok(!keys.some((k) => k.startsWith("q:child:") || k.startsWith("q:year:")));
     const text = (answerEvidence(chart) ?? []).map((e) => e.plain).join("\n");
     assert.ok(!/아들|딸/.test(text));
-    assert.match(text, /엄마 몸을 챙기고 출산 준비를 해 두기/);
+    assert.match(text, /몸을 챙기며 출산 준비하기/);
   });
 
   it("질문 시기 문구(core.questionFocus)는 임신 중이면 엄마 몸·출산 준비 시기", async () => {

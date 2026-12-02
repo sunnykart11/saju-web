@@ -196,9 +196,9 @@ export function answerEvidence(chart: ChartFacts): Evidence[] | null {
   plan.questionMonths.slice(0, 3).forEach((ym, i) => {
     const m = list.find((x) => x.ym === ym);
     if (!m) return;
-    const ord = ["가장 맞는", "두 번째로 맞는", "세 번째로 맞는"][i];
+    const ord = ["가장 알맞은", "두 번째로 알맞은", "세 번째로 알맞은"][i];
     const focus = questionPhraseOf(chart.question, chart.concern, chart.maritalStatus);
-    const tag = preg ? `${focus} ${ord} 달` : t === "child" ? (i === 0 ? "부부가 계획을 이야기하기 가장 좋은 달" : `부부가 계획을 이야기하기 ${ord} 달`) : `${focus} ${ord} 달`;
+    const tag = `${focus}에 ${ord} 달`;
     items.push(mk(`q:month:${ym}`, "luck", `${ym.slice(0, 4)}년 ${Number(ym.slice(5, 7))}월(${tag}) — 일어나는 일: ${m.happen} / 할 일·피할 일: ${m.todo}`, i === 0 ? 3 : 2));
   });
   const f = preg ? undefined : QUESTION_FIELD[t];
