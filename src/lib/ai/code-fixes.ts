@@ -18,6 +18,11 @@ export function convertDaewoonAgesToYears(markdown: string, age: number, asOfIso
   const asOfYear = Number(at.toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }).slice(0, 4));
   const yearOf = (n: number) => asOfYear + (n - age);
   const AGE = /(?<![0-9])(\d{1,2})\s*(?:살|세)(?!\s*(?:이상|미만))/g;
+  // 문장 틀째 바꾼다: "네가 N살 무렵," → "YYYY년 무렵,"(조사·어순이 깨진 "네가 YYYY년,"을 만들지 않는다)
+  markdown = markdown.replace(/네가\s*(\d{1,2})\s*(?:살|세)\s*(?:무렵|쯤|즈음)?\s*[,，]/g, (m, n: string) => {
+    const y = yearOf(Number(n));
+    return y < asOfYear - 80 || y > asOfYear + 80 ? m : `${y}년 무렵,`;
+  });
   return markdown
     .split("\n")
     .map((line) => {
@@ -94,7 +99,7 @@ export const RECO_TENSE =
 export function pastMonthFutureHit(sentence: string, pastYms: ReadonlySet<string>, mainYear: number, explicitOnly = false): string | null {
   let year: number | null = null;
   let hit: string | null = null;
-  for (const m of sentence.matchAll(/(?<![0-9])(?:(20\d{2})\s*년\s*)?(\d{1,2})\s*월/g)) {
+  for (const m of sentence.matchAll(/(?<![0-9])(?:(20\d{2})\s*년\s*)?(\d{1,2})\s*월(?!\s*\d{1,2}\s*일)/g)) {
     if (m[1]) year = Number(m[1]);
     else if (explicitOnly && year == null) continue;
     const y = year ?? mainYear;
@@ -118,7 +123,8 @@ export function stripPastMonthFutureSentences(markdown: string, pastYms: readonl
     .split("\n")
     .map((line) => {
       if (/^###\s/.test(line)) inMonths = /열두\s*달/.test(line);
-      if (!line.trim() || /^\s*(?:#|📜|\*\*\d{4}년|<<<)/.test(line)) return line;
+      // 제목·근거 줄·대운 목록 줄·"**…한눈에**" 머리 줄은 코드가 만든 줄이라 절대 건드리지 않는다
+      if (!line.trim() || /^\s*(?:#|📜|\*\*|<<<|-\s*\d+세부터|-\s*다음 대운)/.test(line)) return line;
       const advice = /^\s*✅/.test(line);
       if (inMonths && !advice) return line;
       const prefix = /^(\s*✅[^:]*:\s*)/.exec(line)?.[1] ?? "";
@@ -182,4 +188,174 @@ export function stripInventedQuestionQuotes(markdown: string): string {
       return kept.length === parts.length ? line : kept.join("").trim();
     })
     .join("\n");
+}
+
+/** "네가 2026년, 삶의 판이…"처럼 나이→연도 치환 뒤 남는 어순 깨짐(어느 장이든) */
+export const BROKEN_YEAR_LEAD = /네가\s*(20\d{2})년\s*[,，]/;
+export function fixBrokenYearLead(text: string): string {
+  return text.replace(/네가\s*(20\d{2})년\s*[,，]/g, "$1년 무렵,");
+}
+
+/**
+ * 장 제목("## ...")이 빠진 AI 출력에 코드가 제목을 넣는다(제목·목록 줄은 AI가 아니라 코드가 책임진다).
+ * 한 장짜리 잡: 첫 줄이 제목이 아니면 맨 앞에. 여러 장 잡: <<<SAJU:id>>> 표식 바로 뒤에 제목이 없으면 그 뒤에.
+ */
+export function ensureSectionHeadings(markdown: string, ids: readonly string[], titleOf: (id: string) => string): string {
+  const lines = markdown.split("\n");
+  const isH2 = (l: string) => /^##\s+(?!#)/.test(l);
+  if (ids.length === 1) {
+    const at = lines.findIndex((l) => l.trim());
+    if (at >= 0 && isH2(lines[at])) {
+      // 제목이 있어도 코드가 정한 제목과 다르면(질문 없음 제목 등) 코드 제목으로 바로잡는다
+      lines[at] = `## ${titleOf(ids[0])}`;
+      return lines.join("\n");
+    }
+    return `## ${titleOf(ids[0])}\n\n${markdown.replace(/^\s+/, "")}`;
+  }
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    out.push(lines[i]);
+    const m = /^<<<SAJU:([A-Za-z_]+)>>>\s*$/.exec(lines[i].trim());
+    if (!m || !ids.includes(m[1])) continue;
+    let j = i + 1;
+    while (j < lines.length && !lines[j].trim()) j++;
+    if (j < lines.length && isH2(lines[j])) {
+      lines[j] = `## ${titleOf(m[1])}`;
+      continue;
+    }
+    out.push("", `## ${titleOf(m[1])}`);
+  }
+  return out.join("\n");
+}
+
+/** 어절의 앞 두 글자(조사·어미를 떼 낸 어림 어근). 숫자·한 글자 어절은 뺀다 */
+function stemsOf(sentence: string): Set<string> {
+  const out = new Set<string>();
+  for (const w of sentence.split(/\s+/)) {
+    const k = w.replace(/[^가-힣]/g, "");
+    if (k.length >= 2) out.add(k.slice(0, 2));
+  }
+  return out;
+}
+
+/**
+ * 같은 문단에서 바로 이어지는 거의 같은 문장(어근이 절반 이상·3개 이상 겹침)은 뒤 문장을 지운다.
+ * 예: "밤늦은 카페인은 줄이고, 잠자리는 너무 덥지 않게 맞춰." 바로 뒤의 "밤에는 카페인을 피하고 잠자리를 시원하게 맞춰서…"
+ */
+export function dropAdjacentSimilarSentences(markdown: string): string {
+  return markdown
+    .split("\n")
+    .map((line) => {
+      if (!line.trim() || /^\s*(?:#|📜|✅|<<<|-\s|\*\*)/.test(line)) return line;
+      const parts = line.match(/[^.!?。]+[.!?。]*\s*/g);
+      if (!parts || parts.length < 2) return line;
+      const kept: string[] = [];
+      let prev: Set<string> | null = null;
+      let prevYear = "";
+      for (const p of parts) {
+        const cur = stemsOf(p);
+        // 서로 다른 연도를 말하는 문장(연도별 흐름 나열)은 틀이 비슷해도 다른 내용이다
+        const year = /(20\d{2})\s*년/.exec(p)?.[1] ?? "";
+        const differentYears = !!year && !!prevYear && year !== prevYear;
+        if (prev && !differentYears && cur.size >= 5 && prev.size >= 5) {
+          let shared = 0;
+          for (const s of cur) if (prev.has(s)) shared++;
+          if (shared >= 3 && shared / Math.min(cur.size, prev.size) >= 0.5) continue;
+        }
+        kept.push(p);
+        prev = cur;
+        prevYear = year;
+      }
+      return kept.length === parts.length ? line : kept.join("").trim();
+    })
+    .join("\n");
+}
+
+/** "8월은 돈의 흐름이 가장 트이는 달"처럼 좋은 달이 아닌 달(다지기·휴식·조심)에 최상급을 쓴 문장은 문장째 지운다 */
+export function stripSuperlativeOnPlainMonths(markdown: string, plainYms: readonly string[], mainYear: number): string {
+  if (!plainYms.length) return markdown;
+  const plain = new Set(plainYms);
+  const SUPER = /가장\s*(?:트이|좋|환|열리|풀리|유리)|제일\s*(?:좋|환|트이)/;
+  return markdown
+    .split("\n")
+    .map((line) => {
+      if (!line.trim() || /^\s*(?:#|📜|\*\*|<<<|-\s)/.test(line)) return line;
+      const parts = line.match(/[^.!?。]+[.!?。]*\s*/g);
+      if (!parts) return line;
+      const kept = parts.filter((p) => {
+        if (!SUPER.test(p)) return true;
+        const yms = [...p.matchAll(/(?<![0-9])(?:(20\d{2})\s*년\s*)?(\d{1,2})\s*월(?!\s*\d{1,2}\s*일)/g)].map((m) => `${m[1] ?? mainYear}-${m[2].padStart(2, "0")}`);
+        return !(yms.length === 1 && plain.has(yms[0]));
+      });
+      return kept.length === parts.length ? line : kept.join("").trim();
+    })
+    .join("\n");
+}
+
+const WORD_AGE: Record<string, number> = { 스물: 20, 서른: 30, 마흔: 40, 쉰: 50, 예순: 60, 일흔: 70 };
+
+/**
+ * 대운 장의 10년 단위 나이 표현("20대 후반", "서른 후반까지")은 코드가 연도로 바꾼다(말로 어림한 나이를 없앤다).
+ * 초반=앞 4년, 중반=가운데, 후반=뒤 4년, 없으면 10년 전체.
+ */
+export function convertDecadeAgesToYears(markdown: string, age: number, asOfIso: string): string {
+  const at = new Date(asOfIso);
+  if (Number.isNaN(at.getTime())) return markdown;
+  const asOfYear = Number(at.toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }).slice(0, 4));
+  const yearOf = (n: number) => asOfYear + (n - age);
+  const span = (base: number, part?: string): [number, number] => {
+    if (part === "초") return [base, base + 3];
+    if (part === "중") return [base + 3, base + 6];
+    if (part === "후") return [base + 6, base + 9];
+    return [base, base + 9];
+  };
+  const body = (base: number, part: string | undefined, tail: string | undefined): string => {
+    const [a, b] = span(base, part);
+    if (tail === "까지") return `${yearOf(b)}년까지`;
+    if (tail === "부터") return `${yearOf(a)}년부터`;
+    if (tail === "내내" || tail === "동안") return `${yearOf(a)}~${yearOf(b)}년 ${tail}`;
+    return `${yearOf(a)}~${yearOf(b)}년`;
+  };
+  const TAIL = "(까지|부터|내내|동안)?";
+  return markdown
+    .split("\n")
+    .map((line) => {
+      if (DAEWOON_LIST_LINE.test(line) || /^\s*(?:#|\*\*대운 한눈에)/.test(line)) return line;
+      return line
+        .replace(new RegExp(`([1-9])0대\\s*(?:(초|중|후)반)?\\s*${TAIL}`, "g"), (_m, d: string, part: string | undefined, tail: string | undefined) => body(Number(d) * 10, part, tail))
+        .replace(new RegExp(`(스물|서른|마흔|쉰|예순|일흔)\\s*(?:(초|중|후)반)?\\s*${TAIL}`, "g"), (m, w: string, part: string | undefined, tail: string | undefined) => (part || tail ? body(WORD_AGE[w], part, tail) : m));
+    })
+    .join("\n");
+}
+
+const CNT_WORD = ["", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열"];
+const CNT_PRON = ["", "하나", "둘", "셋", "넷"];
+const WORD_NUM: Record<string, number> = { 하나: 1, 한: 1, 둘: 2, 두: 2, 셋: 3, 세: 3, 넷: 4, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10 };
+
+/**
+ * 세어서 쓰는 사실을 코드가 센 값으로 바로잡는다: "하늘 글자 네 개"(시간 모름이면 세 개), "네 개 중 셋이 쇠"(실제 개수),
+ * 대운 장의 "열 개 구간"(목록 개수). 값이 0이거나 맥락을 알 수 없으면 건드리지 않고 감사가 잡는다.
+ */
+export function fixCountClaims(markdown: string, facts: { stemCount: number; stemByEl: Record<string, number>; daewoonCount: number }, jobId?: string): string {
+  let t = markdown;
+  const N = (s: string) => (/^\d+$/.test(s) ? Number(s) : WORD_NUM[s]);
+  t = t.replace(/(하늘\s*글자\s*)(네|세|[34])(\s*개)(\s*중\s*)(하나|한|둘|두|셋|세|넷|네|[1-4])(\s*개)?(가|이)?(\s*)(나무|불|흙|쇠|물)/g, (m, a, tot, c1, mid, mm, c2, p, sp, el) => {
+    const actual = facts.stemByEl[el] ?? 0;
+    if (!actual || N(tot) == null) return m;
+    const josa = p ? (actual === 1 ? "가" : "이") : "";
+    return `${a}${CNT_WORD[facts.stemCount]}${c1}${mid}${CNT_PRON[actual]}${c2 ?? ""}${josa}${sp}${el}`;
+  });
+  t = t.replace(/(하늘\s*글자\s*)(네|세|[34])(\s*개)/g, (m, a, tot, c1) => (N(tot) === facts.stemCount ? m : `${a}${CNT_WORD[facts.stemCount]}${c1}`));
+  if (jobId === "daewoon") {
+    t = t.replace(/(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|\d+)(\s*개(?:의)?\s*(?:큰\s*)?(?:대운\s*)?구간)/g, (m, n, rest) => (N(n) === facts.daewoonCount ? m : `${CNT_WORD[facts.daewoonCount]}${rest}`));
+  }
+  return t;
+}
+
+/** "지금 1월"처럼 상대 시점 + 월은 결제 연도를 붙여 연월로 쓴다 */
+export function fixNowMonth(text: string, asOfIso: string): string {
+  const at = new Date(asOfIso);
+  if (Number.isNaN(at.getTime())) return text;
+  const y = at.toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }).slice(0, 4);
+  return text.replace(/(?<![가-힣])지금\s*(\d{1,2})월(?!\s*\d{1,2}\s*일)/g, `${y}년 $1월`);
 }

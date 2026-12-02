@@ -180,7 +180,8 @@ function checkPolicies(chart: ChartFacts, secs: Record<string, string>, core: { 
       let n = 0;
       for (const l of prose) {
         const omitted: string[] = [];
-        for (const m of monthMentions(l.text)) {
+        // 편지 머리("…의 내가 2027년 3월의 나에게 편지를 써")의 날짜는 편지 달 언급이 아니다
+        for (const m of monthMentions(l.text.replace(/[^.!?]*(?:나에게|내게)\s*편지[^.!?]*[.!?]?/g, ""))) {
           if (readingMonth && m.replace(/\s+/g, " ") === readingMonth) continue;
           n += 1;
           const ym = /^(\d{4})년\s*(\d{1,2})월/.exec(m);

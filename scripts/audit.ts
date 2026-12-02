@@ -53,7 +53,7 @@ import { analysisOf } from "../src/lib/saju/analysis/chart-analysis";
 import { estimateUsd } from "../src/lib/ai/pricing";
 import { proofreadSections } from "../src/lib/ai/proofread";
 import { isolatedParagraphs } from "../src/lib/report/fragments";
-import { dayElementWord, VAGUE_AGE_RE, wrongSameElement } from "../src/lib/report/typos";
+import { dayElementWord, VAGUE_AGE_NUMERIC_RE, VAGUE_AGE_RE, wrongSameElement } from "../src/lib/report/typos";
 import { allowsJobChangeTalk, classifyQuestion } from "../src/lib/report/question-type";
 import { nameVocativeParticleRe, ORPHAN_PARTICLE_RES } from "../src/lib/report/name-usage";
 import { isForbiddenIntroSentence, isHandoffSentence, lastSentence } from "../src/lib/report/intro";
@@ -733,6 +733,13 @@ function checkStructure(L: Loaded, secs: Record<string, string>) {
   const main = L.chart.yearRoles.main;
   for (const [sid, md] of Object.entries(secs)) {
     const title = sectionTitle(sid, main, L.chart.maritalStatus === "married", !L.chart.question?.trim());
+    // 코드가 책임지는 줄: 장 제목이 있어야 하고, 대운 목록 줄 수는 대운 개수(최대 8)와 같아야 한다
+    if (!toLines(md).some((ln) => /^##\s+(?!#)/.test(ln.raw))) add("F", "장 제목 없음", sid, 0, title, "장에 ## 제목 줄이 없음");
+    if (sid === "daewoon") {
+      const want = Math.min(8, L.chart.daewoon.length);
+      const got = md.split("\n").filter((x) => /^-\s*\d+세부터\s*·/.test(x)).length;
+      if (got !== want) add("F", "대운 목록 줄 수 불일치", sid, 0, `${got}줄`, `대운 개수에 맞춰 ${want}줄이어야 함`);
+    }
     for (const ln of toLines(md)) {
       if (/^##\s+(?!#)/.test(ln.raw) && ln.raw.replace(/^##\s+/, "").trim() !== title) {
         add("F", "목차에 없는 제목", sid, ln.no, ln.raw, `이 장의 제목은 "${title}"`);
@@ -962,7 +969,7 @@ function checkExtras(L: Loaded, secs: Record<string, string>) {
     for (const ln of toLines(md)) {
       for (const w of wrongSameElement(ln.raw, dayWord)) add("F", "같은 기운 오용", sid, ln.no, ln.raw, `"${w}" — 중심 글자(${dayWord})와 다른 오행인데 '같은'이라 함`);
       if (sid === "daewoon" && !ln.isHeading && VAGUE_AGE_RE.test(stripQuotes(ln.body))) {
-        add("F", "대운 나이 어림말", sid, ln.no, ln.body, "나이는 코드가 준 구간(ageRange) 숫자만");
+        add(VAGUE_AGE_NUMERIC_RE.test(stripQuotes(ln.body)) ? "F" : "N", "대운 나이 어림말", sid, ln.no, ln.body, "나이는 코드가 준 구간(ageRange) 숫자만");
       }
     }
     if (sid !== "threeYears") {

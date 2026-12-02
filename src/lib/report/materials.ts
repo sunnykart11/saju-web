@@ -3,7 +3,7 @@
  * 프롬프트는 이 문장의 '뜻'만 쓰게 하고(그대로 베끼면 감사 경고), 강도 3 근거가 본문에 반영되지 않으면 감사 치명이다.
  */
 import { coreTraitLines } from "./core-traits";
-import { situationLinesFor } from "./question-intent";
+import { questionPhraseOf, situationLinesFor } from "./question-intent";
 import { analysisOf } from "../saju/analysis/chart-analysis";
 import type { ChapterId, Evidence } from "../saju/analysis";
 import type { ChartFacts } from "../saju/compute";
@@ -251,7 +251,7 @@ export const MATERIAL_RULES = [
 export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): string[] {
   const plan = buildTimingPlan(chart);
   const married = plan.married;
-  const lines: string[] = [...coreTraitLines(chart)];
+  const lines: string[] = [...coreTraitLines(chart, chart.maritalStatus === "married" || chapters.includes("marriage"))];
   const ym = (v: string) => `${v.slice(0, 4)}년 ${Number(v.slice(5, 7))}월`;
   // 달·해를 넘길 때 좋은 시기/조심할 시기를 같이 넘긴다(본문 평가가 열두 달 태그와 반대로 나오지 않게)
   const tagByYm = new Map(analysisOf(chart).monthTags.map((t) => [t.ym, t.tag]));
@@ -305,6 +305,11 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
         lines.push(`- ${ys[0]}년과 ${ys[1]}년은 이 장에서 언급하지 않는다(그 두 해의 흐름은 복기·신년운이 맡는다). 위에 배정된 연도와 달 밖의 해는 좋다·나쁘다를 말하지 않는다.`);
       }
       if (ch === "health") lines.push("- 건강은 '위험 신호가 있는 해 1개 + 습관 만들기 좋은 해 1개' 형식으로 쓴다(병명·수술·사고 예측 금지).");
+    }
+    if (hasQuestion(chart) && plan.questionChapter === ch && plan.questionMonths.length) {
+      // 같은 분야 장은 질문 장의 결론을 연 단위로 한 줄 받아 쓰고 뒤집지 못한다
+      const qy = plan.questionMonths[0].slice(0, 4);
+      lines.push(`- 질문 장의 결론(연 단위, 이 분야 장은 이 결론을 뒤집거나 다르게 말하지 못한다): ${qy}년 안에 ${questionPhraseOf(chart.question, chart.concern, chart.maritalStatus)}는 흐름이 열려 있어. 이 분야를 다루는 문단 중 한 곳에서 이 결론을 한 줄로 먼저 말하고, "곧바로 하기보다 미뤄라·연습부터" 같은 반대 결론은 쓰지 않는다.`);
     }
     if (hasQuestion(chart) && plan.questionChapter === ch) {
       lines.push(`- 이 장은 질문 주제(${QUESTION_RULES[typeOfChart(chart)].label})를 2~3문장으로만 다룬다. 이 장은 질문과 같은 분야라 구체적인 달은 하나도 쓰지 않는다(달은 질문 장이 맡는다). 구조·습관 중심으로 쓰고, 시기는 연 단위(해)로만 말한다. 질문 장이 답한 시기와 직답을 되풀이하지 않고, 이 장 본래 주제(구조·관리)는 근거대로 충분히 쓴다. 다른 장을 가리키는 말("자세한 시기는 질문 장에서", "질문 장에서 다뤘다" 등)은 쓰지 않는다.`);

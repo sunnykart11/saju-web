@@ -2,7 +2,7 @@
  * 복기·신년운(threeYears)은 JSON(structured output)으로 받는다.
  * AI는 문단과 월별 본문만 쓰고, 제목·달 이름·별점·월 근거 줄·두 해 요약 목록은 코드가 조립한다.
  */
-import { yearToneOf } from "./year-tone";
+import { yearSummaryLine } from "./year-tone";
 import { toBanmal } from "./banmal";
 import { replaceRelativeYearsWithBase } from "../ai/postprocess";
 import type { CoreInsight } from "../ai/types";
@@ -14,7 +14,6 @@ import {
 } from "./facts";
 import { agePhraseOf, monthLifeList } from "./life-language";
 import { pastYmsOf } from "../saju/month-scores";
-import { fieldLabel } from "../saju/analysis/fields";
 import { analysisOf } from "../saju/analysis/chart-analysis";
 import { findLowestEnergyMonth } from "../saju/preview";
 
@@ -115,10 +114,7 @@ export function yearEvidenceLine(chart: ChartFacts, year: number): string {
   const row = a.years.find((y) => y.year === year);
   const eff = a.seun.find((s) => s.id === `seun:${year}`);
   if (!row || !eff) return "";
-  const married = chart.maritalStatus === "married";
-  const fields = row.top.map((f) => fieldLabel(f, married)).join("·");
-  const note = yearToneOf(chart, year)!.phrase;
-  return `${year}년 ${eff.stem}${eff.branch}년(${agePhraseOf(chart, year)}) — ${fields} 쪽이 두드러지고 ${note}`;
+  return `${year}년 ${eff.stem}${eff.branch}년(${agePhraseOf(chart, year)}) — ${yearSummaryLine(chart, year)}`;
 }
 
 export function heavyMonthEvidenceLine(chart: ChartFacts): string {

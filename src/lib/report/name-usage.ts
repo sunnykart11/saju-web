@@ -81,6 +81,8 @@ function normalizeLine(
 
   // 조사 없는 단독 이름(2글자 이상)도 문장 속에서는 "너"로. 1글자 이름은 낱말과 헷갈려 건드리지 않는다
   if (name.length >= 2) {
+    // "{이름} 씨한테"처럼 이름 뒤에 "씨"가 붙은 것은 "너한테"로("너 씨한테"가 되지 않게)
+    out = out.replace(new RegExp(`(?<![가-힣A-Za-z0-9])${nameRe}\\s*씨(?=[한에가는은를을도의와과\\s,.!?])`, "g"), "너");
     out = out.replace(new RegExp(`(?<![가-힣A-Za-z0-9])${nameRe}(?=[\\s,.!?])`, "g"), "너");
   }
   return out.replace(/[ \t]{2,}/g, " ").replace(/\s+([,.!?。])/g, "$1");

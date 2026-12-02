@@ -1,7 +1,7 @@
 import { sentRe } from "./sentence-src";
 import { YEAR_TONE_PHRASE_RE } from "../report/year-tone";
 import { parseQuestionIntent } from "../report/question-intent";
-import { genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
+import { fixCountClaims, fixNowMonth, stripSuperlativeOnPlainMonths, convertDecadeAgesToYears, dropAdjacentSimilarSentences, fixBrokenYearLead, genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
 import {
   findBodyJargon,
   D_DAY_LEAK,
@@ -536,6 +536,14 @@ export function normalizeSentenceForCompare(s: string): string {
 
 /** 2-gram Dice 유사도 (0~1) */
 export function sentenceSimilarity(a: string, b: string): number {
+  // 서로 다른 연도를 말하는 문장(연도별 흐름 나열)은 틀이 비슷해도 다른 내용이다
+  const ya = /(20\d{2})\s*년/.exec(a)?.[1];
+  const yb = /(20\d{2})\s*년/.exec(b)?.[1];
+  if (ya && yb && ya !== yb) return Math.min(0.5, sentenceSimilarityRaw(a, b));
+  return sentenceSimilarityRaw(a, b);
+}
+
+function sentenceSimilarityRaw(a: string, b: string): number {
   const na = normalizeSentenceForCompare(a);
   const nb = normalizeSentenceForCompare(b);
   if (!na || !nb) return 0;
@@ -943,6 +951,10 @@ export function postprocessSection(
     asOf?: string;
     /** 결제일 이전(지난·진행 중) 달 — 열두 달 블록에서 이 달은 지난 달로 짧게 쓴다 */
     pastYms?: readonly string[];
+    /** 코드가 센 개수(천간 수·오행별 개수·대운 구간 수) — 본문의 개수 주장을 바로잡는다 */
+    countFacts?: { stemCount: number; stemByEl: Record<string, number>; daewoonCount: number };
+    /** 좋은 달이 아닌 달(최상급 문장 삭제용) */
+    plainYms?: readonly string[];
     mainYear?: number;
     daewoon?: readonly DaewoonPillar[];
     currentDaewoonIndex?: number;
@@ -988,6 +1000,8 @@ export function postprocessSection(
   }
   // 다른 장을 가리키거나 "시기를 짚지 않겠다"는 메타 문장은 재생성을 기다리지 않고 코드가 문장째 지운다
   text = pruneAfter(text, (t) => stripMetaRuleSentences(t, META_SECTION_POINTER));
+  // 앞부분만 메타인 문장("이 장에서 가장 조심할 건 X")은 "이 장에서 "만 뗀다
+  text = text.replace(/이\s*장에서(?:는)?\s+(?=가장|특히|먼저|꼭|제일|무엇보다)/g, "");
   // 분야 장은 자기 분야 평가만 말한다: 그해 전체 톤 표현("조심하며 다지는 해" 등)은 코드가 문장째 지운다
   if (opts?.jobId && ["money", "career", "love", "marriage", "health", "people_gaewoon"].includes(opts.jobId)) {
     const toneRe = [new RegExp(YEAR_TONE_PHRASE_RE.source, "g")];
@@ -995,6 +1009,9 @@ export function postprocessSection(
   }
   text = fixCommonTypos(text);
   text = fixNeoGa(text);
+  if (opts?.countFacts) text = fixCountClaims(text, opts.countFacts, opts.jobId);
+  if (opts?.asOf) text = fixNowMonth(text, opts.asOf);
+  text = fixBrokenYearLead(text);
   text = fixDoubleParens(text);
   text = fixSpouseSelfCorrection(text);
   // 성별 질문 정책: 첫마디와 두 통의 편지에서는 성별(아들·딸·성별)을 아예 꺼내지 않는다. 첫마디는 "이야기는 뒤에서" 한 문장으로만 넘긴다
@@ -1016,14 +1033,20 @@ export function postprocessSection(
     text = mapJobSegments(text, ["answer", "futureLetters"], (id, seg) => (id === "answer" ? stripInventedQuestionQuotes(seg) : seg));
   }
   text = dropConsecutiveDuplicateSentences(text);
+  text = dropAdjacentSimilarSentences(text);
   // 대운 장 본문의 "N살 무렵"은 코드가 연도로 바꾼다(재생성으로도 안 사라지던 나이)
-  if (opts?.jobId === "daewoon" && opts.asOf) text = convertDaewoonAgesToYears(text, age, opts.asOf);
+  if (opts?.jobId === "daewoon" && opts.asOf) text = convertDecadeAgesToYears(convertDaewoonAgesToYears(text, age, opts.asOf), age, opts.asOf);
   text = fixRedundantEndings(text);
   // 일간과 다른 오행을 "같은 쇠 기운"이라 부르지 않는다
   text = fixSameElementWord(text, opts?.dayElementWord);
   // 대운 장: 나이는 코드가 준 구간 숫자만(어릴 때부터 서른 후반까지 같은 어림말 문장은 지운다)
   if (opts?.legacyDeletions && opts?.jobId === "daewoon") text = pruneAfter(text, stripVagueAgeSentences);
   // 결제일 이전 달을 추천·권유·미래형으로 말하는 문장은 코드가 지운다(지난 달은 과거형으로만)
+  if (opts?.plainYms?.length && opts.mainYear) {
+    const pl = opts.plainYms;
+    const my0 = opts.mainYear;
+    text = pruneAfter(text, (t) => stripSuperlativeOnPlainMonths(t, pl, my0));
+  }
   if (opts?.pastYms?.length && opts.mainYear) {
     const py = opts.pastYms;
     const my = opts.mainYear;
@@ -1102,6 +1125,11 @@ export function postprocessSection(
   }
   for (const re of FORBIDDEN) {
     text = text.replace(re, "가능성이 크다");
+  }
+
+  // 질문이 없으면 소제목도 "질문에 대한 답"이 아니다(상대 연도 치환 뒤에 바꿔 "올해"가 그대로 남는다)
+  if (!opts?.question?.trim() && opts?.jobId === "answer_futureLetters") {
+    text = text.replace(/^###\s*(?:질문에 대한 답|20\d{2}년 짚어 줄 한 가지)\s*$/gm, "### 올해 짚어 줄 한 가지");
   }
 
   const styleIssues = inspectSectionIssues(text, {

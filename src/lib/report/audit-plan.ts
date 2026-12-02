@@ -2,7 +2,7 @@
  * 시기 배정표·열두 달 블록·편지·결혼 여부 분기 감사. 순수 함수(AI 호출 없음).
  * audit-depth의 checkDepth가 부른다. 모든 치명은 "코드가 정한 배정표를 AI가 지켰는가"를 본다.
  */
-import { coreTraitsOf } from "./core-traits";
+import { coreTraitsOf, countFactsOf } from "./core-traits";
 import { YEAR_TONE_PHRASE_RE } from "./year-tone";
 import { ENGINE_LEAK, MONTH_BLOCK_BAN } from "../ai/forbidden-phrases";
 import type { ChapterId } from "../saju/analysis";
@@ -349,6 +349,39 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
         for (const sent of sentencesOf(l.text)) {
           if (MERGE.test(sent)) continue;
           for (const ru of rules) if (ru.when && ru.re.test(sent)) add("F", "공통 사실표 어김", ch, l.no, sent, ru.what);
+        }
+      }
+    }
+  }
+
+  // ---- 세어서 쓰는 사실: "N개 중 M개"·"N개 구간"·"하나도 없어"가 공통 사실표(코드가 센 값)와 다르면 치명
+  {
+    const cf = countFactsOf(chart);
+    const NUM: Record<string, number> = { 하나: 1, 한: 1, 둘: 2, 두: 2, 셋: 3, 세: 3, 넷: 4, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10 };
+    const num = (s: string) => (/^\d+$/.test(s) ? Number(s) : NUM[s]);
+    const allyTotal = cf.allies.outer + cf.allies.inner;
+    for (const [ch, md] of Object.entries(secs)) {
+      for (const l of proseLines(md)) {
+        for (const sent of sentencesOf(l.text)) {
+          const a = /하늘\s*글자\s*(네|세|[34])\s*개\s*중\s*(하나|한|둘|두|셋|세|넷|네|[1-4])\s*(?:개)?(?:가|이)?\s*(나무|불|흙|쇠|물)/.exec(sent);
+          if (a) {
+            const total = num(a[1]);
+            const m = num(a[2]);
+            if (total !== cf.stemCount) add("F", "개수 사실 불일치", ch, l.no, sent, `하늘 글자는 ${cf.stemCount}개인데 ${a[1]}개라 씀`);
+            else if (m !== (cf.stemByEl[a[3]] ?? 0)) add("F", "개수 사실 불일치", ch, l.no, sent, `${a[3]}은(는) 하늘 글자 중 ${cf.stemByEl[a[3]] ?? 0}개인데 ${a[2]}라 씀`);
+          } else {
+            const b = /하늘\s*글자\s*(네|세|[34])\s*개/.exec(sent);
+            if (b && num(b[1]) !== cf.stemCount) add("F", "개수 사실 불일치", ch, l.no, sent, `하늘 글자는 ${cf.stemCount}개인데 ${b[1]}개라 씀`);
+          }
+          if (ch === "daewoon") {
+            const c = /(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|\d+)\s*개(?:의)?\s*(?:큰\s*)?(?:대운\s*)?구간/.exec(sent);
+            if (c && num(c[1]) !== cf.daewoonCount) add("F", "개수 사실 불일치", ch, l.no, sent, `대운 구간은 목록에 ${cf.daewoonCount}개인데 ${c[1]}개라 씀`);
+          }
+          if (/(?:나와\s*같은\s*(?:기운|힘|편)|내\s*편|같은\s*편)/.test(sent)) {
+            if (allyTotal > 0 && /하나도\s*없|전혀\s*없|아예\s*없|어디에도\s*없|사실상\s*없/.test(sent)) add("F", "개수 사실 불일치", ch, l.no, sent, `나와 같은 기운은 겉 ${cf.allies.outer}개·속 ${cf.allies.inner}개가 있는데 "하나도 없다"고 씀`);
+            if (allyTotal === 0 && /속에\s*(?:만\s*)?(?:숨어|있)|숨어\s*있/.test(sent)) add("F", "개수 사실 불일치", ch, l.no, sent, "나와 같은 기운은 겉·속 모두 없는데 속에 숨어 있다고 씀");
+          }
+          if (cf.child.outer + cf.child.inner > 0 && /자녀[^.!?]{0,24}(?:기운|신호)[^.!?]{0,14}(?:자리\s*밖|따로\s*없|없어)/.test(sent)) add("F", "개수 사실 불일치", ch, l.no, sent, `자녀 기운은 ${cf.child.sentence}`);
         }
       }
     }

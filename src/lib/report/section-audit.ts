@@ -10,7 +10,7 @@ import { getSectionJob, sectionStorageKey } from "../ai/sections";
 import type { ChartFacts } from "../saju/compute";
 import type { RegenTrigger } from "../store";
 import { checkDepth, type DepthFinding } from "./audit-depth";
-import { VAGUE_AGE_RE } from "./typos";
+import { VAGUE_AGE_NUMERIC_RE, VAGUE_AGE_RE } from "./typos";
 
 /** 재생성을 일으키는 치명 코드 */
 export const REGEN_TRIGGER_CODES: ReadonlySet<string> = new Set([
@@ -25,7 +25,6 @@ export const REGEN_TRIGGER_CODES: ReadonlySet<string> = new Set([
   "달 언급 불허 장",
   "규칙 문장 누출", // 작성 지시 누출
   "가장 좋은 달 오용", // 다른 달을 '가장 좋은 달'이라 한 문장(최적 달 충돌)
-  "대운 나이 어림말", // 나이 어림말 문장
   "결제일 이전 달 추천", // 지난 달에 추천·미래형
   "대운 평가 불일치", // 대운 목록 라벨과 반대 평가
   "대운 장 본문 나이", // 대운 장 본문에 나이
@@ -73,7 +72,7 @@ function vagueAgeFindings(sections: Record<string, string>): DepthFinding[] {
   if (!md) return out;
   md.split("\n").forEach((line, i) => {
     if (!line.trim() || /^\s*(?:#|-\s|📜)/.test(line)) return;
-    if (VAGUE_AGE_RE.test(stripQuote(line))) out.push({ sev: "F", code: "대운 나이 어림말", section: "daewoon", line: i + 1, snippet: line.slice(0, 200), note: "나이는 코드가 준 구간 숫자만" });
+    if (VAGUE_AGE_RE.test(stripQuote(line))) out.push({ sev: VAGUE_AGE_NUMERIC_RE.test(stripQuote(line)) ? "F" : "N", code: "대운 나이 어림말", section: "daewoon", line: i + 1, snippet: line.slice(0, 200), note: "나이는 코드가 준 구간 숫자만" });
   });
   return out;
 }

@@ -233,6 +233,8 @@ export function adaptOutline(base: SectionOutline, jobId: string, chart: ChartFa
   }
   // 50세 이상 미혼의 결혼 장은 자녀 소제목을 "아이와의 인연"으로(자녀를 낳는 이야기로 읽히지 않게)
   if (chart.maritalStatus !== "married" && chart.age >= 50 && jobId === "marriage") map["자녀"] = "아이와의 인연";
+  // 질문이 없으면 질문 장 소제목도 "질문에 대한 답"이 아니라 "올해 짚어 줄 한 가지"
+  if (!hasQuestion(chart) && jobId === "answer_futureLetters") map["질문에 대한 답"] = "올해 짚어 줄 한 가지";
   const childQ = hasQuestion(chart) && questionTypeOf(chart) === "child" && plan.questionChapter === "marriage" && jobId === "marriage";
   const items = base.items.map((it) => {
     let next = map[it.heading] ? { ...it, heading: map[it.heading] } : it;

@@ -1,7 +1,7 @@
 /**
  * 본문 정합 감사: 연도-나이 쌍, 연·월 간지, 달의 좋고 나쁨, '가장 좋은 달' 표현, 명식 근거 줄. 순수 함수(AI 호출 없음).
  */
-import { GENDER_WORDS, inventedQuestionQuote, pastMonthFutureHit } from "../ai/code-fixes";
+import { BROKEN_YEAR_LEAD, GENDER_WORDS, inventedQuestionQuote, pastMonthFutureHit } from "../ai/code-fixes";
 import type { ChartFacts } from "../saju/compute";
 import { analysisOf } from "../saju/analysis/chart-analysis";
 import { monthGanzhi, yearGanzhi } from "../saju/analysis/tables";
@@ -130,6 +130,25 @@ export function checkConsistency(chart: ChartFacts, secs: Record<string, string>
     });
   }
 
+  // ---- 최상급 달 주장: "8월은 돈의 흐름이 가장 트이는 달" 같은 말은 열두 달에서 좋은 달(기회·재물·귀인·연애)에만 쓴다(다지기·휴식·조심 달에 쓰면 치명)
+  {
+    const GOOD_TAGS = new Set(["기회", "재물", "귀인", "연애"]);
+    const SUPER = /가장\s*(?:트이|좋|환|열리|풀리|유리)|제일\s*(?:좋|환|트이)/;
+    const tagOf2 = new Map(a.monthTags.map((t) => [t.ym, t.tag]));
+    for (const [ch, md] of Object.entries(secs)) {
+      md.split("\n").forEach((line, i) => {
+        if (!line.trim() || /^\s*(?:#|📜|\*\*|<<<)/.test(line)) return;
+        for (const sent of sentencesOf(line.replace(/[「"“][^」"”]*[」"”]/g, ""))) {
+          if (!SUPER.test(sent)) continue;
+          const ms = [...sent.matchAll(MONTH_RE)].map((m) => `${m[1] ?? main}-${m[2].padStart(2, "0")}`);
+          if (ms.length !== 1) continue;
+          const tag = tagOf2.get(ms[0]);
+          if (tag && !GOOD_TAGS.has(tag)) add("F", "달 평가 불일치", ch, i + 1, sent, `${ms[0]}은 열두 달에서 ${tag}인데 가장 좋은 달처럼 씀`);
+        }
+      });
+    }
+  }
+
   // ---- 달 이름 직접 말하기: "2027년 11월은 좋은 달이라"처럼 본문이 달 이름(좋은·다지기·쉬어 가는·조심할)을 말하면 열두 달 태그와 같아야 한다
   {
     const LABEL_TAGS: [string, Set<string>][] = [
@@ -153,6 +172,17 @@ export function checkConsistency(chart: ChartFacts, secs: Record<string, string>
         }
       });
     }
+  }
+
+  // ---- 후처리가 만든 깨짐: "네가 2026년, …"(나이→연도 어순), "너 씨한테"(이름 치환)
+  for (const [ch, md] of Object.entries(secs)) {
+    md.split("\n").forEach((line, i) => {
+      if (!line.trim() || /^\s*(?:#|📜)/.test(line)) return;
+      const a = BROKEN_YEAR_LEAD.exec(line);
+      if (a) add("F", "연도 치환 어순 깨짐", ch, i + 1, line.slice(0, 160), `"${a[0]}" — 나이를 연도로 바꾼 뒤 조사·어순이 깨짐`);
+      const b = /(?<![가-힣])너\s*씨/.exec(line);
+      if (b) add("F", "호칭 치환 오류", ch, i + 1, line.slice(0, 160), `"${b[0]}" — 이름을 "너"로 바꾼 뒤 "씨"가 남음`);
+    });
   }
 
   // ---- 질문 없음: 고민 칩 값을 고객이 남긴 말처럼 인용하면 치명

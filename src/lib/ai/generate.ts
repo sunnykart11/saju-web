@@ -1,3 +1,6 @@
+import { ensureSectionHeadings } from "./code-fixes";
+import { countFactsOf } from "../report/core-traits";
+import { sectionTitle } from "../saju/preview";
 import { mergeEvidenceLines, replaceAnswerEvidence, replaceMyeongsikEvidence } from "../report/evidence-lines";
 import type { ChartFacts } from "../saju/compute";
 import { getIljuProfile, type IljuProfile } from "../saju/ilju";
@@ -41,7 +44,7 @@ import {
   parseStyleRewriteResponse,
   type StyleRewrite,
 } from "./style-rewrite";
-import { pastOnlyYmsOf, sanitizeCoreMonthConflicts } from "../saju/month-scores";
+import { pastOnlyYmsOf, plainYmsOf, sanitizeCoreMonthConflicts } from "../saju/month-scores";
 import { HAIKU_MODEL, SONNET_MODEL, type CoreInsight } from "./types";
 import { restoreCandidates, restoreDeletedSentences } from "../report/restore";
 
@@ -663,6 +666,7 @@ export async function generateSection(args: {
   }
 
   // 대운 목록·개운 목록은 코드가 장 맨 앞에 붙인다(AI 출력과 분리, 후처리 전에 넣어 rawBody에 포함)
+  markdown = ensureSectionHeadings(markdown, args.job.sectionIds, (id) => sectionTitle(id, args.chart.yearRoles.main, args.chart.maritalStatus === "married", !args.chart.question?.trim()));
   markdown = injectFactBlocks(args.job.jobId, markdown, args.chart);
   const cautionYms = sanitizedCore.cautionYms;
 
@@ -671,6 +675,8 @@ export async function generateSection(args: {
     name: args.chart.name,
     asOf: args.chart.asOf,
     pastYms: pastOnlyYmsOf(args.chart),
+    plainYms: plainYmsOf(args.chart),
+    countFacts: countFactsOf(args.chart),
     mainYear: args.chart.yearRoles.main,
     daewoon: args.chart.daewoon,
     currentDaewoonIndex: args.chart.currentDaewoonIndex,
@@ -815,6 +821,8 @@ export async function reprocessStoredSection(args: {
     name: args.chart.name,
     asOf: args.chart.asOf,
     pastYms: pastOnlyYmsOf(args.chart),
+    plainYms: plainYmsOf(args.chart),
+    countFacts: countFactsOf(args.chart),
     mainYear: args.chart.yearRoles.main,
     daewoon: args.chart.daewoon,
     currentDaewoonIndex: args.chart.currentDaewoonIndex,
@@ -828,7 +836,8 @@ export async function reprocessStoredSection(args: {
     dayElementWord: dayElementWord(args.chart.dayMaster?.element),
   };
 
-  const processed = postprocessSection(args.rawMarkdown, args.chart.age, styleOpts);
+  const headed = ensureSectionHeadings(args.rawMarkdown, args.job.sectionIds, (id) => sectionTitle(id, args.chart.yearRoles.main, args.chart.maritalStatus === "married", !args.chart.question?.trim()));
+  const processed = postprocessSection(headed, args.chart.age, styleOpts);
   if (args.job.jobId === "myeongsik") processed.markdown = replaceMyeongsikEvidence(mergeEvidenceLines(processed.markdown), args.chart);
   if (args.job.jobId === "answer_futureLetters") processed.markdown = replaceAnswerEvidence(processed.markdown, args.chart);
   let finalMarkdown = processed.markdown;

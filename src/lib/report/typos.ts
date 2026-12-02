@@ -68,6 +68,9 @@ export function wrongSameElement(text: string, dayWord: string | undefined): str
 export const VAGUE_AGE_RE =
   /(?:어릴\s*때|젊은\s*시절|청년기|중년|노년|스물|서른|마흔|쉰|예순)\s*(?:초반|중반|후반)?\s*(?:까지|부터)|(?:스물|서른|마흔|쉰|예순)\s*(?:초|중|후)반|[1-9]0대\s*(?:초|중|후)반/;
 
+/** 숫자형 나이 어림(서른 후반·20대 초반): 코드가 연도로 바꾼다. 남아 있으면 치명. "어릴 때부터" 같은 생애 단계 말은 참고로만 센다 */
+export const VAGUE_AGE_NUMERIC_RE = /(?:스물|서른|마흔|쉰|예순)\s*(?:초반|중반|후반)?\s*(?:까지|부터)|(?:스물|서른|마흔|쉰|예순)\s*(?:초|중|후)반|[1-9]0대\s*(?:초|중|후)반/;
+
 /** 대운 장: 말로 어림한 나이 표현이 든 문장을 지운다 */
 export function stripVagueAgeSentences(markdown: string): string {
   const SENT = /[^.!?。…]+(?:[.!?。…]+|$)/g;

@@ -110,7 +110,7 @@ describe("22차 코드가 바로 고치는 것들", () => {
   });
 
   it("3-3 질문이 없으면 질문 장 제목이 바뀐다", () => {
-    assert.equal(sectionTitle("answer", 2027, false, true), "2027년 아씨가 짚어 주는 한 가지");
+    assert.equal(sectionTitle("answer", 2027, false, true), "아씨가 짚어 주는 2027년의 한 가지");
     assert.match(sectionTitle("answer", 2027, false, false), /아씨에게 물은 한 가지/);
   });
 });
@@ -182,16 +182,16 @@ describe("22차 장끼리 모순 줄이기(재료 단계)", () => {
   });
 
   it("1-5 연도 평가는 하나: 근거 줄 꼬리말·연도 흐름·별점이 같은 값을 쓰고 별점이 전부 같지 않다", async () => {
-    const { yearToneOf, yearStarsOf, YEAR_TONE_PHRASE } = await import("../src/lib/report/year-tone.ts");
+    const { yearSummaryLine, yearStarsOf } = await import("../src/lib/report/year-tone.ts");
     const { yearEvidenceLine } = await import("../src/lib/report/three-years.ts");
     const { yearFlowLine } = await import("../src/lib/report/life-language.ts");
     const stars = new Set<number>();
     for (const input of SAMPLES) {
       const chart = computeChart(input);
       for (const y of [chart.yearRoles.review, chart.yearRoles.main]) {
-        const t = yearToneOf(chart, y)!;
-        assert.ok(yearEvidenceLine(chart, y).includes(YEAR_TONE_PHRASE[t.tone]));
-        assert.ok(yearFlowLine(chart, y, false).includes(YEAR_TONE_PHRASE[t.tone]));
+        const s = yearSummaryLine(chart, y);
+        assert.ok(s.length > 0 && yearEvidenceLine(chart, y).includes(s));
+        assert.ok(yearFlowLine(chart, y, false).includes(s));
         stars.add(yearStarsOf(chart, y));
       }
     }
@@ -245,5 +245,108 @@ describe("22차 추가: 공통 사실표 어김 검사·제목·나이 문구", 
   it("질문 없음 제목은 연도를 쓰고 '올해'를 쓰지 않는다", () => {
     const t = sectionTitle("answer", 2027, false, true);
     assert.ok(t.includes("2027년") && !t.includes("올해"));
+  });
+});
+
+describe("22차 추가: 표식 누출·제목·목록·후처리 깨짐", () => {
+  it("1-5 고객 화면 데이터(assembleTocSections)와 메일 HTML에 <<< 표식이 없다", async () => {
+    const fs = await import("node:fs");
+    const g = JSON.parse(fs.readFileSync("tests/fixtures/report-golden.json", "utf8"));
+    const { assembleTocSections } = await import("../src/lib/ai/section-split.ts");
+    const { buildReportHtmlAttachment } = await import("../src/lib/mail/template.ts");
+    const stored: Record<string, string> = {};
+    for (const [k, v] of Object.entries(g.jobs as Record<string, { markdown: string }>)) stored[k] = v.markdown;
+    const chart = g.chart;
+    const sections = assembleTocSections(stored, chart.yearRoles.main, chart.maritalStatus === "married");
+    for (const [id, md] of Object.entries(sections)) assert.ok(!md.includes("<<<"), `${id}: 화면 데이터에 표식`);
+    const html = buildReportHtmlAttachment({ name: "합성", chart, core: g.core, sections });
+    assert.ok(!html.includes("<<<") && !html.includes("&lt;&lt;&lt;"), "메일 HTML에 표식");
+    // 표식이 섞인 입력에서도 제거된다
+    const dirty = { ...stored, answer_futureLetters: `<<<SAJU:answer>>>\n${stored.answer_futureLetters ?? ""}` };
+    const s2 = assembleTocSections(dirty, chart.yearRoles.main, chart.maritalStatus === "married");
+    for (const md of Object.values(s2)) assert.ok(!md.includes("<<<"));
+  });
+
+  it("1-1 나이→연도 치환은 문장 틀째 바꾼다(네가 YYYY년, 가 남지 않는다)", () => {
+    const chart = computeChart(SAMPLES[0]);
+    const n = chart.age + 3;
+    const md = `## 평생 대운 흐름\n\n네가 ${n}살 무렵, 삶의 판이 한 번 크게 바뀌었을 거야. 네가 ${n}세 무렵에는 일이 바뀌었어.`;
+    const out = postprocessSection(md, chart.age, { jobId: "daewoon", asOf: chart.asOf }).markdown;
+    assert.ok(!/네가\s*20\d{2}년\s*,/.test(out), out);
+    assert.ok(/20\d{2}년 무렵,/.test(out), out);
+  });
+
+  it("1-2 제목이 빠진 AI 출력에도 코드가 제목을 넣고, 대운 목록 줄은 후처리로 지워지지 않는다", async () => {
+    const { ensureSectionHeadings } = await import("../src/lib/ai/code-fixes.ts");
+    const out = ensureSectionHeadings("**대운 한눈에** (x)\n- 5세부터 · a", ["daewoon"], () => "평생 대운 흐름");
+    assert.ok(out.startsWith("## 평생 대운 흐름"));
+    const multi = ensureSectionHeadings("<<<SAJU:people>>>\n본문\n<<<SAJU:gaewoon>>>\n## 개운법\n본문", ["people", "gaewoon"], (id) => `T-${id}`);
+    assert.ok(multi.includes("## T-people") && multi.includes("## T-gaewoon") && !multi.includes("## 개운법"));
+    // 결제일 이전 달 후처리가 "2026년 8월 8일" 날짜가 든 대운 목록 줄을 지우지 않는다
+    const chart = computeChart(SAMPLES[2]);
+    const past = chart.monthly.filter((m) => m.tense === "past").map((m) => m.ym);
+    const { stripPastMonthFutureSentences } = await import("../src/lib/ai/code-fixes.ts");
+    const list = `- 47세부터 · ${chart.yearRoles.review}년 8월 8일 · 己巳(기사) · 흙·불 기운 · 순풍 구간 ◀ 지금`;
+    assert.equal(stripPastMonthFutureSentences(list, past.length ? past : [`${chart.yearRoles.review}-08`], chart.yearRoles.review), list);
+  });
+
+  it("1-3 이름 뒤 '씨'가 남아 '너 씨한테'가 되지 않는다", async () => {
+    const { normalizeNameUsage } = await import("../src/lib/report/name-usage.ts");
+    const out = normalizeNameUsage('회사에서 "나래 씨한테 맡기면 안심"이라 해.', "나래", 2);
+    assert.ok(!/너\s*씨/.test(out), out);
+  });
+
+  it("5 10년 단위 나이 표현은 코드가 연도로 바꾼다", async () => {
+    const { convertDecadeAgesToYears } = await import("../src/lib/ai/code-fixes.ts");
+    const chart = computeChart(SAMPLES[0]);
+    const out = convertDecadeAgesToYears("20대 내내 달렸고 서른 후반까지 이어졌어.", chart.age, chart.asOf);
+    assert.ok(!/20대|서른/.test(out) && /\d{4}~\d{4}년 내내/.test(out) && /\d{4}년까지/.test(out), out);
+  });
+});
+
+describe("22차 추가: 인접 유사 문장", () => {
+  it("1-7 바로 이어진 거의 같은 문장은 뒤쪽을 지운다", async () => {
+    const { dropAdjacentSimilarSentences } = await import("../src/lib/ai/code-fixes.ts");
+    const out = dropAdjacentSimilarSentences("밤늦은 카페인은 줄이고, 잠자리는 너무 덥지 않게 맞춰. 밤에는 카페인을 피하고 잠자리를 시원하게 맞춰서 푹 자 봐. 아침에는 물을 한 잔 마셔.");
+    assert.ok(!/밤에는 카페인/.test(out) && out.includes("아침에는 물을"), out);
+  });
+});
+
+describe("22차 추가: 개수·연도 요약·지금 달 표기", () => {
+  it("2 개수 주장은 코드가 센 값으로 바로잡고(고칠 수 있는 것), 틀리면 감사가 잡는다", async () => {
+    const { fixCountClaims, fixNowMonth } = await import("../src/lib/ai/code-fixes.ts");
+    const { countFactsOf } = await import("../src/lib/report/core-traits.ts");
+    const chart = computeChart(SAMPLES[3]); // 시간 모름 → 하늘 글자 3개
+    const f = countFactsOf(chart);
+    assert.equal(f.stemCount, 3);
+    const out = fixCountClaims("하늘 글자 네 개 중 세 개가 흙과 쇠 쪽으로 몰려 있어.", f);
+    assert.ok(out.startsWith("하늘 글자 세 개"), out);
+    const d = fixCountClaims("네 인생은 열 개의 큰 구간으로 나뉘어.", f, "daewoon");
+    assert.ok(d.includes("여덟 개의 큰 구간"), d);
+    assert.equal(fixNowMonth("지금 1월은 조심할 달이야.", "2027-01-05T12:00:00+09:00"), "2027년 1월은 조심할 달이야.");
+    const { checkDepth } = await import("../src/lib/report/audit-depth.ts");
+    const bad = checkDepth(chart, { daewoon: "## 평생 대운 흐름\n\n네 인생은 열 개 구간으로 나뉘어." }, { partial: true });
+    assert.ok(bad.some((x) => x.code === "개수 사실 불일치"), JSON.stringify(bad.map((x) => x.code)));
+  });
+  it("3 연도 요약은 분야별 방향 한 문장이고 별점·라벨이 같은 값에서 나온다", async () => {
+    const { yearSummaryLine, yearThemeKeyword, yearDirectionsOf } = await import("../src/lib/report/year-tone.ts");
+    for (const input of SAMPLES) {
+      const chart = computeChart(input);
+      for (const y of [chart.yearRoles.review, chart.yearRoles.main]) {
+        const d = yearDirectionsOf(chart, y)!;
+        const s = yearSummaryLine(chart, y);
+        if (d.up.length && d.down.length) assert.match(s, /쪽은 열리고, .+ 쪽은 조심하는 해$/);
+        assert.ok(yearThemeKeyword(chart, y).length > 0);
+      }
+    }
+  });
+});
+
+describe("22차 추가: 질문 없음 소제목", () => {
+  it("1-4 질문이 없으면 소제목 '질문에 대한 답'이 '올해 짚어 줄 한 가지'로 바뀐다", () => {
+    const chart = computeChart(SAMPLES[4]);
+    const md = `<<<SAJU:answer>>>\n## 아씨에게 물은 한 가지\n\n### 질문에 대한 답\n\n본문이야.`;
+    const out = postprocessSection(md, chart.age, { jobId: "answer_futureLetters", asOf: chart.asOf, allowedSectionIds: ["answer", "futureLetters"] }).markdown;
+    assert.ok(out.includes("### 올해 짚어 줄 한 가지") && !out.includes("### 질문에 대한 답"), out);
   });
 });

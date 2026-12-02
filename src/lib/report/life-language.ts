@@ -3,7 +3,7 @@
  * 엔진의 점수(분야별)만 읽고, 오행·자리 이름·십신 풀이 말·비유는 한 글자도 쓰지 않는다(열두 달 블록 금지어 0건 보증).
  * AI는 이 문장의 뜻을 자기 말로 풀어 쓴다. AI 호출 0회.
  */
-import { yearSummaryLine, yearToneOf } from "./year-tone";
+import { yearDirectionsOf, yearSummaryLine } from "./year-tone";
 import { questionMonthSignal } from "../saju/month-scores";
 import { analysisOf } from "../saju/analysis/chart-analysis";
 import { FIELD_W, fieldLabel as rawFieldLabel, type FieldId, type FieldScores } from "../saju/analysis/fields";
@@ -599,7 +599,8 @@ export function yearLifeText(chart: ChartFacts, year: number): string {
   // 연도 전체 톤(근거 줄 꼬리말·대운 장 연도 흐름·별점과 같은 값)에 맞춰 신호 순서를 정한다:
   // 기회 → 좋은 쪽 먼저, 조심 → 나쁜 쪽 먼저, 혼재 → 나쁜 쪽 하나 + 좋은 쪽 하나, 평온 → 십신 뜻·좋은 쪽 먼저
   const all = signalsOf(chart, eff);
-  const tone = yearToneOf(chart, year)!.tone;
+  const dirs = yearDirectionsOf(chart, year)!;
+  const tone = dirs.tone;
   const negs = all.filter((x) => x.pol === "neg" && x.cls < 5);
   const poss = all.filter((x) => x.pol === "pos" && x.cls < 5);
   const mids = all.filter((x) => x.cls === 5);
@@ -621,11 +622,18 @@ export function yearLifeText(chart: ChartFacts, year: number): string {
   } else {
     parts.push(`${lead} ${row.top.map((f) => fieldLabel(f, married)).join("·")} 쪽이 두드러져서 ${yearUp(row.top[0], married)}`);
   }
-  const topLabel = fieldLabel(row.top[0], married);
+  // 마지막 문장은 코드가 정한 분야별 방향(오르는 분야·부담 분야)을 그대로 따른다
+  const nm = (fs: FieldId[]) => fs.map((f) => fieldLabel(f, married)).join("·");
+  const pastYear = year < chart.yearRoles.main; // 복기 해는 지난 일이라 회고형으로 쓴다
   parts.push(
-    tone === "조심" ? "무리하게 벌이기보다 지키고 다지는 쪽이 맞아"
-    : tone === "기회" ? `${topLabel} 쪽 기회가 보이면 준비해 둔 것부터 움직이는 쪽이 맞아`
-    : tone === "혼재" ? `${topLabel} 쪽 기회와 부담이 함께 오니, 준비해 둔 것부터 하나씩 움직이되 무리하게 벌이지는 마`
+    pastYear
+      ? dirs.up.length && dirs.down.length ? `${nm(dirs.up)} 쪽은 열렸고, ${nm(dirs.down)} 쪽은 부담이 따랐을 거야`
+        : dirs.up.length ? `${nm(dirs.up)} 쪽에서 기회가 열렸을 거야`
+        : dirs.down.length ? `${nm(dirs.down)} 쪽은 무리하지 않고 지켜야 했을 거야`
+        : "큰 변화 없이 차분히 지나갔을 거야"
+    : dirs.up.length && dirs.down.length ? `${nm(dirs.up)} 쪽은 준비해 둔 것부터 움직이고, ${nm(dirs.down)} 쪽은 무리하지 않고 지키는 쪽이 맞아`
+    : dirs.up.length ? `${nm(dirs.up)} 쪽 기회가 보이면 준비해 둔 것부터 움직이는 쪽이 맞아`
+    : dirs.down.length ? `${nm(dirs.down)} 쪽은 무리하게 벌이기보다 지키고 다지는 쪽이 맞아`
     : "서두르지 말고 하던 일을 차분히 이어 가는 쪽이 맞아",
   );
   return parts.join(". ") + ".";

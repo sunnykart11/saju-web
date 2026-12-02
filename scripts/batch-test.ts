@@ -1,6 +1,6 @@
 /**
  * 일괄 테스트: tests/batch/cases.json의 케이스를 localhost의 /api/dev/start로 순서대로 주문하고,
- * /api/report/{id}를 폴링해 재생성까지 끝나면 감사를 돌려 docs/compare/batch-<날짜>.md(커밋 제외)로 정리한다.
+ * /api/report/{id}를 폴링해 재생성까지 끝나면 감사를 돌려 docs/compare/batch-<날짜-시각>.md(커밋 제외)로 정리한다.
  *
  *   npx tsx scripts/batch-test.ts                      → 계획·예상 비용만 출력(주문 없음)
  *   npx tsx scripts/batch-test.ts --confirm --budget 4 → 실제 실행(실제 AI 호출, 사용자 승인 후에만)
@@ -343,7 +343,9 @@ function c2(c: Case) {
 }
 
 async function writeReport(rows: Row[], spent: number): Promise<string> {
-  const day = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
+  // 시각까지 넣어 같은 날 두 번 돌려도 덮어쓰지 않는다(batch-YYYY-MM-DD-HHMM.md)
+  const stampKst = new Date(Date.now() + 9 * 3600 * 1000).toISOString();
+  const day = `${stampKst.slice(0, 10)}-${stampKst.slice(11, 13)}${stampKst.slice(14, 16)}`;
   const file = path.join(ROOT, "docs", "compare", `batch-${day}.md`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const L: string[] = [];
