@@ -143,9 +143,9 @@ export function isPregnantQuestion(question: string | null | undefined, concern:
   return parseQuestionIntent(question, concern)?.situation?.key === "pregnant";
 }
 
-/** 질문 시기 문구에 쓰는 말(임신 중이면 출산 전후 관리 시기) */
+/** 질문 시기 문구에 쓰는 말(임신 중이면 엄마 몸·출산 준비 시기) */
 export function questionFocusFor(question: string | null | undefined, concern: string | null | undefined): string {
-  if (isPregnantQuestion(question, concern)) return "출산 전후로 엄마가 몸과 일정을 챙기기 좋은 시기";
+  if (isPregnantQuestion(question, concern)) return "엄마 몸을 챙기고 출산 준비를 해 두기 좋은 시기";
   return questionFocus(classifyQuestion(question, concern));
 }
 
@@ -158,7 +158,7 @@ export function intentRuleLines(intent: QuestionIntent): string[] {
     lines.push(
       "- 태아 성별 질문 정책: 성별(아들·딸)은 짚지 않는다. 사주로 성별을 예측하거나 암시하는 문장도 쓰지 않는다(예: '아들일 가능성', '딸 쪽', '남자아이 기운').",
       "- 첫 문장은 자연스럽게 넘어간다. 예: \"성별은 곧 확인하게 될 테니, 아씨는 이 아이가 어떤 아이로 오는지를 짚어 줄게.\" '병원이 알려 주는 일이니' 같은 회피성 문장은 쓰지 않는다.",
-      "- 고객이 실제로 쓸 수 있는 것을 확신 있게 답한다: ① 들어오는 아이의 기질(출산 예정 해의 흐름, 부모 사주의 자녀 별과 시주로 '어떤 아이로 오는지') ② 아이가 태어나는 해의 흐름과 그해 가정에 생기는 변화 ③ 첫째와 둘째의 관계, 아이가 늘어난 뒤 부부·가정의 리듬 ④ 출산 전후로 엄마가 챙길 시기(배정된 달에서만).",
+      "- 고객이 실제로 쓸 수 있는 것을 확신 있게 답한다: ① 들어오는 아이의 기질(출산 예정 해의 흐름, 부모 사주의 자녀 별과 시주로 '어떤 아이로 오는지') ② 아이가 태어나는 해의 흐름과 그해 가정에 생기는 변화 ③ 첫째와 둘째의 관계, 아이가 늘어난 뒤 부부·가정의 리듬 ④ 엄마 몸을 챙기고 출산 준비를 해 둘 시기(출산 시기를 가정하지 않는다)(배정된 달에서만).",
       "- 출산 예정 연도를 알 수 없으면 리포트 연도 안에서 태어난다고 보고 쓰되, 연도를 단정하지 말고 '아이가 태어나는 해'로 쓴다.",
     );
   }
@@ -220,4 +220,45 @@ export function genderHintOf(sentence: string): string | null {
     if (m) return m[0];
   }
   return null;
+}
+
+/** 연애 질문의 관계 상태: 만나는 사람이 있음 / 이미 헤어짐 / 기혼 / 미혼 */
+export function loveKindOf(question: string | null | undefined, concern: string | null | undefined, maritalStatus: string): "partner" | "broke" | "married" | "single" {
+  const s = parseQuestionIntent(question, concern)?.situation?.key;
+  if (s === "has_partner") return "partner";
+  if (s === "broke_up") return "broke";
+  return maritalStatus === "married" ? "married" : "single";
+}
+
+/** 연애 장이 짚는 달의 표식 말(미혼·연애 중·기혼) */
+export function lovePhraseOf(chart: { question: string | null; concern: string; maritalStatus: string }): string {
+  const k = loveKindOf(chart.question, chart.concern, chart.maritalStatus);
+  return k === "partner" ? "둘 사이를 솔직하게 짚어 보기" : k === "broke" ? "마음을 정리하고 다음을 준비하기" : k === "married" ? "부부 사이를 가까이하기" : "인연을 만나기";
+}
+
+const QUESTION_PHRASE: Record<string, string> = {
+  career: "이직 이야기를 꺼내기",
+  money: "돈 이야기를 꺼내기",
+  love: "인연을 만나기",
+  marriage: "결혼 이야기를 꺼내기",
+  child: "가족 계획을 이야기하기",
+  health: "몸을 챙기기",
+  family: "가족과 큰 이야기를 나누기",
+  move: "이사를 의논하기",
+  exam: "시험 준비에 힘을 모으기",
+  direction: "큰 결정을 내리기",
+};
+
+/** 질문 달을 말할 때 붙이는 분야 문구(-기). 상황(임신 중·연애 중·이직 확정 등)을 반영한다. 시기를 가정하지 않는다 */
+export function questionPhraseOf(question: string | null | undefined, concern: string | null | undefined, maritalStatus: string): string {
+  const intent = parseQuestionIntent(question, concern);
+  const s = intent?.situation?.key;
+  if (s === "pregnant") return "엄마 몸을 챙기고 출산 준비를 해 두기";
+  if (s === "has_partner") return "둘 사이를 솔직하게 짚어 보기";
+  if (s === "broke_up") return "마음을 정리하고 다음을 준비하기";
+  if (s === "already_married") return "부부 사이의 답을 천천히 정하기";
+  if (s === "job_confirmed" || s === "already_changed") return "새 일터에서 자리 잡을 준비를 하기";
+  const type = classifyQuestion(question, concern);
+  if (type === "love" && maritalStatus === "married") return "부부 사이를 솔직하게 나누기";
+  return QUESTION_PHRASE[type] ?? "큰 결정을 내리기";
 }

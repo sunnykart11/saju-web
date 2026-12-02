@@ -20,11 +20,11 @@ export type DaewoonGrade = {
 };
 
 const CUSTOMER_LABEL: Record<DaewoonGradeKind, string> = {
-  strong: "도움이 크게 실리는 구간",
-  help: "도움이 이어지는 구간",
-  flat: "큰 영향 없이 이어지는 구간",
-  mixed: "도움과 부담이 함께 커지는 구간",
-  burden: "부담이 커서 지키는 구간",
+  strong: "순풍이 크게 부는 구간",
+  help: "순풍 구간",
+  flat: "무난한 구간",
+  mixed: "기회와 부담이 함께 오는 구간",
+  burden: "지키며 가는 구간",
 };
 export const customerLabelOf = (kind: DaewoonGradeKind): string => CUSTOMER_LABEL[kind];
 

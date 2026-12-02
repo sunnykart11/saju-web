@@ -32,6 +32,11 @@ export function pastYmsOf(chart: ChartFacts): string[] {
   return chart.monthly.filter((m) => m.tense !== "future").map((m) => m.ym);
 }
 
+/** 이 달이 결제일 기준 지난 달(past)·결제일이 든 달(current)·이후 달(future)인가 */
+export function tenseOfMonth(chart: ChartFacts, ym: string): "past" | "current" | "future" {
+  return chart.monthly.find((m) => m.ym === ym)?.tense ?? "future";
+}
+
 /** 이 달이 결제일 이후의 달(추천·미래형을 쓸 수 있는 달)인가 */
 export function isFutureMonth(chart: ChartFacts, ym: string): boolean {
   return chart.monthly.find((m) => m.ym === ym)?.tense === "future";
@@ -215,7 +220,7 @@ export function planQuestionTimingForChart(
   months: CoreInsight["months"],
   excludeYms: readonly string[] = [],
 ): QuestionTimingPlan {
-  // 이미 임신 중인 질문은 '가족 계획 달'이 아니라 출산 전후로 엄마가 몸을 챙기기 좋은 달(건강 점수)로 고른다
+  // 이미 임신 중인 질문은 '가족 계획 달'이 아니라 엄마 몸을 챙기고 출산 준비를 해 두기 좋은 달(건강 점수)로 고른다
   const type = isPregnantQuestion(chart.question, chart.concern) ? "health" : classifyQuestion(chart.question, chart.concern);
   const mainYear = chart.yearRoles.main;
   const a = analysisOf(chart);

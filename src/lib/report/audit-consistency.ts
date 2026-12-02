@@ -197,7 +197,9 @@ export function checkConsistency(chart: ChartFacts, secs: Record<string, string>
 
   // ---- 결제일 이전 달: 열두 달 블록에서 이미 지난 달에 추천·권유·미래형이 붙으면 치명(재생성 트리거)
   {
-    const past = new Set(chart.monthly.filter((m) => m.tense !== "future").map((m) => m.ym));
+    const past = new Set(chart.monthly.filter((m) => m.tense === "past").map((m) => m.ym));
+    const cur = new Set(chart.monthly.filter((m) => m.tense === "current").map((m) => m.ym));
+    const CUR_BAD = /(?:가장|두 번째로|세 번째로)s*(?:맞는|알맞은)|맞는 달이야|눈여겨/;
     const PAST_MARK = /[았었였했겼왔갔렸랐졌쳤났됐웠봤줬췄섰냈]|지나간|지난/;
     const RECO = /(?:봐|둬|줘|세요|하자|해라|마라|말고|추천|좋은 때)\s*[.!?]?\s*$|(?:해|써|가|와)\s*(?:봐|둬|줘)|하는 달이야|들어와[.!]|생겨[.!]|열려[.!]|질 거야|될 거야|올 거야|할 거야/;
     const tm = secs.threeYears;
@@ -207,13 +209,45 @@ export function checkConsistency(chart: ChartFacts, secs: Record<string, string>
         const h = /^\*\*(\d{4})년\s*(\d{1,2})월\s*·/.exec(line);
         if (!h) return;
         const ym = `${h[1]}-${String(Number(h[2])).padStart(2, "0")}`;
-        if (!past.has(ym)) return;
+        if (!past.has(ym) && !cur.has(ym)) return;
         let j = i + 1;
         while (j < lines.length && !lines[j].trim()) j++;
         if (j >= lines.length || /^\s*(?:📜|\*\*|#|✅)/.test(lines[j])) return;
         for (const sent of sentencesOf(lines[j])) {
+          if (cur.has(ym)) {
+            // 결제일이 든 달은 현재형 한 문장 + 가벼운 할 일. 최적 달 표식은 붙이지 않는다
+            if (CUR_BAD.test(sent)) add("F", "결제일 이전 달 추천", "threeYears", j + 1, sent, `${ym}은 결제일이 든 달인데 최적 달 표식이 붙음`);
+            continue;
+          }
           if (!PAST_MARK.test(sent) || RECO.test(sent)) add("F", "결제일 이전 달 추천", "threeYears", j + 1, sent, `${ym}은 결제일 이전의 지난 달인데 추천·권유·미래형으로 씀`);
         }
+      });
+    }
+  }
+
+  // ---- 대운이 바뀌지 않는 해·달의 문장에 "큰 흐름이 바뀐다"고 쓰면 치명(대운 교체처럼 읽힘)
+  {
+    const changeYms = new Set(chart.daewoon.map((d) => (d.startDate ?? String(d.startYear)).slice(0, 7)));
+    const changeYears = new Set(chart.daewoon.map((d) => Number((d.startDate ?? String(d.startYear)).slice(0, 4))));
+    const BIGFLOW = /(?:10년|십 년|지금까지 이어 온)?\s*(?:큰\s*)?흐름이\s*바뀌(?:면서|는|어|었|고|는데)/;
+    for (const [ch, md] of Object.entries(secs)) {
+      if (ch === "daewoon") continue;
+      const lines = md.split("\n");
+      lines.forEach((line, i) => {
+        if (!line.trim() || /^\s*(?:#|📜|<<<)/.test(line)) return;
+        // 열두 달 블록이면 그 달이 대운 교체 달인지로, 그 밖이면 두 해 안에 대운 교체가 있는지로 본다
+        let ok: boolean;
+        if (ch === "threeYears") {
+          let ym: string | null = null;
+          for (let k = i; k >= 0; k--) {
+            const h = /^\*\*(\d{4})년\s*(\d{1,2})월\s*·/.exec(lines[k]);
+            if (h) { ym = `${h[1]}-${String(Number(h[2])).padStart(2, "0")}`; break; }
+            if (/^###/.test(lines[k])) break;
+          }
+          ok = ym != null && changeYms.has(ym);
+        } else ok = changeYears.has(chart.yearRoles.review) || changeYears.has(chart.yearRoles.main);
+        if (ok) return;
+        for (const sent of sentencesOf(line)) if (BIGFLOW.test(sent) && /큰\s*흐름|10년|지금까지 이어 온/.test(sent)) add("F", "대운 교체 없는 달 큰 흐름 변화", ch, i + 1, sent, "대운이 바뀌지 않는데 \"큰 흐름이 바뀐다\"고 씀(대운 교체 연·월에만 쓴다)");
       });
     }
   }

@@ -61,14 +61,14 @@ describe("month-scores · 해석 엔진 고정", () => {
     for (const t of tags.filter((x) => x.moving)) assert.ok(t.star <= 3);
   });
 
-  it("별 개수 규칙: 좋은 달 4+, 다지기 3, 쉬어 가는 달·조심할 달 2 이하", () => {
-    assert.equal(starForTag("기회", 14), 5);
+  it("별 개수 규칙: 조심할 달 1 < 쉬어 가는 달 2 < 다지기 3 < 좋은 달 4(기회이면서 월 점수 13 이상이면 5)", () => {
+    assert.equal(starForTag("기회", 13), 5);
     assert.equal(starForTag("기회", 12), 4);
     assert.equal(starForTag("재물", 10), 4);
     assert.equal(starForTag("다지기", 8), 3);
     assert.equal(starForTag("휴식", 6), 2);
     assert.equal(starForTag("주의", 4), 1);
-    assert.equal(starForTag("주의", 6), 2);
+    assert.equal(starForTag("주의", 6), 1);
   });
 
   it("추천 달(peakMoneyYm·questionTiming)에 주의 태그 달이 들어가면 코드에서 빼고 교체한다", () => {

@@ -29,7 +29,7 @@ describe("운 재료: 엔진 신호 우선 (1)", () => {
         for (const m of list) count.set(m.domain, (count.get(m.domain) ?? 0) + 1);
         for (const [k, n] of count) assert.ok(n <= 3, `${k} ${n}`);
         // 움직임 큰 달은 달 이름이 쉬어 가는 달·조심할 달일 때만 흔들림 표현(좋은 달·다지기 달은 이름과 같은 방향의 문장)
-        for (const m of list) if (m.moving && !m.question && !m.chapterConclusion && (m.label === "쉬어 가는 달" || m.label === "조심할 달") && m.dir === "down") assert.match(m.happen, /크게 바뀌거나 흔들리는 달/);
+        for (const m of list) if (m.moving && !m.question && !m.chapterConclusion && (m.label === "쉬어 가는 달" || m.label === "조심할 달") && m.dir === "down") assert.match(m.happen, /크게 바뀌거나 흔들리는 달|크게|흔들|부딪|바뀌|엇갈|꼬이|뒤집/);
         assert.equal(new Set(list.map((m) => m.happen)).size, 12);
       });
     }

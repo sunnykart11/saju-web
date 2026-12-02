@@ -66,11 +66,11 @@ describe("21차 열두 달 블록은 코드가 쓴다", () => {
     const plan = buildTimingPlan(chart);
     const list = monthLifeList(chart);
     const first = list.find((m) => m.ym === plan.questionMonths[0])!;
-    assert.match(first.text, /이직 이야기를 꺼내기(?: 가장 맞는 달이야|엔 이 달이 제일 맞아|에 가장 알맞은 때는 이 달이야)/);
-    if (plan.questionMonths[1]) assert.match(list.find((m) => m.ym === plan.questionMonths[1])!.text, /이직 이야기를 꺼내기(?: 두 번째로 맞는 달이야|엔 이 달이 두 번째로 맞아|에 두 번째로 알맞은 때가 이 달이야)/);
+    assert.match(first.text, /이직 이야기를 꺼내기(?: 가장 맞는 달이야|엔 이 달이 제일 맞아|에 가장 알맞은 때는 이 달이야|엔 이 달이 첫 번째로 손꼽혀| 순서를 꼽자면 이 달이 맨 앞이야)/);
+    if (plan.questionMonths[1]) assert.match(list.find((m) => m.ym === plan.questionMonths[1])!.text, /이직 이야기를 꺼내기(?: 두 번째로 맞는 달이야|엔 이 달이 두 번째로 맞아|에 두 번째로 알맞은 때가 이 달이야|엔 이 달이 차선이야)|첫 번째 달을 놓쳤다면 이직 이야기를 꺼내기엔 이 달이 좋은 기회야/);
     const preg = computeChart(SAMPLES[1]);
     const p0 = monthLifeList(preg).find((m) => m.question)!;
-    assert.match(p0.text, /출산 전후로 몸과 일정을 챙기기/);
+    assert.match(p0.text, /엄마 몸을 챙기고 출산 준비를 해 두기/);
   });
 
   for (const [i, input] of SAMPLES.entries()) {
@@ -171,7 +171,7 @@ describe("21차 대운 라벨·본문 나이", () => {
   it("대운 목록(코드 블록)에 대운별 평가 라벨이 붙는다", () => {
     const chart = computeChart(BASE);
     const block = buildDaewoonListBlock(chart);
-    assert.match(block, /(도움이 크게 실리는|도움이 이어지는|큰 영향 없이 이어지는|도움과 부담이 함께 커지는|부담이 커서 지키는) 구간/);
+    assert.match(block, /(순풍이 크게 부는|순풍|무난한|기회와 부담이 함께 오는|지키며 가는) 구간/);
     for (const l of block.split("\n").filter((x) => x.startsWith("- ") && x.includes("부터"))) assert.match(l, /구간/);
   });
   it("대운 장 본문에 나이가 나오면 치명·재생성 트리거, 목록 줄은 허용", () => {
@@ -224,5 +224,119 @@ describe("21차 감사 오탐 7건", () => {
   it("6) 지난 달 과거형 한 문장은 열두 달 문장 수 오류가 아니다(audit.ts 규칙)", async () => {
     const src = (await import("node:fs")).readFileSync(new URL("../scripts/audit.ts", import.meta.url), "utf8");
     assert.match(src, /isPastMonth \? 1 : 2/);
+  });
+});
+
+describe("21차 결제월·세기·말투·상황별 문장(추가 수정)", () => {
+  const words = (s: string) => s.replace(/[.,!?]/g, "").split(/\s+/).filter(Boolean);
+  const trigrams = (s: string) => {
+    const w = words(s);
+    const out: string[] = [];
+    for (let i = 0; i + 3 <= w.length; i++) out.push(w.slice(i, i + 3).join(" "));
+    return out;
+  };
+
+  for (const [i, input] of SAMPLES.entries()) {
+    it(`샘플 ${i + 1}: 한 달 안에 같은 세 어절이 두 번 나오지 않는다`, () => {
+      for (const m of monthLifeList(computeChart(input))) {
+        const grams = trigrams(m.text);
+        assert.equal(new Set(grams).size, grams.length, m.text);
+      }
+    });
+    it(`샘플 ${i + 1}: 결제월은 지금 달(현재형 + 가벼운 할 일, 표식 없음), 결제월 이전만 과거형`, () => {
+      const chart = computeChart(input);
+      for (const m of monthLifeList(chart)) {
+        const tense = chart.monthly.find((x) => x.ym === m.ym)!.tense;
+        if (tense === "current") {
+          assert.ok(m.current && !m.past, m.ym);
+          assert.match(m.text, /^요즘 .+(?:있지|가고 있지)\. 남은 날에는 .+\.$/, m.text);
+          assert.ok(!/맞는 달이야|가장 맞는|두 번째로|세 번째로/.test(m.text), m.text);
+        } else if (tense === "past") {
+          assert.ok(m.past && !m.current, m.ym);
+          assert.match(m.text, /을 거야\.$/, m.text);
+        }
+      }
+    });
+  }
+
+  it("3번(결제일 3/15) 3월은 지금 달, 5번(1/5) 1월은 결제월이 아니라 아직 오지 않은 달", () => {
+    const c3 = computeChart(SAMPLES[0]);
+    assert.equal(c3.monthly.find((m) => m.ym === "2027-03")!.tense, "current");
+    assert.match(monthLifeList(c3).find((m) => m.ym === "2027-03")!.text, /^요즘 /);
+    const c5 = computeChart(SAMPLES[4]);
+    assert.equal(c5.monthly.find((m) => m.ym === "2027-01")!.tense, "future");
+  });
+
+  it("쉬어 가는 달에는 센 신호(크게 부딪히고 바뀌어·크게 흔들려)를 쓰지 않는다", () => {
+    for (const input of SAMPLES) {
+      for (const m of monthLifeList(computeChart(input))) {
+        if (m.label === "쉬어 가는 달" && !m.past && !m.current) assert.ok(!/크게 부딪히고|크게 흔들리고|크게 흔들려|갑자기 뒤집혀|한꺼번에 엉키고/.test(m.text), `${m.ym} ${m.text}`);
+      }
+    }
+  });
+
+  it("별 수는 조심할 달 < 쉬어 가는 달 < 다지기 달 < 좋은 달 순서를 지킨다", async () => {
+    const { starForTag } = await import("../src/lib/saju/analysis/month-tags.ts");
+    for (const raw of [3, 6, 9, 12, 14]) assert.ok(starForTag("주의", raw) < starForTag("휴식", raw) && starForTag("휴식", raw) < starForTag("다지기", raw) && starForTag("다지기", raw) < starForTag("기회", raw));
+    assert.equal(starForTag("기회", 13), 5);
+    assert.equal(starForTag("기회", 12), 4);
+  });
+
+  it("십신 이름을 바꾼 '~문제' 말투와 가운뎃점 자리 이름이 열두 달에 없다. 좋은 달에는 '문제'를 쓰지 않는다", () => {
+    for (const input of SAMPLES) {
+      for (const m of monthLifeList(computeChart(input))) {
+        assert.ok(!/도움과 공부 문제|말과 성과 문제|일과 책임 문제|경쟁과 나눔 문제|\(돈이 나가거나/.test(m.text), m.text);
+        assert.ok(!/[가-힣]·[가-힣]+ 쪽에서/.test(m.text), m.text);
+        if (m.label === "좋은 달" && !m.past && !m.current) assert.ok(!/문제/.test(m.text), m.text);
+      }
+    }
+  });
+
+  it("'큰 흐름이 바뀐다'는 대운 교체 달에만: 평소 달 문장에는 '지금의 10년 흐름과 부딪히면서'", () => {
+    for (const input of SAMPLES) {
+      const chart = computeChart(input);
+      const changeYms = new Set(chart.daewoon.map((d) => (d.startDate ?? String(d.startYear)).slice(0, 7)));
+      for (const m of monthLifeList(chart)) if (!changeYms.has(m.ym)) assert.ok(!/큰 흐름이 바뀌|지금까지 이어 온 큰 흐름/.test(m.text), m.text);
+    }
+    const bad = checkDepth(computeChart(BASE), { threeYears: "## 신년\n\n### 신년 열두 달\n**2027년 5월 · 쉬어 가는 달 · ★★☆☆☆**\n지금까지 이어 온 큰 흐름이 바뀌면서 도움이 크게 흔들려." }, { partial: true });
+    assert.ok(bad.some((f) => f.code === "대운 교체 없는 달 큰 흐름 변화"));
+    assert.ok(REGEN_TRIGGER_CODES.has("대운 교체 없는 달 큰 흐름 변화"));
+  });
+
+  it("연애 중인데 헤어질지 묻는 질문: 표식·할 일이 '인연을 만나기'가 아니다", () => {
+    const chart = computeChart(SAMPLES[3]);
+    const marked = monthLifeList(chart).filter((m) => m.question);
+    assert.ok(marked.length > 0);
+    for (const m of marked) {
+      assert.ok(!/인연을 만나|만남 자리|새로운 만남/.test(m.text), m.text);
+      assert.match(m.text, /둘 사이를 솔직하게 짚어 보기/);
+    }
+    assert.match(answerEvidenceLine(chart), /둘 사이를 솔직하게 짚어 보기/);
+  });
+
+  it("임신 중 질문: 표식은 출산 시기를 가정하지 않고, 달 문장은 몸 컨디션 신호", () => {
+    const chart = computeChart(SAMPLES[1]);
+    const marked = monthLifeList(chart).filter((m) => m.question);
+    for (const m of marked) {
+      assert.ok(!/출산 전후/.test(m.text), m.text);
+      assert.ok(!/운동이나 생활 습관을 바로잡기/.test(m.text), m.text);
+      assert.match(m.text, /엄마 몸을 챙기고 출산 준비를 해 두기/);
+    }
+  });
+
+  it("관계 문장에는 주어가 있다(서로 …로 시작하지 않는다)", () => {
+    for (const input of SAMPLES) for (const m of monthLifeList(computeChart(input))) assert.ok(!/^(?:이 달은 |이 달에는 |그 달에는 |그때는 )?서로 /.test(m.text), m.text);
+  });
+
+  it("분야 표식은 같은 종류 달이 둘이어도 같은 문장이 나오지 않는다(결혼 달 2개)", () => {
+    const chart = computeChart(SAMPLES[2]);
+    const marks = monthLifeList(chart).filter((m) => m.chapterConclusion === "marriage").map((m) => m.text.split(/(?<=[.!?])\s+/).pop());
+    if (marks.length > 1) assert.notEqual(marks[0], marks[1]);
+  });
+
+  it("대운 목록 머리에 만 나이 표시, 라벨은 순풍 계열", () => {
+    const block = buildDaewoonListBlock(computeChart(BASE));
+    assert.match(block.split("\n")[0], /\*\*대운 한눈에\*\* \(나이는 모두 만 나이\)/);
+    assert.ok(!/도움이 이어지는 구간|도움이 크게 실리는/.test(block));
   });
 });

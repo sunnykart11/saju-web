@@ -22,13 +22,14 @@ export type MonthTagRow = {
 };
 
 /**
- * 별 개수는 달 이름(태그)과 맞춘다: 좋은 달(기회·재물 등) 4개 이상, 다지기 3개, 쉬어 가는 달·조심할 달 2개 이하.
+ * 별 개수는 달 이름(태그)과 맞춘다: 조심할 달 1개 < 쉬어 가는 달 2개 < 다지기 달 3개 < 좋은 달 4개 이상(기회이면서 월 점수 13 이상이면 5개).
+ * 5개의 기준: 월 점수 13 이상은 전체 달의 약 상위 4%(표본 1,823개월 중 69개월)다. 한 블록 안에서 별 수가 이름 순서를 어기지 않는다.
  * (기존 month-scores.starForTag 규칙 그대로. month-scores는 이 함수를 다시 내보낸다.)
  */
 export function starForTag(tag: MonthTag, raw: number): 1 | 2 | 3 | 4 | 5 {
   switch (tag) {
     case "기회":
-      return raw >= 14 ? 5 : 4;
+      return raw >= 13 ? 5 : 4;
     case "재물":
     case "귀인":
     case "연애":
@@ -38,7 +39,7 @@ export function starForTag(tag: MonthTag, raw: number): 1 | 2 | 3 | 4 | 5 {
     case "휴식":
       return 2;
     default:
-      return raw >= 5 ? 2 : 1;
+      return 1;
   }
 }
 

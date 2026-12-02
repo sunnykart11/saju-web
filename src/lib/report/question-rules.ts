@@ -8,7 +8,7 @@ import { classifyQuestion, type QuestionType } from "./question-type";
 import { buildTimingPlan } from "./timing-plan";
 import { futureYearLine, monthLifeList, yearLifeText } from "./life-language";
 import { groupOfGod } from "../saju/analysis/tables";
-import { intentRuleLines, parseQuestionIntent } from "./question-intent";
+import { intentRuleLines, parseQuestionIntent, questionPhraseOf } from "./question-intent";
 import type { Evidence, ChapterId } from "../saju/analysis";
 import type { FieldId } from "../saju/analysis/fields";
 
@@ -124,12 +124,6 @@ export function childQuestionMaterials(chart: ChartFacts): string[] {
   return married ? lines : lines.map((l) => l.replace(/자녀와는/g, "가족과는"));
 }
 
-/** 질문 달을 말할 때 붙이는 분야 문구("이직에 가장 맞는 달") */
-const FOCUS_PHRASE: Partial<Record<QuestionType, string>> = {
-  career: "이직 이야기를 꺼내기", money: "돈 이야기를 꺼내기", love: "인연을 만나기", marriage: "결혼 이야기를 꺼내기", child: "가족 계획을 이야기하기",
-  health: "몸을 챙기기", family: "가족과 큰 이야기를 나누기", move: "이사를 의논하기", exam: "시험 준비에 힘을 모으기", direction: "큰 결정을 내리기",
-};
-
 /** 태어나는 해의 세운 십성 묶음 → 들어오는 아이의 기질(쉬운 말) */
 const TEMPER: Record<string, string> = {
   식상: "표현이 풍부하고 재주가 일찍 드러나는 아이",
@@ -203,8 +197,8 @@ export function answerEvidence(chart: ChartFacts): Evidence[] | null {
     const m = list.find((x) => x.ym === ym);
     if (!m) return;
     const ord = ["가장 맞는", "두 번째로 맞는", "세 번째로 맞는"][i];
-    const focus = FOCUS_PHRASE[t] ?? "큰 결정을 내리기";
-    const tag = preg ? (i === 0 ? "엄마가 몸과 일정을 챙기기 가장 맞는 달" : `엄마가 몸과 일정을 챙기기 ${ord} 달`) : t === "child" ? (i === 0 ? "부부가 계획을 이야기하기 가장 좋은 달" : `부부가 계획을 이야기하기 ${ord} 달`) : `${focus} ${ord} 달`;
+    const focus = questionPhraseOf(chart.question, chart.concern, chart.maritalStatus);
+    const tag = preg ? `${focus} ${ord} 달` : t === "child" ? (i === 0 ? "부부가 계획을 이야기하기 가장 좋은 달" : `부부가 계획을 이야기하기 ${ord} 달`) : `${focus} ${ord} 달`;
     items.push(mk(`q:month:${ym}`, "luck", `${ym.slice(0, 4)}년 ${Number(ym.slice(5, 7))}월(${tag}) — 일어나는 일: ${m.happen} / 할 일·피할 일: ${m.todo}`, i === 0 ? 3 : 2));
   });
   const f = preg ? undefined : QUESTION_FIELD[t];
@@ -250,7 +244,7 @@ export function questionRuleLines(chart: ChartFacts): string[] {
   lines.push("- 질문 달을 '가장 좋은 달/때'라고만 쓰지 않는다. 분야를 붙여 쓴다(예: '이직 이야기를 꺼내기 가장 맞는 달', '이직에 가장 맞는 달'). 분야 없는 '가장 좋은 달'은 열두 달 태그가 좋은 달인 달에만 쓸 수 있다.");
   if (t === "child" && intent?.situation?.key === "pregnant") {
     lines.push(
-      "- 이 질문은 이미 임신 중이다. '자녀 인연이 들어오는 해'·'가족 계획을 이야기하기 좋은 달'은 쓰지 않는다. 배정된 달은 '출산 전후로 엄마가 몸과 일정을 챙기기 좋은 달'로 쓴다.",
+      "- 이 질문은 이미 임신 중이다. '자녀 인연이 들어오는 해'·'가족 계획을 이야기하기 좋은 달'은 쓰지 않는다. 배정된 달은 '엄마 몸을 챙기고 출산 준비를 해 두기 가장 맞는 달'로 쓴다.",
     );
   } else if (t === "child") {
     lines.push(

@@ -4,14 +4,9 @@
  */
 
 import type { ChartFacts } from "../saju/compute";
-import { isPregnantQuestion } from "./question-intent";
-import { classifyQuestion } from "./question-type";
+import { questionPhraseOf } from "./question-intent";
 import { buildTimingPlan } from "./timing-plan";
 
-const FOCUS: Record<string, string> = {
-  career: "이직 이야기를 꺼내기", money: "돈 이야기를 꺼내기", love: "인연을 만나기", marriage: "결혼 이야기를 꺼내기", child: "가족 계획을 이야기하기",
-  health: "몸을 챙기기", family: "가족과 큰 이야기를 나누기", move: "이사를 의논하기", exam: "시험 준비에 힘을 모으기", direction: "큰 결정을 내리기",
-};
 
 /** 질문 장의 📜 근거 줄(연·월 간지는 코드 값). 질문 달이 있으면 그 달들, 없으면 두 해의 흐름 */
 export function answerEvidenceLine(chart: ChartFacts): string {
@@ -21,7 +16,7 @@ export function answerEvidenceLine(chart: ChartFacts): string {
     return r ? `${r.stem}${r.branch}년` : "";
   };
   if (chart.question?.trim() && plan.questionMonths.length) {
-    const focus = isPregnantQuestion(chart.question, chart.concern) ? "출산 전후로 몸과 일정을 챙기기" : FOCUS[classifyQuestion(chart.question, chart.concern)] ?? "큰 결정을 내리기";
+    const focus = questionPhraseOf(chart.question, chart.concern, chart.maritalStatus);
     const rank = ["가장 맞는", "두 번째로 맞는", "세 번째로 맞는"];
     const parts = plan.questionMonths.map((ym, i) => {
       const m = chart.monthly.find((x) => x.ym === ym);
