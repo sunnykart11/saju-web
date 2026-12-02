@@ -115,6 +115,40 @@ export type MonthLife = {
   text: string;
 };
 
+/** 신호 문장 변형이 다 쓰였을 때 쓰는 분야 없는 할 일(다른 분야 문장이 섞이지 않게 방향별로만) */
+const GENERIC_TODO: Record<Dir, string[]> = {
+  down: [
+    "일정을 느슨하게 잡고 큰 약속은 미뤄 둬",
+    "중요한 말은 한 번 더 확인한 뒤에 전해",
+    "피곤 신호를 무시하지 말고 쉬는 시간을 먼저 챙겨",
+    "급한 결정은 하루 묵힌 뒤에 내려",
+    "남의 부탁은 한꺼번에 받지 말고 하나씩 정리해",
+    "기대를 낮추고 지금 할 수 있는 일부터 끝내",
+    "감정이 큰 날에는 중요한 연락을 미뤄 둬",
+    "돈이 나가는 일은 한 번 더 따져 보고 정해",
+  ],
+  steady: [
+    "하던 일을 차분히 이어 가면서 한 가지만 더 다져 봐",
+    "정리하지 못한 일 하나를 이 달에 끝내 봐",
+    "새 계획은 종이에 적어 순서만 정해 둬",
+    "무리하지 말고 내 속도로 한 걸음만 더 가 봐",
+    "얻은 것을 한 줄로 기록해 둬",
+    "일정에 여유를 한 칸 먼저 만들어 둬",
+    "미뤄 둔 연락 하나를 정리해 둬",
+    "지금 쥐고 있는 것부터 점검해 봐",
+  ],
+  up: [
+    "생각해 둔 일을 작게 먼저 시작해 봐",
+    "가까운 사람에게 안부를 먼저 전해 봐",
+    "좋은 흐름이니 미뤄 둔 연락부터 해 봐",
+    "해 보고 싶던 일 하나를 일정에 넣어 봐",
+    "도움을 받을 수 있는 자리에 먼저 나가 봐",
+    "이 달에 한 가지는 끝까지 마무리해 봐",
+    "내 의견을 정리해 한 번 말해 봐",
+    "작은 성공을 눈에 보이게 적어 둬",
+  ],
+};
+
 const PAST_DOMAIN: Record<string, string> = { body: "몸 컨디션" };
 /** 지난 달 한 문장(과거형): 방향 × 변형. 같은 문장이 반복되지 않게 달 번호로 변형을 고른다 */
 const PAST_UP = ["{L}에서 반가운 소식이나 기회가 따랐을 거야.", "{L}에서 일이 순조롭게 풀렸을 거야.", "{L}에서 마음이 놓이는 일이 있었을 거야."];
@@ -134,26 +168,38 @@ const QUESTION_MARK: Record<string, string> = {
   exam: "시험 준비에 힘을 모으기",
   direction: "큰 결정을 내리기",
 };
-const RANK_WORD = ["가장 맞는", "두 번째로 맞는", "세 번째로 맞는"];
 
-function monthTextOf(
-  chart: ChartFacts,
-  m: { ym: string; mo: number; dir: Dir; happen: string; todo: string; key: string; past: boolean; question?: "최적" | "차선"; qRank?: 1 | 2 | 3; chapterConc?: "love" | "marriage" },
-): string {
+type MonthParts = { ym: string; mo: number; dir: Dir; happen: string; todo: string; key: string; past: boolean; question?: "최적" | "차선"; qRank?: 1 | 2 | 3; chapterConc?: "love" | "marriage" };
+
+/** 첫 문장 시작 변형(같은 문장 시작이 열두 달에 3번 넘게 나오지 않게 달마다 고른다) */
+const START_FUTURE = ["", "이 달은 ", "이 달에는 "];
+const START_PAST = ["", "그 달에는 ", "그때는 "];
+
+/** 분야 표식 변형(같은 블록 안에서 똑같이 반복되지 않게 달마다 3종). p는 "이직 이야기를 꺼내기"처럼 -기로 끝나는 말 */
+function markerOf(p: string, rank: 1 | 2 | 3 | null, idx: number): string {
+  const v = ((idx % 3) + 3) % 3;
+  if (rank == null) return [`이 달은 ${p} 맞는 달이야.`, `${p}엔 이 달이 잘 맞아.`, `${p}에 좋은 때가 이 달에 와.`][v];
+  const w = ["가장", "두 번째로", "세 번째로"][rank - 1];
+  const bw = ["제일", "두 번째로", "세 번째로"][rank - 1];
+  const third = [`${p}에 가장 알맞은 때는 이 달이야.`, `${p}에 두 번째로 알맞은 때가 이 달이야.`, `${p}에 세 번째로 알맞은 때가 이 달이야.`][rank - 1];
+  return [`이 달은 ${p} ${w} 맞는 달이야.`, `${p}엔 이 달이 ${bw} 맞아.`, third][v];
+}
+
+function monthTextOf(chart: ChartFacts, m: MonthParts, startIdx = 0, markerIdx = 0): string {
   if (m.past) {
     const L = DOMAIN_LABEL[m.key as keyof typeof DOMAIN_LABEL] ?? PAST_DOMAIN[m.key] ?? "생활 전반";
     const pool = m.dir === "up" ? PAST_UP : m.dir === "down" ? PAST_DOWN : PAST_STEADY;
-    return pool[m.mo % pool.length].replace("{L}", L);
+    return START_PAST[startIdx % START_PAST.length] + pool[m.mo % pool.length].replace("{L}", L);
   }
-  const body = `${m.happen}. ${m.todo}.`;
+  const body = `${START_FUTURE[startIdx % START_FUTURE.length]}${m.happen}. ${m.todo}.`;
   const married = chart.maritalStatus === "married";
   let mark = "";
   if (m.question) {
     const phrase = isPregnantQuestion(chart.question, chart.concern) ? "출산 전후로 몸과 일정을 챙기기" : QUESTION_MARK[classifyQuestion(chart.question, chart.concern)] ?? "큰 결정을 내리기";
-    mark = ` 이 달은 ${phrase} ${RANK_WORD[(m.qRank ?? 1) - 1]} 달이야.`;
+    mark = ` ${markerOf(phrase, (m.qRank ?? 1) as 1 | 2 | 3, markerIdx)}`;
   } else if (m.chapterConc) {
     const phrase = m.chapterConc === "love" ? (married ? "부부 사이를 가까이하기" : "인연을 만나기") : married ? "가정 이야기를 나누기" : "결혼 이야기를 꺼내기";
-    mark = ` 이 달은 ${phrase} 맞는 달이야.`;
+    mark = ` ${markerOf(phrase, null, markerIdx)}`;
   }
   return `${body}${mark}`;
 }
@@ -301,6 +347,7 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
   // 센 신호를 가진 달부터 영역을 배정한다(질문 시기 달이 맨 먼저)
   const order = [...plans].sort((x, y) => (x.question || x.chapterConc ? 0 : 1) - (y.question || y.chapterConc ? 0 : 1) || x.cands[0].rank - y.cands[0].rank || x.mo - y.mo);
   const result = new Map<string, MonthLife>();
+  const partsOf = new Map<string, MonthParts>();
   for (const pl of order) {
     const fresh = (c: Cand) => ![...seed].some((u) => similarity(u, c.happen) >= SIM_MAX) && ![...usedHappen].some((u) => u === c.happen || similarity(u, c.happen) >= SIM_MAX);
     const chosen = pl.cands.find((c) => (domainCount.get(c.key) ?? 0) < (c.qcap ?? DOMAIN_CAP) && fresh(c)) ?? pl.cands.find((c) => !usedHappen.has(c.happen)) ?? pl.cands[0];
@@ -310,7 +357,7 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
     let todo = chosen.todo(0);
     let bestScore = 99;
     // 변형 8종에 더해, 같은 영역·방향의 기본 할 일 문장도 후보로 둔다(다른 달과 똑같은 문장이 나오지 않게)
-    const todoPool = [...Array.from({ length: 8 }, (_, v) => chosen.todo(v)), ...todoOf(chosen.field, pl.dir === "up" ? "up" : pl.dir === "down" ? "down" : "steady")];
+    const todoPool = [...Array.from({ length: 8 }, (_, v) => chosen.todo(v)), ...GENERIC_TODO[pl.dir]];
     for (const cand of todoPool) {
       const key = actionKey(cand);
       const sim = Math.max(0, ...[...seed, ...usedTodo, ...usedHappen].map((u) => (u === cand ? 1 : similarity(u, cand))));
@@ -324,6 +371,18 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
     }
     actionCount.set(actionKey(todo), (actionCount.get(actionKey(todo)) ?? 0) + 1);
     usedTodo.add(todo);
+    partsOf.set(pl.t.ym, {
+      ym: pl.t.ym,
+      mo: pl.mo,
+      dir: pl.dir,
+      happen: `${pl.moving ? MOVING_PREFIX : ""}${chosen.happen}`,
+      todo,
+      key: chosen.key,
+      past: !isFutureMonth(chart, pl.t.ym),
+      question: pl.question,
+      qRank: pl.qRank,
+      chapterConc: pl.chapterConc,
+    });
     result.set(pl.t.ym, {
       ym: pl.t.ym,
       label: monthTagToCustomerLabel(pl.t.tag),
@@ -337,19 +396,26 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
       ...(!isFutureMonth(chart, pl.t.ym) ? { past: true } : {}),
       happen: `${pl.moving ? MOVING_PREFIX : ""}${chosen.happen}`,
       todo,
-      text: monthTextOf(chart, {
-        ym: pl.t.ym,
-        mo: pl.mo,
-        dir: pl.dir,
-        happen: `${pl.moving ? MOVING_PREFIX : ""}${chosen.happen}`,
-        todo,
-        key: chosen.key,
-        past: !isFutureMonth(chart, pl.t.ym),
-        question: pl.question,
-        qRank: pl.qRank,
-        chapterConc: pl.chapterConc,
-      }),
+      text: "",
     });
+  }
+  // 달력 순서로 풀이를 만든다: 문장 시작이 열두 달에 3번 넘게 겹치지 않게 첫 문장 시작 변형을 고르고, 분야 표식은 달마다 돌려 쓴다
+  const startCount = new Map<string, number>();
+  const keyOf = (s: string) => s.replace(/^\s+/, "").slice(0, 6);
+  let markerIdx = 0;
+  for (const pl of plans) {
+    const parts = partsOf.get(pl.t.ym)!;
+    const marked = !parts.past && !!(parts.question || parts.chapterConc);
+    let best: { text: string; cost: number; idx: number } | null = null;
+    for (let s = 0; s < 3; s++) {
+      const text = monthTextOf(chart, parts, s, markerIdx);
+      const sents = text.split(/(?<=[.!?])\s+/);
+      const cost = Math.max(...sents.map((x) => (startCount.get(keyOf(x)) ?? 0) + 1)) * 10 + s;
+      if (!best || cost < best.cost) best = { text, cost, idx: s };
+    }
+    for (const x of best!.text.split(/(?<=[.!?])\s+/)) startCount.set(keyOf(x), (startCount.get(keyOf(x)) ?? 0) + 1);
+    result.get(pl.t.ym)!.text = best!.text;
+    if (marked) markerIdx += 1;
   }
   return plans.map((pl) => result.get(pl.t.ym)!);
 }

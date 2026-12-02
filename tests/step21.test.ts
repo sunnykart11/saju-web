@@ -66,12 +66,31 @@ describe("21차 열두 달 블록은 코드가 쓴다", () => {
     const plan = buildTimingPlan(chart);
     const list = monthLifeList(chart);
     const first = list.find((m) => m.ym === plan.questionMonths[0])!;
-    assert.match(first.text, /이직 이야기를 꺼내기 가장 맞는 달이야/);
-    if (plan.questionMonths[1]) assert.match(list.find((m) => m.ym === plan.questionMonths[1])!.text, /두 번째로 맞는 달이야/);
+    assert.match(first.text, /이직 이야기를 꺼내기(?: 가장 맞는 달이야|엔 이 달이 제일 맞아|에 가장 알맞은 때는 이 달이야)/);
+    if (plan.questionMonths[1]) assert.match(list.find((m) => m.ym === plan.questionMonths[1])!.text, /이직 이야기를 꺼내기(?: 두 번째로 맞는 달이야|엔 이 달이 두 번째로 맞아|에 두 번째로 알맞은 때가 이 달이야)/);
     const preg = computeChart(SAMPLES[1]);
     const p0 = monthLifeList(preg).find((m) => m.question)!;
     assert.match(p0.text, /출산 전후로 몸과 일정을 챙기기/);
   });
+
+  for (const [i, input] of SAMPLES.entries()) {
+    it(`샘플 ${i + 1}: 열두 달 전체에서 같은 문장 시작이 3번 넘게 나오지 않고, 두 번째 문장은 첫 문장과 다른 말로 시작한다`, () => {
+      const chart = computeChart(input);
+      const list = monthLifeList(chart);
+      const count = new Map<string, number>();
+      for (const m of list) {
+        const sents = m.text.split(/(?<=[.!?])s+/);
+        for (const s of sents) count.set(s.slice(0, 6), (count.get(s.slice(0, 6)) ?? 0) + 1);
+        if (!m.past && sents.length >= 2) assert.notEqual(sents[0].replace(/^(?:이 달은|이 달에는) /, "").split(" ")[0], sents[1].split(" ")[0], m.text);
+      }
+      for (const [k, n] of count) assert.ok(n <= 3, `"${k}" ${n}번`);
+    });
+    it(`샘플 ${i + 1}: 분야 표식이 한 블록 안에서 똑같이 반복되지 않는다`, () => {
+      const chart = computeChart(input);
+      const marks = monthLifeList(chart).filter((m) => !m.past && (m.question || m.chapterConclusion)).map((m) => m.text.split(/(?<=[.!?])s+/).pop()!);
+      for (let k = 0; k + 1 < marks.length && k < 2; k++) assert.notEqual(marks[k], marks[k + 1]);
+    });
+  }
 
   it("조립된 신년 열두 달 블록은 AI 입력 없이 12개 제목·본문이 나온다(AI JSON의 months는 무시)", () => {
     const chart = computeChart(SAMPLES[2]);
