@@ -181,12 +181,18 @@ const GAEWOON_AVOID_RE = /줄여|줄이|피해|피하|멀리|부담|지쳐|지�
 export function inspectGaewoonMismatches(
   body: string,
   gaewoon: GaewoonFacts,
+  /** 희신 오행(거들어 주는 기운): 그 색·방향도 개운 권유로 허용한다. 계절은 용신 것만 */
+  heeElements: readonly ElementKo[] = [],
 ): StyleIssue[] {
   const allowed = new Set<string>([
     ...gaewoon.colors,
     ...gaewoon.directions,
     gaewoon.season,
   ]);
+  for (const el of heeElements) {
+    for (const c of GAEWOON_BY_ELEMENT[el].colors) allowed.add(c);
+    for (const d of GAEWOON_BY_ELEMENT[el].directions) allowed.add(d);
+  }
   const foreign: string[] = [];
   for (const el of Object.keys(GAEWOON_BY_ELEMENT) as ElementKo[]) {
     if (el === gaewoon.element) continue;
@@ -225,13 +231,34 @@ export function inspectGaewoonMismatches(
 
 
 /** 대운 장의 'N세' 표현이 대운 시작 나이나 현재 나이와 다르면 daewoon_age_mismatch 경고 */
+/**
+ * 나이 구간의 끝 나이 판정: 바로 앞이 "A~", "A세에서"처럼 구간 시작 A이고 A가 대운 시작 나이면, A+9(구간 끝 나이)는 맞는 나이다.
+ * ("24~33세 구간"의 33은 시작 나이가 아니라 구간의 끝이다.)
+ */
+export function isDaewoonRangeEnd(text: string, idx: number, n: number, startAges: ReadonlySet<number>): boolean {
+  const m = /(\d{1,3})\s*(?:세|살)?\s*(?:~|∼|-|에서)\s*$/.exec(text.slice(0, idx));
+  if (!m) return false;
+  const start = Number(m[1]);
+  return startAges.has(start) && n === start + 9;
+}
+
+/** 본문의 "YYYY년 … N세" 쌍이 코드 나이(연도 차)와 맞는지: 대운 장의 연도별 나이 줄은 대운 나이가 아니다 */
+function isYearAgePair(text: string, idx: number, n: number, asOfYear?: number, currentAge?: number): boolean {
+  if (asOfYear == null || currentAge == null) return false;
+  const m = /(20\d{2})\s*년[^0-9]{0,8}$/.exec(text.slice(Math.max(0, idx - 14), idx));
+  return !!m && n === Number(m[1]) - asOfYear + currentAge;
+}
+
 export function inspectDaewoonAgeMismatches(
   body: string,
   daewoon: readonly DaewoonPillar[],
   currentAge?: number,
   /** 과거 연도 근거에 코드가 붙인 그해 만 나이(대운 장에서도 쓸 수 있다) */
   extraAges: readonly number[] = [],
+  /** 결제 연도(연도별 나이 쌍 "2028년, 63세"를 코드 값과 대조한다) */
+  asOfYear?: number,
 ): StyleIssue[] {
+  const startSet = new Set(daewoon.filter((d) => typeof d.startAge === "number").map((d) => d.startAge as number));
   const allowedAges = new Set<number>(extraAges);
   if (typeof currentAge === "number") allowedAges.add(currentAge);
   for (const d of daewoon) {
@@ -251,7 +278,7 @@ export function inspectDaewoonAgeMismatches(
     let m: RegExpExecArray | null;
     while ((m = ageRe.exec(line)) !== null) {
       const age = Number(m[1]);
-      if (!allowedAges.has(age)) {
+      if (!allowedAges.has(age) && !isDaewoonRangeEnd(line, m.index ?? 0, age, startSet) && !isYearAgePair(line, m.index ?? 0, age, asOfYear, currentAge)) {
         issues.push({ kind: "daewoon_age_mismatch", match: m[0], line: i + 1 });
       }
     }
@@ -279,7 +306,7 @@ export function inspectDaewoonLabelAgeMismatches(
     let m: RegExpExecArray | null;
     while ((m = re.exec(line)) !== null) {
       const age = Number(m[1]);
-      if (!startAges.has(age)) {
+      if (!startAges.has(age) && !isDaewoonRangeEnd(line, m.index ?? 0, age, startAges)) {
         issues.push({ kind: "daewoon_age_mismatch", match: m[0], line: i + 1 });
       }
     }

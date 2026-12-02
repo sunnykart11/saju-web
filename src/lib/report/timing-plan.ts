@@ -15,7 +15,7 @@ import type { ChapterId } from "../saju/analysis";
 import { FIELD_W, fieldLabel, type FieldId, type YearFieldRow } from "../saju/analysis/fields";
 import { groupOfGod } from "../saju/analysis/tables";
 import type { ChartFacts } from "../saju/compute";
-import { buildFixedCoreMonths, daewoonChangeYms, isCandidateTag, planQuestionTimingForChart } from "../saju/month-scores";
+import { buildFixedCoreMonths, daewoonChangeYms, isCandidateTag, pastYmsOf, planQuestionTimingForChart } from "../saju/month-scores";
 import { fieldChapterOf, hasQuestion, questionTypeOf } from "./topic-policy";
 
 export const FUTURE_CHAPTER_CAP = 3;
@@ -102,8 +102,9 @@ function rankMonths(chart: ChartFacts, field: FieldId, exclude: ReadonlySet<stri
   const a = analysisOf(chart);
   const main = chart.yearRoles.main;
   const change = new Set(daewoonChangeYms(chart));
+  const past = new Set(pastYmsOf(chart)); // 결제일 이전 달은 후보가 아니다
   return a.monthTags
-    .filter((t) => t.ym.startsWith(`${main}-`) && isCandidateTag(t.tag) && !t.moving && !exclude.has(t.ym) && !change.has(t.ym))
+    .filter((t) => t.ym.startsWith(`${main}-`) && isCandidateTag(t.tag) && !t.moving && !exclude.has(t.ym) && !change.has(t.ym) && !past.has(t.ym))
     .map((t) => ({ t, sc: a.monthFields.find((m) => m.ym === t.ym)!.scores[field].score }))
     .sort((x, y) => y.sc - x.sc || y.t.star - x.t.star || x.t.ym.localeCompare(y.t.ym))
     .map((x) => x.t.ym);

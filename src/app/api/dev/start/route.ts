@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { enqueueCore } from "@/lib/queue";
-import { computeChart, type ComputeInput } from "@/lib/saju/compute";
+import { parseBirthInput } from "@/lib/birth-input";
+import { computeChart } from "@/lib/saju/compute";
 import { getIljuProfile } from "@/lib/saju/ilju";
 import { buildPreview } from "@/lib/saju/preview";
 import { getReportYears } from "@/lib/years";
@@ -37,21 +38,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "invalid_asOf" }, { status: 400 });
   }
 
-  const input: ComputeInput = {
-    name: typeof body.name === "string" && body.name.trim() ? body.name.trim() : "테스트",
-    gender: body.gender === "F" ? "F" : "M",
-    calendar: body.calendar === "lunar" ? "lunar" : "solar",
-    year: typeof body.year === "number" ? body.year : 1990,
-    month: typeof body.month === "number" ? body.month : 5,
-    day: typeof body.day === "number" ? body.day : 15,
-    isLeapMonth: Boolean(body.isLeapMonth),
-    hour: typeof body.hour === "number" ? body.hour : 10,
-    minute: typeof body.minute === "number" ? body.minute : 30,
-    concern: typeof body.concern === "string" ? body.concern : "방향",
-    question: typeof body.question === "string" ? body.question : "올해 이직해도 될까?",
-    maritalStatus: body.maritalStatus === "married" ? "married" : body.maritalStatus === "unknown" ? "unknown" : "single",
-    asOf: asOf.toISOString(),
-  };
+  // 개발 기본값은 필드가 아예 없을 때(undefined)만 채운다. 시간 모름(hour: null)·빈 질문(question: null)은 값 그대로 존중한다
+  // (예전에는 null도 기본값(10:30, 예시 질문)으로 바뀌어 '시간 모름'·'질문 없음' 경로를 탈 수 없었다)
+  const DEFAULTS: Record<string, unknown> = { name: "테스트", gender: "M", calendar: "solar", year: 1990, month: 5, day: 15, hour: 10, minute: 30, concern: "방향", question: "올해 이직해도 될까?", maritalStatus: "single" };
+  const merged: Record<string, unknown> = { ...body };
+  for (const [k, v] of Object.entries(DEFAULTS)) if (merged[k] === undefined) merged[k] = v;
+  const input = parseBirthInput(merged, () => asOf.toISOString());
+  if (!input) return NextResponse.json({ error: "invalid_input" }, { status: 400 });
 
   const failOnceJobId =
     typeof body.failOnceJobId === "string" && body.failOnceJobId

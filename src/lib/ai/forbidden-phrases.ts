@@ -137,7 +137,7 @@ export const ENGINE_LEAK = [
  */
 export const MONTH_BLOCK_BAN: { label: string; re: RegExp }[] = [
   { label: "어린 시절·말년·자녀", re: /어린\s*시절|말년|자녀/g },
-  { label: "궁위 이름(○○ 자리)", re: /(?:어린\s*시절|일터|속마음|말년|집안|부모|배우자|결과)\s*자리|[가-힣]{1,6}\s*자리(?=[가-힣\s]*(?:기운|힘))/g },
+  { label: "궁위 이름(○○ 자리)", re: /(?:어린\s*시절|일터|속마음|말년|집안|부모|배우자|결과)\s*자리|[가-힣]{1,6}(?<![이가을를은는에도와과의])\s*자리(?=[가-힣\s]*(?:기운|힘))/g },
   { label: "십신 풀이 말", re: /책임\s*기운|재주\s*기운|도움\s*기운|돈\s*기운|내\s*편\s*기운|경쟁자/g },
   { label: "오행 이름", re: /(?:물|불|쇠|나무|흙)\s*기운/g },
   { label: "비유 표현", re: /물길|바람이\s*(?:불|분|부)|얼어붙|꽃이\s*피|파도|폭풍|씨앗|열쇠|나침반|봄날|새싹|서리/g },
@@ -239,5 +239,8 @@ const JARGON_FALSE_POSITIVES = /습관성|상관(?=없|있|이\s*없|이\s*있|�
 export function findBodyJargon(text: string): string[] {
   // 십신 이름은 쉬운 말 뒤 괄호 안에서만 허용한다("꾸준히 쌓는 돈(정재)")
   const cleaned = text.replace(JARGON_FALSE_POSITIVES, "").replace(/\((?:비견|겁재|식신|상관|편재|정재|편관|정관|편인|정인)\)/g, "");
-  return BODY_JARGON.filter((t) => cleaned.includes(t));
+  return BODY_JARGON.filter((t) => (SIPSIN_TWO.has(t) ? new RegExp("(?<![가-힣])" + t).test(cleaned) : cleaned.includes(t)));
 }
+
+/** 십신 이름(두 글자)은 앞에 한글이 붙어 있으면 다른 낱말의 일부다("우정인지"의 정인, "사정인데"의 정인) */
+const SIPSIN_TWO: ReadonlySet<string> = new Set(["비견", "겁재", "식신", "상관", "편재", "정재", "편관", "정관", "편인", "정인"]);

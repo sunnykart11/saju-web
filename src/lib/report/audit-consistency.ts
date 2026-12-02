@@ -6,6 +6,7 @@ import { analysisOf } from "../saju/analysis/chart-analysis";
 import { monthGanzhi, yearGanzhi } from "../saju/analysis/tables";
 import type { ChapterId } from "../saju/analysis";
 import type { TimingPlan } from "./timing-plan";
+import { genderHintOf, missingIntentWords, parseQuestionIntent } from "./question-intent";
 
 type Add = (sev: "F" | "N", code: string, section: string, line: number, snippet: string, note?: string) => void;
 
@@ -91,6 +92,80 @@ export function checkConsistency(chart: ChartFacts, secs: Record<string, string>
         if (tag === "주의" && pos && !neg) add("F", "달 평가 불일치", ch, i + 1, sent, `${ms[0]}은 열두 달에서 조심할 달인데 좋은 쪽으로 씀`);
       }
     });
+  }
+
+  // ---- 달 이름 직접 말하기: "2027년 11월은 좋은 달이라"처럼 본문이 달 이름(좋은·다지기·쉬어 가는·조심할)을 말하면 열두 달 태그와 같아야 한다
+  {
+    const LABEL_TAGS: [string, Set<string>][] = [
+      ["좋은 달", new Set(["기회", "재물", "귀인", "연애"])],
+      ["조심할 달", new Set(["주의"])],
+      ["쉬어 가는 달", new Set(["휴식"])],
+      ["다지기 달", new Set(["다지기"])],
+    ];
+    const LABEL_RE = /(?:(20\d{2})\s*년\s*)?(\d{1,2})\s*월[은는이가도]?\s*[^.!?0-9]{0,14}?(좋은 달|조심할 달|쉬어 가는 달|다지기 달)/g;
+    for (const [ch, md] of Object.entries(secs)) {
+      if (ch === "threeYears") continue;
+      md.split("\n").forEach((line, i) => {
+        if (!line.trim() || /^\s*(?:#|📜)/.test(line)) return;
+        for (const sent of sentencesOf(line)) {
+          for (const m of sent.matchAll(LABEL_RE)) {
+            const ym = `${m[1] ?? main}-${String(Number(m[2])).padStart(2, "0")}`;
+            const tag = tagOf.get(ym);
+            const set = LABEL_TAGS.find(([l]) => l === m[3])![1];
+            if (tag && !set.has(tag)) add("F", "달 평가 불일치", ch, i + 1, sent, `${ym}은 열두 달에서 ${tag}인데 "${m[3]}"이라 씀`);
+          }
+        }
+      });
+    }
+  }
+
+  // ---- 질문 의도: 질문 장 첫 문단이 상황(전제)과 묻는 대상에 답하는지, 태아 성별 예측·암시가 없는지
+  {
+    const intent = parseQuestionIntent(chart.question, chart.concern);
+    const ans = secs.answer;
+    if (intent && ans?.trim()) {
+      const lines = ans.split("\n");
+      const idx = lines.findIndex((l) => l.trim() && !/^\s*(?:#|📜|✅|<<<)/.test(l) && !/^\s*[「"“].*[」"”]\s*$/.test(l));
+      if (idx >= 0) {
+        const miss = missingIntentWords(intent, lines[idx]);
+        if (miss.length) add("F", "질문 핵심어 누락", "answer", idx + 1, lines[idx].slice(0, 200), `질문 장 첫 문단에 ${miss.join("·")}이 없음`);
+      }
+    }
+    if (intent?.genderAsk) {
+      for (const [ch, md] of Object.entries(secs)) {
+        md.split("\n").forEach((line, i) => {
+          if (!line.trim() || /^\s*(?:#|📜)/.test(line)) return;
+          const body = line.replace(/[「"“][^」"”]*[」"”]/g, "");
+          for (const sent of sentencesOf(body)) {
+            const hit = genderHintOf(sent);
+            if (hit) add("F", "성별 암시", ch, i + 1, sent, `"${hit}" — 태아 성별 예측·암시·회피 문장 금지`);
+          }
+        });
+      }
+    }
+  }
+
+  // ---- 결제일 이전 달: 열두 달 블록에서 이미 지난 달에 추천·권유·미래형이 붙으면 치명(재생성 트리거)
+  {
+    const past = new Set(chart.monthly.filter((m) => m.tense !== "future").map((m) => m.ym));
+    const PAST_MARK = /[았었였했겼왔갔]|지나간|지난/;
+    const RECO = /(?:봐|둬|줘|세요|하자|해라|마라|말고|추천|좋은 때)\s*[.!?]?\s*$|(?:해|써|가|와)\s*(?:봐|둬|줘)|하는 달이야|들어와[.!]|생겨[.!]|열려[.!]|질 거야|될 거야|올 거야|할 거야/;
+    const tm = secs.threeYears;
+    if (tm) {
+      const lines = tm.split("\n");
+      lines.forEach((line, i) => {
+        const h = /^\*\*(\d{4})년\s*(\d{1,2})월\s*·/.exec(line);
+        if (!h) return;
+        const ym = `${h[1]}-${String(Number(h[2])).padStart(2, "0")}`;
+        if (!past.has(ym)) return;
+        let j = i + 1;
+        while (j < lines.length && !lines[j].trim()) j++;
+        if (j >= lines.length || /^\s*(?:📜|\*\*|#|✅)/.test(lines[j])) return;
+        for (const sent of sentencesOf(lines[j])) {
+          if (!PAST_MARK.test(sent) || RECO.test(sent)) add("F", "결제일 이전 달 추천", "threeYears", j + 1, sent, `${ym}은 결제일 이전의 지난 달인데 추천·권유·미래형으로 씀`);
+        }
+      });
+    }
   }
 
   // ---- 합거 이유와 달 이름: 열두 달 재료에서 이유 문장이 "필요한 기운이 묶여 힘을 못 써"인데 좋은 달(기회·재물·귀인·연애)이면 치명

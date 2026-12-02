@@ -1,4 +1,5 @@
 import { questionTypeOf } from "../report/topic-policy";
+import { intentOpening, isPregnantQuestion, parseQuestionIntent, questionFocusFor } from "../report/question-intent";
 import { mainYearMonthYms } from "../report/facts";
 import type { ThreeYearsData } from "../report/three-years";
 import type { ChartFacts } from "../saju/compute";
@@ -179,7 +180,12 @@ export async function mockSectionMarkdown(chart: ChartFacts, job: SectionJob): P
     if (job.sectionIds.length > 1) parts.push(sectionMarker(id));
     parts.push(`## ${title}`, "");
     if (id === "answer" && chart.question) parts.push(`「${chart.question}」`, "");
-    if (id === "answer" && chart.question && questionTypeOf(chart) === "child") parts.push("자녀 인연이 들어오는 해와 가장 좋은 달을 짚어 줄게.", "");
+    if (id === "answer" && chart.question) {
+      // 질문 장 첫 문단: 상황을 전제로 묻는 대상에 답한다(없으면 질문 분류의 주제로)
+      const intent = parseQuestionIntent(chart.question, chart.concern);
+      parts.push((intent && intentOpening(intent, questionFocusFor(chart.question, chart.concern))) || "", "");
+    }
+    if (id === "answer" && chart.question && questionTypeOf(chart) === "child" && !isPregnantQuestion(chart.question, chart.concern)) parts.push("자녀 인연이 들어오는 해와 가장 좋은 달을 짚어 줄게.", "");
     if (id === "futureLetters") {
       parts.push(mockLetter(chart), "");
       continue;

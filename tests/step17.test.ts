@@ -167,7 +167,7 @@ describe("17차 ④ 작성 지시 누출", () => {
   it("성격 특성 안내는 다른 장을 가리키지 않는다", () => {
     const chart = computeChart(BASE);
     const t = traitBlockForPrompt(chart, ["money", "love", "marriage"]).join("\n");
-    assert.ok(/특성 '.+': 설명하지 말고, 필요하면 이 장의 장면 1문장으로만 쓴다/.test(t));
+    assert.ok(/특성 '.+': 이 장에서는 쓰지 않는다. 담당 장에서만 다룬다/.test(t));
     assert.ok(!/에서 다룬다|이 맡는다|이 맡아/.test(t));
   });
   it("엔진 표현 검사는 '재료로 삼아'를 잡지 않는다", () => {

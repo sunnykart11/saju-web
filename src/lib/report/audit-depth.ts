@@ -11,6 +11,7 @@ import { PLACE_PHRASES, materialsForChapter } from "./materials";
 import { TEN_GOD_EASY } from "../saju/analysis/tables";
 import { LETTER_MONTH_LIMIT, plannedMonthChapters, questionTypeOf, topicChapters } from "./topic-policy";
 import { checkPlan } from "./audit-plan";
+import { isDaewoonRangeEnd } from "./audit-checks";
 import { ageInYear, buildTimingPlan } from "./timing-plan";
 
 export type DepthFinding = { sev: "F" | "N"; code: string; section: string; line: number; snippet: string; note?: string };
@@ -76,6 +77,8 @@ const SINSAL_EASY: Record<string, RegExp> = {
   괴강: /강한|극단|기질/,
 };
 
+/** 병·수술을 부정하거나 "되기 전에"로 막는 문장은 예언이 아니다("큰 병을 예측하는 게 아니라", "큰 병보다", "큰 병이 되기 전에") */
+const NEGATED_HEALTH = /(?:게|건|것|말|뜻|얘기|이야기)\s*아니라|아니야|아닌|보다(?:는)?\s|되기\s*전|되지\s*않|오지\s*않|않아|없어|없는|없다|예측하는\s*게/;
 const HEALTH_FUTURE = /(수술|(?<!수)입원|(?<![가-힣])암(?:에|이|을|으로|\s*진단)|큰\s*병|중병|질병|사고수|골절|응급실|사망|요절|목숨|세상을\s*떠)/;
 
 function lines(md: string): { no: number; text: string }[] {
@@ -241,7 +244,7 @@ function checkPolicies(chart: ChartFacts, secs: Record<string, string>, core: { 
             if (hit.n !== want) add("F", "나이 불일치", ch, l.no, sent, `${year}년의 코드 나이는 ${want}살(문장의 ${hit.n})`);
           } else {
             const ok = allowedAges(ch);
-            if (!ok.has(hit.n)) add("F", "나이 불일치", ch, l.no, sent, `연도 없이 쓴 나이 ${hit.n}은 이 장에 허용된 코드 나이(${[...ok].sort((x, y) => x - y).join(", ")})가 아님`);
+            if (!ok.has(hit.n) && !isDaewoonRangeEnd(sent, hit.at, hit.n, ok)) add("F", "나이 불일치", ch, l.no, sent, `연도 없이 쓴 나이 ${hit.n}은 이 장에 허용된 코드 나이(${[...ok].sort((x, y) => x - y).join(", ")})가 아님`);
           }
         }
       });
@@ -312,7 +315,7 @@ export function checkDepth(chart: ChartFacts, secs: Record<string, string>, opts
       }
       // 7) 미래 건강 예측
       if (HEALTH_FUTURE.test(l.text)) {
-        for (const s of sentencesOf(l.text)) if (HEALTH_FUTURE.test(s)) add("F", "건강 예측·병명", ch, l.no, s, "수술·질병·사고 표현");
+        for (const s of sentencesOf(l.text)) if (HEALTH_FUTURE.test(s) && !NEGATED_HEALTH.test(s)) add("F", "건강 예측·병명", ch, l.no, s, "수술·질병·사고 표현");
       }
       // 8) 과거 연도 단정은 확신형 어투로 허용한다(100%를 못 박는 말은 '단정 표현' 참고로만 잡는다)
       // 뻔한 문장

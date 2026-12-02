@@ -29,7 +29,7 @@ export function traitBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): s
       lines.push(
         "",
         `[특성 담당 — ${ch}]`,
-        ...others.map((k) => `- 특성 '${TRAITS[k].label}': 설명하지 말고, 필요하면 이 장의 장면 1문장으로만 쓴다.`),
+        ...others.map((k) => `- 특성 '${TRAITS[k].label}': 이 장에서는 쓰지 않는다. 담당 장에서만 다룬다(비슷한 말로 바꿔 쓰는 것도 피한다). 이 장의 재료에 같은 뜻이 있어도 이 장의 주제(${ch})에 맞는 다른 특성으로 쓴다.`),
       );
     }
     const mine = (Object.keys(TRAITS) as TraitKey[]).filter((k) => TRAITS[k].owner === ch);

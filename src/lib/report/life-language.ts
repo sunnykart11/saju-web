@@ -7,7 +7,8 @@ import { questionMonthSignal } from "../saju/month-scores";
 import { analysisOf } from "../saju/analysis/chart-analysis";
 import { FIELD_W, fieldLabel as rawFieldLabel, type FieldId, type FieldScores } from "../saju/analysis/fields";
 import type { ChartFacts } from "../saju/compute";
-import { buildFixedCoreMonths, daewoonChangeYms, monthTagToCustomerLabel, planQuestionTimingForChart } from "../saju/month-scores";
+import { isPregnantQuestion } from "./question-intent";
+import { buildFixedCoreMonths, daewoonChangeYms, isFutureMonth, monthTagToCustomerLabel, planQuestionTimingForChart } from "../saju/month-scores";
 import { classifyQuestion, type QuestionType } from "./question-type";
 import { ageInYear } from "./timing-plan";
 import { findLowestEnergyMonth } from "../saju/preview";
@@ -108,6 +109,8 @@ export type MonthLife = {
   domain: string;
   /** 연애·결혼 장이 짚는 달이면 그 장(재료에 그 장의 결론을 넣어 같은 방향으로 쓰게 한다) */
   chapterConclusion?: "love" | "marriage";
+  /** 결제일 이전(이미 지난·진행 중) 달 — 한 문장 과거형으로만 쓰고 할 일 추천을 붙이지 않는다 */
+  past?: boolean;
 };
 
 /** 자녀 질문 달의 할 일(연애 말투가 섞이지 않게 전용) */
@@ -184,7 +187,8 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
   const actionCount = new Map<string, number>();
   const hasQ = !!chart.question?.trim();
   const qPlan = hasQ ? planQuestionTimingForChart(chart, buildFixedCoreMonths(chart), daewoonChangeYms(chart)) : null;
-  const qField = QUESTION_MONTH_FIELD[classifyQuestion(chart.question, chart.concern)];
+  const pregnantQ = isPregnantQuestion(chart.question, chart.concern);
+  const qField = pregnantQ ? ("health" as FieldId) : QUESTION_MONTH_FIELD[classifyQuestion(chart.question, chart.concern)];
   const plan = buildTimingPlan(chart);
   const chapterOf = new Map<string, "love" | "marriage">();
   for (const c of ["love", "marriage"] as const) for (const ym of plan.chapters[c].months) chapterOf.set(ym, c);
@@ -208,8 +212,8 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
       // 질문 시기의 최적·차선 달은 그 분야의 좋은 쪽으로만 쓴다
       const f = qField ?? monthField(scores, "up");
       // 질문 분류 쪽 신호가 있으면 그 신호 문장을 먼저 쓴다(달마다 다른 말)
-      const isChildQ = classifyQuestion(chart.question, chart.concern) === "child";
-      const qsig = questionMonthSignal(chart, eff, classifyQuestion(chart.question, chart.concern), qIdx);
+      const isChildQ = classifyQuestion(chart.question, chart.concern) === "child" && !pregnantQ;
+      const qsig = pregnantQ ? null : questionMonthSignal(chart, eff, classifyQuestion(chart.question, chart.concern), qIdx);
       if (qsig) cands.push({ key: "qsig", happen: qsig, todo: (v) => (isChildQ ? CHILD_TODO : todoOf(f, "up"))[(mo + v) % (isChildQ ? CHILD_TODO : todoOf(f, "up")).length], rank: -1, field: f, qcap: 3 });
       const evs = eventOf(f, "up");
       for (let i = 0; i < evs.length; i++) cands.push({ key: FIELD_DOMAIN_KEY(f), happen: evs[(mo - 1 + i) % evs.length], todo: (v) => todoOf(f, "up")[(mo + v) % todoOf(f, "up").length], rank: 0, field: f, qcap: 2 });
@@ -280,6 +284,7 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
       qRank: pl.qRank,
       chapterConclusion: pl.chapterConc,
       domain: chosen.key,
+      ...(!isFutureMonth(chart, pl.t.ym) ? { past: true } : {}),
       happen: `${pl.moving ? MOVING_PREFIX : ""}${chosen.happen}`,
       todo,
     });
@@ -293,14 +298,16 @@ export function monthLife(chart: ChartFacts, ym: string): MonthLife | undefined 
 
 /** 프롬프트용 열두 달 줄 — 달 이름은 이미 붙어 있고, 일어나는 일 한 가지와 할 일·피할 일 한 가지를 준다 */
 export function monthLinesForPrompt(chart: ChartFacts): string[] {
-  return monthLifeList(chart).map(
-    (m) =>
-      `- ${m.ym} · ${m.label} — 일어나는 일: ${m.happen} / 할 일·피할 일: ${m.todo}${m.chapterConclusion ? ` / 결론: 이 달은 ${m.chapterConclusion === "love" ? "연애운(부부 애정운)" : "결혼·가정운"}에서 좋은 달로 짚는다. 이 결론과 같은 좋은 방향으로만 쓴다(막힌다·어긋난다·도움이 줄어든다는 말 금지)` : ""}${m.question ? ` / 결론: 이 달은 질문의 답이 되는 ${(["가장 좋은", "두 번째로 좋은", "세 번째로 좋은"] as const)[(m.qRank ?? (m.question === "최적" ? 1 : 2)) - 1]} 달이다. 이 결론과 같은 좋은 방향으로만 쓴다(속도가 안 난다·막힌다·미룬다는 말 금지)` : ""}`,
+  return monthLifeList(chart).map((m) =>
+    m.past
+      ? `- ${m.ym} · ${m.label} — 이미 지난 달(결제일 이전): 한 문장만, 일어난 일을 과거형(~였을 거야)으로. 일어났던 일 재료: ${m.happen} / 할 일·권유·미래형 금지`
+      : `- ${m.ym} · ${m.label} — 일어나는 일: ${m.happen} / 할 일·피할 일: ${m.todo}${m.chapterConclusion ? ` / 결론: 이 달은 ${m.chapterConclusion === "love" ? "연애운(부부 애정운)" : "결혼·가정운"}에서 좋은 달로 짚는다. 이 결론과 같은 좋은 방향으로만 쓴다(막힌다·어긋난다·도움이 줄어든다는 말 금지)` : ""}${m.question ? ` / 결론: 이 달은 질문의 답이 되는 ${(["가장 좋은", "두 번째로 좋은", "세 번째로 좋은"] as const)[(m.qRank ?? (m.question === "최적" ? 1 : 2)) - 1]} 달이다. 이 결론과 같은 좋은 방향으로만 쓴다(속도가 안 난다·막힌다·미룬다는 말 금지)` : ""}`,
   );
 }
 
 /** 모의 본문용: 두 문장(①이 달에 일어나는 일 ②할 일과 피할 일) */
 export function monthLifeText(m: MonthLife): string {
+  if (m.past) return "이미 지나간 달이야. 그 무렵의 흐름은 한 번 정리되고 지나갔을 거야.";
   return `${m.happen}. ${m.todo}.`;
 }
 

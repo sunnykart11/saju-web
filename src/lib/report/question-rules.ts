@@ -6,7 +6,9 @@ import { analysisOf } from "../saju/analysis/chart-analysis";
 import type { ChartFacts } from "../saju/compute";
 import { classifyQuestion, type QuestionType } from "./question-type";
 import { buildTimingPlan } from "./timing-plan";
-import { futureYearLine, monthLifeList } from "./life-language";
+import { futureYearLine, monthLifeList, yearLifeText } from "./life-language";
+import { groupOfGod } from "../saju/analysis/tables";
+import { intentRuleLines, parseQuestionIntent } from "./question-intent";
 import type { Evidence, ChapterId } from "../saju/analysis";
 import type { FieldId } from "../saju/analysis/fields";
 
@@ -122,6 +124,53 @@ export function childQuestionMaterials(chart: ChartFacts): string[] {
   return married ? lines : lines.map((l) => l.replace(/자녀와는/g, "가족과는"));
 }
 
+/** 태어나는 해의 세운 십성 묶음 → 들어오는 아이의 기질(쉬운 말) */
+const TEMPER: Record<string, string> = {
+  식상: "표현이 풍부하고 재주가 일찍 드러나는 아이",
+  재성: "현실 감각이 빠르고 야무지게 챙기는 아이",
+  관성: "반듯하고 책임감이 일찍 자리 잡는 아이",
+  인성: "배우고 따르는 걸 좋아하고 감수성이 깊은 아이",
+  비겁: "주관이 뚜렷하고 지지 않으려는 힘이 있는 아이",
+};
+const SIBLING: Record<string, string> = {
+  식상: "말이 잘 통하고 서로 장난치며 크는 사이",
+  재성: "각자 몫을 챙기며 현실적으로 맞춰 가는 사이",
+  관성: "규칙과 순서를 배우며 서로 기대는 사이",
+  인성: "서로 돌보고 배우는 사이",
+  비겁: "친구처럼 가깝지만 서로 지지 않으려는 사이",
+};
+
+/**
+ * 이미 임신 중인 질문(특히 성별 질문)의 질문 장 재료: 아이의 기질 · 태어나는 해의 흐름 · 첫째와 둘째/부부 리듬 · 엄마가 챙길 시기.
+ * 성별은 재료에 넣지 않는다.
+ */
+export function pregnancyEvidence(chart: ChartFacts): Evidence[] {
+  const a = analysisOf(chart);
+  const main = chart.yearRoles.main;
+  const eff = a.seun.find((s) => s.id === `seun:${main}`);
+  const items: Evidence[] = [];
+  const mk = (key: string, plain: string, strength: 1 | 2 | 3): Evidence => ({ key, kind: "kin", where: [], plain, chapters: ["answer"], strength, keywords: [] });
+  const groups = eff ? [...new Set([groupOfGod(eff.stemGod), groupOfGod(eff.branchGod)])] : [];
+  const own = childQuestionMaterials(chart).slice(0, 3).map((l) => l.replace(/^- /, ""));
+  items.push(
+    mk(
+      "q:preg:temper",
+      `아이의 기질: 태어나는 해의 흐름은 ${groups.length ? groups.map((g) => TEMPER[g]).join(", 그리고 ") : "차분히 이어지는 아이"}를 보여 줘. ${own.join(" ")}`,
+      3,
+    ),
+  );
+  const flow = yearLifeText(chart, main).replace(/^\d{4}년\([^)]*\)은\s*/, "");
+  if (flow) items.push(mk("q:preg:year", `아이가 태어나는 해의 흐름과 그해 가정에 생기는 변화(연도를 출산 연도로 단정하지 않는다): ${flow}`, 3));
+  items.push(
+    mk(
+      "q:preg:siblings",
+      `첫째와 둘째, 아이가 늘어난 뒤 부부·가정의 리듬: 두 아이는 ${groups.length ? SIBLING[groups[0]] : "서로 맞춰 가는 사이"}로 자라고, 부부는 역할을 나눠 ${futureYearLine(chart, main, "child", "steady")}`,
+      2,
+    ),
+  );
+  return items;
+}
+
 /** 질문 분류 → 질문 분야 장이 쓰는 점수 분야(연도 전망) */
 const QUESTION_FIELD: Partial<Record<QuestionType, FieldId>> = { money: "money", career: "work", exam: "work", love: "bond", marriage: "marriage", child: "child", health: "health", family: "people" };
 
@@ -138,7 +187,8 @@ export function answerEvidence(chart: ChartFacts): Evidence[] | null {
   const plan = buildTimingPlan(chart);
   const items: Evidence[] = [];
   const mk = (key: string, kind: Evidence["kind"], plain: string, strength: 1 | 2 | 3): Evidence => ({ key, kind, where: [], plain, chapters: ["answer"], strength, keywords: [], });
-  if (t === "child") {
+  const preg = t === "child" && parseQuestionIntent(chart.question, chart.concern)?.situation?.key === "pregnant";
+  if (t === "child" && !preg) {
     const lines = childQuestionMaterials(chart).slice(0, 3).map((l) => l.replace(/^- /, ""));
     ["star", "style", "palace"].forEach((k, i) => lines[i] && items.push(mk(`q:child:${k}`, "kin", lines[i], 3)));
   }
@@ -147,10 +197,10 @@ export function answerEvidence(chart: ChartFacts): Evidence[] | null {
     const m = list.find((x) => x.ym === ym);
     if (!m) return;
     const ord = ["가장 좋은", "두 번째로 좋은", "세 번째로 좋은"][i];
-    const tag = t === "child" ? (i === 0 ? "부부가 계획을 이야기하기 가장 좋은 달" : `부부가 계획을 이야기하기 ${ord} 달`) : `${ord} 때`;
+    const tag = preg ? (i === 0 ? "엄마가 몸과 일정을 챙기기 가장 좋은 달" : `엄마가 몸과 일정을 챙기기 ${ord} 달`) : t === "child" ? (i === 0 ? "부부가 계획을 이야기하기 가장 좋은 달" : `부부가 계획을 이야기하기 ${ord} 달`) : `${ord} 때`;
     items.push(mk(`q:month:${ym}`, "luck", `${ym.slice(0, 4)}년 ${Number(ym.slice(5, 7))}월(${tag}) — 일어나는 일: ${m.happen} / 할 일·피할 일: ${m.todo}`, i === 0 ? 3 : 2));
   });
-  const f = QUESTION_FIELD[t];
+  const f = preg ? undefined : QUESTION_FIELD[t];
   const years = new Set<number>();
   const cp = plan.chapters.answer.childPlan;
   if (cp?.childYear != null) years.add(cp.childYear);
@@ -163,6 +213,8 @@ export function answerEvidence(chart: ChartFacts): Evidence[] | null {
       items.push(mk(`q:year:${y}`, "luck", `${y}년: ${body}`, 2));
     }
   }
+  const intent0 = parseQuestionIntent(chart.question, chart.concern);
+  if (t === "child" && intent0?.situation?.key === "pregnant") items.push(...pregnancyEvidence(chart));
   const mapped = MAPPED_CHAPTER[t];
   const ctxKeys = (mapped ? a.chapterPlan[mapped] : a.chapterPlan.intro).filter((k) => !/^(wolun|seun|daeun|past):/.test(k));
   const ctx = ctxKeys.map((k) => a.evidenceIndex[k]).filter(Boolean).sort((x, y) => y.strength - x.strength)[0];
@@ -178,7 +230,13 @@ export function questionRuleLines(chart: ChartFacts): string[] {
   const lines = ["", `[질문 분류 규칙 — ${r.label}]`, `- 질문 분류: ${r.label}. 시기 달은 ${r.monthScore}로 정해져 있다. 다른 분야(돈 질문 등)의 달을 쓰지 않는다.`, `- 이 장의 '지금 할 일'과 ✅ 한마디는 질문 주제에서만 나온다. 질문과 다른 분야 조언(돈 벌기·직장·건강 습관 등)은 쓰지 않는다.`, `- 금지: ${r.ban}.`,
     "- 이 장은 시기와 질문 직답이 중심이다. 근거 재료는 질문 전용 재료(달·해 신호 포함)와 맥락용 근거 1개뿐이다. 분야 장이 맡은 구조·관리 설명을 되풀이하지 않는다.",
   ];
-  if (t === "child") {
+  const intent = parseQuestionIntent(chart.question, chart.concern);
+  if (intent) lines.push(...intentRuleLines(intent));
+  if (t === "child" && intent?.situation?.key === "pregnant") {
+    lines.push(
+      "- 이 질문은 이미 임신 중이다. '자녀 인연이 들어오는 해'·'가족 계획을 이야기하기 좋은 달'은 쓰지 않는다. 배정된 달은 '출산 전후로 엄마가 몸과 일정을 챙기기 좋은 달'로 쓴다.",
+    );
+  } else if (t === "child") {
     lines.push(
       "- 자녀 인연이 들어오는 해와 가장 좋은 달을 확신 있게 말한다(\"서두르지 마\"로 끝내지 말고, 언제 들어오는지 짚는다). 달은 아래 배정된 달에서만 고른다.",
       "- 나쁜 쪽은 \"자녀 인연이 없다\"가 아니라 \"○년은 서두르지 말고, ○년에 들어오는 인연을 잡아\"처럼 쓴다.",

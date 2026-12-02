@@ -937,6 +937,8 @@ export function postprocessSection(
     jobId?: string;
     name?: string;
     asOf?: string;
+    /** 결제일 이전(지난·진행 중) 달 — 열두 달 블록에서 이 달은 지난 달로 짧게 쓴다 */
+    pastYms?: readonly string[];
     mainYear?: number;
     daewoon?: readonly DaewoonPillar[];
     currentDaewoonIndex?: number;
@@ -987,7 +989,7 @@ export function postprocessSection(
   // 대운 장: 나이는 코드가 준 구간 숫자만(어릴 때부터 서른 후반까지 같은 어림말 문장은 지운다)
   if (opts?.legacyDeletions && opts?.jobId === "daewoon") text = pruneAfter(text, stripVagueAgeSentences);
   if (opts?.jobId === "threeYears" && opts.asOf) {
-    text = fixThreeYearsMonthBlocks(text, new Date(opts.asOf).toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }).slice(0, 7));
+    text = fixThreeYearsMonthBlocks(text, new Date(opts.asOf).toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }).slice(0, 7), opts.pastYms);
   }
   // "5월 무렵·쯤·전후·경"처럼 범위를 넓히는 달 표현은 정확한 한 달로 (질문 시기 규칙: 정확한 한 달로만)
   text = text.replace(/(\d{1,2}월)\s*(?:전후|쯤|무렵|경(?![가-힣]))/g, "$1");
@@ -1004,6 +1006,11 @@ export function postprocessSection(
   text = text.replace(/점수를(\s*(?:더|많이|좀)?\s*)(따)/g, "성과를$1$2");
   text = text.replace(/점수가(\s*(?:더|많이|좀)?\s*)(나|높|낮|오르|떨어)/g, "성과가$1$2");
   text = text.replace(/점수를(\s*(?:더|많이|좀)?\s*)(깎|매기|잃|주)/g, "평가를$1$2");
+  text = text.replace(/점수가(\s*(?:더|많이|좀)?\s*)(깎|까이|줄|내려|쌓)/g, "평가가$1$2");
+  // 상대 시간 표현 "이번 달·지난달·이달"은 달 이름이 아니라 생활 리듬 말로 바꾼다(시기는 YYYY년 M월로만 쓴다)
+  text = text.replace(/이번\s*달/g, "이 한 달").replace(/지난달/g, "지난 한 달").replace(/(?<![가-힣])이달(?![가-힣])/g, "이 한 달");
+  // "어떤 재료로 짜여"처럼 '재료'가 고객 문장에 새는 표현은 '바탕'으로
+  text = text.replace(/(어떤|무슨)\s*재료로/g, "$1 바탕으로");
   text = normalizeMonthLabels(text);
   text = normalizeElementHanja(text);
   text = rewriteEvidenceTenGods(text);

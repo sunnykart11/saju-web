@@ -41,7 +41,7 @@ import {
   parseStyleRewriteResponse,
   type StyleRewrite,
 } from "./style-rewrite";
-import { sanitizeCoreMonthConflicts } from "../saju/month-scores";
+import { pastYmsOf, sanitizeCoreMonthConflicts } from "../saju/month-scores";
 import { HAIKU_MODEL, SONNET_MODEL, type CoreInsight } from "./types";
 import { restoreCandidates, restoreDeletedSentences } from "../report/restore";
 
@@ -670,6 +670,7 @@ export async function generateSection(args: {
     jobId: args.job.jobId,
     name: args.chart.name,
     asOf: args.chart.asOf,
+    pastYms: pastYmsOf(args.chart),
     mainYear: args.chart.yearRoles.main,
     daewoon: args.chart.daewoon,
     currentDaewoonIndex: args.chart.currentDaewoonIndex,
@@ -812,6 +813,7 @@ export async function reprocessStoredSection(args: {
     jobId: args.job.jobId,
     name: args.chart.name,
     asOf: args.chart.asOf,
+    pastYms: pastYmsOf(args.chart),
     mainYear: args.chart.yearRoles.main,
     daewoon: args.chart.daewoon,
     currentDaewoonIndex: args.chart.currentDaewoonIndex,

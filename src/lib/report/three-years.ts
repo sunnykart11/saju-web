@@ -13,6 +13,7 @@ import {
   monthHeadingLine,
 } from "./facts";
 import { agePhraseOf } from "./life-language";
+import { pastYmsOf } from "../saju/month-scores";
 import { fieldLabel } from "../saju/analysis/fields";
 import { analysisOf } from "../saju/analysis/chart-analysis";
 import { findLowestEnergyMonth } from "../saju/preview";
@@ -205,8 +206,10 @@ export function assembleThreeYears(chart: ChartFacts, core: CoreInsight, d0: Thr
   d.reviewHeavy.evidence = heavyMonthEvidenceLine(chart);
   d.main.evidence = yearEvidenceLine(chart, main);
   d.summary.evidence = summaryEvidenceLine(chart);
+  const past = new Set(pastYmsOf(chart));
   const monthBlocks = d.months.map((m) =>
-    [monthHeadingLine(core, m.ym), limitSentences(fixFutureNow(m.text, m.ym, asOfYm), 2)].join("\n"),
+    // 결제일 이전 달은 지난 달로 한 문장만(할 일 추천 없음), 이후 달은 두 문장
+    [monthHeadingLine(core, m.ym), past.has(m.ym) ? limitSentences(m.text, 1) : limitSentences(fixFutureNow(m.text, m.ym, asOfYm), 2)].join("\n"),
   );
   return [
     `## ${sectionTitle("threeYears", main)}`,
@@ -238,12 +241,16 @@ export function assembleThreeYears(chart: ChartFacts, core: CoreInsight, d0: Thr
 /** 프롬프트용 JSON 작성 안내 (글자 수는 장 브리프와 같은 값) */
 export function threeYearsJsonGuide(chart: ChartFacts): string {
   const yms = mainYearMonthYms(chart).join(", ");
+  const pastList = pastYmsOf(chart).filter((ym) => ym.startsWith(String(chart.yearRoles.main) + "-"));
+  const pastNote = pastList.length
+    ? `결제일 이전 달(${pastList.join(", ")})은 이미 지난 달이다. 그 달의 text는 **한 문장만**, 재료의 '일어나는 일'을 과거형(~였을 거야·~했을 거야)으로 쓰고, 할 일·권유·미래형(~해 봐·~하는 달이야·~가 들어와)은 쓰지 마라. 아래 '두 문장' 규칙은 결제일 이후 달에만 적용한다. `
+    : "";
   return [
     "[출력 형식 — JSON만. 스키마를 그대로 따른다]",
     "oneLine 60~100자. review(복기 한 해) text 350~500자, reviewHeavy(복기에서 특히 무거운 달) text 400~550자, main(신년 한 해) text 350~500자, summary(두 해 한눈에 해설) text 250~350자.",
     "각 part의 advice는 실천 조언 1~2문장. evidence는 쓰지 마라(📜 근거 줄은 코드가 붙인다). '✅ 아씨의 한마디:' 접두어도 코드가 붙인다.",
     "복기·신년 한 해, 무거운 달, 두 해 한눈에는 오행 이름(물·불·쇠·나무·흙 기운)·'어린 시절·일터·속마음·말년 자리' 같은 자리 이름·십신 풀이 말(책임 기운·재주 기운·도움 기운·돈 기운) 대신 생활 말(일·돈·사람·몸·집·결정)로만 쓴다. 재료의 대표 분야와 기회·조심 판정을 이 사람의 생활 장면으로 풀어 쓴다.",
-    `months는 정확히 12개, ym은 ${yms}. 각 text는 **정확히 두 문장**이다: ① 이 달에 일어나는 일(일·돈·사람·몸·결정 중 무엇이 어느 쪽으로 움직이는지) ② 할 일과 피할 일. 재료의 그 달 줄(일어나는 일 · 할 일·피할 일)의 뜻을 따른다. 달 이름 줄·별점은 쓰지 마라(코드가 제목·달 이름·별점을 붙이고, 열두 달에는 📜 근거 줄이 없다). 아직 오지 않은 달에는 "지금은"·"지금"을 쓰지 말고 "이 달은"으로 쓰되, 제목에 이미 있는 "이 달은 좋은 달이야."처럼 달 이름만 되풀이하는 문장은 쓰지 마. 각 달 text에는 다른 달(예: 3월·5월)의 이름을 쓰지 마. 열두 달 text에는 다음 말을 쓰지 마: 어린 시절, 말년, 자녀, '○○ 자리'(궁위 이름), 책임 기운·재주 기운·도움 기운·돈 기운·경쟁자, 물·불·쇠·나무·흙 기운, 비유·은유 표현(예: 물길·바람·얼어붙은·꽃이 피는). 가정·가까운 관계는 '집안·윗사람·바깥 평판(년주)', '직장·일(월주)', '가까운 관계·나 자신(일지)', '계획·결과·후배(시주)'처럼 지금의 생활 영역으로만 말한다.`,
+    `months는 정확히 12개, ym은 ${yms}. ${pastNote}각 text는 **정확히 두 문장**이다: ① 이 달에 일어나는 일(일·돈·사람·몸·결정 중 무엇이 어느 쪽으로 움직이는지) ② 할 일과 피할 일. 재료의 그 달 줄(일어나는 일 · 할 일·피할 일)의 뜻을 따른다. 달 이름 줄·별점은 쓰지 마라(코드가 제목·달 이름·별점을 붙이고, 열두 달에는 📜 근거 줄이 없다). 아직 오지 않은 달에는 "지금은"·"지금"을 쓰지 말고 "이 달은"으로 쓰되, 제목에 이미 있는 "이 달은 좋은 달이야."처럼 달 이름만 되풀이하는 문장은 쓰지 마. 각 달 text에는 다른 달(예: 3월·5월)의 이름을 쓰지 마. 열두 달 text에는 다음 말을 쓰지 마: 어린 시절, 말년, 자녀, '○○ 자리'(궁위 이름), 책임 기운·재주 기운·도움 기운·돈 기운·경쟁자, 물·불·쇠·나무·흙 기운, 비유·은유 표현(예: 물길·바람·얼어붙은·꽃이 피는). 가정·가까운 관계는 '집안·윗사람·바깥 평판(년주)', '직장·일(월주)', '가까운 관계·나 자신(일지)', '계획·결과·후배(시주)'처럼 지금의 생활 영역으로만 말한다.`,
     "monthsAdvice는 열두 달 전체 마무리 조언 1~2문장.",
     "복기는 '~였을 거야'처럼, 신년 달은 '~하는 달이야'/'~가 들어와'처럼 확신형으로. 두 해 요약 표는 코드가 붙이니 summary.text는 그 표를 풀어 주는 해설만. '결제 시점·결제일·결제한 지금' 대신 '지금·현재'라고 쓴다.",
   ].join("\n");
@@ -253,7 +260,8 @@ export function threeYearsJsonGuide(chart: ChartFacts): string {
  * 조립된 복기·신년운 마크다운의 열두 달 항목을 보정한다(저장본 재처리에도 쓴다):
  * 풀이가 1문장이면 달 이름에 맞는 한 문장을 덧붙이고, 아직 오지 않은 달의 "지금"은 "이 달"로 바꾼다.
  */
-export function fixThreeYearsMonthBlocks(markdown: string, asOfYm: string): string {
+export function fixThreeYearsMonthBlocks(markdown: string, asOfYm: string, pastYms?: readonly string[]): string {
+  const past = new Set(pastYms ?? []);
   const lines = markdown.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const h = /^\*\*(\d{4})년\s*(\d{1,2})월\s*·\s*([^·*]+?)\s*·/.exec(lines[i]);
@@ -269,7 +277,7 @@ export function fixThreeYearsMonthBlocks(markdown: string, asOfYm: string): stri
     const mainYear = Number(h[1]);
     lines[j] = lines[j].replace(new RegExp(`${mainYear - 1}년(?=\\s+(?:서두르기보다|정리|점검|얻은|쌓|굳힌|지킨|옮긴|준비|시작|마무리|겪은|세운|내린|배운|벌인|맺은|이룬|이어|다진|정한))`, "g"), `${mainYear}년`);
     const stripped = lines[j].replace(/^\s*(?:이 달은|지금은)\s*(?:좋은|다지기|조심할|쉬어 가는)\s*달이야\.\s*/, "");
-    lines[j] = fixFutureNow(ensureTwoSentences(stripped || lines[j], label), ym, asOfYm);
+    lines[j] = past.has(ym) ? limitSentences(stripped || lines[j], 1) : fixFutureNow(ensureTwoSentences(stripped || lines[j], label), ym, asOfYm);
   }
   return lines.join("\n");
 }

@@ -8,7 +8,8 @@ import { groupOfGod, type Group } from "./analysis/tables";
 import type { LuckEffect } from "./analysis/types";
 import { starForTag } from "./analysis/month-tags";
 import type { CoreInsight } from "../ai/types";
-import { classifyQuestion, questionFocus } from "../report/question-type";
+import { classifyQuestion } from "../report/question-type";
+import { isPregnantQuestion, questionFocusFor } from "../report/question-intent";
 
 export type MonthScoreTag = CoreInsight["months"][number]["tag"];
 export { starForTag };
@@ -21,6 +22,19 @@ export function buildFixedCoreMonths(chart: ChartFacts): CoreInsight["months"] {
     if (!t) throw new Error(`month tag missing: ${m.ym}`);
     return { ym: m.ym, score: t.star, tag: t.tag };
   });
+}
+
+/**
+ * 결제일 이전(이미 지났거나 결제일이 들어 있는 달) 달들. 질문 시기·분야 장·편지의 달 후보에서 뺀다.
+ * 1~6월 결제는 신년 해의 앞 달들이 이미 지난 달이다(예: 결제 2027-06-25 → 2027-05는 지난 달).
+ */
+export function pastYmsOf(chart: ChartFacts): string[] {
+  return chart.monthly.filter((m) => m.tense !== "future").map((m) => m.ym);
+}
+
+/** 이 달이 결제일 이후의 달(추천·미래형을 쓸 수 있는 달)인가 */
+export function isFutureMonth(chart: ChartFacts, ym: string): boolean {
+  return chart.monthly.find((m) => m.ym === ym)?.tense === "future";
 }
 
 /** 고객용 달 이름 통일 (제목·프롬프트·본문 공통) */
@@ -201,22 +215,31 @@ export function planQuestionTimingForChart(
   months: CoreInsight["months"],
   excludeYms: readonly string[] = [],
 ): QuestionTimingPlan {
-  const type = classifyQuestion(chart.question, chart.concern);
+  // 이미 임신 중인 질문은 '가족 계획 달'이 아니라 출산 전후로 엄마가 몸을 챙기기 좋은 달(건강 점수)로 고른다
+  const type = isPregnantQuestion(chart.question, chart.concern) ? "health" : classifyQuestion(chart.question, chart.concern);
   const mainYear = chart.yearRoles.main;
   const a = analysisOf(chart);
+  // 결제일 이전 달은 최적·차선·조심할 달 어디에도 쓰지 않는다
+  const past = new Set(pastYmsOf(chart));
+  excludeYms = [...excludeYms, ...past];
   const excluded = new Set(excludeYms);
   const eff = (ym: string) => a.wolun.find((w) => w.id === `wolun:${ym}`);
   const main = months.filter((m) => m.ym.startsWith(`${mainYear}-`));
   const usable = main.filter((m) => !excluded.has(m.ym) && m.tag !== "주의" && m.tag !== "휴식" && !eff(m.ym)?.moving);
-  let caution = main.filter((m) => m.tag === "주의").map((m) => m.ym);
+  let caution = main.filter((m) => m.tag === "주의" && !past.has(m.ym)).map((m) => m.ym);
+  // 후보가 모자랄 때의 기본 계획도 결제일 이전 달을 조심할 달로 말하지 않는다
+  const fallback = () => {
+    const fb = planQuestionTiming(months, mainYear, excludeYms);
+    return { ...fb, caution: fb.caution.filter((ym) => !past.has(ym)) };
+  };
 
   if (type === "health") {
     const avoid = main.filter((m) => { const w = eff(m.ym); return !!w && healthAvoid(w); }).map((m) => m.ym);
-    caution = [...new Set([...caution, ...avoid])].sort();
+    caution = [...new Set([...caution, ...avoid.filter((ym) => !past.has(ym))])].sort();
     const pool = usable
       .filter((m) => !caution.includes(m.ym))
       .sort((x, y) => (eff(y.ym)?.raw ?? 0) - (eff(x.ym)?.raw ?? 0) || y.score - x.score || x.ym.localeCompare(y.ym));
-    if (pool.length === 0) return planQuestionTiming(months, mainYear, excludeYms);
+    if (pool.length === 0) return fallback();
     return { best: pool[0].ym, second: pool.slice(1, 3).map((m) => m.ym).sort(), caution };
   }
   // 자녀(부부·가정 점수)·가족(사람 점수)·시험(일 점수): 분야 월 점수가 높은 달. 임신 달이 아니라 "계획을 이야기하기 좋은 달"이다
@@ -232,7 +255,7 @@ export function planQuestionTimingForChart(
     const sigRanked = type === "child" ? rankBy(usable.filter((m) => hasSig(m.ym))) : [];
     // 신호가 없는 달은 후보에서 뺀다(신호 있는 달이 2개 미만일 때만 점수 순으로 채운다)
     const ranked = type !== "child" ? rankBy(usable) : sigRanked.length >= 2 ? sigRanked : [...sigRanked, ...rankBy(usable.filter((m) => !hasSig(m.ym)))];
-    if (ranked.length === 0) return planQuestionTiming(months, mainYear, excludeYms);
+    if (ranked.length === 0) return fallback();
     return { best: ranked[0].m.ym, second: ranked.slice(1, 3).map((x) => x.m.ym).sort(), caution };
   }
   if (type === "money" || type === "career" || type === "love" || type === "marriage") {
@@ -240,16 +263,17 @@ export function planQuestionTimingForChart(
       .map((m) => ({ m, sc: eff(m.ym) ? typedMonthScore(chart, eff(m.ym)!, type) : null }))
       .filter((x): x is { m: (typeof usable)[number]; sc: number } => x.sc != null)
       .sort((x, y) => y.sc - x.sc || y.m.score - x.m.score || x.m.ym.localeCompare(y.m.ym));
-    if (scored.length === 0) return planQuestionTiming(months, mainYear, excludeYms);
+    if (scored.length === 0) return fallback();
     return { best: scored[0].m.ym, second: scored.slice(1, 3).map((x) => x.m.ym).sort(), caution };
   }
-  return planQuestionTiming(months, mainYear, excludeYms);
+  return fallback();
 }
 
 /** 재물이 움직이고 감당할 힘이 있는 신년 좋은 달·다지기 달(없으면 그 후보 중 별점이 가장 높은 달) */
 export function peakMoneyYmFor(chart: ChartFacts, months: CoreInsight["months"]): string | null {
   const a = analysisOf(chart);
-  const main = months.filter((m) => m.ym.startsWith(`${chart.yearRoles.main}-`) && isCandidateTag(m.tag));
+  const past = new Set(pastYmsOf(chart));
+  const main = months.filter((m) => m.ym.startsWith(`${chart.yearRoles.main}-`) && isCandidateTag(m.tag) && !past.has(m.ym));
   const scored = main
     .map((m) => ({ m, w: a.wolun.find((x) => x.id === `wolun:${m.ym}`) }))
     .filter((x) => x.w && !x.w.moving)
@@ -352,7 +376,7 @@ export function sanitizeCoreMonthConflicts(chart: ChartFacts, core: CoreInsight)
   const peakTag = fixedMonths.find((m) => m.ym === peakMoneyYm)?.tag;
   if (!peakMoneyYm || cautionSet.has(peakMoneyYm) || !peakTag || !isCandidateTag(peakTag)) {
     const candidates = fixedMonths
-      .filter((m) => m.ym.startsWith(`${mainYear}-`) && isCandidateTag(m.tag))
+      .filter((m) => m.ym.startsWith(`${mainYear}-`) && isCandidateTag(m.tag) && isFutureMonth(chart, m.ym))
       .sort((a, b) => b.score - a.score || a.ym.localeCompare(b.ym));
     if (candidates[0]) {
       peakMoneyYm = candidates[0].ym;
@@ -370,7 +394,7 @@ export function sanitizeCoreMonthConflicts(chart: ChartFacts, core: CoreInsight)
     ...core,
     oneLine: unifyOneLineTiming(core.oneLine, timingPlan.best),
     questionType: classifyQuestion(chart.question, chart.concern),
-    questionFocus: questionFocus(classifyQuestion(chart.question, chart.concern)),
+    questionFocus: questionFocusFor(chart.question, chart.concern),
     months: fixedMonths,
     peakMoneyYm,
     cautionYms: mergedCaution,

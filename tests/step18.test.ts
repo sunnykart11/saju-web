@@ -57,7 +57,7 @@ describe("18차 장 단위 감사 라이브러리", () => {
   const chart = computeChart(BASE);
   it("재생성 트리거는 정밀도 높은 치명만 쓴다(오탐 있던 항목은 제외)", () => {
     for (const code of ["짝이 안 맞는 따옴표", "나이 불일치", "간지 불일치", "대운 날짜 불일치", "달 평가 불일치", "배정 밖 달", "규칙 문장 누출"]) assert.ok(REGEN_TRIGGER_CODES.has(code), code);
-    for (const code of ["배우자 성별 단정", "편지 시나리오", "엔진 표현 노출", "개운표", "추천·주의 충돌"]) assert.ok(!REGEN_TRIGGER_CODES.has(code), code);
+    for (const code of ["배우자 성별 단정", "엔진 표현 노출", "개운표", "추천·주의 충돌"]) assert.ok(!REGEN_TRIGGER_CODES.has(code), code);
   });
   it("깨진 따옴표·작성 지시 누출은 트리거, 배우자 성별 단정은 참고로만", () => {
     const md = '## 부부 애정운\n\n네가 야근한 날 "밥은 먹었어? 그런 현실감이 와닿아. 이 장에서는 흐름을 봐. 아내와 상의해.';
@@ -257,7 +257,7 @@ describe("18차 개발용 결제일(asOf) 입력", () => {
     assert.match(co, /\{onDevPay \? \(\s*<label[^>]*data-dev-only="asof"/);
     assert.match(pf, /onDevPay=\{process\.env\.NODE_ENV !== "production" \? handleDevPay : undefined\}/);
     const pv = fs.readFileSync(path.join(here, "..", "src/app/api/preview/route.ts"), "utf8");
-    assert.match(pv, /resolveAsOf\(b\.asOf\)/);
+    assert.match(pv, /parseBirthInput\(raw, resolveAsOf\)/);
   });
 });
 

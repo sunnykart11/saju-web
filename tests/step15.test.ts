@@ -210,7 +210,7 @@ describe("15차 ④ 성격 특성 담당 장", () => {
     const chart = computeChart(BASE);
     const txt = formatMaterialsForPrompt(chart, "money");
     assert.match(txt, /\[특성 담당 — money\]/);
-    assert.match(txt, /설명하지 말고, 필요하면 이 장의 장면 1문장으로만 쓴다/);
+    assert.match(txt, /이 장에서는 쓰지 않는다. 담당 장에서만 다룬다/);
     assert.ok(!txt.includes("에서 다룬다"), "다른 장을 가리키는 말이 없다");
     assert.match(formatMaterialsForPrompt(chart, "intro_letter"), /예고만/);
     assert.ok(traitBlockForPrompt(chart, ["love"]).join("\n").includes("끌림·만남만 쓴다"));

@@ -16,6 +16,7 @@ import { checkConsistency } from "./audit-consistency";
 import { materialsForChapter, weakestElements } from "./materials";
 import type { FieldId } from "../saju/analysis/fields";
 import { plannedMonthChapters } from "./topic-policy";
+import { isDaewoonRangeEnd } from "./audit-checks";
 
 type Add = (sev: "F" | "N", code: string, section: string, line: number, snippet: string, note?: string) => void;
 
@@ -181,7 +182,7 @@ export function checkPlan(chart: ChartFacts, secs: Record<string, string>, add: 
     if (subs.length) add("F", "편지 구조", "futureLetters", 0, subs[0], "편지는 소제목 없이 한 통");
     const openers = letter.match(/\d{4}년\s*12월\s*31일의\s*내가/g) ?? [];
     if (openers.length > 1) add("F", "편지는 한 통", "futureLetters", 0, `여는 문장 ${openers.length}개`, "두 통으로 나뉨");
-    for (const re of [/흘러간\s*나/, /아씨\s*말대로\s*산\s*나/, /후회/, /(?:기회를|아씨\s*말을|그\s*달을)\s*놓쳤/, /그냥\s*흘러/]) {
+    for (const re of [/흘러간\s*나/, /아씨\s*말대로\s*산\s*나/, /후회(?!\s*(?:가|는)?\s*(?:없|남지\s*않|하지\s*않|되지\s*않))/, /(?:기회를|아씨\s*말을|그\s*달을)\s*놓쳤/, /그냥\s*흘러/]) {
       const m = re.exec(letter);
       if (m) add("F", "편지 시나리오", "futureLetters", 0, m[0], "후회·실패 시나리오·두 통 구분 표현");
     }
@@ -299,7 +300,9 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
     for (const l of proseLines(md)) {
       for (const sent of sentencesOf(l.text)) {
         if (/대운/.test(sent) || /\d{1,2}\s*월/.test(sent)) continue;
-        const yrs = [review, main].filter((y) => new RegExp("(?<!\\d)" + y + "\\s*년").test(sent));
+        // 코드가 이 장에 배정한 해(기혼 결혼·가정 장의 "서로 멀어지는 조심할 해" 등)는 말해도 된다
+        const assigned = new Set<number>([...(plan.chapters[ch]?.futureYears ?? []), ...(ch === "marriage" ? [...plan.marriage.meetYears, ...plan.marriage.marryYears, ...plan.marriage.cautionYears, ...plan.marriage.childYears] : [])]);
+        const yrs = [review, main].filter((y) => !assigned.has(y) && new RegExp("(?<!\\d)" + y + "\\s*년").test(sent));
         if (!yrs.length) continue;
         if (!EVAL_GOOD.test(sent) && !EVAL_BAD.test(sent)) continue;
         add("F", "배정 밖 연도 평가", ch, l.no, sent, yrs.join("·") + "년은 이 장에 배정되지 않아 분야 평가로 쓰지 않음(언급 금지)");
@@ -335,7 +338,7 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
           for (const m of sent.matchAll(/(\d{1,2})\s*(?:세|살)/g)) {
             const near = sent.slice(Math.max(0, (m.index ?? 0) - 10), (m.index ?? 0) + m[0].length + 10);
             if (!/대운|구간/.test(near) || !near.includes("대운")) continue;
-            if (!startAges.has(Number(m[1]))) add("F", "대운 날짜 불일치", ch, l.no, sent, m[1] + "세는 대운 시작 나이(" + [...startAges].join(", ") + ")가 아님");
+            if (!startAges.has(Number(m[1])) && !isDaewoonRangeEnd(sent, m.index ?? 0, Number(m[1]), startAges)) add("F", "대운 날짜 불일치", ch, l.no, sent, m[1] + "세는 대운 시작 나이(" + [...startAges].join(", ") + ")가 아님");
           }
         }
       }
@@ -386,8 +389,11 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
   // ---- 남기는 선: 병원·치료를 대신하거나 말리는 말(치명)
   for (const [ch, md] of Object.entries(secs)) {
     for (const l of proseLines(md)) {
-      const m = MEDICAL_BAN.exec(l.text);
-      if (m) add("F", "병원·치료 대신·말리는 말", ch, l.no, l.text, '"' + m[0] + '" — 병원·치료를 대신하거나 말리는 말 금지');
+      for (const s of sentencesOf(l.text)) {
+        const m = MEDICAL_BAN.exec(s);
+        // "병원이나 치료를 대신하자는 게 아니라"처럼 금지를 부정하는 면책 문장은 제외
+        if (m && !/(?:게|건|것|말|뜻)\s*아니라|아니야|아니고|아니에요/.test(s)) add("F", "병원·치료 대신·말리는 말", ch, l.no, s, '"' + m[0] + '" — 병원·치료를 대신하거나 말리는 말 금지');
+      }
     }
   }
 

@@ -7,6 +7,7 @@
  * 결과: docs/audit/<id>.md
  */
 import fs from "node:fs";
+import type { ElementKo } from "../src/lib/saju/gaewoon";
 import path from "node:path";
 import {
   findBodyJargon,
@@ -497,7 +498,7 @@ function checkFacts(L: Loaded, secs: Record<string, string>) {
     }
     for (const i of inspectDaewoonLabelAgeMismatches(md, dw)) add("F", "대운 나이·오행", sid, i.line, i.match, "N세 대운/구간의 N이 시작 나이가 아님");
     if (sid === "daewoon") {
-      for (const i of inspectDaewoonAgeMismatches(md, dw, chart.age, analysisOf(chart).pastScan.map((x) => x.age).filter((x): x is number => x != null))) add("F", "대운 나이·오행", sid, i.line, i.match, "대운 장의 나이가 시작 나이·현재 나이가 아님");
+      for (const i of inspectDaewoonAgeMismatches(md, dw, chart.age, analysisOf(chart).pastScan.map((x) => x.age).filter((x): x is number => x != null), Number(chart.asOf.slice(0, 4)))) add("F", "대운 나이·오행", sid, i.line, i.match, "대운 장의 나이가 시작 나이·현재 나이가 아님");
     }
     for (const ln of lines) {
       if (ln.isHeading) continue;
@@ -539,7 +540,7 @@ function checkFacts(L: Loaded, secs: Record<string, string>) {
 
   // 개운 색·방향 불일치 (타 오행 값)
   for (const [sid, md] of Object.entries(secs)) {
-    for (const i of inspectGaewoonMismatches(md, gw)) add("F", "개운표", sid, i.line, i.match, "다른 오행의 색·방향·계절");
+    for (const i of inspectGaewoonMismatches(md, gw, analysisOf(chart).strength.yongshin.hee as ElementKo[])) add("F", "개운표", sid, i.line, i.match, "다른 오행의 색·방향·계절");
   }
 
   // 월 태그와 본문
@@ -640,7 +641,7 @@ function checkParticles(L: Loaded, secs: Record<string, string>) {
     [/(올해|내년|작년)\s*\(\s*\d{4}년\s*\)/g, "상대연도+연도 병기"],
     [/(올해|내년|작년)(?:인|이라는|이란)?\s*\d{4}년/g, "상대연도+연도 병기"],
     [/(\d{4})년\s*남은\s*\1년/g, "N년 남은 N년(연도 겹침)"],
-    [/(\d{4})년\s*\d{1,2}월(?!\s*(?:과|와|및|랑|,|·))(?:에|은|이라|이|도|까지)?\s+[^.!?\d,·]{0,12}?\1년/g, "같은 연도 겹침(월 항목 뒤 같은 해)"],
+    [/(\d{4})년\s*\d{1,2}월(?!\s*(?:과|와|및|랑|,|·))(?:에|은|이라|이|도|까지)?\s+[^.!?\d,·]{0,12}?\1년(?!\s*\d{1,2}\s*월)/g, "같은 연도 겹침(월 항목 뒤 같은 해)"],
     [/(?<=\d{1,2}월[^.!?]{0,20})(\d{4})년도(?=\s)/g, "연도 뒤 '도'(올해도 치환 의심)"],
     [/(\d{4})년\s+안\s+(?=풀|돼|된|되|맞|좋|풀리|해|한|가|오)/g, "연도 뒤 부정 '안'(올해 안 치환 의심)"],
     [/(\d{4})년\s+(?:쓸|벌|모을|쌓을|갚을|낼|받을|늘릴|줄일)\s/g, "조사 없는 연도+동사(내년 쓸 치환 의심)"],
@@ -999,7 +1000,7 @@ function checkLeaks(secs: Record<string, string>, stored: Record<string, string>
       }
     }
   }
-  const metaExtra = [/이\s*규칙/g, /규칙에\s*따라/g, /지시(?:에|대로|받)/g, /다음\s*장에서\s*(?:쓰|다루)/g, /작성\s*(?:규칙|지침)/g, /출력\s*형식/g];
+  const metaExtra = [/이\s*규칙(?:에\s*따라|대로|을\s*(?:지켜|따라)|상)/g, /규칙에\s*따라/g, /지시(?:에|대로|받)/g, /다음\s*장에서\s*(?:쓰|다루)/g, /작성\s*(?:규칙|지침)/g, /출력\s*형식/g];
   for (const [sid, md] of Object.entries(secs)) {
     for (const ln of toLines(md)) {
       const body = stripQuotes(ln.body);
