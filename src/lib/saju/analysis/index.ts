@@ -41,6 +41,7 @@ export function inputFromChart(chart: ChartFacts): AnalysisInput {
       branch: d.branch,
       startYear: d.startDate ? Number(d.startDate.slice(0, 4)) : d.startYear,
       startAge: d.startAge,
+      startMonth: d.startDate ? Number(d.startDate.slice(5, 7)) : undefined,
     })),
     currentDaewoonIndex: chart.currentDaewoonIndex,
     monthly: chart.monthly.map((m) => ({ ym: m.ym, stem: m.stem, branch: m.branch })),
@@ -133,7 +134,8 @@ export function analyzeChart(input0: AnalysisInput): ChartAnalysis {
       luckEvidence(d, {
         key: `daeun:${d.index}`,
         chapters: ["daewoon"],
-        head: `${age != null ? `${age}세 무렵` : `${d.startYear}년`}부터 10년 대운은`,
+        // 대운 시작은 나이 없이 연월로 말한다(본문 나이는 연도별 나이 한 함수에서만 가져온다)
+        head: `${d.startYear}년${input.daewoon?.[d.index].startMonth ? ` ${input.daewoon[d.index].startMonth}월` : ""}부터 10년 대운은`,
         strength: d.index === cur ? 3 : 2,
         sentences,
       }),

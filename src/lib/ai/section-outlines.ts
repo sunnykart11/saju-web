@@ -5,6 +5,9 @@
  */
 import { getBrief, NO_EVIDENCE_JOB_IDS } from "../report/briefs";
 import { sectionMarker } from "./section-markers";
+import type { ChartFacts } from "../saju/compute";
+import { buildTimingPlan } from "../report/timing-plan";
+import { hasQuestion, questionTypeOf } from "../report/topic-policy";
 
 export type OutlineItem = {
   /** 고객 화면 소제목 (## / ###). 작업용·글자 수 금지 */
@@ -199,10 +202,43 @@ export const SECTION_OUTLINES: Record<string, SectionOutline> = {
 };
 
 /** 결혼 여부에 따라 연애·결혼 장의 소제목이 달라진다(기혼: 부부 애정운·부부·가정운) */
-export function outlineFor(jobId: string, married: boolean): SectionOutline {
-  if (married && jobId === "love") return outlineFrom("love", LOVE_MARRIED_ITEMS, undefined, 100);
-  if (married && jobId === "marriage") return outlineFrom("marriage", MARRIAGE_MARRIED_ITEMS, undefined, 100);
-  return SECTION_OUTLINES[jobId];
+export function outlineFor(jobId: string, married: boolean, chart?: ChartFacts): SectionOutline {
+  let base: SectionOutline;
+  if (married && jobId === "love") base = outlineFrom("love", LOVE_MARRIED_ITEMS, undefined, 100);
+  else if (married && jobId === "marriage") base = outlineFrom("marriage", MARRIAGE_MARRIED_ITEMS, undefined, 100);
+  else base = SECTION_OUTLINES[jobId];
+  return chart ? adaptOutline(base, jobId, chart) : base;
+}
+
+/** 질문 분야 장의 시기 소제목은 그 장 본래 주제로 바꾼다(질문 시기는 질문 장이 맡는다). 조심 시기가 없으면 '멀어지는 해' 소제목도 바꾼다 */
+const QUESTION_FIELD_HEADING: Record<string, Record<string, string>> = {
+  money: { "움직이는 시기": "돈이 모이는 구조와 관리" },
+  career: { "움직이는 시기": "나에게 맞는 일터와 역할" },
+  health: { "움직이는 시기": "몸을 돌보는 생활 리듬" },
+  people_gaewoon: { "시기와 할 일": "사람 사이의 거리와 균형" },
+  love: { "인연이 들어오는 시기": "나와 맞는 인연의 모습", "서로 멀어지는 해와 달": "가까워지는 때" },
+  marriage: { "결혼 상대를 만나는 해": "함께 살 사람과 맞는 생활 방식", "결혼으로 이어지는 해": "함께 살 때 맞춰 갈 것" },
+};
+
+export function adaptOutline(base: SectionOutline, jobId: string, chart: ChartFacts): SectionOutline {
+  const plan = buildTimingPlan(chart);
+  const isQuestionJob = hasQuestion(chart) && (plan.questionChapter === jobId || (jobId === "people_gaewoon" && plan.questionChapter === "people"));
+  const map: Record<string, string> = {};
+  if (isQuestionJob) Object.assign(map, QUESTION_FIELD_HEADING[jobId] ?? {});
+  // 조심 시기를 배정받지 않은 기혼 장은 '서로 멀어지는/갈등 주의' 소제목을 두지 않는다
+  if (chart.maritalStatus === "married") {
+    const loveCaution = Object.values(plan.chapters.love.futureNotes ?? {}).includes("caution");
+    if (jobId === "love" && !loveCaution) map["서로 멀어지는 해와 달"] = "가까워지는 때";
+    if (jobId === "marriage" && plan.marriage.cautionYears.length === 0) map["갈등 주의 해"] = "부부 사이를 단단하게 하는 방법";
+  }
+  const childQ = hasQuestion(chart) && questionTypeOf(chart) === "child" && plan.questionChapter === "marriage" && jobId === "marriage";
+  const items = base.items.map((it) => {
+    let next = map[it.heading] ? { ...it, heading: map[it.heading] } : it;
+    // 질문 분야 장의 질문 주제 항목은 2~3문장으로 줄인다
+    if (childQ && it.heading === "자녀") next = { ...next, minChars: 120, maxChars: 280 };
+    return next;
+  });
+  return { ...base, items, targetCharsMin: sumMin(items) + (base.targetCharsMin - sumMin(base.items)), targetCharsMax: sumMax(items) + (base.targetCharsMax - sumMax(base.items)) };
 }
 
 function evidenceRuleLine(jobId?: string): string {

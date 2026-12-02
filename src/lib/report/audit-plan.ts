@@ -12,6 +12,7 @@ import { daewoonGrades } from "./daewoon-grade";
 import { adviceTextOf, adviceThemeCounts, THEME_ALIASES, THEMES, THEME_FATAL_AT, THEME_NOTE_AT } from "./advice-themes";
 import { elementMeaningViolations, TRAITS, traitSentenceCount } from "./trait-owners";
 import { foreignAdviceFields, MEDICAL_BAN, typeOfChart } from "./question-rules";
+import { checkConsistency } from "./audit-consistency";
 import { materialsForChapter, weakestElements } from "./materials";
 import type { FieldId } from "../saju/analysis/fields";
 import { plannedMonthChapters } from "./topic-policy";
@@ -178,7 +179,7 @@ export function checkPlan(chart: ChartFacts, secs: Record<string, string>, add: 
     if (subs.length) add("F", "편지 구조", "futureLetters", 0, subs[0], "편지는 소제목 없이 한 통");
     const openers = letter.match(/\d{4}년\s*12월\s*31일의\s*내가/g) ?? [];
     if (openers.length > 1) add("F", "편지는 한 통", "futureLetters", 0, `여는 문장 ${openers.length}개`, "두 통으로 나뉨");
-    for (const re of [/흘러간\s*나/, /아씨\s*말대로\s*산\s*나/, /후회/, /놓쳤/, /그냥\s*흘러/]) {
+    for (const re of [/흘러간\s*나/, /아씨\s*말대로\s*산\s*나/, /후회/, /(?:기회를|아씨\s*말을|그\s*달을)\s*놓쳤/, /그냥\s*흘러/]) {
       const m = re.exec(letter);
       if (m) add("F", "편지 시나리오", "futureLetters", 0, m[0], "후회·실패 시나리오·두 통 구분 표현");
     }
@@ -345,7 +346,7 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
       for (const v of elementMeaningViolations(chart, l.text)) add("F", "오행 뜻 불일치", ch, l.no, l.text, '"' + v.snippet + '" — 이 사주에서 ' + v.element + "은(는) 그 뜻이 아님(오행 뜻 표 참고)");
       const dup = /(나무|불|흙|쇠|물)\(\1\)/.exec(l.text);
       if (dup) add("F", "중복 괄호", ch, l.no, l.text, '"' + dup[0] + '" — 같은 말을 괄호로 되풀이');
-      const sp = /남편|아내|신랑|색시/.exec(l.text);
+      const sp = /(?<![가-힣])(?:남편|아내|신랑|색시)/.exec(l.text); // "알아내·받아내"의 "아내"는 제외
       if (sp) add("F", "배우자 성별 단정", ch, l.no, l.text, '"' + sp[0] + '" — 배우자 성별은 입력에 없으니 "배우자"로');
     }
   }
@@ -403,6 +404,9 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
     const shared = materialsForChapter(chart, plan.questionChapter).items.map((e) => e.key).filter((k) => mine.has(k));
     if (shared.length >= 2) add("F", "질문 장·분야 장 근거 중복", "answer", 0, shared.join(", "), "질문 장과 " + plan.questionChapter + " 장이 같은 근거 " + shared.length + "개를 주재료로 씀(맥락용 최대 1개)");
   }
+
+  // ---- 정합: 연도-나이 쌍, 간지, 달 평가, 가장 좋은 달, 명식 근거 줄
+  checkConsistency(chart, secs, add, plan, partial);
 
   // ---- 재료 말투(참고)
   for (const [ch, md] of Object.entries(secs)) {

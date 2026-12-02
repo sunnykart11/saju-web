@@ -5,7 +5,7 @@ import type { ChartFacts } from "../saju/compute";
 import { NO_ADVICE_SECTION_IDS, NO_EVIDENCE_SECTION_IDS } from "../report/briefs";
 import { firstSentences, materialsForJob } from "../report/materials";
 import { agePhraseOf, futureYearLine, heavyMonthText, letterHopeLine, monthLifeList, monthLifeText, yearFlowLine, yearLifeText } from "../report/life-language";
-import { buildTimingPlan } from "../report/timing-plan";
+import { buildTimingPlan, daewoonStartLabel } from "../report/timing-plan";
 import type { ChapterId } from "../saju/analysis";
 import type { FieldId } from "../saju/analysis/fields";
 import { buildFixedCoreMonths } from "../saju/month-scores";
@@ -78,7 +78,7 @@ export function mockThreeYearsData(chart: ChartFacts): ThreeYearsData {
   const heavyYm = `${chart.yearRoles.review}-${String(heavyM).padStart(2, "0")}`;
   const lives = new Map(monthLifeList(chart).map((m) => [m.ym, m]));
   return {
-    oneLine: `${chart.yearRoles.review}년은 정리, ${chart.yearRoles.main}년은 자리를 잡는 해야.`,
+    oneLine: `${chart.yearRoles.review}년은 정리, ${chart.yearRoles.main}년은 자리를 잡는 해가 돼.`,
     review: part(yearLifeText(chart, chart.yearRoles.review)),
     reviewHeavy: part(`${chart.yearRoles.review}년 ${heavyM}월에는 ${heavyMonthText(chart, heavyYm)}`),
     main: part(yearLifeText(chart, chart.yearRoles.main)),
@@ -128,8 +128,8 @@ function mockPlanSentences(chart: ChartFacts, id: ChapterId): string[] {
   if (id === "answer" && t.childPlan) {
     if (t.months.length) out.push(`부부가 계획을 이야기하기 좋은 달은 ${t.months.map(ym).join("과 ")}이야.`);
     const cp = t.childPlan;
-    out.push(cp.childYear != null ? `${cp.childYear}년은 자녀 인연이 들어오는 해야.` : "");
-    if (cp.familyYear != null) out.push(`${cp.familyYear}년은 가족 계획을 함께 그리기 좋은 해야.`);
+    out.push(cp.childYear != null ? `${cp.childYear}년은 자녀 인연이 들어오는 해가 돼.` : "");
+    if (cp.familyYear != null) out.push(`${cp.familyYear}년은 가족 계획을 함께 그리기 좋은 해가 돼.`);
   } else if (id === "answer" && t.months.length) {
     out.push(`가장 좋은 때는 ${ym(t.months[0])}이야.${t.months[1] ? ` 차선은 ${ym(t.months[1])}이야.` : ""}`);
   } else if (f && t.months.length) {
@@ -140,7 +140,7 @@ function mockPlanSentences(chart: ChartFacts, id: ChapterId): string[] {
   if (id === "answer" && t.outlook) {
     const o = t.outlook;
     const qf = field[plan.questionChapter ?? "money"] ?? "money";
-    out.push(o.basis.startsWith("daewoon:") ? `${chart.yearRoles.main}년에 연 길이 ${o.year}년(${agePhraseOf(chart, o.year)})부터 더 크게 넓어져. 규모가 커지는 만큼 관리도 필요해.` : futureYearLine(chart, o.year, qf, t.futureNotes?.[o.year] ?? "good").replace(": ", "에는 ") + ".");
+    out.push(o.basis.startsWith("daewoon:") ? `${chart.yearRoles.main}년에 연 길이 ${daewoonStartLabel(chart, o.year) ?? `${o.year}년`}부터 더 크게 넓어져. 규모가 커지는 만큼 관리도 필요해.` : futureYearLine(chart, o.year, qf, t.futureNotes?.[o.year] ?? "good").replace(": ", "에는 ") + ".");
   }
   if (id === "love") out.push(plan.married ? `부부 사이가 특히 가까워지는 해는 ${yl(t.futureYears) || "뚜렷하지 않아"}.` : `인연이 들어오는 해는 ${yl(plan.marriage.meetYears)}이야.`);
   if (id === "marriage") {
@@ -170,6 +170,7 @@ export async function mockSectionMarkdown(chart: ChartFacts, job: SectionJob): P
   const mats = materialsForJob(chart, job.jobId);
   for (const id of job.sectionIds) {
     let pastShown = false;
+    let msChars: string[] | undefined;
     let items = mats.find((m) => m.chapter === id)?.items ?? [];
     if (id === "futureLetters") items = items.slice(-1);
     // 대운 장: 비슷한 대운 문장이 줄줄이 나오면 모의 본문이 단조로워져, 지금 대운 하나만 쓴다
@@ -183,7 +184,7 @@ export async function mockSectionMarkdown(chart: ChartFacts, job: SectionJob): P
       parts.push(mockLetter(chart), "");
       continue;
     }
-    const headings = outlineFor(job.jobId, chart.maritalStatus === "married").items.filter((it) => !it.sectionId || it.sectionId === id).map((it) => it.heading);
+    const headings = outlineFor(job.jobId, chart.maritalStatus === "married", chart).items.filter((it) => !it.sectionId || it.sectionId === id).map((it) => it.heading);
     if (job.jobId === "intro_letter" || headings.every((h) => !h)) {
       parts.push(items.map((e, i) => mockParagraph(firstSentences(e.plain, e.kind === "pastYear" || id === "futureLetters" ? 1 : 3), i, id)).join("\n\n"), "");
     } else {
@@ -204,9 +205,12 @@ export async function mockSectionMarkdown(chart: ChartFacts, job: SectionJob): P
         });
         const picked = mine.length ? mine : items.slice(0, 1);
         parts.push(picked.map((e, i) => mockParagraph(firstSentences(e.plain, e.kind === "pastYear" || id === "futureLetters" ? 1 : 3), i, id)).join("\n\n") || "이 항목은 근거가 적어 짧게 짚고 넘어가.", "");
-        if (!NO_EVIDENCE_SECTION_IDS.has(id) && picked[0]?.chars) parts.push(`📜 근거: ${picked[0].chars.join("·")}가 만나는 자리야.`, "");
+        // 사주명식풀이의 근거 줄은 장 끝에 1번만
+        if (id === "myeongsik") msChars ??= picked[0]?.chars;
+        else if (!NO_EVIDENCE_SECTION_IDS.has(id) && picked[0]?.chars) parts.push(`📜 근거: ${picked[0].chars.join("·")}가 만나는 자리야.`, "");
       });
     }
+    if (id === "myeongsik" && msChars) parts.push(`📜 근거: ${msChars.join("·")}가 만나는 자리야.`, "");
     const planSents = mockPlanSentences(chart, id as ChapterId);
     if (planSents.length) parts.push(planSents.join(" "), "");
     if (!NO_ADVICE_SECTION_IDS.has(id)) parts.push(MOCK_ADVICE, "");

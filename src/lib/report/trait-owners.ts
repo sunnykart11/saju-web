@@ -15,29 +15,13 @@ export const TRAITS: Record<TraitKey, { label: string; owner: ChapterId; re: Reg
   talentMoney: { label: "재주가 돈이 되는 구조", owner: "money", re: /재주[^.\n]{0,16}(?:돈이|수입|벌이|돈으로)|(?:재능|재주)[^.\n]{0,10}밖에\s*(?:내놓|꺼내)/ },
 };
 
-const CHAPTER_NAME: Partial<Record<ChapterId, string>> = {
-  myeongsik: "사주명식풀이",
-  money: "재물운",
-  career: "직업·성취운",
-  love: "연애운",
-  marriage: "결혼·가정운",
-  people: "인간관계",
-};
-
-/** 연애·결혼 장의 이름은 결혼 여부에 따라 달라진다 */
-function nameOf(ch: ChapterId, married: boolean): string {
-  if (ch === "love") return married ? "부부 애정운" : "연애운";
-  if (ch === "marriage") return married ? "부부·가정운" : "결혼·가정운";
-  return CHAPTER_NAME[ch] ?? ch;
-}
-
 /** 장마다 넘기는 담당 장 안내 + 겹치는 장의 경계 */
 export function traitBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): string[] {
   const married = chart.maritalStatus === "married";
   const lines: string[] = [];
   for (const ch of chapters) {
     if (ch === "intro" || ch === "threeYears" || ch === "daewoon" || ch === "gaewoon" || ch === "futureLetters") {
-      if (ch === "intro") lines.push("", "[특성 담당 — intro]", "- 성격 특성은 이 장에서 예고만 한다(한 문장). 특성별 설명은 담당 장이 한다.");
+      if (ch === "intro") lines.push("", "[특성 담당 — intro]", "- 성격 특성은 이 장에서 예고만 한다(한 문장). 특성을 풀어 설명하지 않는다.");
       continue;
     }
     const others = (Object.keys(TRAITS) as TraitKey[]).filter((k) => TRAITS[k].owner !== ch);
@@ -45,7 +29,7 @@ export function traitBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): s
       lines.push(
         "",
         `[특성 담당 — ${ch}]`,
-        ...others.map((k) => `- 특성 '${TRAITS[k].label}': ${nameOf(TRAITS[k].owner, married)}에서 다룬다. 이 장에서는 설명하지 말고, 필요하면 이 장의 장면 1문장으로만 쓴다.`),
+        ...others.map((k) => `- 특성 '${TRAITS[k].label}': 설명하지 말고, 필요하면 이 장의 장면 1문장으로만 쓴다.`),
       );
     }
     const mine = (Object.keys(TRAITS) as TraitKey[]).filter((k) => TRAITS[k].owner === ch);
@@ -57,10 +41,10 @@ export function traitBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): s
 }
 
 const BOUNDARY: Partial<Record<ChapterId, (married: boolean) => string>> = {
-  money: () => "재물운은 돈의 흐름·관리·수입원만. 역할·성과·윗사람·이직은 직업·성취운이 맡는다.",
-  career: () => "직업·성취운은 역할·성과·윗사람·이직만. 돈의 흐름·관리·수입원은 재물운이 맡는다.",
-  love: (m) => (m ? "부부 애정운은 감정·표현·설렘만. 구조·재정·양가·자녀는 부부·가정운이 맡는다." : "연애운은 끌림·만남만. 배우자상·시기·가정은 결혼·가정운이 맡는다."),
-  marriage: (m) => (m ? "부부·가정운은 구조·재정·양가·자녀만. 감정·표현·설렘은 부부 애정운이 맡는다." : "결혼·가정운은 배우자상·시기·가정만. 끌림·만남은 연애운이 맡는다."),
+  money: () => "돈의 흐름·관리·수입원만 쓴다. 역할·성과·윗사람·이직 이야기는 쓰지 않는다.",
+  career: () => "역할·성과·윗사람·이직만 쓴다. 돈의 흐름·관리·수입원 이야기는 쓰지 않는다.",
+  love: (m) => (m ? "감정·표현·설렘만 쓴다. 가정 구조·재정·양가·자녀 이야기는 쓰지 않는다." : "끌림·만남만 쓴다. 배우자상·결혼 시기·가정 이야기는 쓰지 않는다."),
+  marriage: (m) => (m ? "구조·재정·양가·자녀만 쓴다. 감정·표현·설렘 이야기는 쓰지 않는다." : "배우자상·시기·가정만 쓴다. 끌림·만남 이야기는 쓰지 않는다."),
 };
 
 /** 이 사주 기준 오행 → 뜻 표(일간 오행 기준). 본문에서 오행에 다른 뜻을 붙이지 않는다 */

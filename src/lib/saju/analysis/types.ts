@@ -13,7 +13,7 @@ export type AnalysisInput = {
   mainYear: number;
   /** 출생 연도(대략). 있으면 만 8세 이전은 과거 연도 스캔에서 뺀다 */
   birthYear?: number;
-  daewoon?: { stem: string; branch: string; startYear: number; startAge?: number }[];
+  daewoon?: { stem: string; branch: string; startYear: number; startAge?: number; startMonth?: number }[];
   currentDaewoonIndex?: number;
   /** 리포트 2년 12개월의 월건 */
   monthly?: { ym: string; stem: string; branch: string }[];

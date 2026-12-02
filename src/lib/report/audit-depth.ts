@@ -157,6 +157,10 @@ function checkPolicies(chart: ChartFacts, secs: Record<string, string>, core: { 
     return out;
   };
 
+  // 대운이 시작되는 연월("2028년 4월부터")은 달 정책의 대상이 아니다(대운 시작은 나이 없이 연월로 말한다)
+  const dwStartRes = chart.daewoon.filter((d) => d.startDate).map((d) => new RegExp(`${d.startDate!.slice(0, 4)}년\\s*${Number(d.startDate!.slice(5, 7))}월`, "g"));
+  const cleanDaewoonStarts = (t: string): string => dwStartRes.reduce((acc, re) => acc.replace(re, ""), t);
+
   for (const [ch, md] of Object.entries(secs)) {
     if (!md.trim()) continue;
     const prose = proseLines(md);
@@ -165,7 +169,7 @@ function checkPolicies(chart: ChartFacts, secs: Record<string, string>, core: { 
     if (!mAllowed.has(ch as ChapterId)) {
       for (const l of prose) {
         // 두 통의 편지 첫 문장은 읽는 시점의 달을 고정으로 쓴다
-        const ms = monthMentions(l.text).filter((m) => !(ch === "futureLetters" && readingMonth && m.replace(/\s+/g, " ") === readingMonth));
+        const ms = monthMentions(cleanDaewoonStarts(l.text)).filter((m) => !(ch === "futureLetters" && readingMonth && m.replace(/\s+/g, " ") === readingMonth));
         if (ms.length) add("F", "달 언급 불허 장", ch, l.no, l.text, `구체적인 달 "${ms[0]}" — 달은 복기·신년운·질문 장·질문 분야 장에서만`);
       }
     } else if (ch === "futureLetters") {
@@ -223,6 +227,8 @@ function checkPolicies(chart: ChartFacts, secs: Record<string, string>, core: { 
           return last;
         };
         for (const hit of ageHits) {
+          // "지금 32세는…"처럼 현재 나이를 말하는 것은 앞 문장의 다른 연도와 대조하지 않는다
+          if (hit.n === chart.age && /(?:지금|현재)\s*$/.test(sent.slice(Math.max(0, hit.at - 8), hit.at))) continue;
           // 나이 바로 앞에 같은 문장에서 말한 연도가 가장 가깝고, 없으면 앞 네 문장 안의 연도
           let year = yearIn(sent, hit.at);
           for (let k = si - 1; k >= Math.max(0, si - 4) && year == null; k--) year = yearIn(sents[k]);

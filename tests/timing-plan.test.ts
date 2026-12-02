@@ -260,9 +260,8 @@ describe("시기 배정표 (2-4)", () => {
   it("나이는 코드가 만 나이로 계산한다", () => {
     const chart = computeChart(BASE);
     const starts = new Set(chart.daewoon.map((d) => Number((d.startDate ?? `${d.startYear}`).slice(0, 4))));
-    for (const y of [2026, 2030, 2020]) if (!starts.has(y)) assert.equal(ageInYear(chart, y), chart.age + (y - 2026));
-    // 대운이 시작되는 해는 대운 목록과 같은 나이
-    for (const d of chart.daewoon) assert.equal(ageInYear(chart, Number((d.startDate ?? `${d.startYear}`).slice(0, 4))), d.startAge);
+    // 본문의 연도별 나이는 한 함수(연도 차)에서만 온다. 대운이 시작되는 해도 같은 식이다(대운 시작은 나이 없이 연월로 말한다)
+    for (const y of [2020, 2026, 2028, 2030, ...starts]) assert.equal(ageInYear(chart, y), chart.age + (y - 2026));
   });
 });
 

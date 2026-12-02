@@ -9,7 +9,7 @@ import { GROUP_SHORT, TEN_GOD_EASY, groupOfGod, type TenGod } from "../saju/anal
 import { adjustParticle } from "../ko-particle";
 import { classifyQuestion, type QuestionType } from "./question-type";
 import { agePhraseOf, futureYearLine, heavyMonthText, letterHopeLine, monthLinesForPrompt, yearFlowLine, yearLifeText } from "./life-language";
-import { buildTimingPlan } from "./timing-plan";
+import { buildTimingPlan, daewoonStartLabel } from "./timing-plan";
 import { adviceBlockForPrompt } from "./advice-themes";
 import { answerEvidence, QUESTION_RULES, questionRuleLines, typeOfChart } from "./question-rules";
 import { hasQuestion } from "./topic-policy";
@@ -250,6 +250,10 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
   const married = plan.married;
   const lines: string[] = [];
   const ym = (v: string) => `${v.slice(0, 4)}년 ${Number(v.slice(5, 7))}월`;
+  // 달·해를 넘길 때 좋은 시기/조심할 시기를 같이 넘긴다(본문 평가가 열두 달 태그와 반대로 나오지 않게)
+  const tagByYm = new Map(analysisOf(chart).monthTags.map((t) => [t.ym, t.tag]));
+  const polOfTag = (tag: string | undefined): string => (tag === "주의" ? "조심할 시기" : tag === "휴식" ? "쉬어 가는 시기" : "좋은 시기");
+  const ymp = (v: string) => `${ym(v)}(${polOfTag(tagByYm.get(v))})`;
   const yl = (ys: number[]) => (ys.length ? ys.map((y) => `${y}년(${agePhraseOf(chart, y)})`).join(" · ") : "없음");
   for (const ch of chapters) {
     const t = plan.chapters[ch];
@@ -263,29 +267,29 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
       continue;
     }
     if (ch === "futureLetters") {
-      lines.push(`- 편지에서 쓸 수 있는 달: ${t.months.length ? t.months.map(ym).join(" · ") : "없음(달을 쓰지 않는다)"} (편지 전체 최대 3번)`);
+      lines.push(`- 편지에서 쓸 수 있는 달: ${t.months.length ? t.months.map(ymp).join(" · ") : "없음(달을 쓰지 않는다)"} (편지 전체 최대 3번)`);
       lines.push(`- 마지막 한두 문장은 이 해를 기대하는 말로 끝낸다: ${letterHopeLine(chart, plan.letter.year, plan.letter.fields)}`);
       continue;
     }
     if (ch === "answer") {
-      lines.push(`- 쓸 수 있는 달: ${t.months.length ? t.months.map(ym).join(" · ") : "없음"}`);
+      lines.push(`- 쓸 수 있는 달: ${t.months.length ? t.months.map(ymp).join(" · ") : "없음"}`);
       if (t.childPlan) lines.push(`- 말할 수 있는 이후 연도(2028년 이후): ${t.futureYears.length ? t.futureYears.join("년 · ") + "년" : "없음"}`);
       if (t.outlook) {
         const o = t.outlook;
         const f = CHAPTER_FIELD_OF[plan.questionChapter ?? "money"] ?? "money";
         lines.push(
           o.basis.startsWith("daewoon:")
-            ? `- 2028년 이후 전망 1개: ${plan.questionChapter === "career" ? "일" : "돈"}은 ${chart.yearRoles.main}년에 연 길이 ${o.year}년(${agePhraseOf(chart, o.year)})부터 더 크게 넓어져. 규모가 커지는 만큼 관리도 필요해(관리 문구 필수).`
+            ? `- 2028년 이후 전망 1개: ${plan.questionChapter === "career" ? "일" : "돈"}은 ${chart.yearRoles.main}년에 연 길이 ${daewoonStartLabel(chart, o.year) ?? `${o.year}년`}부터 더 크게 넓어져. 규모가 커지는 만큼 관리도 필요해(관리 문구 필수).`
             : `- 2028년 이후 전망 1개: ${futureYearLine(chart, o.year, f, t.futureNotes?.[o.year] ?? "good")}`,
         );
       }
       continue;
     }
-    lines.push(`- 쓸 수 있는 달: ${t.months.length ? t.months.map(ym).join(" · ") : "없음(구체적인 달을 쓰지 않는다)"}`);
+    lines.push(`- 쓸 수 있는 달: ${t.months.length ? t.months.map(ymp).join(" · ") : "없음(구체적인 달을 쓰지 않는다)"}`);
     const field = CHAPTER_FIELD_OF[ch];
     if (field) {
       lines.push(`- 말할 수 있는 이후 연도(2028년 이후): ${t.futureYears.length ? t.futureYears.join("년 · ") + "년" : "없음"}`);
-      for (const y of t.futureYears) lines.push(`  · ${futureYearLine(chart, y, field, t.futureNotes?.[y] ?? "good")}`);
+      for (const y of t.futureYears) lines.push(`  · [${(t.futureNotes?.[y] ?? "good") === "caution" ? "조심할 해" : "좋은 해"}] ${futureYearLine(chart, y, field, t.futureNotes?.[y] ?? "good")}`);
       lines.push(`- ${t.futureYears.length ? "이 장은 이후 연도를 위 줄의 해로만 말하고, 대운 설명은 1~2문장으로 줄인다. 조심하라고 적힌 해만 조심으로, 나머지는 좋은 쪽으로 쓴다." : "이 장은 2028년 이후 연도를 쓰지 않는다."}`);
       {
         const ys = [chart.yearRoles.review, chart.yearRoles.main];

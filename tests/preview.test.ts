@@ -59,7 +59,7 @@ describe("대운 교체 나이·D-day", () => {
   it("정관 테마 문구는 '자리와 이름이 굳어지는 해'로 표시된다", () => {
     assert.equal(
       YEAR_TEN_GOD_THEMES.정관,
-      "네 자리와 이름이 굳어지는 해야. 지켜야 할 약속도 같이 늘어나",
+      "네 자리와 이름이 굳어지는 해가 돼. 지켜야 할 약속도 같이 늘어나",
     );
     assert.equal(YEAR_TEN_GOD_THEMES.정관.includes("자리 잡는"), false);
   });

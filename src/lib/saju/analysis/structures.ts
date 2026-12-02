@@ -316,7 +316,7 @@ export function buildFacets(
       [dayStem, monthBr],
     ),
   );
-  const parts = [`태어난 달의 힘을 ${st.deukryeong ? "받았고" : "못 받았고"}`, `앉은 자리의 힘도 ${st.deukji ? "받았고" : "못 받았고"}`, `주변 세력은 ${st.deukse ? "내 편이 많아" : "내 편이 적어"}`];
+  const parts = [`태어난 달의 힘을 ${st.deukryeong ? "받았고" : "못 받았고"}`, `앉은 자리의 힘도 ${st.deukji ? "받았고" : "못 받았고"}`, `주변 세력은 ${st.deukse ? "내 편(나와 같은 기운과 나를 돕는 도움·배움 기운)이 많아" : "내 편(나와 같은 기운과 나를 돕는 도움·배움 기운)이 소모하는 기운보다 적어"}`];
   out.push(
     ev(
       "strength",

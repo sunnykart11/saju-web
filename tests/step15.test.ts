@@ -210,12 +210,12 @@ describe("15차 ④ 성격 특성 담당 장", () => {
     const chart = computeChart(BASE);
     const txt = formatMaterialsForPrompt(chart, "money");
     assert.match(txt, /\[특성 담당 — money\]/);
-    assert.match(txt, /인간관계에서 다룬다/);
-    assert.ok(!txt.includes("재물운에서 다룬다"));
+    assert.match(txt, /설명하지 말고, 필요하면 이 장의 장면 1문장으로만 쓴다/);
+    assert.ok(!txt.includes("에서 다룬다"), "다른 장을 가리키는 말이 없다");
     assert.match(formatMaterialsForPrompt(chart, "intro_letter"), /예고만/);
-    assert.ok(traitBlockForPrompt(chart, ["love"]).join("\n").includes("연애운은 끌림·만남만"));
+    assert.ok(traitBlockForPrompt(chart, ["love"]).join("\n").includes("끌림·만남만 쓴다"));
     const married = computeChart({ ...BASE, maritalStatus: "married" });
-    assert.ok(traitBlockForPrompt(married, ["marriage"]).join("\n").includes("부부 애정운이 맡는다"));
+    assert.ok(traitBlockForPrompt(married, ["marriage"]).join("\n").includes("감정·표현·설렘 이야기는 쓰지 않는다"));
   });
   it("같은 특성을 4개 장 이상에서 2문장 넘게 설명하면 치명, 3개 장이면 참고", () => {
     const chart = computeChart(BASE);
@@ -266,7 +266,7 @@ describe("15차 ⑥ 배우자 표현", () => {
 });
 
 describe("15차 ⑦ 허용되지 않은 달은 교정한다", () => {
-  it("배정 밖 달은 연 단위로, 배정된 달은 그대로", () => {
+  it("배정 밖 달이 든 문장은 문장째 지우고(뒤따르는 '이 두 달에는'도), 배정된 달은 그대로", () => {
     const chart = computeChart(BASE);
     const plan = buildTimingPlan(chart);
     const ok = plan.chapters.money.months[0];
@@ -274,7 +274,9 @@ describe("15차 ⑦ 허용되지 않은 달은 교정한다", () => {
     const md = `시기로 보면 2027년 3월이 사람 문이 가장 열려. 2027년 10월과 12월도 좋아.${okText ? ` ${okText}은 그대로.` : ""}`;
     const out = stripDisallowedMonths(md, chart, "people_gaewoon");
     assert.ok(!/\d{1,2}월/.test(out), out);
-    assert.match(out, /2027년이 사람 문이/);
+    assert.equal(stripDisallowedMonths("반대로 조심할 달은 2027년 2월과 5월이야. 이 두 달에는 미뤄 둬. 그래도 서두르지 마.", chart, "people_gaewoon"), "그래도 서두르지 마.");
+    // 근거 줄은 연 단위로
+    assert.match(stripDisallowedMonths("📜 근거: 2027년 3월은 좋아.", chart, "people_gaewoon"), /2027년은 좋아/);
     const money = stripDisallowedMonths(md, chart, "money");
     if (okText) assert.ok(money.includes(okText));
     assert.equal(stripDisallowedMonths("2033년 6월 13일에 대운이 바뀌어.", chart, "love"), "2033년 6월 13일에 대운이 바뀌어.");

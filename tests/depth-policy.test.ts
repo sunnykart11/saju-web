@@ -32,7 +32,7 @@ const stored = Object.fromEntries(Object.entries(golden.jobs).map(([k, v]) => [k
 const secs = assembleTocSections(stored, chart.yearRoles.main);
 const ilju = getIljuProfile(chart.ilju);
 const prompt = (c: ChartFacts, jobId: string) => buildSectionUserPrompt({ chart: c, core: golden.core, ilju, previewText: "", job: SECTION_JOBS.find((j) => j.jobId === jobId)! });
-const hasMonth = (t: string) => /\d{4}-\d{2}|\d{4}년\s*\d{1,2}월(?!\s*31일)|(?<![\d년])\d{1,2}월(?!\s*31일)/.test(t.replace(/\d{4}년 12월 31일의 나에게서/g, "").replace(/태어난 달 계절: [^\n]+/g, "").replace(/읽는 지금은 \d{4}년 \d{1,2}월이다/g, ""));
+const hasMonth = (t: string) => /\d{4}-\d{2}|\d{4}년\s*\d{1,2}월(?!\s*31일)|(?<![\d년])\d{1,2}월(?!\s*31일)/.test(t.replace(/\d{4}년 12월 31일의 나에게서/g, "").replace(/태어난 달 계절: [^\n]+/g, "").replace(/읽는 지금은 \d{4}년 \d{1,2}월이다/g, "").replace(/\d{4}년 \d{1,2}월부터 10년 대운은/g, ""));
 
 describe("① 달 언급 정책", () => {
   it("질문 분류에 해당하는 장 1개 + 질문 장 + 복기·신년운만 달을 쓴다", () => {

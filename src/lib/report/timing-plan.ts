@@ -84,12 +84,17 @@ export type TimingPlan = {
 const ALL_CHAPTERS: ChapterId[] = ["intro", "myeongsik", "daewoon", "threeYears", "money", "career", "love", "marriage", "health", "people", "gaewoon", "answer", "futureLetters"];
 
 
+/** 본문의 연도별 나이는 이 함수 하나에서만 가져온다(대운 시작 해도 같은 식. 대운 목록 코드 블록의 시작 나이만 따로 둔다) */
 export function ageInYear(chart: ChartFacts, year: number): number {
-  // 대운이 시작되는 해는 대운 목록과 같은 나이(대운 시작 나이)를 쓴다
-  const d = chart.daewoon.find((x) => Number((x.startDate ?? `${x.startYear}`).slice(0, 4)) === year);
-  if (d) return d.startAge;
   const asOfYear = Number(chart.asOf.slice(0, 4));
   return year - asOfYear + chart.age;
+}
+
+/** 대운이 시작되는 해면 "2033년 6월"처럼 연월(나이 없이), 아니면 null */
+export function daewoonStartLabel(chart: ChartFacts, year: number): string | null {
+  const d = chart.daewoon.find((x) => Number((x.startDate ?? `${x.startYear}`).slice(0, 4)) === year);
+  if (!d) return null;
+  return d.startDate ? `${year}년 ${Number(d.startDate.slice(5, 7))}월` : `${year}년`;
 }
 
 /** 후보 달 순위: 분야 점수 → 좋은 달 먼저 → 이른 달 */
