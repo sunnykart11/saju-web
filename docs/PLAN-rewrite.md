@@ -426,3 +426,9 @@
 | 명식 📜 근거 줄이 소제목마다(6줄) | 장 끝 1줄로 합침 + 감사 |
 
 조후(여름 辛金) 검토 제안은 `docs/analysis/0205f555.md`와 보고서 참고(구현은 사용자 확인 뒤).
+
+## 19. 자동 재생성 1단계 · 개발용 asOf · 5건 일괄 테스트(승인 조건)
+
+- 자동 재생성 구조와 상한은 PRD 9-28. 코드: `report/section-audit.ts`(장 단위 감사 라이브러리), `report/regen.ts`(순수 함수), `jobs/handlers.ts`(`handleSection`·`handleRegen`·`giveUpRegen`·`maybeEnqueueSend`), `queue.ts`(`enqueueRegen`), `store.ts`(`SectionResult.regen`, `reserveRegen`, `claimSendEnqueue`).
+- 하루 한도(`CLAUDE.md` 3회/$2.5)는 문서 규칙이다. 재생성 호출은 원장에 `phase:"regen"`으로 남아 비용 집계(audit·inspect)에 들어간다. 별도 자동 차단 코드는 없다.
+- **5건 일괄 테스트 승인(일회성)**: 사용자가 그날만 한도를 5회 + 재생성, 예산 $4로 올리는 것을 승인했다. 이 승인은 그날 실행에만 적용되며 다음 날로 이어지지 않는다(CLAUDE.md 고정 규칙은 그대로).

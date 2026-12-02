@@ -1,6 +1,6 @@
 import { Client } from "@upstash/qstash";
 
-export type JobStep = "core" | "section" | "send" | "failed";
+export type JobStep = "core" | "section" | "regen" | "send" | "failed";
 
 /**
  * QStash 재시도 간격 (ms 식).
@@ -41,6 +41,7 @@ export function siteUrl(): string {
 
 export type CoreJobBody = { orderId: string; publishedAt: string };
 export type SectionJobBody = { orderId: string; jobId: string; publishedAt: string };
+export type RegenJobBody = { orderId: string; jobId: string; publishedAt: string };
 export type SendJobBody = { orderId: string; publishedAt: string };
 export type FailedJobBody = { orderId: string; step: string; jobId?: string };
 
@@ -99,6 +100,12 @@ export async function enqueueAllSections(orderId: string, jobIds: string[]): Pro
     await enqueueSection(orderId, jobId, publishedAt);
   }
   return publishedAt;
+}
+
+/** 감사 치명이 나온 장 하나만 다시 생성하는 별도 작업(함수 시간 제한을 따로 받는다) */
+export async function enqueueRegen(orderId: string, jobId: string): Promise<void> {
+  const publishedAt = new Date().toISOString();
+  await publish("regen", { orderId, jobId, publishedAt } satisfies RegenJobBody);
 }
 
 export async function enqueueSend(orderId: string): Promise<void> {

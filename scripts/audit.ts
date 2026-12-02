@@ -101,7 +101,7 @@ type Loaded = {
   /** 일부 장만 생성한 번들이면 없는 장 때문에 생기는 검사는 건너뛴다 */
   partial?: boolean;
   /** 실제 주문의 비용·생성 시간(Redis 원장) */
-  runMeta?: { costUsd: number; durationSec: number | null; sonnetCalls: number; haikuCalls: number };
+  runMeta?: { costUsd: number; durationSec: number | null; sonnetCalls: number; haikuCalls: number; regenCalls: number; regenSections: string[] };
 };
 
 /** 로그·파일에 이름·생년월일·질문을 남기지 않기 위한 마스킹(결과 파일과 콘솔 모두) */
@@ -213,7 +213,13 @@ async function loadOrder(arg: string): Promise<Loaded> {
   let costUsd = 0;
   let sonnetCalls = 0;
   let haikuCalls = 0;
+  let regenCalls = 0;
+  const regenSet = new Set<string>();
   for (const e of report.usageLedger ?? []) {
+    if (e.phase === "regen") {
+      regenCalls += 1;
+      regenSet.add(e.jobId);
+    }
     const model = e.model ?? (e.phase === "rewrite" || e.jobId === "core" ? "claude-haiku-5-5" : "claude-sonnet-5-5");
     if (model === "claude-haiku-5-5") haikuCalls += 1;
     else sonnetCalls += 1;
@@ -235,7 +241,7 @@ async function loadOrder(arg: string): Promise<Loaded> {
     core: report.core,
     stored,
     birth,
-    runMeta: { costUsd, durationSec, sonnetCalls, haikuCalls },
+    runMeta: { costUsd, durationSec, sonnetCalls, haikuCalls, regenCalls, regenSections: [...regenSet] },
     raw: await store.getRawBodies(orderId).catch(() => ({})),
   };
 }
@@ -1141,6 +1147,8 @@ function render(L: Loaded, secs: Record<string, string>): string {
   out.push(`- 장 ${Object.keys(secs).length}개, 총 ${Object.values(secs).reduce((a, s) => a + s.length, 0).toLocaleString()}자`);
   if (L.runMeta) {
     out.push(`- 비용 $${L.runMeta.costUsd.toFixed(4)}(공식 단가, Sonnet ${L.runMeta.sonnetCalls}회·Haiku ${L.runMeta.haikuCalls}회) · 생성 시간 ${L.runMeta.durationSec == null ? "알 수 없음" : `${L.runMeta.durationSec}초`}`);
+    // 재생성(phase "regen") 호출은 위 비용·호출 수에 이미 들어 있다
+    out.push(`- 재생성 ${L.runMeta.regenSections.length}장(${L.runMeta.regenCalls}회)${L.runMeta.regenSections.length ? `: ${L.runMeta.regenSections.join(", ")}` : ""}`);
   }
   out.push(`- **치명 ${F.length}건 / 참고 ${N.length}건**`);
   out.push("");

@@ -7,11 +7,17 @@ import {
   sectionJobsLongestFirst,
   sectionStorageKey,
 } from "../ai/sections";
-import { enqueueAllSections, enqueueSend } from "../queue";
+import { enqueueAllSections, enqueueRegen, enqueueSend } from "../queue";
+import { applySafetyNet, buildRegenNotes, dedupeTriggers, opsAlertLine, pickBetter } from "../report/regen";
+import { auditSectionJob } from "../report/section-audit";
 import { computeChart } from "../saju/compute";
 import { getIljuProfile } from "../saju/ilju";
 import {
   appendUsageLedger,
+  claimSendEnqueue,
+  pendingRegenJobIds,
+  replaceReportSection,
+  reserveRegen,
   saveRawBody,
   getJob,
   getOrder,
@@ -26,12 +32,32 @@ import {
   setReportCore,
   setReportSection,
   updateOrderStatus,
+  type SectionRegen,
+  type SectionResult,
 } from "../store";
 
 /** 개발용: 첫 시도만 실패시키기 위한 Redis 키 prefix */
 const FAIL_ONCE_PREFIX = "failonce:";
 
 const ALL_SECTION_KEYS = SECTION_JOBS.map((j) => sectionStorageKey(j));
+
+/** 테스트에서 감사를 바꿔 끼울 수 있게 둔다 */
+export const jobDeps = { audit: auditSectionJob };
+
+/**
+ * 모든 장이 끝났고 재생성 중인 장이 없을 때만 send를 한 번 발행한다.
+ * (재생성 중인 장이 있으면 그 작업이 끝나는 쪽이 다시 부른다)
+ */
+export async function maybeEnqueueSend(orderId: string): Promise<boolean> {
+  const order = await getOrder(orderId);
+  if (order?.status === "sent") return false;
+  const report = await getReport(orderId, ALL_SECTION_KEYS);
+  if (!report || report.completedJobs < SECTION_JOB_COUNT) return false;
+  if (pendingRegenJobIds(report).length > 0) return false;
+  if (!(await claimSendEnqueue(orderId))) return false;
+  await enqueueSend(orderId);
+  return true;
+}
 
 export async function handleCore(
   orderId: string,
@@ -182,6 +208,21 @@ export async function handleSection(
     });
 
     await appendUsageLedger(orderId, jobId, progress.attempts, calls);
+
+    // 장 단위 감사: 정밀한 치명이 있으면 이 장만 1회 다시 생성한다(주문당 4장 상한). 상한을 넘으면 삭제형 안전망 + 운영자 알림
+    let finalMarkdown = markdown;
+    let regen: SectionRegen | undefined;
+    const triggers = dedupeTriggers(jobDeps.audit(report.chart, jobId, markdown, report.core).triggers);
+    if (triggers.length > 0) {
+      const now = new Date().toISOString();
+      if (await reserveRegen(orderId)) {
+        regen = { state: "pending", triggers, requestedAt: now };
+      } else {
+        finalMarkdown = applySafetyNet(markdown, report.chart, jobId, report.core.questionTiming);
+        regen = { state: "gaveup", triggers, remaining: triggers, requestedAt: now, finishedAt: now, safetyNet: true };
+        console.error(opsAlertLine(orderId, jobId, triggers, "regen cap reached"));
+      }
+    }
     // dev에서만: 후처리 전 원문을 따로 저장해 감사가 삭제된 문단을 찾게 한다(report:{id}:raw)
     if (process.env.NODE_ENV !== "production") await saveRawBody(orderId, jobId, originalBody).catch(() => undefined); // 진단용이라 실패해도 생성은 계속한다
 
@@ -190,7 +231,8 @@ export async function handleSection(
       orderId,
       storageKey,
       {
-        markdown,
+        markdown: finalMarkdown,
+        ...(regen ? { regen } : {}),
         ...(process.env.NODE_ENV !== "production" ? { rawBody } : {}),
         durationMs,
         jobId,
@@ -202,7 +244,7 @@ export async function handleSection(
         stopReason,
         styleIssues,
         styleRewrites,
-        charCount: markdown.length,
+        charCount: finalMarkdown.length,
         rawCharCount,
         contentBlockCounts,
         attempts: progress.attempts,
@@ -238,11 +280,10 @@ export async function handleSection(
       continued,
     );
 
-    const order = await getOrder(orderId);
-    // 이미 보낸 주문의 개발 재생성에서는 send를 다시 돌리지 않는다
-    if (next.completedJobs >= SECTION_JOB_COUNT && order?.status !== "sent") {
-      await enqueueSend(orderId);
-    }
+    if (regen?.state === "pending" && inserted) await enqueueRegen(orderId, jobId);
+    // 이미 보낸 주문의 개발 재생성에서는 send를 다시 돌리지 않는다. 재생성 중인 장이 있으면 그 작업이 끝난 뒤에 send
+    void next;
+    await maybeEnqueueSend(orderId);
     return { ok: true };
   } catch (err) {
     const calls =
@@ -259,6 +300,95 @@ export async function handleSection(
     });
     throw err;
   }
+}
+
+/** 재생성 결과(또는 포기)로 장 본문을 확정한다 */
+async function settleRegen(orderId: string, sec: SectionResult, patch: Partial<SectionResult>, regen: SectionRegen): Promise<void> {
+  const next: SectionResult = { ...sec, ...patch, regen };
+  next.charCount = next.markdown.length;
+  await replaceReportSection(orderId, sec.jobId, next);
+}
+
+/** 재생성 작업: 직전 치명 목록을 수정 지시로 붙여 그 장만 다시 쓰고, 재감사 뒤 더 나은 쪽을 채택한다 */
+export async function handleRegen(orderId: string, jobId: string): Promise<{ ok: true; skipped?: boolean }> {
+  const sectionJob = getSectionJob(jobId);
+  if (!sectionJob) throw new Error(`unknown section job: ${jobId}`);
+  const key = sectionStorageKey(sectionJob);
+  const report = await getReport(orderId, ALL_SECTION_KEYS);
+  const sec = report?.sections[key];
+  if (!report?.core || !report.chart || !sec || sec.regen?.state !== "pending") {
+    console.log("job regen skip", orderId, jobId);
+    return { ok: true, skipped: true };
+  }
+  const job = await getJob(orderId);
+  const ilju = getIljuProfile(report.chart.ilju);
+  let gen: Awaited<ReturnType<typeof generateSection>>;
+  try {
+    gen = await generateSection({
+      chart: report.chart,
+      core: report.core,
+      ilju,
+      previewText: job?.previewText ?? "",
+      job: sectionJob,
+      regenNotes: buildRegenNotes(sec.regen.triggers),
+    });
+  } catch (err) {
+    const calls = err && typeof err === "object" && "usageCalls" in err ? (err as { usageCalls: Parameters<typeof appendUsageLedger>[3] }).usageCalls : [];
+    if (calls.length) await appendUsageLedger(orderId, jobId, sec.attempts, calls.map((c) => ({ ...c, phase: "regen" as const })));
+    throw err;
+  }
+  // 재생성 호출은 phase "regen"으로 원장에 남긴다(비용·하루 호출 집계에 포함)
+  await appendUsageLedger(orderId, jobId, sec.attempts, gen.calls.map((c) => ({ ...c, phase: "regen" as const })));
+
+  const second = dedupeTriggers(jobDeps.audit(report.chart, jobId, gen.markdown, report.core).triggers);
+  const pick = pickBetter(sec.regen.triggers.length, second.length);
+  let markdown = pick === "second" ? gen.markdown : sec.markdown;
+  const remaining = pick === "second" ? second : sec.regen.triggers;
+  const patch: Partial<SectionResult> =
+    pick === "second"
+      ? {
+          markdown,
+          ...(process.env.NODE_ENV !== "production" ? { rawBody: gen.rawBody } : {}),
+          styleIssues: gen.styleIssues,
+          styleRewrites: gen.styleRewrites,
+          rawCharCount: gen.rawCharCount,
+          stopReason: gen.stopReason,
+          continued: gen.continued,
+          contentBlockCounts: gen.contentBlockCounts,
+          durationMs: sec.durationMs + gen.durationMs,
+          inputTokens: (sec.inputTokens ?? 0) + (gen.inputTokens ?? 0),
+          outputTokens: (sec.outputTokens ?? 0) + (gen.outputTokens ?? 0),
+        }
+      : { durationMs: sec.durationMs + gen.durationMs };
+  if (pick === "second" && process.env.NODE_ENV !== "production") await saveRawBody(orderId, jobId, gen.originalBody).catch(() => undefined);
+  const finishedAt = new Date().toISOString();
+  let regen: SectionRegen;
+  if (remaining.length > 0) {
+    // 재생성 뒤에도 남았다: 삭제형을 마지막 안전망으로만 쓰고 운영자에게 알린다
+    markdown = applySafetyNet(markdown, report.chart, jobId, report.core.questionTiming);
+    patch.markdown = markdown;
+    regen = { ...sec.regen, state: "gaveup", remaining, finishedAt, safetyNet: true };
+    console.error(opsAlertLine(orderId, jobId, remaining, "remaining after regen"));
+  } else {
+    regen = { ...sec.regen, state: "done", remaining: [], finishedAt };
+  }
+  await settleRegen(orderId, sec, patch, regen);
+  console.log("job regen done", orderId, jobId, "pick", pick, "remaining", remaining.length);
+  await maybeEnqueueSend(orderId);
+  return { ok: true };
+}
+
+/** 재생성이 끝내 안 된 장(재시도 소진·시간 초과): 첫 본문에 안전망을 적용해 확정하고 운영자에게 알린다 */
+export async function giveUpRegen(orderId: string, jobId: string, reason: string): Promise<boolean> {
+  const sectionJob = getSectionJob(jobId);
+  if (!sectionJob) return false;
+  const report = await getReport(orderId, ALL_SECTION_KEYS);
+  const sec = report?.sections[sectionStorageKey(sectionJob)];
+  if (!report?.chart || !report.core || !sec || sec.regen?.state !== "pending") return false;
+  const markdown = applySafetyNet(sec.markdown, report.chart, jobId, report.core.questionTiming);
+  await settleRegen(orderId, sec, { markdown }, { ...sec.regen, state: "gaveup", remaining: sec.regen.triggers, finishedAt: new Date().toISOString(), safetyNet: true });
+  console.error(opsAlertLine(orderId, jobId, sec.regen.triggers, reason));
+  return true;
 }
 
 /** 이어쓰기 실패 등 — 그 장만 실패, 주문은 유지 */
@@ -293,6 +423,9 @@ export async function handleSend(
   if (!report || report.completedJobs < SECTION_JOB_COUNT) {
     throw new Error("sections incomplete");
   }
+
+  // 재생성이 끝나지 않은 장(시간 초과)이 남았으면 첫 본문에 안전망을 적용해 확정한다
+  for (const jid of pendingRegenJobIds(report)) await giveUpRegen(orderId, jid, "send reached with regen pending");
 
   await markSent(orderId, ALL_SECTION_KEYS);
   // 개발 환경: 감사 + 비문 탐지를 자동으로 돌려 docs/audit/<id>.md에 저장(운영·MOCK에서는 실행 안 함)
@@ -345,6 +478,12 @@ export async function handleFailed(body: {
     await updateOrderStatus(orderId, {
       failReason: `section exhausted (awaiting watchdog): ${jobId ?? "unknown"}`,
     });
+    return { ok: true };
+  }
+
+  if (step === "regen") {
+    if (jobId) await giveUpRegen(orderId, jobId, "regen retries exhausted");
+    await maybeEnqueueSend(orderId);
     return { ok: true };
   }
 

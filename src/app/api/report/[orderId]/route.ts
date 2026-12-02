@@ -202,7 +202,9 @@ export async function GET(request: Request, ctx: RouteCtx) {
   const storedMd: Record<string, string | undefined> = {};
   if (report) {
     for (const job of SECTION_JOBS) {
-      storedMd[sectionStorageKey(job)] = report.sections[sectionStorageKey(job)]?.markdown;
+      // 재생성 중인 장의 첫 본문은 고객에게 보이지 않는다(새 본문이 확정될 때까지 생성 중으로 보인다)
+      const sec = report.sections[sectionStorageKey(job)];
+      storedMd[sectionStorageKey(job)] = sec?.regen?.state === "pending" ? undefined : sec?.markdown;
     }
   }
   const married = report?.chart?.maritalStatus === "married";

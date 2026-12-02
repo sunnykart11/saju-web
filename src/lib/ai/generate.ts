@@ -1,4 +1,3 @@
-import { stripDisallowedMonths } from "../report/month-policy";
 import { mergeEvidenceLines } from "../report/evidence-lines";
 import type { ChartFacts } from "../saju/compute";
 import { getIljuProfile, type IljuProfile } from "../saju/ilju";
@@ -517,6 +516,8 @@ export async function generateSection(args: {
   job: SectionJob;
   /** 비교 실험용: Haiku 문장 교정을 건너뛴다(후처리 코드는 그대로) */
   skipRewrite?: boolean;
+  /** 재생성: 직전 본문의 치명 오류 목록(프롬프트에 수정 지시로 붙는다) */
+  regenNotes?: string[];
 }): Promise<
   {
     markdown: string;
@@ -682,7 +683,6 @@ export async function generateSection(args: {
     dayElementWord: dayElementWord(args.chart.dayMaster?.element),
   };
   const processed = postprocessSection(markdown, args.chart.age, styleOpts);
-  processed.markdown = stripDisallowedMonths(processed.markdown, args.chart, args.job.jobId);
   if (args.job.jobId === "myeongsik") processed.markdown = mergeEvidenceLines(processed.markdown);
   const rawBody = processed.markdown;
   let finalMarkdown = processed.markdown;
@@ -826,7 +826,6 @@ export async function reprocessStoredSection(args: {
   };
 
   const processed = postprocessSection(args.rawMarkdown, args.chart.age, styleOpts);
-  processed.markdown = stripDisallowedMonths(processed.markdown, args.chart, args.job.jobId);
   if (args.job.jobId === "myeongsik") processed.markdown = mergeEvidenceLines(processed.markdown);
   let finalMarkdown = processed.markdown;
   let styleIssues = processed.styleIssues;

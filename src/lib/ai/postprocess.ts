@@ -179,6 +179,16 @@ function pruneAfter(text: string, fn: (t: string) => string): string {
   return dropPrunedFragments(text, fn(text));
 }
 
+/**
+ * 삭제형 후처리 안전망: 재생성 뒤에도 치명이 남은 장에만 쓴다(최적 달 충돌 문장, 대운 나이 어림말 문장, 작성 지시 문장 삭제).
+ * 달 정책(배정 밖 달 문장 삭제)은 report/month-policy.ts의 stripDisallowedMonths가 맡는다.
+ */
+export function applyLegacyDeletions(markdown: string, opts: { jobId: string; questionTiming?: string }): string {
+  let text = pruneAfter(markdown, (t) => stripConflictingBestMonth(t, opts.questionTiming));
+  if (opts.jobId === "daewoon") text = pruneAfter(text, stripVagueAgeSentences);
+  return pruneAfter(text, stripMetaRuleSentences);
+}
+
 /** 문단 맨 앞의 "📜 근거로 보면" 같은 섞인 표시는 이모지와 '근거로 보면'을 지운다. */
 export function cleanInlineScrollPrefix(markdown: string): string {
   return markdown
@@ -943,6 +953,11 @@ export function postprocessSection(
     weakness?: readonly string[];
     /** 지정 시 단일 장은 표식 전부 제거, 다중 장은 허용 id 표식만 유지 */
     allowedSectionIds?: readonly string[];
+    /**
+     * 삭제형 후처리(최적 달 충돌 문장·나이 어림말 문장·작성 지시 문장 삭제). 기본은 끈다 — 감사가 치명을 잡으면
+     * 그 장을 다시 생성한다. 재생성 후에도 남았을 때의 마지막 안전망(applyLegacyDeletions)에서만 켠다.
+     */
+    legacyDeletions?: boolean;
   },
 ): { markdown: string; styleIssues: StyleIssue[] } {
   let text = markdown;
@@ -955,7 +970,7 @@ export function postprocessSection(
   // 오행 균형 설명은 사주명식풀이 전담(개운법은 한 문장). 모델이 다른 장에 쓰면 코드가 지운다
   if (evJob) text = pruneAfter(text, (t) => stripBalanceForJob(t, evJob.sectionIds, opts?.weakness ?? []));
   // 코드가 정한 최적 달이 아닌 달을 "최적·가장 유리"라 말하는 문장은 지운다(장마다 최적 달이 다르면 안 된다)
-  text = pruneAfter(text, (t) => stripConflictingBestMonth(t, opts?.questionTiming));
+  if (opts?.legacyDeletions) text = pruneAfter(text, (t) => stripConflictingBestMonth(t, opts?.questionTiming));
   // 첫마디: 이직 시기는 최적 한 문장, 차선·조심할 달·두 해 정리·미리보기 문구는 지우고 마지막은 다음 장으로 넘기는 문장
   if (opts?.jobId === "intro_letter" && opts.mainYear) {
     text = shapeIntro(text, {
@@ -970,7 +985,7 @@ export function postprocessSection(
   // 일간과 다른 오행을 "같은 쇠 기운"이라 부르지 않는다
   text = fixSameElementWord(text, opts?.dayElementWord);
   // 대운 장: 나이는 코드가 준 구간 숫자만(어릴 때부터 서른 후반까지 같은 어림말 문장은 지운다)
-  if (opts?.jobId === "daewoon") text = pruneAfter(text, stripVagueAgeSentences);
+  if (opts?.legacyDeletions && opts?.jobId === "daewoon") text = pruneAfter(text, stripVagueAgeSentences);
   if (opts?.jobId === "threeYears" && opts.asOf) {
     text = fixThreeYearsMonthBlocks(text, new Date(opts.asOf).toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }).slice(0, 7));
   }
@@ -980,7 +995,7 @@ export function postprocessSection(
   text = cleanInlineScrollPrefix(text);
   text = splitInlineEvidence(text);
   text = stripInternalNames(text);
-  text = pruneAfter(text, stripMetaRuleSentences);
+  if (opts?.legacyDeletions) text = pruneAfter(text, stripMetaRuleSentences);
   text = fixQuoteSpacing(text);
   // 모델이 자주 흘리는 전문어는 교정(AI)에 맡기지 않고 코드로 바꾼다 (F 단계 감사에서 교정이 못 고친 사례)
   text = replaceTermWithJosa(text, "원국", "타고난 명식");

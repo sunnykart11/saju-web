@@ -219,7 +219,7 @@ describe("지시문·안내 문장 누출 삭제", () => {
   it("'아씨에게 물은 한 가지에서 따로 짚었어'·'둘 다 여기에 적어 뒀다'를 후처리가 지운다", () => {
     const md = "돈 이야기야. 그리고 이직 시기는 ‘아씨에게 물은 한 가지’에서 따로 짚었어. 재물이 가장 크게 움직이는 시기, 그리고 인연이 들어오는 시기 — 둘 다 여기에 적어 뒀다. 둘째야. 셋째야. 끝이야.";
     for (const jobId of ["money", "love", "daewoon"]) {
-      const out = postprocessSection(md, 36, { jobId }).markdown;
+      const out = postprocessSection(md, 36, { jobId, legacyDeletions: true }).markdown;
       assert.equal(out.includes("아씨에게 물은 한 가지"), false, jobId);
       assert.equal(out.includes("적어 뒀다"), false, jobId);
       assert.ok(out.includes("돈 이야기야.") && out.includes("끝이야."), jobId);
@@ -232,7 +232,7 @@ describe("최적 달이 다른 문장 제거·'N월까지' 오탐", () => {
   const qt = "최적 2027년 9월, 차선 2027년 7월·2027년 10월, 조심할 달 2027년 3월·2027년 6월은 결정 보류";
   it("코드가 정한 최적 달과 다른 달을 최적이라 말하는 문장은 지우고 나머지는 둔다", () => {
     const md = "이직 이야기야. 2027년 7월은 돈과 조건 면에서 가장 유리한 달이라 이직 제안을 받는 것도 좋아. 시기는 2027년 9월이 가장 좋아. 끝이야.";
-    const out = postprocessSection(md, 36, { jobId: "career", questionTiming: qt }).markdown;
+    const out = postprocessSection(md, 36, { jobId: "career", questionTiming: qt, legacyDeletions: true }).markdown;
     assert.equal(out.includes("7월은 돈과"), false);
     assert.ok(out.includes("2027년 9월이 가장 좋아."));
     assert.ok(out.includes("이직 이야기야.") && out.includes("끝이야."));

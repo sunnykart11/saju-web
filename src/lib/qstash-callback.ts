@@ -33,7 +33,7 @@ function stepFromCallbackUrl(url: unknown): string | undefined {
   if (typeof url !== "string") return undefined;
   const parts = url.split("/").filter(Boolean);
   const last = parts[parts.length - 1];
-  if (last === "core" || last === "section" || last === "send" || last === "failed") return last;
+  if (last === "core" || last === "section" || last === "regen" || last === "send" || last === "failed") return last;
   return undefined;
 }
 

@@ -90,11 +90,12 @@ export function ProductFlow({ productId, years }: Props) {
   }
 
   /** 개발 환경 전용: 결제 단계 대신 입력값으로 바로 리포트 생성을 시작한다(/api/dev/start). 운영에서는 이 함수를 쓰지 않는다 */
-  async function handleDevPay() {
+  async function handleDevPay(devAsOf?: string) {
     if (!previewBody || typeof previewBody !== "object") return;
-    // asOf는 서버가 정한다(DEV_NOW가 있으면 그 시각)
-    const { asOf: _omit, ...rest } = previewBody as Record<string, unknown>;
+    // asOf: 개발 입력칸 값이 있으면 그 시각, 없으면 서버가 정한다(DEV_NOW가 있으면 그 시각)
+    const { asOf: _omit, ...base } = previewBody as Record<string, unknown>;
     void _omit;
+    const rest = devAsOf ? { ...base, asOf: devAsOf } : base;
     try {
       const res = await fetch("/api/dev/start", {
         method: "POST",

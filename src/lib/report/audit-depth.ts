@@ -31,7 +31,8 @@ function distinctTokens(plain: string): string[] {
 
 /** 본문에 이 근거가 반영됐는가: 키워드가 나오거나, 근거의 구별 낱말이 3개 이상 겹친다 */
 export function isReflected(text: string, ev: Evidence): boolean {
-  if (ev.keywords.some((k) => k.length >= 2 && text.includes(k))) return true;
+  // 한 글자 오행 말(쇠·불·흙·물)은 "쇠 기운"처럼 기운과 함께 나올 때만 반영으로 본다
+  if (ev.keywords.some((k) => (k.length >= 2 && text.includes(k)) || (k.length === 1 && "불흙쇠물".includes(k) && text.includes(`${k} 기운`)))) return true;
   const toks = distinctTokens(ev.plain);
   return toks.filter((t) => text.includes(t)).length >= 3;
 }
@@ -175,13 +176,16 @@ function checkPolicies(chart: ChartFacts, secs: Record<string, string>, core: { 
     } else if (ch === "futureLetters") {
       let n = 0;
       for (const l of prose) {
+        const omitted: string[] = [];
         for (const m of monthMentions(l.text)) {
           if (readingMonth && m.replace(/\s+/g, " ") === readingMonth) continue;
           n += 1;
           const ym = /^(\d{4})년\s*(\d{1,2})월/.exec(m);
           if (ym && !qYms.has(`${ym[1]}-${String(Number(ym[2])).padStart(2, "0")}`)) add("F", "편지 달 언급", ch, l.no, l.text, `"${m}"는 질문 시기 결론의 달이 아님`);
-          else if (!ym) add("N", "편지 달 연도 생략", ch, l.no, l.text, `"${m}"`);
+          else if (!ym) omitted.push(m);
         }
+        // 한 줄에서 연도를 생략한 달은 한 번에 모아 보고한다
+        if (omitted.length) add("N", "편지 달 연도 생략", ch, l.no, l.text, `"${omitted.join(", ")}"`);
       }
       if (n > LETTER_MONTH_LIMIT) add("F", "편지 달 언급 초과", ch, 0, `${n}번`, `두 통의 편지는 질문 관련 달 최대 ${LETTER_MONTH_LIMIT}번`);
     }

@@ -8,6 +8,7 @@ import path from "node:path";
 import { analyzeChart, DAEUN_USED, inputFromChart } from "../src/lib/saju/analysis/index";
 import type { AnalysisInput, ChartAnalysis, Evidence } from "../src/lib/saju/analysis/types";
 import { EL_EASY, ganjiKo, PALACES, PALACE_SHORT, type ChapterId } from "../src/lib/saju/analysis/tables";
+import { renderJohuProposal } from "./johu-proposal";
 import type { ChartFacts } from "../src/lib/saju/compute";
 
 const ROOT = path.resolve(__dirname, "..");
@@ -244,7 +245,7 @@ async function main() {
   samples.push(syn("합성: 한 오행이 아주 많음(불)", "丙午", "丁巳", "丙午", "丁巳"));
   const out = path.join(ROOT, "docs", "analysis", `${main.id}.md`);
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, `${renderAnalysis(main.chart, main.id)}\n${renderSamples(samples)}\n${await renderGaewoonSample()}\n`, "utf8");
+  fs.writeFileSync(out, `${renderAnalysis(main.chart, main.id)}\n${renderSamples(samples)}\n${await renderGaewoonSample()}\n\n${renderJohuProposal(main.chart, main.id)}\n`, "utf8");
   console.log(`wrote docs/analysis/${main.id}.md (샘플 ${samples.length}개${other ? "" : ", 66d6f2d4 없음"})`);
   process.exit(0);
 }

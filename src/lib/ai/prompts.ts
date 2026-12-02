@@ -454,6 +454,8 @@ export function buildSectionUserPrompt(args: {
   ilju: IljuProfile;
   previewText: string;
   job: SectionJob;
+  /** 재생성: 직전 본문의 치명 오류 목록 */
+  regenNotes?: string[];
 }): string {
   const { chart, core: rawCore, previewText, job } = args;
   // 모든 장이 주의 달 충돌이 제거된 동일한 추천 달·주의 달·questionTiming을 받는다
@@ -556,6 +558,7 @@ export function buildSectionUserPrompt(args: {
       ? `복기·신년운: yearRoles.review(${chart.yearRoles.review}) 복기 + yearRoles.main(${chart.yearRoles.main}) 신년 12개월. 복기 달 ${reviewMonth}월을 구체적으로.\n${threeYearsJsonGuide(chart)}`
       : formatOutlineForPrompt(outlineFor(job.jobId, chart.maritalStatus === "married", chart), job.jobId),
     ...extra,
+    ...(args.regenNotes?.length ? ["", "[직전 본문의 치명 오류 — 이번에는 같은 오류를 내지 마라. 해당 문장은 코드가 정한 값·배정만으로 다시 써라]", ...args.regenNotes] : []),
     `시제·연도는 사주 데이터 yearly/monthly의 tense와 yearRoles만 따른다. ${monthOkJob ? `복기 달=${chart.yearRoles.review}년 ${reviewMonth}월.` : ""} yearly·monthly는 복기·신년 2개 연도뿐이다.`,
     `고객용 목차 제목 목록: ${allTocTitles.join(" · ")}`,
     "다른 장을 언급할 때는 위 고객용 목차 제목으로만 불러라(예: '개운법'에서). 장마다 최대 1번만 허용해. '질문 답 장', '개운 장' 같은 내부 이름 금지.",

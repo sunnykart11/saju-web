@@ -304,6 +304,20 @@ export function buildTimingPlan(chart: ChartFacts): TimingPlan {
     if (room(x.c, x.y) && polOf(x.f, x.y) !== "steady") put(x.c, x.y, polOf(x.f, x.y));
   }
 
+  // 질문 장이 상한을 넘겨 해를 가져갔으면, 같은 해를 받은 다른 장(연애·결혼 제외) 중 그 분야 점수가 가장 낮은 장에서 뺀다(같은 해 최대 3개 장)
+  for (const y of futYears) {
+    const holders = () => FUTURE_SLOT.filter((c) => assigned.get(c)!.includes(y));
+    while (holders().length > FUTURE_CHAPTER_CAP) {
+      const cand = holders()
+        .filter((c) => c !== "answer" && c !== "love" && c !== "marriage")
+        .sort((x, z) => sc(CHAPTER_FIELD[x]!, y) - sc(CHAPTER_FIELD[z]!, y));
+      if (!cand.length) break;
+      const drop = cand[0];
+      assigned.set(drop, assigned.get(drop)!.filter((v) => v !== y));
+      delete notes.get(drop)![y];
+    }
+  }
+
   for (const c of FUTURE_SLOT) {
     chapters[c].futureYears = [...assigned.get(c)!].sort();
     chapters[c].futureNotes = notes.get(c)!;

@@ -53,6 +53,7 @@ export function checkPlan(chart: ChartFacts, secs: Record<string, string>, add: 
   const main = chart.yearRoles.main;
   const married = plan.married;
   const planned = plannedMonthChapters(chart);
+  const dwStartTokens = new Set(chart.daewoon.filter((d) => d.startDate).map((d) => `${d.startDate!.slice(0, 4)}년 ${Number(d.startDate!.slice(5, 7))}월`));
 
   // ---- 1) 배정 밖 달 / 분야 간 같은 달
   const mentionedBy = new Map<string, Set<number>>();
@@ -61,7 +62,8 @@ export function checkPlan(chart: ChartFacts, secs: Record<string, string>, add: 
     if (!md?.trim() || !planned.has(ch)) continue;
     const allowed = new Set(plan.chapters[ch].months.map((ym) => Number(ym.slice(5, 7))));
     const seen = new Set<number>();
-    for (const m of monthsIn(md, () => false)) {
+    // 대운이 시작되는 연월("2040년 4월부터")은 배정과 상관없이 쓸 수 있다
+    for (const m of monthsIn(md, (tok) => dwStartTokens.has(tok.replace(/\s+/g, " ")))) {
       seen.add(m.month);
       const ok = allowed.has(m.month) && (m.ym == null || plan.chapters[ch].months.includes(m.ym));
       if (!ok) add("F", "배정 밖 달", ch, m.no, m.text, `${m.ym ?? `${m.month}월`}은 이 장에 배정된 달(${plan.chapters[ch].months.join(", ") || "없음"})이 아님`);

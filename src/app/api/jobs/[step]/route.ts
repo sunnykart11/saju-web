@@ -5,6 +5,7 @@ import {
   failSectionOnly,
   handleCore,
   handleFailed,
+  handleRegen,
   handleSection,
   handleSend,
 } from "@/lib/jobs/handlers";
@@ -57,6 +58,12 @@ async function handler(request: Request) {
         return NextResponse.json({ error: "orderId/jobId required" }, { status: 400 });
       }
       return NextResponse.json(await handleSection(orderId, jobId, publishedAt));
+    }
+    if (step === "regen") {
+      if (!orderId || !jobId) {
+        return NextResponse.json({ error: "orderId/jobId required" }, { status: 400 });
+      }
+      return NextResponse.json(await handleRegen(orderId, jobId));
     }
     if (step === "send") {
       if (!orderId) return NextResponse.json({ error: "orderId required" }, { status: 400 });

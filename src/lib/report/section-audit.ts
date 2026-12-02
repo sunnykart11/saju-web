@@ -1,0 +1,79 @@
+/**
+ * 장(작업) 단위 감사 라이브러리. 서버(작업 핸들러)와 스크립트가 같은 코드를 부른다. AI 호출 없음.
+ *
+ * - 한 작업(job)이 만든 마크다운 한 덩어리를 감사한다. 장 사이를 가로지르는 검사(같은 연도 4개 장, 성격 특성 반복 등)는 여기서 하지 않는다.
+ * - 재생성 트리거는 정밀도가 높은 치명만 쓴다. 오탐이 있었던 항목(배우자 성별, 편지 시나리오, 엔진 표현 등)은 트리거가 아니라 참고다.
+ */
+import { META_RULE_LEAK } from "../ai/forbidden-phrases";
+import { assembleTocSections } from "../ai/section-split";
+import { getSectionJob, sectionStorageKey } from "../ai/sections";
+import type { ChartFacts } from "../saju/compute";
+import type { RegenTrigger } from "../store";
+import { checkDepth, type DepthFinding } from "./audit-depth";
+import { VAGUE_AGE_RE } from "./typos";
+
+/** 재생성을 일으키는 치명 코드 */
+export const REGEN_TRIGGER_CODES: ReadonlySet<string> = new Set([
+  "짝이 안 맞는 따옴표", // 깨진 문장
+  "나이 불일치",
+  "연도·나이 쌍 불일치",
+  "간지 불일치",
+  "대운 날짜 불일치",
+  "달 평가 불일치",
+  "배정 밖 달",
+  "달 언급 불허 장",
+  "규칙 문장 누출", // 작성 지시 누출
+  "가장 좋은 달 오용", // 다른 달을 '가장 좋은 달'이라 한 문장(최적 달 충돌)
+  "대운 나이 어림말", // 나이 어림말 문장
+]);
+
+export type SectionAudit = {
+  /** 이 작업의 장들에서 나온 모든 감사 결과(치명·참고) */
+  findings: DepthFinding[];
+  /** 재생성 트리거(정밀도 높은 치명만) */
+  triggers: RegenTrigger[];
+};
+
+const stripQuote = (s: string) => s.replace(/[「"“][^」"”]*[」"”]/g, "");
+
+/** 작성 지시 누출(규칙 문장): 장 본문에서 META_RULE_LEAK에 걸리는 문장 */
+function metaLeakFindings(sections: Record<string, string>): DepthFinding[] {
+  const out: DepthFinding[] = [];
+  for (const [sid, md] of Object.entries(sections)) {
+    md.split("\n").forEach((line, i) => {
+      if (!line.trim() || /^\s*(?:#|📜)/.test(line)) return;
+      const body = stripQuote(line);
+      for (const re of META_RULE_LEAK) {
+        re.lastIndex = 0;
+        const m = re.exec(body);
+        if (m) out.push({ sev: "F", code: "규칙 문장 누출", section: sid, line: i + 1, snippet: line.slice(0, 200), note: `"${m[0]}" — 작성 지시 문장` });
+      }
+    });
+  }
+  return out;
+}
+
+/** 대운 장의 나이 어림말("서른 후반까지") */
+function vagueAgeFindings(sections: Record<string, string>): DepthFinding[] {
+  const out: DepthFinding[] = [];
+  const md = sections.daewoon;
+  if (!md) return out;
+  md.split("\n").forEach((line, i) => {
+    if (!line.trim() || /^\s*(?:#|-\s|📜)/.test(line)) return;
+    if (VAGUE_AGE_RE.test(stripQuote(line))) out.push({ sev: "F", code: "대운 나이 어림말", section: "daewoon", line: i + 1, snippet: line.slice(0, 200), note: "나이는 코드가 준 구간 숫자만" });
+  });
+  return out;
+}
+
+/** 작업 하나의 마크다운을 감사한다 */
+export function auditSectionJob(chart: ChartFacts, jobId: string, markdown: string, core?: { questionTiming?: string }): SectionAudit {
+  const job = getSectionJob(jobId);
+  if (!job) return { findings: [], triggers: [] };
+  const sections = assembleTocSections({ [sectionStorageKey(job)]: markdown }, chart.yearRoles.main, chart.maritalStatus === "married");
+  const mine = new Set<string>(job.sectionIds);
+  const findings = [...checkDepth(chart, sections, { partial: true, core }), ...metaLeakFindings(sections), ...vagueAgeFindings(sections)].filter((f) => mine.has(f.section) || f.section === "all");
+  const triggers = findings
+    .filter((f) => f.sev === "F" && REGEN_TRIGGER_CODES.has(f.code) && mine.has(f.section))
+    .map((f) => ({ code: f.code, section: f.section, line: f.line, snippet: f.snippet, ...(f.note ? { note: f.note } : {}) }));
+  return { findings, triggers };
+}

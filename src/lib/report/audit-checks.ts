@@ -176,6 +176,8 @@ export function lineHasStandaloneTerm(line: string, term: string): boolean {
   return false;
 }
 
+const GAEWOON_AVOID_RE = /줄여|줄이|피해|피하|멀리|부담|지쳐|지치|적당히|삼가|조심|과하면|많이\s*접하면|오래\s*머물/;
+
 export function inspectGaewoonMismatches(
   body: string,
   gaewoon: GaewoonFacts,
@@ -210,8 +212,10 @@ export function inspectGaewoonMismatches(
     }
     // 개운법 장 전체, 또는 다른 장의 개운 추천 문장만
     if (!inGaewoonSection && !lineHasGaewoonRecoCue(line)) return;
+    // "초록빛 공간은 줄여"처럼 피하라는 문장 속 다른 오행 색은 권유가 아니라 건너뛴다
+    const recoText = line.split(/(?<=[.!?])\s+/).filter((sent) => !GAEWOON_AVOID_RE.test(sent)).join(" ");
     for (const term of foreign) {
-      if (lineHasStandaloneTerm(line, term)) {
+      if (lineHasStandaloneTerm(recoText, term)) {
         issues.push({ kind: "gaewoon_mismatch", match: term, line: idx + 1 });
       }
     }
@@ -283,7 +287,7 @@ export function inspectDaewoonLabelAgeMismatches(
   return issues;
 }
 
-const CAUTION_CUE_RE = /피해|피하|조심|주의|금지|보류|미루|미뤄|삼가|늦추|멈추|서두르지/;
+const CAUTION_CUE_RE = /피해|피하|조심|주의|금지|보류|미루|미뤄|삼가|늦추|멈추|서두르지|흔들리|부담|피로|지치|채우지\s*않|엇갈|부딪/;
 const RECOMMEND_CUE_RE = /차선|추천|좋아|좋은\s*달|움직여|최적/;
 
 /** "3월의 긴장이 풀리며"처럼 지나간 부담을 가리키는 달 언급은 그 달을 추천하는 말이 아니다 */

@@ -75,12 +75,29 @@ export type SectionResult = {
   attempts: number;
   /** max_tokens 이어쓰기 1회를 했는지 */
   continued: boolean;
+  /** 감사 치명 → 그 장만 1회 재생성(pending: 새 본문을 기다리는 중이라 고객에게 아직 보이지 않는다) */
+  regen?: SectionRegen;
 };
+
+export type RegenTrigger = { code: string; section: string; line: number; snippet: string; note?: string };
+export type SectionRegen = {
+  state: "pending" | "done" | "gaveup";
+  /** 첫 본문에서 나온 재생성 트리거 */
+  triggers: RegenTrigger[];
+  /** 재생성 뒤에도 남은 트리거(안전망 적용 후 운영자 알림 대상) */
+  remaining?: RegenTrigger[];
+  requestedAt: string;
+  finishedAt?: string;
+  safetyNet?: boolean;
+};
+
+/** 주문당 재생성 장 수 상한 */
+export const REGEN_MAX_PER_ORDER = 4;
 
 export type UsageLedgerEntry = {
   jobId: string;
   attempt: number;
-  phase: "primary" | "continue" | "repair" | "rewrite";
+  phase: "primary" | "continue" | "repair" | "rewrite" | "regen";
   /** 비용 집계. 없으면 jobId/phase로 추론 */
   model?: "claude-haiku-5-5" | "claude-sonnet-5-5";
   inputTokens: number | null;
@@ -571,6 +588,33 @@ export async function setReportSection(
  * 개발용: 한 장만 지우고 다시 생성할 수 있게 한다.
  * sec 키 삭제 + done 카운터 감소. 메타 status는 sections_done이어도 core_done으로 되돌린다.
  */
+/** 재생성 결과로 장 본문을 덮어쓴다(완료 카운터는 그대로) */
+export async function replaceReportSection(orderId: string, storageKey: string, result: SectionResult): Promise<void> {
+  await getRedis().set(reportSecKey(orderId, storageKey), result, { ex: JOB_TTL_SECONDS });
+}
+
+/** 주문당 재생성 횟수 예약(lock:regen:{orderId} INCR). 상한을 넘으면 false */
+export async function reserveRegen(orderId: string, max = REGEN_MAX_PER_ORDER): Promise<boolean> {
+  const redis = getRedis();
+  const key = `lock:regen:${orderId}`;
+  const n = await redis.incr(key);
+  await redis.expire(key, JOB_TTL_SECONDS);
+  return n <= max;
+}
+
+/** send 작업 중복 발행 방지(lock:send:{orderId} SET NX) */
+export async function claimSendEnqueue(orderId: string): Promise<boolean> {
+  const placed = await getRedis().set(`lock:send:${orderId}`, "1", { nx: true, ex: 60 * 60 });
+  return placed === "OK";
+}
+
+/** 이 주문에서 재생성 중(pending)인 장의 jobId 목록 */
+export function pendingRegenJobIds(report: Pick<ReportRecord, "sections">): string[] {
+  return Object.values(report.sections)
+    .filter((s) => s.regen?.state === "pending")
+    .map((s) => s.jobId);
+}
+
 export async function clearReportSection(
   orderId: string,
   storageKey: string,

@@ -8,6 +8,7 @@ import {
   sectionTitle,
   type PreviewResult,
 } from "@/lib/saju/preview";
+import { devAsOfLocalToIso } from "@/lib/dev-asof";
 import { HyeanAvatar } from "./HyeanAvatar";
 import { SampleReportPreview } from "./SampleReportPreview";
 
@@ -24,7 +25,7 @@ type Props = {
   preview: PreviewResult;
   onBack: () => void;
   /** 개발 환경 전용: 결제 대신 바로 리포트 생성을 시작한다 */
-  onDevPay?: () => void | Promise<void>;
+  onDevPay?: (devAsOf?: string) => void | Promise<void>;
   /** 기혼이면 연애·결혼 장 제목이 부부 기준으로 바뀐다 */
   married?: boolean;
 };
@@ -42,6 +43,8 @@ export function Checkout({ product, character, productTitle, preview, onBack, on
   const [email, setEmail] = useState("");
   const [emailConfirm, setEmailConfirm] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  // 개발 전용: 결제 시각(asOf). onDevPay가 있을 때(개발 빌드)만 입력칸이 보인다
+  const [devAsOf, setDevAsOf] = useState("");
 
   const emailsMatch = email.trim() === emailConfirm.trim();
   const canPay = useMemo(() => {
@@ -53,7 +56,7 @@ export function Checkout({ product, character, productTitle, preview, onBack, on
     if (!canPay) return;
     if (onDevPay) {
       setNotice("개발 모드: 결제 없이 리포트 생성을 시작해");
-      void onDevPay();
+      void onDevPay(devAsOfLocalToIso(devAsOf) ?? undefined);
       return;
     }
     setNotice("결제 준비 중");
@@ -143,6 +146,17 @@ export function Checkout({ product, character, productTitle, preview, onBack, on
             placeholder="한 번 더 입력"
           />
         </label>
+        {onDevPay ? (
+          <label className="block rounded-xl border border-dashed border-white/25 p-3" data-dev-only="asof">
+            <span className="text-[12px] text-white/55">[개발 전용] 결제 시각(한국 시간, 비우면 서버 기준)</span>
+            <input
+              type="datetime-local"
+              value={devAsOf}
+              onChange={(e) => setDevAsOf(e.target.value)}
+              className="mt-1.5 w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-[13px] outline-none"
+            />
+          </label>
+        ) : null}
         {emailConfirm.trim() && !emailsMatch ? (
           <p className="text-[12px] text-red-300" role="alert">
             두 이메일이 달라. 다시 확인해 줘.
