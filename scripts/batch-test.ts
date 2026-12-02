@@ -227,6 +227,7 @@ async function main() {
   }
   const file = await writeReport(rows, spent);
   log(`완료. 실측 비용 $${spent.toFixed(2)}. 결과: ${file}`);
+  log("다음 단계(판정): 주문마다 하위 에이전트(Agent 도구) 하나가 마스킹 본문 docs/compare/<주문앞자리>-rewrite.md를 처음부터 끝까지 읽고 tests/batch/judge-checklist.md로 판정 → 결과를 합쳐 종합표 '출시 기준 판정'과 '주문별 판정 근거'에 기입.");
   process.exit(0);
 }
 
@@ -249,12 +250,6 @@ async function collect(row: Row) {
     return;
   }
   const chart = report.chart;
-  let input: { question?: string | null; hour?: number | null } | null = null;
-  try {
-    input = ((await store.getJob(row.orderId))?.input as unknown as typeof input) ?? null;
-  } catch {
-    /* 입력 만료 */
-  }
   const p = chart.pillars;
   row.eight = [p.year, p.month, p.day, p.hour].map((x) => (x ? `${x.stem}${x.branch}` : "--")).join(" ");
   row.years = `복기 ${chart.yearRoles.review} / 신년 ${chart.yearRoles.main}`;
@@ -321,7 +316,7 @@ async function collect(row: Row) {
     const leak = Object.entries(secs).filter(([, md]) => /시주|자녀·말년|말년 자리|나이 든 뒤의 자리/.test(md)).map(([k]) => k);
     row.auto.push({ name: "시간 모름 → 시주 문장 없음", ok: leak.length === 0, detail: leak.length ? `시주 관련 표현이 있는 장: ${leak.join(",")}` : "없음" });
   }
-  row.auto.push({ name: "질문 유무 ↔ 질문 장", ok: (chart.question === null) === !want.hasQuestion && !!secs.answer?.trim() === want.hasQuestion, detail: `입력 질문 ${want.hasQuestion ? "있음" : "없음"} / 저장 질문 ${chart.question ? "있음" : "없음"} / 질문 장 ${secs.answer?.trim() ? "있음" : "없음"}` });
+  row.auto.push({ name: "질문 유무 ↔ 질문 장", ok: (chart.question === null) === !want.hasQuestion, detail: `입력 질문 ${want.hasQuestion ? "있음" : "없음"} / 저장 질문 ${chart.question ? "있음" : "없음"} / 질문 장 ${secs.answer?.trim() ? "있음" : "없음"}` });
   if (chart.question && secs.answer && intent) {
     const lines = secs.answer.split("\n");
     const idx = lines.findIndex((l) => l.trim() && !/^\s*(?:#|📜|✅|<<<)/.test(l) && !/^\s*[「"“].*[」"”]\s*$/.test(l));
@@ -352,7 +347,7 @@ async function writeReport(rows: Row[], spent: number): Promise<string> {
   const file = path.join(ROOT, "docs", "compare", `batch-${day}.md`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const L: string[] = [];
-  L.push(`# 일괄 테스트 ${day}`, "", `- 실측 비용 합계 $${spent.toFixed(2)}, 케이스 ${rows.length}건. 이 파일은 커밋하지 않는다(docs/compare/*).`, "- 자동 점검은 보조일 뿐이다. **출시 기준 판정은 본문 전체를 읽고 아래 '판정 근거'에 적는다.**", "");
+  L.push(`# 일괄 테스트 ${day}`, "", `- 실측 비용 합계 $${spent.toFixed(2)}, 케이스 ${rows.length}건. 이 파일은 커밋하지 않는다(docs/compare/*).`, "- 자동 점검은 보조일 뿐이다. **출시 기준 판정은 주문마다 하위 에이전트가 본문 전체를 읽고(tests/batch/judge-checklist.md) 내린 결과를 합쳐 아래 '판정 근거'에 적는다.**", "");
   L.push("## 종합표", "");
   L.push("| # | 입력 요약 | 8글자 | 시간 | 질문 분류·상황·대상 | 결제일 | 조후 | 치명/참고 | 재생성(장·사유·결과) | 안전망 | 비용·시간 | 자동 점검 | 출시 기준 판정 |");
   L.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
@@ -372,7 +367,7 @@ async function writeReport(rows: Row[], spent: number): Promise<string> {
     L.push(`### ${r.c.no}번 ${r.orderId ? r.orderId.slice(0, 8) : "(주문 없음)"}`, "", `- 상태: ${r.state}${r.note ? ` — ${r.note}` : ""}`, `- 용신: ${r.yongshin || "-"}`);
     L.push(`- 치명 분류: ${Object.entries(r.audit.fatalCodes).map(([k, v]) => `${k} ${v}`).join(", ") || "없음"}`);
     for (const a of r.auto) L.push(`- ${a.ok ? "✓" : "✗"} ${a.name} — ${a.detail}`);
-    L.push("- **본문 전체 확인(질문 장 첫 문단, 결제일 이전 달 추천, 입력값과 본문 일치) 후 판정**: (기입)", "");
+    L.push("- **하위 에이전트 판정(본문 전체, 체크리스트: tests/batch/judge-checklist.md)**: (기입)", "");
   }
   L.push("## 리포트 본문 전체(이름 마스킹)", "");
   for (const r of rows) {

@@ -142,7 +142,8 @@ describe("④ 과거 연도 나이", () => {
     for (const e of a.pastYears) {
       const y = Number(e.key.slice(5));
       const age = a.pastScan.find((s) => s.year === y)!.age!;
-      const mats = SECTION_JOBS.flatMap((j) => materialsForJob(chart, j.jobId)).flatMap((m) => m.items).filter((x) => x.key === e.key);
+      // 대운 장은 본문에 나이를 쓰지 않으므로(목록에만) 나이를 붙이지 않는다
+      const mats = SECTION_JOBS.filter((j) => j.jobId !== "daewoon").flatMap((j) => materialsForJob(chart, j.jobId)).flatMap((m) => m.items).filter((x) => x.key === e.key);
       assert.ok(mats.length > 0);
       for (const m of mats) {
         assert.ok(m.plain.includes(`${y}년, ${age}살 무렵에`), m.plain);

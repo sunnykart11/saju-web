@@ -11,6 +11,7 @@ import { buildTimingPlan, FUTURE_CHAPTER_CAP, FUTURE_MIN_MENTIONS } from "./timi
 import { daewoonGrades } from "./daewoon-grade";
 import { adviceTextOf, adviceThemeCounts, THEME_ALIASES, THEMES, THEME_FATAL_AT, THEME_NOTE_AT } from "./advice-themes";
 import { elementMeaningViolations, TRAITS, traitSentenceCount } from "./trait-owners";
+import { isPregnantQuestion } from "./question-intent";
 import { foreignAdviceFields, MEDICAL_BAN, typeOfChart } from "./question-rules";
 import { checkConsistency } from "./audit-consistency";
 import { materialsForChapter, weakestElements } from "./materials";
@@ -182,7 +183,7 @@ export function checkPlan(chart: ChartFacts, secs: Record<string, string>, add: 
     if (subs.length) add("F", "편지 구조", "futureLetters", 0, subs[0], "편지는 소제목 없이 한 통");
     const openers = letter.match(/\d{4}년\s*12월\s*31일의\s*내가/g) ?? [];
     if (openers.length > 1) add("F", "편지는 한 통", "futureLetters", 0, `여는 문장 ${openers.length}개`, "두 통으로 나뉨");
-    for (const re of [/흘러간\s*나/, /아씨\s*말대로\s*산\s*나/, /후회(?!\s*(?:가|는)?\s*(?:없|남지\s*않|하지\s*않|되지\s*않))/, /(?:기회를|아씨\s*말을|그\s*달을)\s*놓쳤/, /그냥\s*흘러/]) {
+    for (const re of [/흘러간\s*나/, /아씨\s*말대로\s*산\s*나/, /후회(?:했을|했겠|할\s*(?:거|뻔)|를\s*(?:했|하게)|가\s*(?:컸|남았|밀려))/, /(?:기회를|아씨\s*말을|그\s*달을)\s*놓쳤/, /그냥\s*흘러/]) {
       const m = re.exec(letter);
       if (m) add("F", "편지 시나리오", "futureLetters", 0, m[0], "후회·실패 시나리오·두 통 구분 표현");
     }
@@ -313,9 +314,10 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
   // ---- 건강운과 개운법 모순(가장 약한 기운이 물이면 찬물·시원한 물 권유 금지)
   if (secs.gaewoon?.trim() && weakestElements(chart).includes("수")) {
     for (const l of proseLines(secs.gaewoon)) {
-      const m = /시원한\s*물|찬\s*물|차가운\s*(?:물|음료)|냉수|얼음/.exec(l.text);
-      // "찬 음료와 얼음물은 멀리해"처럼 피하라는 말이면 모순이 아니다
-      if (m && !/멀리|피해|피하|말고|마시지|삼가|줄여|대신|금물/.test(l.text)) add("F", "건강·개운 모순", "gaewoon", l.no, l.text, `건강운은 몸이 차고 붓는 쪽(가장 약한 기운 물)이라 찬 음료를 피하라 했는데 개운법이 "${m[0]}"를 권함`);
+      // 문장 단위로 본다: "찬 음료와 얼음물은 멀리해", "얼음물을 찾으면 오히려 몸이 힘들어져"처럼 피하라는 말이면 모순이 아니다
+      const hit = sentencesOf(l.text).map((s) => ({ s, m: /시원한\s*물|찬\s*물|차가운\s*(?:물|음료)|냉수|얼음/.exec(s) })).find((x) => x.m && !/멀리|피해|피하|말고|마시지|삼가|줄여|대신|금물|오히려|힘들어|부담|좋지\s*않|나빠|해로|붓는|차가워지/.test(x.s));
+      const m = hit?.m;
+      if (m) add("F", "건강·개운 모순", "gaewoon", l.no, l.text, `건강운은 몸이 차고 붓는 쪽(가장 약한 기운 물)이라 찬 음료를 피하라 했는데 개운법이 "${m[0]}"를 권함`);
     }
   }
 
@@ -382,7 +384,7 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
     const qType = chart.question?.trim() ? typeOfChart(chart) : null;
     const ans = secs.answer;
     if (qType && ans?.trim()) {
-      for (const f of foreignAdviceFields(qType, adviceTextOf(ans))) add("F", "질문 장 조언 분야 불일치", "answer", 0, f.word, "질문 분류(" + qType + ")와 다른 분야(" + f.field + ") 조언");
+      for (const f of foreignAdviceFields(qType, adviceTextOf(ans), isPregnantQuestion(chart.question, chart.concern) ? ["health"] : [])) add("F", "질문 장 조언 분야 불일치", "answer", 0, f.word, "질문 분류(" + qType + ")와 다른 분야(" + f.field + ") 조언");
     }
   }
 

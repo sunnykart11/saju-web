@@ -196,8 +196,10 @@ export function intentOpening(intent: QuestionIntent, focus = ""): string {
 export function missingIntentWords(intent: QuestionIntent, firstParagraph: string): string[] {
   const missing: string[] = [];
   if (intent.situation && !intent.situation.words.test(firstParagraph)) missing.push(`상황(${intent.situation.label})`);
+  // 대상 어휘 사전에 없어도 질문 분류의 주제 어휘(돈·이직·아이 …)로 답하면 통과한다(성별 질문은 아이·기질을 요구)
   const tw = intent.target.key === "general" ? TYPE_WORDS[intent.type] : intent.target.words;
-  if (tw && !tw.test(firstParagraph)) missing.push(`대상(${intent.target.label})`);
+  const typeWords = intent.target.key === "gender" ? null : TYPE_WORDS[intent.type];
+  if (tw && !tw.test(firstParagraph) && !(typeWords && typeWords.test(firstParagraph))) missing.push(`대상(${intent.target.label})`);
   return missing;
 }
 

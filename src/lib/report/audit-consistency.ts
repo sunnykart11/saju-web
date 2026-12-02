@@ -72,6 +72,41 @@ export function checkConsistency(chart: ChartFacts, secs: Record<string, string>
     });
   }
 
+  // ---- 간지 한자는 코드가 넘긴 연·월 표기 옆(또는 이 사주의 원국·대운 간지)에서만 쓴다. 그 밖의 간지 표기는 치명
+  {
+    const own = new Set<string>();
+    for (const p of [chart.pillars.year, chart.pillars.month, chart.pillars.day, chart.pillars.hour]) if (p) own.add(`${p.stem}${p.branch}`);
+    for (const d of chart.daewoon) own.add(`${d.stem}${d.branch}`);
+    const GZ_ALL = new RegExp(GZ, "g");
+    for (const [ch, md] of Object.entries(secs)) {
+      md.split("\n").forEach((line, i) => {
+        if (!line.trim() || /^\s*-\s/.test(line) || /^\s*(?:<!--|<<<)/.test(line)) return;
+        const spans: [number, number][] = [];
+        for (const re of [...MONTH_GZ_RES, ...YEAR_GZ_RES]) {
+          re.lastIndex = 0;
+          for (const m of line.matchAll(re)) spans.push([m.index ?? 0, (m.index ?? 0) + m[0].length]);
+        }
+        for (const m of line.matchAll(GZ_ALL)) {
+          const at = m.index ?? 0;
+          if (own.has(m[0]) || spans.some(([s, e]) => at >= s && at < e)) continue;
+          add("F", "간지 불일치", ch, i + 1, line, `간지 "${m[0]}"는 코드가 넘긴 연·월 표기 옆도, 이 사주의 원국·대운 간지도 아님`);
+        }
+      });
+    }
+  }
+
+  // ---- 대운 장 본문에는 나이를 쓰지 않는다(나이는 코드가 만든 대운 목록에만 있다)
+  if (secs.daewoon) {
+    secs.daewoon.split("\n").forEach((line, i) => {
+      if (!line.trim() || /^\s*(?:-\s|#|\*\*|<<<|<!--)/.test(line)) return;
+      const body = line.replace(/[「"“][^」"”]*[」"”]/g, "");
+      for (const sent of sentencesOf(body)) {
+        const m = /(?<![가-힣\d])\d{1,3}\s*(?:세|살)(?![가-힣]*\s*(?:이상|이하|미만))/.exec(sent);
+        if (m) add("F", "대운 장 본문 나이", "daewoon", i + 1, sent, `"${m[0]}" — 대운 장 본문에는 나이를 쓰지 않는다(연도만)`);
+      }
+    });
+  }
+
   // ---- 달의 좋고 나쁨: 장 본문의 달 평가가 열두 달 태그와 반대면 치명
   const tagOf = new Map(a.monthTags.map((t) => [t.ym, t.tag]));
   const POS_TAGS = new Set(["기회", "재물", "귀인", "연애", "다지기"]);
@@ -119,6 +154,21 @@ export function checkConsistency(chart: ChartFacts, secs: Record<string, string>
     }
   }
 
+  // ---- 질문 없음: 고민 칩 값을 고객이 남긴 말처럼 인용하면 치명
+  if (!chart.question?.trim() && chart.concern) {
+    const c = chart.concern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const QUOTED = new RegExp(`["'“‘「]\\s*${c}\\s*[.,]?\\s*["'”’」]`);
+    const ONE_WORD = /(?:질문이\s*아니라|남긴\s*건|남긴\s*것은)[^.!?]{0,14}(?:한\s*단어|한\s*글자|한마디)|한\s*단어(?:였|를|만|로)/;
+    for (const [ch, md] of Object.entries(secs)) {
+      md.split("\n").forEach((line, i) => {
+        if (!line.trim() || /^\s*(?:#|<<<)/.test(line)) return;
+        for (const sent of sentencesOf(line)) {
+          if (QUOTED.test(sent) || ONE_WORD.test(sent)) add("F", "고민 칩 인용", ch, i + 1, sent, `질문이 없는데 고민 칩 값("${chart.concern}")을 고객이 남긴 말처럼 인용함`);
+        }
+      });
+    }
+  }
+
   // ---- 질문 의도: 질문 장 첫 문단이 상황(전제)과 묻는 대상에 답하는지, 태아 성별 예측·암시가 없는지
   {
     const intent = parseQuestionIntent(chart.question, chart.concern);
@@ -148,7 +198,7 @@ export function checkConsistency(chart: ChartFacts, secs: Record<string, string>
   // ---- 결제일 이전 달: 열두 달 블록에서 이미 지난 달에 추천·권유·미래형이 붙으면 치명(재생성 트리거)
   {
     const past = new Set(chart.monthly.filter((m) => m.tense !== "future").map((m) => m.ym));
-    const PAST_MARK = /[았었였했겼왔갔]|지나간|지난/;
+    const PAST_MARK = /[았었였했겼왔갔렸랐졌쳤났됐웠봤줬췄섰냈]|지나간|지난/;
     const RECO = /(?:봐|둬|줘|세요|하자|해라|마라|말고|추천|좋은 때)\s*[.!?]?\s*$|(?:해|써|가|와)\s*(?:봐|둬|줘)|하는 달이야|들어와[.!]|생겨[.!]|열려[.!]|질 거야|될 거야|올 거야|할 거야/;
     const tm = secs.threeYears;
     if (tm) {
@@ -192,6 +242,12 @@ export function checkConsistency(chart: ChartFacts, secs: Record<string, string>
         const ms = [...sent.matchAll(MONTH_RE)].map((m) => `${m[1] ?? main}-${m[2].padStart(2, "0")}`);
         const bad = ms.filter((ym) => !bestOk.has(ym));
         if (ms.length && bad.length) add("F", "가장 좋은 달 오용", ch, i + 1, sent, `${bad.join(", ")}은 질문 시기 1순위도, 별점 최고 달도 아님(허용: ${[...bestOk].join(", ")})`);
+        // 분야 없는 "가장 좋은 달/때"는 열두 달 태그가 좋은 달(기회·재물·귀인·연애)인 달에만. "이직에 가장 맞는 달"처럼 분야를 붙이면 된다
+        const bm = BEST_RE.exec(sent);
+        const before = bm ? sent.slice(Math.max(0, bm.index - 14), bm.index) : "";
+        const qualified = /[가-힣]+(?:에|를|을|하기|하는|위한|으로|도)\s*$/.test(before) && !/(?:이|그)\s*달(?:은|이|도)?\s*$/.test(before);
+        const notGood = ms.filter((ym) => !["기회", "재물", "귀인", "연애"].includes(tagOf.get(ym) ?? ""));
+        if (!qualified && ms.length && notGood.length) add("F", "가장 좋은 달 오용", ch, i + 1, sent, `분야 없는 '가장 좋은 달'을 ${notGood.join(", ")}(열두 달 태그 ${notGood.map((y) => tagOf.get(y)).join("·")})에 씀 — 분야를 붙여라(예: "이직에 가장 맞는 달")`);
       }
     });
   }

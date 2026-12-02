@@ -114,13 +114,14 @@ describe("threeYears JSON 조립", () => {
     assert.match(md, /### 두 해 한눈에\n\*\*두 해 한눈에 보기\*\*/);
   });
 
-  it("검증: 달이 빠지거나 중복이면 거부", async () => {
+  it("검증: 열두 달은 AI가 쓰지 않는다(없어도 통과). 다른 항목이 비면 거부", async () => {
     const { chart } = await setup();
     const yms = mainYearMonthYms(chart);
     const data = mockThreeYearsData(chart);
     assert.equal(validateThreeYears(data, yms).ok, true);
-    assert.equal(validateThreeYears({ ...data, months: data.months.slice(1) }, yms).ok, false);
-    assert.equal(validateThreeYears({ ...data, months: [...data.months.slice(1), data.months[1]] }, yms).ok, false);
+    const v = validateThreeYears({ ...data, months: undefined }, yms);
+    assert.equal(v.ok, true);
+    if (v.ok) assert.equal(v.value.months.length, 0);
     assert.equal(validateThreeYears({ ...data, main: { text: "", evidence: "a", advice: "b" } }, yms).ok, false);
   });
 

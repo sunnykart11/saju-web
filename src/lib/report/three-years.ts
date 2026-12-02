@@ -9,10 +9,9 @@ import type { ChartFacts } from "../saju/compute";
 import { sectionTitle } from "../saju/preview";
 import {
   buildYearSummaryBlock,
-  mainYearMonthYms,
   monthHeadingLine,
 } from "./facts";
-import { agePhraseOf } from "./life-language";
+import { agePhraseOf, monthLifeList } from "./life-language";
 import { pastYmsOf } from "../saju/month-scores";
 import { fieldLabel } from "../saju/analysis/fields";
 import { analysisOf } from "../saju/analysis/chart-analysis";
@@ -45,26 +44,13 @@ const PART_SCHEMA = {
 export const THREE_YEARS_JSON_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["oneLine", "review", "reviewHeavy", "main", "months", "monthsAdvice", "summary"],
+  required: ["oneLine", "review", "reviewHeavy", "main", "monthsAdvice", "summary"],
   properties: {
     oneLine: { type: "string", description: "한 줄 요약. 80자 이내. 반말 해체(~야/~해)로 끝내고 ~다로 끝내지 않는다" },
     review: PART_SCHEMA,
     reviewHeavy: PART_SCHEMA,
     main: PART_SCHEMA,
-    months: {
-      type: "array",
-      description: "신년 열두 달 본문. 1월부터 12월까지 정확히 12개",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["ym", "text"],
-        properties: {
-          ym: { type: "string", description: "YYYY-MM" },
-          text: { type: "string", description: "그 달 풀이 정확히 두 문장: ① 이 달에 일어나는 일 ② 할 일과 피할 일. 제목·달 이름 줄·별점·📜 근거 금지" },
-        },
-      },
-    },
-    monthsAdvice: { type: "string", description: "열두 달 마무리 조언 1~2문장" },
+    monthsAdvice: { type: "string", description: "열두 달 전체 마무리 조언 1~2문장. 특정 달 이름(○월)은 쓰지 않는다(열두 달 풀이는 코드가 쓴다)" },
     summary: PART_SCHEMA,
   },
 } as const;
@@ -100,18 +86,8 @@ export function validateThreeYears(raw: unknown, expectedYms: readonly string[])
     if (typeof p === "string") return { ok: false, reason: p };
     parts[k] = p;
   }
-  if (!Array.isArray(o.months)) return { ok: false, reason: "months must be array" };
-  const byYm = new Map<string, string>();
-  for (const m of o.months) {
-    const mm = m as { ym?: unknown; text?: unknown };
-    const ym = str(mm?.ym);
-    const text = str(mm?.text);
-    if (!ym || !text) return { ok: false, reason: "months item invalid" };
-    if (byYm.has(ym)) return { ok: false, reason: `months duplicate ${ym}` };
-    byYm.set(ym, text);
-  }
-  for (const ym of expectedYms) if (!byYm.has(ym)) return { ok: false, reason: `months missing ${ym}` };
-  if (byYm.size !== expectedYms.length) return { ok: false, reason: "months has unexpected ym" };
+  // 열두 달은 AI가 쓰지 않는다(코드가 monthLifeList로 렌더링). 혹시 와도 무시한다.
+  void expectedYms;
   const monthsAdvice = str(o.monthsAdvice);
   if (!monthsAdvice) return { ok: false, reason: "monthsAdvice empty" };
   return {
@@ -121,7 +97,7 @@ export function validateThreeYears(raw: unknown, expectedYms: readonly string[])
       review: parts.review,
       reviewHeavy: parts.reviewHeavy,
       main: parts.main,
-      months: expectedYms.map((ym) => ({ ym, text: byYm.get(ym)! })),
+      months: [],
       monthsAdvice,
       summary: parts.summary,
     },
@@ -198,7 +174,7 @@ export function assembleThreeYears(chart: ChartFacts, core: CoreInsight, d0: Thr
     review: { ...d0.review, text: rev(d0.review.text), advice: rev(d0.review.advice) },
     reviewHeavy: { ...d0.reviewHeavy, text: rev(d0.reviewHeavy.text), advice: rev(d0.reviewHeavy.advice) },
     main: { ...d0.main, text: mainFix(d0.main.text), advice: mainFix(d0.main.advice) },
-    months: d0.months.map((m) => ({ ...m, text: mainFix(m.text) })),
+    months: monthLifeList(chart).map((m) => ({ ym: m.ym, text: m.text })),
     monthsAdvice: mainFix(d0.monthsAdvice),
   };
   const asOfYm = chart.asOf.slice(0, 7);
@@ -208,8 +184,8 @@ export function assembleThreeYears(chart: ChartFacts, core: CoreInsight, d0: Thr
   d.summary.evidence = summaryEvidenceLine(chart);
   const past = new Set(pastYmsOf(chart));
   const monthBlocks = d.months.map((m) =>
-    // 결제일 이전 달은 지난 달로 한 문장만(할 일 추천 없음), 이후 달은 두 문장
-    [monthHeadingLine(core, m.ym), past.has(m.ym) ? limitSentences(m.text, 1) : limitSentences(fixFutureNow(m.text, m.ym, asOfYm), 2)].join("\n"),
+    // 열두 달 풀이는 코드가 만든다: 지난 달(결제일 이전)은 과거형 한 문장, 이후 달은 일어나는 일·할 일(+분야 표식)
+    [monthHeadingLine(core, m.ym), past.has(m.ym) ? m.text : fixFutureNow(m.text, m.ym, asOfYm)].join("\n"),
   );
   return [
     `## ${sectionTitle("threeYears", main)}`,
@@ -240,18 +216,14 @@ export function assembleThreeYears(chart: ChartFacts, core: CoreInsight, d0: Thr
 
 /** 프롬프트용 JSON 작성 안내 (글자 수는 장 브리프와 같은 값) */
 export function threeYearsJsonGuide(chart: ChartFacts): string {
-  const yms = mainYearMonthYms(chart).join(", ");
-  const pastList = pastYmsOf(chart).filter((ym) => ym.startsWith(String(chart.yearRoles.main) + "-"));
-  const pastNote = pastList.length
-    ? `결제일 이전 달(${pastList.join(", ")})은 이미 지난 달이다. 그 달의 text는 **한 문장만**, 재료의 '일어나는 일'을 과거형(~였을 거야·~했을 거야)으로 쓰고, 할 일·권유·미래형(~해 봐·~하는 달이야·~가 들어와)은 쓰지 마라. 아래 '두 문장' 규칙은 결제일 이후 달에만 적용한다. `
-    : "";
+  void chart; // 열두 달은 코드가 쓰므로 이 사주의 달 목록이 지시에 필요 없다
   return [
     "[출력 형식 — JSON만. 스키마를 그대로 따른다]",
     "oneLine 60~100자. review(복기 한 해) text 350~500자, reviewHeavy(복기에서 특히 무거운 달) text 400~550자, main(신년 한 해) text 350~500자, summary(두 해 한눈에 해설) text 250~350자.",
     "각 part의 advice는 실천 조언 1~2문장. evidence는 쓰지 마라(📜 근거 줄은 코드가 붙인다). '✅ 아씨의 한마디:' 접두어도 코드가 붙인다.",
     "복기·신년 한 해, 무거운 달, 두 해 한눈에는 오행 이름(물·불·쇠·나무·흙 기운)·'어린 시절·일터·속마음·말년 자리' 같은 자리 이름·십신 풀이 말(책임 기운·재주 기운·도움 기운·돈 기운) 대신 생활 말(일·돈·사람·몸·집·결정)로만 쓴다. 재료의 대표 분야와 기회·조심 판정을 이 사람의 생활 장면으로 풀어 쓴다.",
-    `months는 정확히 12개, ym은 ${yms}. ${pastNote}각 text는 **정확히 두 문장**이다: ① 이 달에 일어나는 일(일·돈·사람·몸·결정 중 무엇이 어느 쪽으로 움직이는지) ② 할 일과 피할 일. 재료의 그 달 줄(일어나는 일 · 할 일·피할 일)의 뜻을 따른다. 달 이름 줄·별점은 쓰지 마라(코드가 제목·달 이름·별점을 붙이고, 열두 달에는 📜 근거 줄이 없다). 아직 오지 않은 달에는 "지금은"·"지금"을 쓰지 말고 "이 달은"으로 쓰되, 제목에 이미 있는 "이 달은 좋은 달이야."처럼 달 이름만 되풀이하는 문장은 쓰지 마. 각 달 text에는 다른 달(예: 3월·5월)의 이름을 쓰지 마. 열두 달 text에는 다음 말을 쓰지 마: 어린 시절, 말년, 자녀, '○○ 자리'(궁위 이름), 책임 기운·재주 기운·도움 기운·돈 기운·경쟁자, 물·불·쇠·나무·흙 기운, 비유·은유 표현(예: 물길·바람·얼어붙은·꽃이 피는). 가정·가까운 관계는 '집안·윗사람·바깥 평판(년주)', '직장·일(월주)', '가까운 관계·나 자신(일지)', '계획·결과·후배(시주)'처럼 지금의 생활 영역으로만 말한다.`,
-    "monthsAdvice는 열두 달 전체 마무리 조언 1~2문장.",
+    "열두 달 풀이(각 달의 일어나는 일·할 일·분야 표식)는 코드가 쓴다. JSON에 months를 쓰지 마라. 아직 오지 않은 달 풀이에도 달별 문장은 필요 없다.",
+    "monthsAdvice는 열두 달 전체 마무리 조언 1~2문장. 특정 달 이름(○월)·별점·달 이름(좋은 달 등)은 쓰지 마라(코드가 붙인 열두 달 풀이와 어긋날 수 있다).",
     "복기는 '~였을 거야'처럼, 신년 달은 '~하는 달이야'/'~가 들어와'처럼 확신형으로. 두 해 요약 표는 코드가 붙이니 summary.text는 그 표를 풀어 주는 해설만. '결제 시점·결제일·결제한 지금' 대신 '지금·현재'라고 쓴다.",
   ].join("\n");
 }

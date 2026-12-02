@@ -46,7 +46,7 @@ const KW = {
   love: /소개팅|썸|연애|짝을?\s*찾|인연을?\s*(?:만나|찾)/,
   health: /수면|잠드는|운동|걷는|건강검진|컨디션\s*관리/,
 } as const;
-type KwField = keyof typeof KW;
+export type KwField = keyof typeof KW;
 const ALLOWED_KW: Record<QuestionType, KwField[]> = {
   money: ["money"],
   career: ["career"],
@@ -61,8 +61,8 @@ const ALLOWED_KW: Record<QuestionType, KwField[]> = {
 };
 
 /** 질문 장의 '지금 할 일'·한마디에서 질문과 다른 분야 키워드(분야명 목록) */
-export function foreignAdviceFields(type: QuestionType, adviceText: string): { field: string; word: string }[] {
-  const allowed = new Set(ALLOWED_KW[type]);
+export function foreignAdviceFields(type: QuestionType, adviceText: string, extraAllowed: KwField[] = []): { field: string; word: string }[] {
+  const allowed = new Set([...ALLOWED_KW[type], ...extraAllowed]);
   const out: { field: string; word: string }[] = [];
   for (const f of Object.keys(KW) as KwField[]) {
     if (allowed.has(f)) continue;
@@ -123,6 +123,12 @@ export function childQuestionMaterials(chart: ChartFacts): string[] {
   }
   return married ? lines : lines.map((l) => l.replace(/자녀와는/g, "가족과는"));
 }
+
+/** 질문 달을 말할 때 붙이는 분야 문구("이직에 가장 맞는 달") */
+const FOCUS_PHRASE: Partial<Record<QuestionType, string>> = {
+  career: "이직 이야기를 꺼내기", money: "돈 이야기를 꺼내기", love: "인연을 만나기", marriage: "결혼 이야기를 꺼내기", child: "가족 계획을 이야기하기",
+  health: "몸을 챙기기", family: "가족과 큰 이야기를 나누기", move: "이사를 의논하기", exam: "시험 준비에 힘을 모으기", direction: "큰 결정을 내리기",
+};
 
 /** 태어나는 해의 세운 십성 묶음 → 들어오는 아이의 기질(쉬운 말) */
 const TEMPER: Record<string, string> = {
@@ -196,8 +202,9 @@ export function answerEvidence(chart: ChartFacts): Evidence[] | null {
   plan.questionMonths.slice(0, 3).forEach((ym, i) => {
     const m = list.find((x) => x.ym === ym);
     if (!m) return;
-    const ord = ["가장 좋은", "두 번째로 좋은", "세 번째로 좋은"][i];
-    const tag = preg ? (i === 0 ? "엄마가 몸과 일정을 챙기기 가장 좋은 달" : `엄마가 몸과 일정을 챙기기 ${ord} 달`) : t === "child" ? (i === 0 ? "부부가 계획을 이야기하기 가장 좋은 달" : `부부가 계획을 이야기하기 ${ord} 달`) : `${ord} 때`;
+    const ord = ["가장 맞는", "두 번째로 맞는", "세 번째로 맞는"][i];
+    const focus = FOCUS_PHRASE[t] ?? "큰 결정을 내리기";
+    const tag = preg ? (i === 0 ? "엄마가 몸과 일정을 챙기기 가장 맞는 달" : `엄마가 몸과 일정을 챙기기 ${ord} 달`) : t === "child" ? (i === 0 ? "부부가 계획을 이야기하기 가장 좋은 달" : `부부가 계획을 이야기하기 ${ord} 달`) : `${focus} ${ord} 달`;
     items.push(mk(`q:month:${ym}`, "luck", `${ym.slice(0, 4)}년 ${Number(ym.slice(5, 7))}월(${tag}) — 일어나는 일: ${m.happen} / 할 일·피할 일: ${m.todo}`, i === 0 ? 3 : 2));
   });
   const f = preg ? undefined : QUESTION_FIELD[t];
@@ -224,7 +231,15 @@ export function answerEvidence(chart: ChartFacts): Evidence[] | null {
 
 /** 질문 장(answer) 프롬프트에 붙는 질문 분류별 규칙 줄 */
 export function questionRuleLines(chart: ChartFacts): string[] {
-  if (!chart.question?.trim()) return [];
+  if (!chart.question?.trim()) {
+    // 질문 없음 경로: 고민 칩 값(예: "방향")을 고객이 남긴 말처럼 인용하지 않는다. 주제 힌트로만 쓴다
+    return [
+      "",
+      "[질문 없음 — 이 장의 주제]",
+      `- 고객은 질문을 남기지 않았다. 고민 칩 값('${chart.concern}')은 고객이 쓴 말이 아니라 고른 선택 항목이다. 따옴표로 인용하거나 \"네가 남긴 건 한 단어\", \"질문이 아니라 한 단어\" 같은 문장을 쓰지 않는다.`,
+      "- 질문이 없으니 '앞으로의 큰 방향'을 주제로 자연스럽게 쓴다: 타고난 결이 가장 잘 쓰이는 길, 지금 흐름에서 힘을 실을 것, 조심할 것. 고민 칩 값은 어느 쪽에 무게를 둘지 정하는 힌트로만 쓴다.",
+    ];
+  }
   const t = typeOfChart(chart);
   const r = QUESTION_RULES[t];
   const lines = ["", `[질문 분류 규칙 — ${r.label}]`, `- 질문 분류: ${r.label}. 시기 달은 ${r.monthScore}로 정해져 있다. 다른 분야(돈 질문 등)의 달을 쓰지 않는다.`, `- 이 장의 '지금 할 일'과 ✅ 한마디는 질문 주제에서만 나온다. 질문과 다른 분야 조언(돈 벌기·직장·건강 습관 등)은 쓰지 않는다.`, `- 금지: ${r.ban}.`,
@@ -232,13 +247,14 @@ export function questionRuleLines(chart: ChartFacts): string[] {
   ];
   const intent = parseQuestionIntent(chart.question, chart.concern);
   if (intent) lines.push(...intentRuleLines(intent));
+  lines.push("- 질문 달을 '가장 좋은 달/때'라고만 쓰지 않는다. 분야를 붙여 쓴다(예: '이직 이야기를 꺼내기 가장 맞는 달', '이직에 가장 맞는 달'). 분야 없는 '가장 좋은 달'은 열두 달 태그가 좋은 달인 달에만 쓸 수 있다.");
   if (t === "child" && intent?.situation?.key === "pregnant") {
     lines.push(
       "- 이 질문은 이미 임신 중이다. '자녀 인연이 들어오는 해'·'가족 계획을 이야기하기 좋은 달'은 쓰지 않는다. 배정된 달은 '출산 전후로 엄마가 몸과 일정을 챙기기 좋은 달'로 쓴다.",
     );
   } else if (t === "child") {
     lines.push(
-      "- 자녀 인연이 들어오는 해와 가장 좋은 달을 확신 있게 말한다(\"서두르지 마\"로 끝내지 말고, 언제 들어오는지 짚는다). 달은 아래 배정된 달에서만 고른다.",
+      "- 자녀 인연이 들어오는 해와 가장 맞는 달(가족 계획을 이야기하기)을 확신 있게 말한다(\"서두르지 마\"로 끝내지 말고, 언제 들어오는지 짚는다). 달은 아래 배정된 달에서만 고른다.",
       "- 나쁜 쪽은 \"자녀 인연이 없다\"가 아니라 \"○년은 서두르지 말고, ○년에 들어오는 인연을 잡아\"처럼 쓴다.",
     );
   }

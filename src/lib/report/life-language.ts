@@ -12,7 +12,7 @@ import { buildFixedCoreMonths, daewoonChangeYms, isFutureMonth, monthTagToCustom
 import { classifyQuestion, type QuestionType } from "./question-type";
 import { ageInYear } from "./timing-plan";
 import { findLowestEnergyMonth } from "../saju/preview";
-import { todoFor, signalsOf } from "./signals";
+import { DOMAIN_LABEL, todoFor, signalsOf } from "./signals";
 import { similarity } from "./deletions";
 import { buildTimingPlan } from "./timing-plan";
 
@@ -30,17 +30,17 @@ const MONTH_FIELDS: FieldId[] = ["money", "work", "people", "bond", "health"];
 const EVENT: Record<FieldId, Record<Dir, string[]>> = {
   money: {
     up: ["돈이 들어오거나 수입을 넓힐 기회가 생겨", "벌이를 키울 제안이나 돈 이야기가 오가", "미뤄 둔 돈 문제가 풀리면서 손에 쥐는 게 늘어", "새 수입원이나 거래가 눈에 띄게 늘어", "돈을 모을 계획이 현실이 돼"],
-    steady: ["큰 변화 없이 돈이 꾸준히 오가", "수입과 지출이 안정된 선에서 돌아가", "돈은 새로 벌이기보다 정리하는 쪽으로 흘러가", "한 번에 크게 늘기보다 차근차근 쌓이는 쪽여", "돈 흐름이 조용해서 점검하기 좋은 쪽여"],
+    steady: ["큰 변화 없이 돈이 꾸준히 오가", "수입과 지출이 안정된 선에서 돌아가", "돈은 새로 벌이기보다 정리하는 쪽으로 흘러가", "한 번에 크게 늘기보다 차근차근 쌓이는 쪽이야", "돈 흐름이 조용해서 점검하기 좋은 쪽이야"],
     down: ["지출이 늘거나 돈이 새", "갑작스러운 비용이나 빌려 달라는 부탁이 생겨", "돈 때문에 마음이 흔들리는 일이 생겨", "수입보다 나가는 돈이 앞서", "충동적인 소비나 계약 실수가 나와"],
   },
   work: {
     up: ["일에서 맡을 일이 늘고 인정받을 자리가 생겨", "일이 한 단계 올라서는 제안이나 평가가 와", "맡은 일의 성과가 눈에 띄게 드러나", "일하는 방식을 바꿀 좋은 계기가 생겨", "함께 일할 사람이나 기회가 열려"],
-    steady: ["일이 큰 변화 없이 이어져", "하던 일을 다듬고 기반을 넓히는 쪽으로 흘러가", "일에서는 새 시작보다 마무리와 정리가 어울려", "업무 속도가 고르게 유지돼", "일의 방향을 차분히 확인하기 좋은 쪽여"],
+    steady: ["일이 큰 변화 없이 이어져", "하던 일을 다듬고 기반을 넓히는 쪽으로 흘러가", "일에서는 새 시작보다 마무리와 정리가 어울려", "업무 속도가 고르게 유지돼", "일의 방향을 차분히 확인하기 좋은 쪽이야"],
     down: ["일에서 부담과 요구가 한꺼번에 커져", "일정이 꼬이거나 책임질 일이 늘어", "일하는 사람들과 의견이 부딪혀", "성과가 기대만큼 안 보여 마음이 조급해져", "일을 그만두거나 바꾸고 싶은 마음이 올라와"],
   },
   people: {
     up: ["사람 덕을 보거나 모임·연락이 늘어", "도와줄 사람이 먼저 손을 내밀어", "오랜만의 연락이나 새로운 사람과 연결이 생겨", "주변에서 응원과 추천이 들어와", "사람들 사이에서 내 말의 힘이 커져"],
-    steady: ["사람 관계가 무난하게 유지돼", "가까운 사람들과 안부를 나누며 지내", "새 인연보다 있던 인연을 돌보는 쪽여", "모임이나 연락이 평소 수준으로 이어져", "관계가 조용히 이어지는 쪽여"],
+    steady: ["사람 관계가 무난하게 유지돼", "가까운 사람들과 안부를 나누며 지내", "새 사람보다 있던 사람을 돌보는 쪽이야", "모임이나 연락이 평소 수준으로 이어져", "관계가 조용히 이어지는 쪽이야"],
     down: ["사람 사이에서 말이 어긋나", "믿었던 사람과 오해가 생겨", "주변 부탁이 몰려 지쳐", "서운한 일이 쌓이거나 거리가 멀어져", "모임에서 괜한 말다툼이 생겨"],
   },
   bond: {
@@ -49,7 +49,7 @@ const EVENT: Record<FieldId, Record<Dir, string[]>> = {
     down: ["가까운 사이에서 말이 엇갈려", "연락이 뜸해지거나 마음의 거리가 생겨", "작은 일에 예민해져 다퉈", "기대와 현실의 차이로 서운해져", "관계에서 결정을 서두르다 후회해"],
   },
   health: {
-    up: ["몸의 컨디션이 안정되고 기운이 도는 쪽여", "운동이나 생활 습관을 바로잡기 좋은 쪽여", "잠과 식사가 규칙을 되찾아", "피로가 풀리고 활력이 붙어", "몸을 돌보려는 마음이 행동으로 이어져"],
+    up: ["몸의 컨디션이 안정되고 기운이 도는 쪽이야", "운동이나 생활 습관을 바로잡기 좋은 쪽이야", "잠과 식사가 규칙을 되찾아", "피로가 풀리고 활력이 붙어", "몸을 돌보려는 마음이 행동으로 이어져"],
     steady: ["몸 컨디션이 평소 수준으로 이어져", "큰 탈 없이 무난하게 지나가", "몸은 평소대로지만 무리하면 바로 티가 나", "생활 리듬을 유지하는 것만으로 충분해", "컨디션이 잔잔하게 흘러가"],
     down: ["몸이 먼저 피곤 신호를 보내", "잠이 줄거나 소화가 불편해져", "무리한 일정 뒤에 한꺼번에 지쳐", "긴장이 쌓여 어깨나 목이 뻣뻣해져", "몸과 마음이 같이 처져"],
   },
@@ -111,7 +111,52 @@ export type MonthLife = {
   chapterConclusion?: "love" | "marriage";
   /** 결제일 이전(이미 지난·진행 중) 달 — 한 문장 과거형으로만 쓰고 할 일 추천을 붙이지 않는다 */
   past?: boolean;
+  /** 코드가 조립한 그 달 풀이 최종 문장(열두 달 블록에 그대로 들어간다. AI는 열두 달을 쓰지 않는다) */
+  text: string;
 };
+
+const PAST_DOMAIN: Record<string, string> = { body: "몸 컨디션" };
+/** 지난 달 한 문장(과거형): 방향 × 변형. 같은 문장이 반복되지 않게 달 번호로 변형을 고른다 */
+const PAST_UP = ["{L}에서 반가운 소식이나 기회가 따랐을 거야.", "{L}에서 일이 순조롭게 풀렸을 거야.", "{L}에서 마음이 놓이는 일이 있었을 거야."];
+const PAST_STEADY = ["{L}에서는 큰 변화 없이 차분히 지나갔을 거야.", "{L}에서는 하던 대로 이어 가며 지냈을 거야.", "{L}에서는 눈에 띄는 일 없이 흘러갔을 거야."];
+const PAST_DOWN = ["{L}에서 마음 쓸 일이 쌓였을 거야.", "{L}에서 부담과 마찰이 있었을 거야.", "{L}에서 신경 쓸 일이 한꺼번에 몰렸을 거야."];
+
+/** 분야 표식 문구(질문 분류별): "이 달은 ○○ 가장 맞는 달이야" */
+const QUESTION_MARK: Record<string, string> = {
+  career: "이직 이야기를 꺼내기",
+  money: "돈 이야기를 꺼내기",
+  love: "인연을 만나기",
+  marriage: "결혼 이야기를 꺼내기",
+  child: "가족 계획을 이야기하기",
+  health: "몸을 챙기기",
+  family: "가족과 큰 이야기를 나누기",
+  move: "이사를 의논하기",
+  exam: "시험 준비에 힘을 모으기",
+  direction: "큰 결정을 내리기",
+};
+const RANK_WORD = ["가장 맞는", "두 번째로 맞는", "세 번째로 맞는"];
+
+function monthTextOf(
+  chart: ChartFacts,
+  m: { ym: string; mo: number; dir: Dir; happen: string; todo: string; key: string; past: boolean; question?: "최적" | "차선"; qRank?: 1 | 2 | 3; chapterConc?: "love" | "marriage" },
+): string {
+  if (m.past) {
+    const L = DOMAIN_LABEL[m.key as keyof typeof DOMAIN_LABEL] ?? PAST_DOMAIN[m.key] ?? "생활 전반";
+    const pool = m.dir === "up" ? PAST_UP : m.dir === "down" ? PAST_DOWN : PAST_STEADY;
+    return pool[m.mo % pool.length].replace("{L}", L);
+  }
+  const body = `${m.happen}. ${m.todo}.`;
+  const married = chart.maritalStatus === "married";
+  let mark = "";
+  if (m.question) {
+    const phrase = isPregnantQuestion(chart.question, chart.concern) ? "출산 전후로 몸과 일정을 챙기기" : QUESTION_MARK[classifyQuestion(chart.question, chart.concern)] ?? "큰 결정을 내리기";
+    mark = ` 이 달은 ${phrase} ${RANK_WORD[(m.qRank ?? 1) - 1]} 달이야.`;
+  } else if (m.chapterConc) {
+    const phrase = m.chapterConc === "love" ? (married ? "부부 사이를 가까이하기" : "인연을 만나기") : married ? "가정 이야기를 나누기" : "결혼 이야기를 꺼내기";
+    mark = ` 이 달은 ${phrase} 맞는 달이야.`;
+  }
+  return `${body}${mark}`;
+}
 
 /** 자녀 질문 달의 할 일(연애 말투가 섞이지 않게 전용) */
 const CHILD_TODO = ["서로가 바라는 가족의 모습을 먼저 이야기해 봐", "생활비와 일정 같은 현실 계획을 함께 맞춰 봐", "가족 계획에 대한 각자의 속도를 솔직하게 나눠 봐"];
@@ -205,8 +250,10 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
     const qIdx = qPlan ? [qPlan.best, ...qPlan.second].indexOf(t.ym) : -1;
     const qRank = qIdx >= 0 ? ((qIdx + 1) as 1 | 2 | 3) : undefined;
     const chapterConc = question ? undefined : chapterOf.get(t.ym);
-    const moving = t.moving && !question && !chapterConc;
-    const dir: Dir = question || chapterConc ? "up" : moving ? "down" : (DIR_LABEL[t.tag] ?? "steady");
+    const moving = t.moving && !question && !chapterConc && !["기회", "재물", "귀인", "연애", "다지기"].includes(t.tag);
+    // 달 이름(태그)과 방향이 같아야 한다: 좋은 달·다지기 달은 긍정, 쉬어 가는 달·조심할 달은 주의. 움직임 큰 좋은 달(다지기로 낮춘 달)도 다지기 방향
+    const posTag = ["기회", "재물", "귀인", "연애", "다지기"].includes(t.tag);
+    const dir: Dir = question || chapterConc ? "up" : moving && !posTag ? "down" : (DIR_LABEL[t.tag] ?? "steady");
     const cands: Cand[] = [];
     if (question) {
       // 질문 시기의 최적·차선 달은 그 분야의 좋은 쪽으로만 쓴다
@@ -236,15 +283,17 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
       // 움직임 큰 달은 센 신호(충·삼형)를, 그 밖의 달은 십신 뜻보다 관계 신호를 먼저
       const goodTag = ["기회", "재물", "귀인", "연애"].includes(t.tag);
       const cautionTag = t.tag === "주의";
+      void goodTag;
+      void cautionTag;
       for (const sig of sigs) {
-        // 달 이름과 어긋나는 방향의 신호(좋은 달의 나쁜 신호, 조심할 달의 좋은 신호)는 뒤로 미룬다
-        const clash = sig.cls < 5 && ((goodTag && sig.pol === "neg") || (cautionTag && sig.pol === "pos"));
-        for (const clause of [sig.clause, ...(sig.alts ?? [])]) cands.push({ key: sig.domain, happen: clause, todo: (v) => todoFor(sig, v + mo), rank: sig.rank + (clash ? 4 : 0), field: fallbackField });
+        // 달 이름과 어긋나는 방향의 신호는 아예 쓰지 않는다(조심할 달에 "가까워지는 흐름"이 나오는 문제). 맞는 신호가 없으면 아래 태그별 기본 문장
+        if ((posTag && sig.pol === "neg") || (!posTag && sig.pol === "pos")) continue;
+        for (const clause of [sig.clause, ...(sig.alts ?? [])]) cands.push({ key: sig.domain, happen: clause, todo: (v) => todoFor(sig, v + mo), rank: sig.rank, field: fallbackField });
       }
       cands.sort((x, y) => x.rank - y.rank);
       for (const f of fieldRanking(scores, dir)) {
         const evs = eventOf(f, dir);
-        for (let i = 0; i < evs.length; i++) cands.push({ key: FIELD_DOMAIN_KEY(f), happen: evs[(mo - 1 + i) % evs.length], todo: (v) => todoOf(f, moving ? "down" : dir)[(mo + v) % todoOf(f, dir).length], rank: 9, field: f });
+        for (let i = 0; i < evs.length; i++) cands.push({ key: FIELD_DOMAIN_KEY(f), happen: evs[(mo - 1 + i) % evs.length], todo: (v) => todoOf(f, dir)[(mo + v) % todoOf(f, dir).length], rank: 9, field: f });
       }
     }
     plans.push({ t, mo, question, qRank, moving, dir, cands, chapterConc });
@@ -260,8 +309,9 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
     // 이미 쓴 할 일과 너무 비슷하지 않은 변형을 고른다(비슷하면 근접 중복으로 지워진다)
     let todo = chosen.todo(0);
     let bestScore = 99;
-    for (let v = 0; v < 8; v++) {
-      const cand = chosen.todo(v);
+    // 변형 8종에 더해, 같은 영역·방향의 기본 할 일 문장도 후보로 둔다(다른 달과 똑같은 문장이 나오지 않게)
+    const todoPool = [...Array.from({ length: 8 }, (_, v) => chosen.todo(v)), ...todoOf(chosen.field, pl.dir === "up" ? "up" : pl.dir === "down" ? "down" : "steady")];
+    for (const cand of todoPool) {
       const key = actionKey(cand);
       const sim = Math.max(0, ...[...seed, ...usedTodo, ...usedHappen].map((u) => (u === cand ? 1 : similarity(u, cand))));
       // 같은 할 일(영역 이름을 뺀 문장)은 두 달까지만
@@ -287,6 +337,18 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
       ...(!isFutureMonth(chart, pl.t.ym) ? { past: true } : {}),
       happen: `${pl.moving ? MOVING_PREFIX : ""}${chosen.happen}`,
       todo,
+      text: monthTextOf(chart, {
+        ym: pl.t.ym,
+        mo: pl.mo,
+        dir: pl.dir,
+        happen: `${pl.moving ? MOVING_PREFIX : ""}${chosen.happen}`,
+        todo,
+        key: chosen.key,
+        past: !isFutureMonth(chart, pl.t.ym),
+        question: pl.question,
+        qRank: pl.qRank,
+        chapterConc: pl.chapterConc,
+      }),
     });
   }
   return plans.map((pl) => result.get(pl.t.ym)!);
@@ -307,8 +369,7 @@ export function monthLinesForPrompt(chart: ChartFacts): string[] {
 
 /** 모의 본문용: 두 문장(①이 달에 일어나는 일 ②할 일과 피할 일) */
 export function monthLifeText(m: MonthLife): string {
-  if (m.past) return "이미 지나간 달이야. 그 무렵의 흐름은 한 번 정리되고 지나갔을 거야.";
-  return `${m.happen}. ${m.todo}.`;
+  return m.text;
 }
 
 /* ---------------------------------------------------------------- 한 해 */
@@ -438,12 +499,12 @@ export function letterHopeLine(chart: ChartFacts, year: number, fields: FieldId[
 }
 
 /** 해마다 대표 분야 요약(대운 장이 2026~2030 흐름을 짚을 때) */
-export function yearFlowLine(chart: ChartFacts, year: number): string {
+export function yearFlowLine(chart: ChartFacts, year: number, withAge = true): string {
   const a = analysisOf(chart);
   const row = a.years.find((y) => y.year === year);
   if (!row) return "";
   const married = chart.maritalStatus === "married";
   const label = row.top.map((f) => fieldLabel(f, married)).join("·");
   const note = row.verdict === "주의" ? "조심하며 다지는 해" : row.verdict === "기회" ? "기회가 열리는 해" : "차분히 이어지는 해";
-  return `${year}년(${agePhraseOf(chart, year)}): ${label} 쪽이 두드러지고 ${note}`;
+  return withAge ? `${year}년(${agePhraseOf(chart, year)}): ${label} 쪽이 두드러지고 ${note}` : `${year}년: ${label} 쪽이 두드러지고 ${note}`;
 }

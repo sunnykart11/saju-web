@@ -277,8 +277,8 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
     });
     assert.match(daewoonPrompt, /구체적인 달·날짜를 쓰지 마/);
     assert.match(daewoonPrompt, /앞으로 처음 물 기운이 들어오는 대운: 2047년 57세 \(丁亥\)/);
-    assert.match(daewoonPrompt, /대운 시점은 정확한 나이와 연도로만 말해/);
-    assert.match(daewoonPrompt, /이 장에서만 대운을 '27세 대운'처럼/);
+    assert.match(daewoonPrompt, /이 장 본문에는 나이\(○세·○살\)를 쓰지 마/);
+    assert.match(daewoonPrompt, /대운은 시작 연도로 부른다/);
     assert.doesNotMatch(daewoonPrompt, /이동 최적 2027년 4월 전후/);
 
     // 맨 위 별점은 신년(2027) 12개월을 선택하고, 2027년 8월은 좋은 달(별 4 이상)

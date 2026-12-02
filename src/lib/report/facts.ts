@@ -3,6 +3,7 @@
  * 대운 목록, 개운 목록, 열두 달 제목·별점·근거 줄, 두 해 요약, 질문 시기 결론.
  * 화면·메일·인쇄가 모두 <pre> 텍스트라 마크다운 표 대신 줄 목록으로 만든다.
  */
+import { daewoonGrades } from "./daewoon-grade";
 import { EVIDENCE_TEN_GOD_MAP } from "../ai/postprocess";
 import type { CoreInsight } from "../ai/types";
 import type { ChartFacts } from "../saju/compute";
@@ -52,10 +53,12 @@ export const DAEWOON_BLOCK_TITLE = "대운 한눈에";
 /** 대운 장 맨 앞 목록. 나이는 시작 나이만 쓴다(끝 나이를 쓰면 "N세 대운" 검사와 어긋남) */
 export function buildDaewoonListBlock(chart: ChartFacts): string {
   // 78세 무렵까지(앞 8개)만 보여 준다
+  const grades = daewoonGrades(chart);
   const lines = chart.daewoon.slice(0, 8).map((d, i) => {
     const now = i === chart.currentDaewoonIndex ? " ◀ 지금" : "";
+    const grade = grades[i] ? ` · ${grades[i].customerLabel}` : "";
     const start = d.startDate ? dateKo(d.startDate) : `${d.startYear}년`;
-    return `- ${d.startAge}세부터 · ${start} · ${d.stem}${d.branch}(${ganjiKo(d.stem, d.branch)}) · ${ganjiElementsKo(d.stem, d.branch)} 기운${now}`;
+    return `- ${d.startAge}세부터 · ${start} · ${d.stem}${d.branch}(${ganjiKo(d.stem, d.branch)}) · ${ganjiElementsKo(d.stem, d.branch)} 기운${grade}${now}`;
   });
   const next = chart.nextDaewoonDate ? [`- 다음 대운이 바뀌는 날: ${dateKo(chart.nextDaewoonDate)}`] : [];
   return [`**${DAEWOON_BLOCK_TITLE}**`, ...lines, ...next].join("\n");

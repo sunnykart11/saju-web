@@ -13,11 +13,27 @@ export type DaewoonGrade = {
   branchTier: number;
   sum: number;
   kind: DaewoonGradeKind;
-  /** 고객 말투로 쓴 한 줄 평가 */
+  /** 프롬프트용 평가(쓰지 말아야 할 말을 괄호로 덧붙임) */
   label: string;
+  /** 고객에게 보이는 대운 목록의 라벨(코드가 붙인다) */
+  customerLabel: string;
 };
 
-export function gradeOf(stemTier: number, branchTier: number): { sum: number; kind: DaewoonGradeKind; label: string } {
+const CUSTOMER_LABEL: Record<DaewoonGradeKind, string> = {
+  strong: "도움이 크게 실리는 구간",
+  help: "도움이 이어지는 구간",
+  flat: "큰 영향 없이 이어지는 구간",
+  mixed: "도움과 부담이 함께 커지는 구간",
+  burden: "부담이 커서 지키는 구간",
+};
+export const customerLabelOf = (kind: DaewoonGradeKind): string => CUSTOMER_LABEL[kind];
+
+export function gradeOf(stemTier: number, branchTier: number): { sum: number; kind: DaewoonGradeKind; label: string; customerLabel: string } {
+  const g = gradeRaw(stemTier, branchTier);
+  return { ...g, customerLabel: CUSTOMER_LABEL[g.kind] };
+}
+
+function gradeRaw(stemTier: number, branchTier: number): { sum: number; kind: DaewoonGradeKind; label: string } {
   const sum = stemTier + branchTier;
   if (sum < 0) return { sum, kind: "burden", label: "부담이 커서 지키고 정리하는 구간(무난·안정이라고 쓰지 않는다)" };
   if (stemTier * branchTier < 0) return { sum, kind: "mixed", label: "도움은 이어지지만 돈의 규모와 부담이 함께 커지는 구간(가장 안정적이라고 쓰지 않는다)" };

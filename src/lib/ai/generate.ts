@@ -1,4 +1,4 @@
-import { mergeEvidenceLines } from "../report/evidence-lines";
+import { mergeEvidenceLines, replaceAnswerEvidence } from "../report/evidence-lines";
 import type { ChartFacts } from "../saju/compute";
 import { getIljuProfile, type IljuProfile } from "../saju/ilju";
 import { dayElementWord } from "../report/typos";
@@ -685,6 +685,7 @@ export async function generateSection(args: {
   };
   const processed = postprocessSection(markdown, args.chart.age, styleOpts);
   if (args.job.jobId === "myeongsik") processed.markdown = mergeEvidenceLines(processed.markdown);
+  if (args.job.jobId === "answer_futureLetters") processed.markdown = replaceAnswerEvidence(processed.markdown, args.chart);
   const rawBody = processed.markdown;
   let finalMarkdown = processed.markdown;
   let styleIssues = processed.styleIssues;
@@ -829,6 +830,7 @@ export async function reprocessStoredSection(args: {
 
   const processed = postprocessSection(args.rawMarkdown, args.chart.age, styleOpts);
   if (args.job.jobId === "myeongsik") processed.markdown = mergeEvidenceLines(processed.markdown);
+  if (args.job.jobId === "answer_futureLetters") processed.markdown = replaceAnswerEvidence(processed.markdown, args.chart);
   let finalMarkdown = processed.markdown;
   let styleIssues = processed.styleIssues;
   let styleRewrites: StyleRewrite[] = [];

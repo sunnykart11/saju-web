@@ -8,7 +8,7 @@ import type { ChartFacts } from "../saju/compute";
 import { GROUP_SHORT, TEN_GOD_EASY, groupOfGod, type TenGod } from "../saju/analysis/tables";
 import { adjustParticle } from "../ko-particle";
 import { classifyQuestion, type QuestionType } from "./question-type";
-import { agePhraseOf, futureYearLine, heavyMonthText, letterHopeLine, monthLinesForPrompt, yearFlowLine, yearLifeText } from "./life-language";
+import { agePhraseOf, futureYearLine, heavyMonthText, letterHopeLine, yearFlowLine, yearLifeText } from "./life-language";
 import { buildTimingPlan, daewoonStartLabel } from "./timing-plan";
 import { adviceBlockForPrompt } from "./advice-themes";
 import { answerEvidence, QUESTION_RULES, questionRuleLines, typeOfChart } from "./question-rules";
@@ -201,7 +201,8 @@ function allocate(chart: ChartFacts): Allocated {
       });
     };
     for (const e of rawMaterialsForChapter(chart, ch).items) {
-      let raw = withAge(chart, e);
+      // 대운 장 본문에는 나이를 쓰지 않는다(나이는 코드가 만든 대운 목록에만 있다)
+      let raw = ch === "daewoon" ? e.plain : withAge(chart, e);
       if (e.kind === "structure") raw = stripPlaceParens(raw);
       let out = fixAliasParticles(render(raw));
       if (chart.maritalStatus !== "married" && ch !== "marriage") out = familyWordForSingle(out);
@@ -263,7 +264,7 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
       lines.push("- 대운은 구간마다 1~2문장으로만 풀고, 나머지 비중은 아래 연도 흐름(연 단위)으로 말한다. 달은 쓰지 않는다.");
       lines.push(`- 아래 연도 중 최소 ${Math.min(3, plan.daewoonYears.length)}개 연도를 본문(지금 지나는 구간·앞으로의 흐름)에서 '2027년에는 ~'처럼 연도로 풀어 쓴다. 연도 없이 대운 이야기만 하면 안 된다.`);
       lines.push("- 대운 평가는 사주 데이터 daewoon의 gradeLabel을 그대로 따른다: '부담이 커서 지키는 구간'을 안정·무난·가장 좋다고 쓰지 않고, '도움은 이어지지만 부담이 함께 커지는 구간'을 '가장 안정적'이라 쓰지 않는다. 같은 대운은 장 안에서 한 가지로만 평가한다.");
-      for (const y of plan.daewoonYears) lines.push(`- ${yearFlowLine(chart, y)}`);
+      for (const y of plan.daewoonYears) lines.push(`- ${yearFlowLine(chart, y, false)}`);
       continue;
     }
     if (ch === "futureLetters") {
@@ -372,9 +373,6 @@ export function formatMaterialsForPrompt(chart: ChartFacts, jobId: string): stri
         "",
         "[복기에서 특히 무거운 달 — 생활 언어 재료]",
         heavyMonthLine(chart),
-        "",
-        "[신년 열두 달 — 달 이름·별점은 이미 붙어 있다. 각 달은 두 문장: ① 이 달에 일어나는 일 ② 할 일과 피할 일. 아래 줄의 뜻만 쓰고 근거 줄은 쓰지 않는다]",
-        ...monthLinesForPrompt(chart),
       );
     }
   }

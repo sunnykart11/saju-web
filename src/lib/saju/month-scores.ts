@@ -225,6 +225,10 @@ export function planQuestionTimingForChart(
   const excluded = new Set(excludeYms);
   const eff = (ym: string) => a.wolun.find((w) => w.id === `wolun:${ym}`);
   const main = months.filter((m) => m.ym.startsWith(`${mainYear}-`));
+  // 같은 분야 신호가 있는 '좋은 달'을 먼저, 좋은 달이 모자랄 때만 다지기 달에서 고른다(점수 순서는 유지)
+  const tagOfYm = new Map(months.map((m) => [m.ym, m.tag]));
+  const isGoodTag = (ym: string) => GOOD_TAGS.has(tagOfYm.get(ym) ?? "");
+  const goodFirst = <T,>(arr: T[], ymOf: (x: T) => string): T[] => [...arr.filter((x) => isGoodTag(ymOf(x))), ...arr.filter((x) => !isGoodTag(ymOf(x)))];
   const usable = main.filter((m) => !excluded.has(m.ym) && m.tag !== "주의" && m.tag !== "휴식" && !eff(m.ym)?.moving);
   let caution = main.filter((m) => m.tag === "주의" && !past.has(m.ym)).map((m) => m.ym);
   // 후보가 모자랄 때의 기본 계획도 결제일 이전 달을 조심할 달로 말하지 않는다
@@ -236,9 +240,12 @@ export function planQuestionTimingForChart(
   if (type === "health") {
     const avoid = main.filter((m) => { const w = eff(m.ym); return !!w && healthAvoid(w); }).map((m) => m.ym);
     caution = [...new Set([...caution, ...avoid.filter((ym) => !past.has(ym))])].sort();
-    const pool = usable
-      .filter((m) => !caution.includes(m.ym))
-      .sort((x, y) => (eff(y.ym)?.raw ?? 0) - (eff(x.ym)?.raw ?? 0) || y.score - x.score || x.ym.localeCompare(y.ym));
+    const pool = goodFirst(
+      usable
+        .filter((m) => !caution.includes(m.ym))
+        .sort((x, y) => (eff(y.ym)?.raw ?? 0) - (eff(x.ym)?.raw ?? 0) || y.score - x.score || x.ym.localeCompare(y.ym)),
+      (m) => m.ym,
+    );
     if (pool.length === 0) return fallback();
     return { best: pool[0].ym, second: pool.slice(1, 3).map((m) => m.ym).sort(), caution };
   }
@@ -254,15 +261,19 @@ export function planQuestionTimingForChart(
     const hasSig = (ym: string) => { const w = eff(ym); return !!w && questionMonthSignal(chart, w, "child") != null; };
     const sigRanked = type === "child" ? rankBy(usable.filter((m) => hasSig(m.ym))) : [];
     // 신호가 없는 달은 후보에서 뺀다(신호 있는 달이 2개 미만일 때만 점수 순으로 채운다)
-    const ranked = type !== "child" ? rankBy(usable) : sigRanked.length >= 2 ? sigRanked : [...sigRanked, ...rankBy(usable.filter((m) => !hasSig(m.ym)))];
+    const ranked0 = type !== "child" ? rankBy(usable) : sigRanked.length >= 2 ? sigRanked : [...sigRanked, ...rankBy(usable.filter((m) => !hasSig(m.ym)))];
+    const ranked = goodFirst(ranked0, (x) => x.m.ym);
     if (ranked.length === 0) return fallback();
     return { best: ranked[0].m.ym, second: ranked.slice(1, 3).map((x) => x.m.ym).sort(), caution };
   }
   if (type === "money" || type === "career" || type === "love" || type === "marriage") {
-    const scored = usable
-      .map((m) => ({ m, sc: eff(m.ym) ? typedMonthScore(chart, eff(m.ym)!, type) : null }))
-      .filter((x): x is { m: (typeof usable)[number]; sc: number } => x.sc != null)
-      .sort((x, y) => y.sc - x.sc || y.m.score - x.m.score || x.m.ym.localeCompare(y.m.ym));
+    const scored = goodFirst(
+      usable
+        .map((m) => ({ m, sc: eff(m.ym) ? typedMonthScore(chart, eff(m.ym)!, type) : null }))
+        .filter((x): x is { m: (typeof usable)[number]; sc: number } => x.sc != null)
+        .sort((x, y) => y.sc - x.sc || y.m.score - x.m.score || x.m.ym.localeCompare(y.m.ym)),
+      (x) => x.m.ym,
+    );
     if (scored.length === 0) return fallback();
     return { best: scored[0].m.ym, second: scored.slice(1, 3).map((x) => x.m.ym).sort(), caution };
   }

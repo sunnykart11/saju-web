@@ -126,13 +126,13 @@ function mockPlanSentences(chart: ChartFacts, id: ChapterId): string[] {
   const ym = (v: string) => `${v.slice(0, 4)}년 ${Number(v.slice(5, 7))}월`;
   const field: Partial<Record<ChapterId, FieldId>> = { money: "money", career: "work", love: "bond", marriage: "marriage", health: "health", people: "people" };
   const f = field[id];
-  if (id === "answer" && t.childPlan) {
+  if (id === "answer" && t.childPlan && !isPregnantQuestion(chart.question, chart.concern)) {
     if (t.months.length) out.push(`부부가 계획을 이야기하기 좋은 달은 ${t.months.map(ym).join("과 ")}이야.`);
     const cp = t.childPlan;
     out.push(cp.childYear != null ? `${cp.childYear}년은 자녀 인연이 들어오는 해가 돼.` : "");
     if (cp.familyYear != null) out.push(`${cp.familyYear}년은 가족 계획을 함께 그리기 좋은 해가 돼.`);
   } else if (id === "answer" && t.months.length) {
-    out.push(`가장 좋은 때는 ${ym(t.months[0])}이야.${t.months[1] ? ` 차선은 ${ym(t.months[1])}이야.` : ""}`);
+    out.push(`${questionFocusFor(chart.question, chart.concern)}에 가장 맞는 달은 ${ym(t.months[0])}이야.${t.months[1] ? ` 두 번째로 맞는 달은 ${ym(t.months[1])}이야.` : ""}`);
   } else if (f && t.months.length) {
     out.push(`시기는 ${t.months.map(ym).join("과 ")}이 좋아.`);
   }
@@ -151,7 +151,7 @@ function mockPlanSentences(chart: ChartFacts, id: ChapterId): string[] {
     const cw = plan.married ? "자녀와의 관계" : "자녀 인연";
     out.push(m.childYears.length ? `${cw}가 들어오는 해는 ${yl(m.childYears)}이야.` : `${cw}은 이 장에서 해를 따로 짚지 않아.`);
   }
-  if (id === "daewoon") for (const y of plan.daewoonYears) out.push(yearFlowLine(chart, y) + ".");
+  if (id === "daewoon") for (const y of plan.daewoonYears) out.push(yearFlowLine(chart, y, false) + ".");
   return out.filter(Boolean);
 }
 

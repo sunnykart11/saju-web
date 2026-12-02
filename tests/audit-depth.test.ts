@@ -44,7 +44,7 @@ describe("장별 근거 재료", () => {
       assert.match(p, /그대로 베끼지/);
       assert.ok(!p.includes('"tenGod"') && !p.includes('"elementCount"') && !p.includes("일주론 자료"));
     }
-    assert.match(formatMaterialsForPrompt(chart, "threeYears"), /신년 열두 달/);
+    assert.match(formatMaterialsForPrompt(chart, "threeYears"), /무거운 달/);
   });
 });
 

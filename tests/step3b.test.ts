@@ -28,7 +28,8 @@ describe("운 재료: 엔진 신호 우선 (1)", () => {
         const count = new Map<string, number>();
         for (const m of list) count.set(m.domain, (count.get(m.domain) ?? 0) + 1);
         for (const [k, n] of count) assert.ok(n <= 3, `${k} ${n}`);
-        for (const m of list) if (m.moving && !m.question) assert.match(m.happen, /크게 바뀌거나 흔들리는 달/);
+        // 움직임 큰 달은 달 이름이 쉬어 가는 달·조심할 달일 때만 흔들림 표현(좋은 달·다지기 달은 이름과 같은 방향의 문장)
+        for (const m of list) if (m.moving && !m.question && !m.chapterConclusion && (m.label === "쉬어 가는 달" || m.label === "조심할 달") && m.dir === "down") assert.match(m.happen, /크게 바뀌거나 흔들리는 달/);
         assert.equal(new Set(list.map((m) => m.happen)).size, 12);
       });
     }
@@ -41,7 +42,7 @@ describe("운 재료: 엔진 신호 우선 (1)", () => {
       const m = list.find((x) => x.ym === w.id.slice(6))!;
       if (m.question) continue;
       const strong = signalsOf(chart, w).filter((s) => s.cls <= 2);
-      if (strong.length && w.volatility >= 3) assert.ok(strong.some((s) => m.happen.includes(s.clause)) || list.filter((x) => x.domain === strong[0].domain).length >= 3, w.id);
+      if (strong.length && w.volatility >= 3 && m.dir === "down") assert.ok(strong.some((s) => m.happen.includes(s.clause)) || list.filter((x) => x.domain === strong[0].domain).length >= 3, w.id);
     }
   });
   it("세운 재료는 신호 문장으로 만들고 템플릿 문구가 아니다", () => {

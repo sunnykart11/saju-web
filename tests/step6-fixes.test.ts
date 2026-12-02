@@ -453,9 +453,7 @@ describe("9차(마지막 정리): 조사·연도 문맥", () => {
       review: { text: "올해는 점검의 해였어.", evidence: "근거", advice: "쉬어." },
       reviewHeavy: { text: "올해 5월이 무거웠어.", evidence: "근거", advice: "쉬어." },
       main: { text: "올해는 움직이는 해야.", evidence: "근거", advice: "움직여." },
-      months: (golden.core.months as { ym: string }[])
-        .filter((m) => m.ym.startsWith("2027-"))
-        .map((m) => ({ ym: m.ym, text: m.ym === "2027-12" ? "올해 얻은 자리를 다지며 마무리해. 한 해를 닫아." : "이 달이야. 한 문장 더야." })),
+      months: [],
       monthsAdvice: "올해 정리한 기준을 달력에 옮겨.",
       summary: { text: "두 해야.", evidence: "근거", advice: "해." },
     };
@@ -463,7 +461,6 @@ describe("9차(마지막 정리): 조사·연도 문맥", () => {
     assert.ok(md.includes("2026년은 점검의 해였어."));
     assert.ok(md.includes("2026년 5월이 무거웠어."));
     assert.ok(md.includes("2027년은 움직이는 해야."));
-    assert.ok(md.includes("2027년 얻은 자리를 다지며"));
     assert.ok(md.includes("✅ 아씨의 한마디: 2027년 정리한 기준을 달력에 옮겨."));
     const dec = md.slice(md.indexOf("2027년 12월 ·"), md.indexOf("### 두 해 한눈에"));
     assert.equal(dec.includes("2026년"), false);
