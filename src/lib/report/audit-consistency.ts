@@ -252,6 +252,21 @@ export function checkConsistency(chart: ChartFacts, secs: Record<string, string>
     }
   }
 
+  // ---- 같은 블록 안에서 분야 표식 문장의 틀이 겹치면 실패: 표식 문장의 앞 세 어절이 같으면 안 된다
+  if (secs.threeYears) {
+    const seen = new Map<string, string>();
+    const MARK = /이 달(?:은|이|을|만|도)?[^.!?]*(?:알맞|제일|차선|후보|기회|눈여겨|꼽을|마음에 두|딱 맞|맞아|맞는 달|좋은 때)|(?:한 번 더 기회를 잡는다면)/;
+    secs.threeYears.split("\n").forEach((line, i) => {
+      if (!line.trim() || /^\s*(?:#|\*\*|📜|✅)/.test(line)) return;
+      for (const sent of sentencesOf(line)) {
+        if (!MARK.test(sent)) continue;
+        const key = sent.replace(/[.,!?]/g, "").split(/\s+/).slice(0, 3).join(" ");
+        if (seen.has(key)) add("F", "분야 표식 틀 중복", "threeYears", i + 1, sent, `앞 세 어절 "${key}"이 다른 표식 문장과 같음: ${seen.get(key)}`);
+        else seen.set(key, sent.slice(0, 40));
+      }
+    });
+  }
+
   // ---- 합거 이유와 달 이름: 열두 달 재료에서 이유 문장이 "필요한 기운이 묶여 힘을 못 써"인데 좋은 달(기회·재물·귀인·연애)이면 치명
   if (!partial) {
     const goodTags = new Set(["기회", "재물", "귀인", "연애"]);

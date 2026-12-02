@@ -12,7 +12,7 @@ import { buildFixedCoreMonths, daewoonChangeYms, tenseOfMonth, monthTagToCustome
 import { classifyQuestion, type QuestionType } from "./question-type";
 import { ageInYear } from "./timing-plan";
 import { findLowestEnergyMonth } from "../saju/preview";
-import { placeOfDomain, todoFor, signalsOf } from "./signals";
+import { placeOfDomain, todoFor, signalsOf, type Domain, type PlaceCtx } from "./signals";
 import { similarity } from "./deletions";
 import { buildTimingPlan } from "./timing-plan";
 
@@ -30,26 +30,26 @@ const MONTH_FIELDS: FieldId[] = ["money", "work", "people", "bond", "health"];
 const EVENT: Record<FieldId, Record<Dir, string[]>> = {
   money: {
     up: ["돈이 들어오거나 수입을 넓힐 기회가 생겨", "벌이를 키울 제안이나 돈 이야기가 오가", "미뤄 둔 돈 문제가 풀리면서 손에 쥐는 게 늘어", "새 수입원이나 거래가 눈에 띄게 늘어", "돈을 모을 계획이 현실이 돼"],
-    steady: ["큰 변화 없이 돈이 꾸준히 오가", "수입과 지출이 안정된 선에서 돌아가", "돈은 새로 벌이기보다 정리하는 쪽으로 흘러가", "한 번에 크게 늘기보다 차근차근 쌓이는 쪽이야", "돈 흐름이 조용해서 점검하기 좋은 쪽이야"],
+    steady: ["큰 변화 없이 돈이 꾸준히 오가", "수입과 지출이 안정된 선에서 돌아가", "돈은 새로 벌이기보다 정리할 일이 많아져", "한 번에 크게 늘기보다 차근차근 쌓여", "돈 흐름이 조용해서 점검하기 좋아"],
     down: ["지출이 늘거나 돈이 새", "갑작스러운 비용이나 빌려 달라는 부탁이 생겨", "돈 때문에 마음이 흔들리는 일이 생겨", "수입보다 나가는 돈이 앞서", "충동적인 소비나 계약 실수가 나와"],
   },
   work: {
     up: ["일에서 맡을 일이 늘고 인정받을 자리가 생겨", "일이 한 단계 올라서는 제안이나 평가가 와", "맡은 일의 성과가 눈에 띄게 드러나", "일하는 방식을 바꿀 좋은 계기가 생겨", "함께 일할 사람이나 기회가 열려"],
-    steady: ["일이 큰 변화 없이 이어져", "하던 일을 다듬고 기반을 넓히는 쪽으로 흘러가", "일에서는 새 시작보다 마무리와 정리가 어울려", "업무 속도가 고르게 유지돼", "일의 방향을 차분히 확인하기 좋은 쪽이야"],
+    steady: ["일이 큰 변화 없이 이어져", "하던 일을 다듬고 기반을 넓히게 돼", "일에서는 새 시작보다 마무리와 정리가 어울려", "업무 속도가 고르게 유지돼", "일의 방향을 차분히 확인하기 좋아"],
     down: ["일에서 부담과 요구가 한꺼번에 커져", "일정이 꼬이거나 책임질 일이 늘어", "일하는 사람들과 의견이 부딪혀", "성과가 기대만큼 안 보여 마음이 조급해져", "일을 그만두거나 바꾸고 싶은 마음이 올라와"],
   },
   people: {
     up: ["사람 덕을 보거나 모임·연락이 늘어", "도와줄 사람이 먼저 손을 내밀어", "오랜만의 연락이나 새로운 사람과 연결이 생겨", "주변에서 응원과 추천이 들어와", "사람들 사이에서 내 말의 힘이 커져"],
-    steady: ["사람 관계가 무난하게 유지돼", "가까운 사람들과 안부를 나누며 지내", "새 사람보다 있던 사람을 돌보는 쪽이야", "모임이나 연락이 평소 수준으로 이어져", "관계가 조용히 이어지는 쪽이야"],
+    steady: ["사람 관계가 무난하게 유지돼", "가까운 사람들과 안부를 나누며 지내", "새로 사람을 만나기보다 있던 사람을 돌볼 때야", "모임이나 연락이 평소 수준으로 이어져", "관계가 조용히 이어져"],
     down: ["사람 사이에서 말이 어긋나", "믿었던 사람과 오해가 생겨", "주변 부탁이 몰려 지쳐", "서운한 일이 쌓이거나 거리가 멀어져", "모임에서 괜한 말다툼이 생겨"],
   },
   bond: {
     up: ["새로운 만남이나 가까운 사이의 대화가 늘어", "마음이 가는 사람과 가까워질 계기가 생겨", "서로의 마음을 확인할 기회가 열려", "모임이나 지인 자리에서 눈에 띄는 사람을 만나", "가까운 사람과 따뜻한 시간이 늘어"],
-    steady: ["가까운 사이가 큰 변화 없이 이어져", "관계를 서두르기보다 지켜보는 쪽이 어울려", "연락은 이어지지만 속도는 느려", "마음은 있지만 표현은 아끼게 돼", "가까운 사람과 일상을 나누며 지내"],
+    steady: ["가까운 사이가 큰 변화 없이 이어져", "관계는 서두르지 말고 지켜보는 게 어울려", "연락은 이어지지만 속도는 느려", "마음은 있지만 표현은 아끼게 돼", "가까운 사람과 일상을 나누며 지내"],
     down: ["가까운 사이에서 말이 엇갈려", "연락이 뜸해지거나 마음의 거리가 생겨", "작은 일에 예민해져 다퉈", "기대와 현실의 차이로 서운해져", "관계에서 결정을 서두르다 후회해"],
   },
   health: {
-    up: ["몸의 컨디션이 안정되고 기운이 도는 쪽이야", "운동이나 생활 습관을 바로잡기 좋은 쪽이야", "잠과 식사가 규칙을 되찾아", "피로가 풀리고 활력이 붙어", "몸을 돌보려는 마음이 행동으로 이어져"],
+    up: ["몸의 컨디션이 안정되고 기운이 돌아", "운동이나 생활 습관을 바로잡기 좋아", "잠과 식사가 규칙을 되찾아", "피로가 풀리고 활력이 붙어", "몸을 돌보려는 마음이 행동으로 이어져"],
     steady: ["몸 컨디션이 평소 수준으로 이어져", "큰 탈 없이 무난하게 지나가", "몸은 평소대로지만 무리하면 바로 티가 나", "생활 리듬을 유지하는 것만으로 충분해", "컨디션이 잔잔하게 흘러가"],
     down: ["몸이 먼저 피곤 신호를 보내", "잠이 줄거나 소화가 불편해져", "무리한 일정 뒤에 한꺼번에 지쳐", "긴장이 쌓여 어깨나 목이 뻣뻣해져", "몸과 마음이 같이 처져"],
   },
@@ -118,7 +118,7 @@ export type MonthLife = {
 };
 
 /** 신호 문장 변형이 다 쓰였을 때 쓰는 분야 없는 할 일(다른 분야 문장이 섞이지 않게 방향별로만) */
-const GENERIC_TODO: Record<Dir, string[]> = {
+export const GENERIC_TODO: Record<Dir, string[]> = {
   down: [
     "일정을 느슨하게 잡고 큰 약속은 미뤄 둬",
     "중요한 말은 한 번 더 확인한 뒤에 전해",
@@ -152,32 +152,47 @@ const GENERIC_TODO: Record<Dir, string[]> = {
 };
 
 /** 상황별 달 문장(질문 장 달에 쓴다): 이미 임신 중 / 지금 만나는 사람이 있음 / 이미 헤어짐 */
-const PREG = {
+export const PREG = {
   event: ["몸이 가벼워지고 컨디션이 올라와", "피로가 풀리고 입맛과 잠이 안정돼", "몸이 한결 편안해져 일정 짜기가 수월해", "몸 상태가 안정돼 미뤄 둔 준비를 챙길 여유가 생겨", "컨디션이 오르면서 마음이 한결 느긋해져"],
   todo: ["규칙적인 수면 시간을 정해 두고 몸이 보내는 신호에 맞춰 일정을 줄여 봐", "가벼운 걷기로 몸을 풀고 아기 맞을 준비물을 하나씩 챙겨 봐", "정기 검진 일정을 미리 확인해 두고 필요한 준비를 해 둬", "필요한 준비를 목록으로 적어 우선순위부터 정해 봐", "쉬는 시간을 일정에 먼저 넣어 두고 무리하지 마"],
 };
-const PARTNER = {
+export const PARTNER = {
   event: ["지금 관계를 솔직하게 짚어 볼 기회가 와", "서로 하고 싶은 말을 꺼내기 좋은 흐름이 와", "둘 사이의 속도와 마음을 확인할 일이 생겨", "함께 앞으로를 이야기할 자리가 자연스럽게 열려", "상대의 마음과 내 마음의 거리를 가늠할 일이 생겨"],
   todo: ["답을 서두르지 말고 하고 싶은 말을 하나씩 꺼내 봐", "상대 얘기를 끝까지 들은 뒤에 내 마음을 정리해 봐", "둘이서 앞으로를 어떻게 그리는지 한 번 이야기해 봐", "서운했던 일은 감정이 가라앉은 날에 차분히 말해 봐", "이 관계에서 내가 바라는 것을 한 줄로 적어 봐"],
 };
-const BROKE = {
+export const BROKE = {
   event: ["마음을 정리하고 다음을 준비할 힘이 생겨", "지난 관계를 담담하게 돌아볼 여유가 생겨", "미뤄 둔 마음의 매듭을 풀 계기가 와", "혼자 있는 시간이 오히려 편해지는 흐름이 와", "다음 사람을 보는 눈이 또렷해지는 일이 생겨"],
   todo: ["지난 일을 한 번만 글로 적어 정리해 봐", "연락할지 말지는 마음이 가라앉은 날에 정해", "다음 관계에서 내가 바라는 것을 정리해 봐", "혼자 즐길 수 있는 일정을 하나 먼저 잡아 봐", "지나간 사람 얘기는 가까운 사람에게 털어놓아 봐"],
 };
-const PAST_UP = ["{P} 반가운 소식이나 기회가 따랐을 거야.", "{P} 일이 순조롭게 풀렸을 거야.", "{P} 마음이 놓이는 일이 있었을 거야."];
-const PAST_STEADY = ["{P} 큰 변화 없이 차분히 지나갔을 거야.", "{P} 하던 대로 이어 가며 지냈을 거야.", "{P} 눈에 띄는 일 없이 흘러갔을 거야."];
-const PAST_DOWN = ["{P} 마음 쓸 일이 쌓였을 거야.", "{P} 부담과 마찰이 있었을 거야.", "{P} 신경 쓸 일이 한꺼번에 몰렸을 거야."];
-/** 결제일이 든 달('지금 달'): 현재형 한 문장 + 남은 날을 위한 가벼운 할 일 한 문장 */
-const CUR_UP = ["요즘 {P} 좋은 흐름이 이어지고 있지.", "요즘 {P} 일이 무리 없이 풀리고 있지.", "요즘 {P} 마음이 놓이는 일이 이어지고 있지."];
-const CUR_STEADY = ["요즘 {P} 큰 변화 없이 차분하게 이어지고 있지.", "요즘 {P} 하던 대로 무난하게 지나가고 있지.", "요즘 {P} 눈에 띄는 일 없이 흘러가고 있지."];
-const CUR_DOWN = ["요즘 {P} 신경 쓸 일이 이어지고 있지.", "요즘 {P} 마음 쓸 일이 쌓이고 있지.", "요즘 {P} 부담이 조금씩 따라붙고 있지."];
+/** 장소 영역(집안·직장·가까운 사이·진행 중인 일·일 전반)의 지난 달/지금 달 문장 */
+export const PAST_UP = ["{P} 반가운 소식이나 기회가 따랐을 거야.", "{P} 일이 순조롭게 풀렸을 거야.", "{P} 마음이 놓이는 일이 있었을 거야."];
+export const PAST_STEADY = ["{P} 큰 변화 없이 차분히 지나갔을 거야.", "{P} 하던 대로 이어 가며 지냈을 거야.", "{P} 눈에 띄는 일 없이 흘러갔을 거야."];
+export const PAST_DOWN = ["{P} 마음 쓸 일이 쌓였을 거야.", "{P} 부담과 마찰이 있었을 거야.", "{P} 신경 쓸 일이 한꺼번에 몰렸을 거야."];
+export const CUR_UP = ["요즘 {P} 좋은 흐름이 이어지고 있지.", "요즘 {P} 일이 무리 없이 풀리고 있지.", "요즘 {P} 마음이 놓이는 일이 이어지고 있지."];
+export const CUR_STEADY = ["요즘 {P} 큰 변화 없이 차분하게 이어지고 있지.", "요즘 {P} 하던 대로 무난하게 지나가고 있지.", "요즘 {P} 눈에 띄는 일 없이 흘러가고 있지."];
+export const CUR_DOWN = ["요즘 {P} 신경 쓸 일이 이어지고 있지.", "요즘 {P} 마음 쓸 일이 쌓이고 있지.", "요즘 {P} 부담이 조금씩 따라붙고 있지."];
+/** 십신·분야 영역(돈·배움·말·함께 가는 사람·몸·사람 관계)은 자리 말 없이 그 주제 전용 문장 */
+export const TOPIC_PAST: Record<string, { up: string[]; steady: string[]; down: string[] }> = {
+  money: { up: ["돈 쪽으로 반가운 소식이 따랐을 거야.", "수입이 늘 만한 일이 있었을 거야."], steady: ["돈의 흐름은 큰 변화 없이 지나갔을 거야.", "수입과 지출이 평소대로 돌아갔을 거야."], down: ["돈 때문에 마음 쓸 일이 있었을 거야.", "나가는 돈이 신경 쓰였을 거야."] },
+  study: { up: ["배울 거리와 도움이 따랐을 거야.", "도움받을 일이 반갑게 이어졌을 거야."], steady: ["배움과 도움은 하던 대로 이어졌을 거야.", "도움받는 일이 무난하게 지나갔을 거야."], down: ["기대한 도움이 더디게 왔을 거야.", "도움받을 일이 마음처럼 풀리지 않았을 거야."] },
+  expr: { up: ["내 말과 결과물이 잘 받아들여졌을 거야.", "내놓은 솜씨가 인정받았을 거야."], steady: ["말과 결과물은 차분히 지나갔을 거야.", "내놓은 일이 큰 변화 없이 이어졌을 거야."], down: ["말 한마디로 마음 쓸 일이 있었을 거야.", "내놓은 결과물이 기대만큼 안 따라왔을 거야."] },
+  rival: { up: ["함께하는 사람의 힘을 받았을 거야.", "내 편의 응원이 힘이 됐을 거야."], steady: ["함께하는 사람들과 무난히 지냈을 거야.", "나눌 일 없이 평소처럼 지냈을 거야."], down: ["나눠야 할 몫으로 마음 쓸 일이 있었을 거야.", "함께하는 사람과 몫을 두고 신경 쓰였을 거야."] },
+  body: { up: ["몸 컨디션이 좋은 쪽으로 지나갔을 거야.", "몸이 한결 가벼웠을 거야."], steady: ["몸은 평소대로 지나갔을 거야.", "큰 탈 없이 무난하게 지냈을 거야."], down: ["몸이 피곤 신호를 보냈을 거야.", "무리한 일정 뒤에 몸이 지쳤을 거야."] },
+  people: { up: ["사람 덕을 본 일이 있었을 거야.", "도와줄 사람이 먼저 손을 내밀었을 거야."], steady: ["사람 관계가 무난했을 거야.", "가까운 사람들과 평소처럼 지냈을 거야."], down: ["사람 사이에서 마음 쓸 일이 있었을 거야.", "말이 어긋난 일이 있었을 거야."] },
+};
+export const TOPIC_CUR: Record<string, { up: string[]; steady: string[]; down: string[] }> = {
+  money: { up: ["요즘 돈 쪽으로 반가운 흐름이 이어지고 있지."], steady: ["요즘 돈의 흐름은 큰 변화 없이 이어지고 있지."], down: ["요즘 나가는 돈이 신경 쓰이는 일이 이어지고 있지."] },
+  study: { up: ["요즘 배울 거리와 도움이 따르고 있지."], steady: ["요즘 배움과 도움은 하던 대로 이어지고 있지."], down: ["요즘 기대한 도움이 더디게 오고 있지."] },
+  expr: { up: ["요즘 내 말과 결과물이 잘 받아들여지고 있지."], steady: ["요즘 말과 결과물은 차분히 이어지고 있지."], down: ["요즘 말 한마디에 마음 쓸 일이 이어지고 있지."] },
+  rival: { up: ["요즘 함께하는 사람의 힘을 받고 있지."], steady: ["요즘 함께하는 사람들과 무난히 지내고 있지."], down: ["요즘 나눠야 할 몫이 신경 쓰이고 있지."] },
+  body: { up: ["요즘 몸 컨디션이 좋은 쪽으로 이어지고 있지."], steady: ["요즘 몸은 평소대로 이어지고 있지."], down: ["요즘 몸이 피곤 신호를 보내고 있지."] },
+  people: { up: ["요즘 사람 덕을 보는 일이 이어지고 있지."], steady: ["요즘 사람 관계가 무난하게 이어지고 있지."], down: ["요즘 사람 사이에서 마음 쓸 일이 이어지고 있지."] },
+};
+const PLACE_KEYS = new Set(["family", "work", "close", "plan", "multi"]);
 
-/** 질문 분류별 키 → 장소 말(past·현재 달 문장용). 신호 영역이면 생활 말, 분야 문장이면 분야 말 */
-function placeForKey(key: string, kids: boolean, seed: number): string {
-  if (key === "body") return "몸 컨디션 쪽에서";
-  if (key === "people") return "사람 관계에서";
-  if (key === "family" || key === "work" || key === "close" || key === "plan" || key === "money" || key === "study" || key === "expr" || key === "rival" || key === "multi") return placeOfDomain(key, { kids }, seed);
-  return "생활 전반에서";
+/** 키 → 장소 말(장소 영역만). 임신 중이면 시주는 앞으로의 계획, 기혼·자녀 질문이면 아이 쪽 */
+function placeForKey(key: string, ctx: PlaceCtx, seed: number): string {
+  return PLACE_KEYS.has(key) ? placeOfDomain(key as Domain, ctx, seed) : "생활 전반에서";
 }
 
 type MonthParts = { ym: string; mo: number; dir: Dir; happen: string; todo: string; key: string; tense: "past" | "current" | "future"; question?: "최적" | "차선"; qRank?: 1 | 2 | 3; chapterConc?: "love" | "marriage" };
@@ -186,33 +201,41 @@ type MonthParts = { ym: string; mo: number; dir: Dir; happen: string; todo: stri
 const START_FUTURE = ["", "이 달은 ", "이 달에는 "];
 const START_PAST = ["", "그 달에는 ", "그때는 "];
 
-/** 분야 표식 변형(같은 블록 안에서 똑같이 반복되지 않게 5종 이상). p는 "이직 이야기를 꺼내기"처럼 -기로 끝나는 말 */
-function markerOf(p: string, rank: 1 | 2 | 3 | null, idx: number): string {
-  const v = ((idx % 5) + 5) % 5;
+/**
+ * 분야 표식: 같은 블록 안에서 문장 틀 자체가 겹치지 않게 6종을 돌려 쓴다(앞 세 어절이 같으면 감사 실패).
+ * p는 "이직 이야기를 꺼내기"처럼 -기로 끝나는 말, 조건형은 "-고 싶다면"으로 바꿔 쓴다. 조사는 "-기에"·"-기엔"을 쓴다.
+ */
+export function markerOf(p: string, rank: 1 | 2 | 3 | null, idx: number): string {
+  const c = p.replace(/기$/, "고 싶다면");
+  const v = ((idx % 6) + 6) % 6;
   if (rank == null) {
-    return [`이 달은 ${p} 맞는 달이야.`, `${p}엔 이 달이 잘 맞아.`, `${p}에 좋은 때가 이 달에 와.`, `${p}에 알맞은 흐름이 이 달에 열려.`, `${p}엔 이 달을 눈여겨봐.`][v];
+    return [`이 달은 ${p}에 알맞은 달이야.`, `만약 ${c} 이 달을 눈여겨봐.`, `눈여겨볼 달은 이 달이야, ${p}에 잘 맞아.`, `좋은 때가 이 달에 와, ${p}에 알맞아.`, `알맞은 흐름이 이 달에 열려, ${p}에 좋아.`, `마음에 두면 좋은 달은 이 달이야, ${p}에 어울려.`][v];
   }
   if (rank === 1) {
-    return [`이 달은 ${p} 가장 맞는 달이야.`, `${p}엔 이 달이 제일 맞아.`, `${p}에 가장 알맞은 때는 이 달이야.`, `${p}엔 이 달이 첫 번째로 손꼽혀.`, `${p} 순서를 꼽자면 이 달이 맨 앞이야.`][v];
+    return [`이 달은 ${p}에 가장 알맞아.`, `만약 ${c} 이 달이 제일이야.`, `제일 알맞은 때를 꼽자면 이 달이야, ${p}에 딱이야.`, `딱 맞는 달을 찾는다면 이 달이야, ${p}에 어울려.`, `첫손에 꼽을 달은 이 달이야, ${p}에 제일 알맞아.`, `가장 먼저 잡을 달은 이 달이야, ${p}에 가장 맞아.`][v];
   }
   if (rank === 2) {
-    return [`이 달은 ${p} 두 번째로 맞는 달이야.`, `${p}엔 이 달이 두 번째로 맞아.`, `${p}에 두 번째로 알맞은 때가 이 달이야.`, `${p}엔 이 달이 차선이야.`, `첫 번째 달을 놓쳤다면 ${p}엔 이 달이 좋은 기회야.`][v];
+    return [`이 달은 ${p}에 두 번째로 좋은 때야.`, `만약 ${c} 이 달이 차선이야.`, `한 번 더 기회를 잡는다면 이 달이야, ${p}에 두 번째로 알맞아.`, `차선을 꼽자면 이 달이야, ${p}에 두 번째로 맞아.`, `첫 번째 달을 놓쳤다면 이 달이 좋은 기회야, ${p}에 맞아.`, `둘째로 꼽을 달은 이 달이야, ${p}에 알맞아.`][v];
   }
-  return [`이 달은 ${p} 세 번째로 맞는 달이야.`, `${p}엔 이 달이 세 번째로 맞아.`, `${p}에 세 번째로 알맞은 때가 이 달이야.`, `${p}엔 이 달이 마지막 후보야.`, `앞선 두 달이 어렵다면 ${p}엔 이 달도 괜찮아.`][v];
+  return [`이 달은 ${p}에 세 번째로 좋은 때야.`, `만약 ${c} 이 달도 후보야.`, `마지막 후보를 꼽자면 이 달이야, ${p}에 어울려.`, `앞선 두 달이 어렵다면 이 달도 괜찮아, ${p}에 맞아.`, `세 번째로 꼽을 달은 이 달이야, ${p}에 알맞아.`, `셋째 후보는 이 달이야, ${p}에 맞는 때야.`][v];
 }
 
 function monthTextOf(chart: ChartFacts, m: MonthParts, startIdx = 0, markerIdx = 0): string {
   const married = chart.maritalStatus === "married";
   const kids = married || classifyQuestion(chart.question, chart.concern) === "child";
-  const P = placeForKey(m.key, kids, m.mo);
-  if (m.tense === "past") {
-    const pool = m.dir === "up" ? PAST_UP : m.dir === "down" ? PAST_DOWN : PAST_STEADY;
-    return START_PAST[startIdx % START_PAST.length] + pool[m.mo % pool.length].replace("{P}", P);
-  }
-  if (m.tense === "current") {
-    const pool = m.dir === "up" ? CUR_UP : m.dir === "down" ? CUR_DOWN : CUR_STEADY;
-    return `${pool[m.mo % pool.length].replace("{P}", P)} 남은 날에는 ${GENERIC_TODO[m.dir][m.mo % 8]}.`;
-  }
+  const ctx: PlaceCtx = { kids, pregnant: isPregnantQuestion(chart.question, chart.concern) };
+  const sentence = (tense: "past" | "current"): string => {
+    const topic = tense === "past" ? TOPIC_PAST[m.key] : TOPIC_CUR[m.key];
+    if (topic) {
+      const pool = m.dir === "up" ? topic.up : m.dir === "down" ? topic.down : topic.steady;
+      return pool[m.mo % pool.length];
+    }
+    const P = placeForKey(m.key, ctx, m.mo);
+    const pool = tense === "past" ? (m.dir === "up" ? PAST_UP : m.dir === "down" ? PAST_DOWN : PAST_STEADY) : m.dir === "up" ? CUR_UP : m.dir === "down" ? CUR_DOWN : CUR_STEADY;
+    return pool[m.mo % pool.length].replace("{P}", P);
+  };
+  if (m.tense === "past") return START_PAST[startIdx % START_PAST.length] + sentence("past");
+  if (m.tense === "current") return `${sentence("current")} 남은 날에는 ${GENERIC_TODO[m.dir][m.mo % 8]}.`;
   const body = `${START_FUTURE[startIdx % START_FUTURE.length]}${m.happen}. ${m.todo}.`;
   let mark = "";
   if (m.question) {
@@ -421,7 +444,7 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
       ym: pl.t.ym,
       mo: pl.mo,
       dir: pl.dir,
-      happen: pl.moving && !/크게|흔들|부딪|바뀌|엇갈|꼬이|뒤집/.test(chosen.happen) ? `${MOVING_PREFIX}${chosen.happen}` : chosen.happen,
+      happen: pl.moving && !/크게|흔들|부딪|바뀌|엇갈|꼬이|뒤집|끊|불어|갑자기|한꺼번에/.test(chosen.happen) ? `${MOVING_PREFIX}${chosen.happen}` : chosen.happen,
       todo,
       key: chosen.key,
       tense: tenseOfMonth(chart, pl.t.ym),
@@ -440,7 +463,7 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
       chapterConclusion: pl.chapterConc,
       domain: chosen.key,
       ...(tenseOfMonth(chart, pl.t.ym) === "past" ? { past: true } : tenseOfMonth(chart, pl.t.ym) === "current" ? { current: true } : {}),
-      happen: pl.moving && !/크게|흔들|부딪|바뀌|엇갈|꼬이|뒤집/.test(chosen.happen) ? `${MOVING_PREFIX}${chosen.happen}` : chosen.happen,
+      happen: pl.moving && !/크게|흔들|부딪|바뀌|엇갈|꼬이|뒤집|끊|불어|갑자기|한꺼번에/.test(chosen.happen) ? `${MOVING_PREFIX}${chosen.happen}` : chosen.happen,
       todo,
       text: "",
     });
@@ -448,11 +471,11 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
   // 달력 순서로 풀이를 만든다: 문장 시작이 열두 달에 3번 넘게 겹치지 않게 첫 문장 시작 변형을 고르고, 분야 표식은 달마다 돌려 쓴다
   const startCount = new Map<string, number>();
   const keyOf = (s: string) => s.replace(/^\s+/, "").slice(0, 6);
-  const markerCount = new Map<string, number>();
+  let markerSeq = 0;
   for (const pl of plans) {
     const parts = partsOf.get(pl.t.ym)!;
     const markerKey = parts.tense !== "future" ? null : parts.question ? `q${parts.qRank ?? 1}` : parts.chapterConc ? `c${parts.chapterConc}` : null;
-    const markerIdx = markerKey ? markerCount.get(markerKey) ?? 0 : 0;
+    const markerIdx = markerSeq;
     let best: { text: string; cost: number; idx: number } | null = null;
     for (let s = 0; s < 3; s++) {
       const text = monthTextOf(chart, parts, s, markerIdx);
@@ -462,7 +485,7 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
     }
     for (const x of best!.text.split(/(?<=[.!?])\s+/)) startCount.set(keyOf(x), (startCount.get(keyOf(x)) ?? 0) + 1);
     result.get(pl.t.ym)!.text = best!.text;
-    if (markerKey) markerCount.set(markerKey, markerIdx + 1);
+    if (markerKey) markerSeq += 1;
   }
   return plans.map((pl) => result.get(pl.t.ym)!);
 }

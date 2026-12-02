@@ -66,11 +66,11 @@ describe("21차 열두 달 블록은 코드가 쓴다", () => {
     const plan = buildTimingPlan(chart);
     const list = monthLifeList(chart);
     const first = list.find((m) => m.ym === plan.questionMonths[0])!;
-    assert.match(first.text, /이직 이야기를 꺼내기(?: 가장 맞는 달이야|엔 이 달이 제일 맞아|에 가장 알맞은 때는 이 달이야|엔 이 달이 첫 번째로 손꼽혀| 순서를 꼽자면 이 달이 맨 앞이야)/);
-    if (plan.questionMonths[1]) assert.match(list.find((m) => m.ym === plan.questionMonths[1])!.text, /이직 이야기를 꺼내기(?: 두 번째로 맞는 달이야|엔 이 달이 두 번째로 맞아|에 두 번째로 알맞은 때가 이 달이야|엔 이 달이 차선이야)|첫 번째 달을 놓쳤다면 이직 이야기를 꺼내기엔 이 달이 좋은 기회야/);
+    assert.match(first.text, /이직 이야기를 꺼내(?:기|고 싶다면)/);
+    if (plan.questionMonths[1]) assert.match(list.find((m) => m.ym === plan.questionMonths[1])!.text, /이직 이야기를 꺼내(?:기|고 싶다면)|한 번 더 기회를 잡는다면 이 달이야/);
     const preg = computeChart(SAMPLES[1]);
     const p0 = monthLifeList(preg).find((m) => m.question)!;
-    assert.match(p0.text, /엄마 몸을 챙기고 출산 준비를 해 두기/);
+    assert.match(p0.text, /엄마 몸을 챙기고 출산 준비를 해 두(?:기|고 싶다면)|한 번 더 기회를 잡는다면 이 달이야/);
   });
 
   for (const [i, input] of SAMPLES.entries()) {
@@ -259,12 +259,17 @@ describe("21차 결제월·세기·말투·상황별 문장(추가 수정)", () 
     });
   }
 
-  it("3번(결제일 3/15) 3월은 지금 달, 5번(1/5) 1월은 결제월이 아니라 아직 오지 않은 달", () => {
+  it("결제월은 날짜와 상관없이 항상 지금 달 형식: 3번(3/15) 3월, 4번(6/25) 6월, 5번(1/5) 1월", () => {
     const c3 = computeChart(SAMPLES[0]);
     assert.equal(c3.monthly.find((m) => m.ym === "2027-03")!.tense, "current");
     assert.match(monthLifeList(c3).find((m) => m.ym === "2027-03")!.text, /^요즘 /);
     const c5 = computeChart(SAMPLES[4]);
-    assert.equal(c5.monthly.find((m) => m.ym === "2027-01")!.tense, "future");
+    assert.equal(c5.monthly.find((m) => m.ym === "2027-01")!.tense, "current");
+    assert.match(monthLifeList(c5).find((m) => m.ym === "2027-01")!.text, /^요즘 .+\. 남은 날에는 .+\.$/);
+    const c4 = computeChart(SAMPLES[1]);
+    assert.equal(c4.monthly.find((m) => m.ym === "2027-06")!.tense, "current");
+    assert.match(monthLifeList(c4).find((m) => m.ym === "2027-06")!.text, /^요즘 .+\. 남은 날에는 .+\.$/);
+    assert.equal(c5.monthly.find((m) => m.ym === "2026-12")!.tense, "past");
   });
 
   it("쉬어 가는 달에는 센 신호(크게 부딪히고 바뀌어·크게 흔들려)를 쓰지 않는다", () => {
@@ -309,9 +314,9 @@ describe("21차 결제월·세기·말투·상황별 문장(추가 수정)", () 
     assert.ok(marked.length > 0);
     for (const m of marked) {
       assert.ok(!/인연을 만나|만남 자리|새로운 만남/.test(m.text), m.text);
-      assert.match(m.text, /둘 사이를 솔직하게 짚어 보기/);
     }
-    assert.match(answerEvidenceLine(chart), /둘 사이를 솔직하게 짚어 보기/);
+    assert.ok(marked.some((m) => /둘 사이를 솔직하게 짚어 보(?:기|고 싶다면)/.test(m.text)));
+    assert.match(answerEvidenceLine(chart), /둘 사이를 솔직하게 짚어 보기/); // 근거 줄은 항상 -기 형태
   });
 
   it("임신 중 질문: 표식은 출산 시기를 가정하지 않고, 달 문장은 몸 컨디션 신호", () => {
@@ -320,8 +325,8 @@ describe("21차 결제월·세기·말투·상황별 문장(추가 수정)", () 
     for (const m of marked) {
       assert.ok(!/출산 전후/.test(m.text), m.text);
       assert.ok(!/운동이나 생활 습관을 바로잡기/.test(m.text), m.text);
-      assert.match(m.text, /엄마 몸을 챙기고 출산 준비를 해 두기/);
     }
+    assert.ok(marked.some((m) => /엄마 몸을 챙기고 출산 준비를 해 두(?:기|고 싶다면)/.test(m.text)));
   });
 
   it("관계 문장에는 주어가 있다(서로 …로 시작하지 않는다)", () => {
@@ -338,5 +343,57 @@ describe("21차 결제월·세기·말투·상황별 문장(추가 수정)", () 
     const block = buildDaewoonListBlock(computeChart(BASE));
     assert.match(block.split("\n")[0], /\*\*대운 한눈에\*\* \(나이는 모두 만 나이\)/);
     assert.ok(!/도움이 이어지는 구간|도움이 크게 실리는/.test(block));
+  });
+});
+
+describe("21차 자리 × 십신 화이트리스트·표식 틀·상황 문장(2차 수정)", () => {
+  it("어색한 자리×십신 조합이 월 문장에 없다", () => {
+    for (const input of SAMPLES) {
+      for (const m of monthLifeList(computeChart(input))) {
+        assert.ok(!/집안에서 (?:내 말|내놓)/.test(m.text), m.text);
+        assert.ok(!/가까운 사이에서 (?:돈|수입|인정받을|나가는 돈)/.test(m.text), m.text);
+        assert.ok(!/곁에 있는 사람과의 사이에서 (?:돈|수입|인정받을|나가는 돈)/.test(m.text), m.text);
+        assert.ok(!/나눌 일에서|내놓는 일에서|말과 결과물 쪽에서|배움과 도움 쪽에서/.test(m.text), m.text);
+      }
+    }
+  });
+  it("화이트리스트: 허용되지 않는 조합은 자리 말 없이 서술만 나온다", async () => {
+    const { placed, PLACE_OK } = await import("../src/lib/report/signals.ts");
+    assert.ok(!PLACE_OK.family.pos.includes("식상"));
+    assert.equal(placed("family", "식상", "neg", "내놓은 결과물이 크게 흔들리고 달라져", { kids: false }, 1), "내놓은 결과물이 크게 흔들리고 달라져");
+    assert.match(placed("work", "재성", "pos", "돈이 들어올 길이 환하게 열려", { kids: false }, 1), /^(?:직장에서|일터에서) 돈이/);
+    assert.equal(placed("close", "재성", "pos", "돈의 흐름이 차분히 자리 잡아", { kids: false }, 1), "돈의 흐름이 차분히 자리 잡아");
+  });
+  it("임신 중 질문: 월 문장에 '아이·자녀' 자리 말을 쓰지 않는다(시주는 앞으로의 계획)", () => {
+    const chart = computeChart(SAMPLES[1]);
+    for (const m of monthLifeList(chart)) {
+      assert.ok(!/아이 쪽|자녀|아이와/.test(m.text), m.text);
+    }
+    const mixed = monthLifeList(chart).map((m) => m.text).join(" ");
+    assert.ok(!/아이 쪽에서/.test(mixed));
+  });
+  it("'~쪽이야'로 끝나는 문장이 월 문장에 없다", () => {
+    for (const input of SAMPLES) for (const m of monthLifeList(computeChart(input))) assert.ok(!/쪽이야\.?$|쪽이야\. /.test(m.text), m.text);
+  });
+  for (const [i, input] of SAMPLES.entries()) {
+    it(`샘플 ${i + 1}: 같은 블록의 표식 문장은 앞 세 어절이 모두 다르다(감사와 같은 기준)`, () => {
+      const marks = monthLifeList(computeChart(input))
+        .filter((m) => !m.past && !m.current && (m.question || m.chapterConclusion))
+        .map((m) => m.text.split(/(?<=[.!?])\s+/).pop()!);
+      const keys = marks.map((s) => s.replace(/[.,!?]/g, "").split(/\s+/).slice(0, 3).join(" "));
+      assert.equal(new Set(keys).size, keys.length, keys.join(" | "));
+    });
+  }
+  it("표식 틀 중복 감사: 앞 세 어절이 같은 표식이 둘이면 치명", () => {
+    const chart = computeChart(BASE);
+    const md = "## 신년\n\n### 신년 열두 달\n**2027년 6월 · 다지기 달 · ★★★☆☆**\n일 이야기가 움직여. 이 달은 이직 이야기를 꺼내기에 가장 알맞아.\n\n**2027년 7월 · 다지기 달 · ★★★☆☆**\n자리가 달라져. 이 달은 이직 이야기를 꺼내기에 두 번째로 좋은 때야.\n";
+    assert.ok(checkDepth(chart, { threeYears: md }, { partial: true }).some((f) => f.code === "분야 표식 틀 중복"));
+  });
+  it("표식 문장에 조사가 들어간다(…기에·…기엔)", async () => {
+    const { markerOf } = await import("../src/lib/report/life-language.ts");
+    for (let k = 0; k < 6; k++) for (const r of [1, 2, 3, null] as const) {
+      const s = markerOf("둘 사이를 솔직하게 짚어 보기", r, k);
+      assert.ok(!/보기 (?:맞는|가장|두 번째로)/.test(s) && !/기 (?:맞|알맞)/.test(s.replace(/s/g," ").replace(/기에 /g,"")), s);
+    }
   });
 });

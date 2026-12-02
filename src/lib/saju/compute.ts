@@ -424,17 +424,17 @@ export function computeChart(input: ComputeInput): ChartFacts {
       const jie = MONTH_JIE[month];
       const cst = getTerm(year, jie);
       const start = cstToKst(cst);
-      const nextCst =
-        month < 12 ? getTerm(year, MONTH_JIE[month + 1]) : getTerm(year + 1, "小寒");
-      const end = cstToKst(nextCst);
       const gz = ganZhiOfMonth(cst);
+      // 월별 시제는 결제일의 달력 월을 '지금 달'로 본다(절기 시각과 상관없이): 이전 달=지난 달, 같은 달=지금 달, 이후=앞으로
+      const ymKey = `${year}-${String(month).padStart(2, "0")}`;
+      const asOfYm = `${asOfWall.year}-${String(asOfWall.month).padStart(2, "0")}`;
       monthly.push({
-        ym: `${year}-${String(month).padStart(2, "0")}`,
+        ym: ymKey,
         jieqiDate: ymd(start),
         stem: gz.stem,
         branch: gz.branch,
         tenGod: [tenGod(dayStem, gz.stem), tenGod(dayStem, ZHI_MAIN[zhiIndex(gz.branch)])],
-        tense: tenseOf(start, end, asOfWall),
+        tense: ymKey < asOfYm ? "past" : ymKey === asOfYm ? "current" : "future",
       });
     }
   }
