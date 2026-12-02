@@ -1,4 +1,4 @@
-import { mergeEvidenceLines, replaceAnswerEvidence } from "../report/evidence-lines";
+import { mergeEvidenceLines, replaceAnswerEvidence, replaceMyeongsikEvidence } from "../report/evidence-lines";
 import type { ChartFacts } from "../saju/compute";
 import { getIljuProfile, type IljuProfile } from "../saju/ilju";
 import { dayElementWord } from "../report/typos";
@@ -41,7 +41,7 @@ import {
   parseStyleRewriteResponse,
   type StyleRewrite,
 } from "./style-rewrite";
-import { pastYmsOf, sanitizeCoreMonthConflicts } from "../saju/month-scores";
+import { pastOnlyYmsOf, sanitizeCoreMonthConflicts } from "../saju/month-scores";
 import { HAIKU_MODEL, SONNET_MODEL, type CoreInsight } from "./types";
 import { restoreCandidates, restoreDeletedSentences } from "../report/restore";
 
@@ -670,7 +670,7 @@ export async function generateSection(args: {
     jobId: args.job.jobId,
     name: args.chart.name,
     asOf: args.chart.asOf,
-    pastYms: pastYmsOf(args.chart),
+    pastYms: pastOnlyYmsOf(args.chart),
     mainYear: args.chart.yearRoles.main,
     daewoon: args.chart.daewoon,
     currentDaewoonIndex: args.chart.currentDaewoonIndex,
@@ -684,7 +684,7 @@ export async function generateSection(args: {
     dayElementWord: dayElementWord(args.chart.dayMaster?.element),
   };
   const processed = postprocessSection(markdown, args.chart.age, styleOpts);
-  if (args.job.jobId === "myeongsik") processed.markdown = mergeEvidenceLines(processed.markdown);
+  if (args.job.jobId === "myeongsik") processed.markdown = replaceMyeongsikEvidence(mergeEvidenceLines(processed.markdown), args.chart);
   if (args.job.jobId === "answer_futureLetters") processed.markdown = replaceAnswerEvidence(processed.markdown, args.chart);
   const rawBody = processed.markdown;
   let finalMarkdown = processed.markdown;
@@ -814,7 +814,7 @@ export async function reprocessStoredSection(args: {
     jobId: args.job.jobId,
     name: args.chart.name,
     asOf: args.chart.asOf,
-    pastYms: pastYmsOf(args.chart),
+    pastYms: pastOnlyYmsOf(args.chart),
     mainYear: args.chart.yearRoles.main,
     daewoon: args.chart.daewoon,
     currentDaewoonIndex: args.chart.currentDaewoonIndex,
@@ -829,7 +829,7 @@ export async function reprocessStoredSection(args: {
   };
 
   const processed = postprocessSection(args.rawMarkdown, args.chart.age, styleOpts);
-  if (args.job.jobId === "myeongsik") processed.markdown = mergeEvidenceLines(processed.markdown);
+  if (args.job.jobId === "myeongsik") processed.markdown = replaceMyeongsikEvidence(mergeEvidenceLines(processed.markdown), args.chart);
   if (args.job.jobId === "answer_futureLetters") processed.markdown = replaceAnswerEvidence(processed.markdown, args.chart);
   let finalMarkdown = processed.markdown;
   let styleIssues = processed.styleIssues;

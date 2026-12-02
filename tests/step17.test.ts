@@ -86,7 +86,8 @@ describe("17차 ② 간지는 코드 값만", () => {
   it("프롬프트에 재료에 없는 간지를 쓰지 말라는 규칙이 있다", () => {
     assert.match(SYSTEM_PROMPT, /재료에 없는 간지를 새로 만들어/);
     assert.match(SYSTEM_PROMPT, /가장 좋은 달\/가장 환한 달/);
-    assert.match(SYSTEM_PROMPT, /"내 편"은 나와 같은 기운\(비겁\)과 나를 도와주는 기운\(인성/);
+    assert.match(SYSTEM_PROMPT, /"내 편"은 나와 같은 기운\(비겁\) 하나만/);
+    assert.match(SYSTEM_PROMPT, /받쳐 주는 기운/);
   });
 });
 
@@ -209,9 +210,10 @@ describe("17차 P3 정리", () => {
   it("연도 서술은 '~하는 해가 돼'로 통일한다(미리보기 문구 포함)", () => {
     for (const t of Object.values(YEAR_TEN_GOD_THEMES)) assert.ok(!/해야[.\s]/.test(t) || /해야 (?:한|해)/.test(t), t);
   });
-  it("강약 근거 문장은 '내 편'이 나와 같은 기운과 도움 기운임을 말한다", () => {
+  it("강약 근거 문장은 나를 돕는 힘을 '받쳐 주는 기운'이라 하고 '내 편'이라 부르지 않는다", () => {
     const chart = computeChart(BASE);
     const e = analysisOf(chart).evidenceIndex["strength"];
-    assert.match(e.plain, /나와 같은 기운과 나를 돕는 도움·배움 기운/);
+    assert.match(e.plain, /받쳐 주는 기운\(나를 돕는 도움·배움 기운\)/);
+    assert.ok(!/내 편\(나와 같은 기운과/.test(e.plain), e.plain);
   });
 });

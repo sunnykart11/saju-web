@@ -1,6 +1,7 @@
 /**
  * 본문 정합 감사: 연도-나이 쌍, 연·월 간지, 달의 좋고 나쁨, '가장 좋은 달' 표현, 명식 근거 줄. 순수 함수(AI 호출 없음).
  */
+import { GENDER_WORDS, inventedQuestionQuote, pastMonthFutureHit } from "../ai/code-fixes";
 import type { ChartFacts } from "../saju/compute";
 import { analysisOf } from "../saju/analysis/chart-analysis";
 import { monthGanzhi, yearGanzhi } from "../saju/analysis/tables";
@@ -169,6 +170,17 @@ export function checkConsistency(chart: ChartFacts, secs: Record<string, string>
     }
   }
 
+  // ---- 질문 없음: 질문 장에서 고객이 쓰지 않은 질문을 따옴표로 지어내면 치명
+  if (!chart.question?.trim() && secs.answer) {
+    secs.answer.split("\n").forEach((line, i) => {
+      if (!line.trim() || /^\s*(?:#|<<<)/.test(line)) return;
+      for (const sent of sentencesOf(line)) {
+        const q = inventedQuestionQuote(sent);
+        if (q) add("F", "질문 지어내기", "answer", i + 1, sent, `질문이 없는데 ${q}처럼 질문을 지어 인용함`);
+      }
+    });
+  }
+
   // ---- 질문 의도: 질문 장 첫 문단이 상황(전제)과 묻는 대상에 답하는지, 태아 성별 예측·암시가 없는지
   {
     const intent = parseQuestionIntent(chart.question, chart.concern);
@@ -187,7 +199,8 @@ export function checkConsistency(chart: ChartFacts, secs: Record<string, string>
           if (!line.trim() || /^\s*(?:#|📜)/.test(line)) return;
           const body = line.replace(/[「"“][^」"”]*[」"”]/g, "");
           for (const sent of sentencesOf(body)) {
-            const hit = genderHintOf(sent);
+            // 첫마디·편지에서는 성별을 아예 꺼내지 않는다(아들·딸·성별 낱말 자체가 치명)
+            const hit = genderHintOf(sent) ?? (ch === "intro" || ch === "futureLetters" ? GENDER_WORDS.exec(sent)?.[0] ?? null : null);
             if (hit) add("F", "성별 암시", ch, i + 1, sent, `"${hit}" — 태아 성별 예측·암시·회피 문장 금지`);
           }
         });
@@ -199,9 +212,25 @@ export function checkConsistency(chart: ChartFacts, secs: Record<string, string>
   {
     const past = new Set(chart.monthly.filter((m) => m.tense === "past").map((m) => m.ym));
     const cur = new Set(chart.monthly.filter((m) => m.tense === "current").map((m) => m.ym));
-    const CUR_BAD = /(?:가장|두 번째로|세 번째로)s*(?:맞는|알맞은)|맞는 달이야|눈여겨/;
+    const CUR_BAD = /(?:가장|두 번째로|세 번째로)\s*(?:맞는|알맞은)|맞는 달이야|눈여겨/;
     const PAST_MARK = /[았었였했겼왔갔렸랐졌쳤났됐웠봤줬췄섰냈]|지나간|지난/;
     const RECO = /(?:봐|둬|줘|세요|하자|해라|마라|말고|추천|좋은 때)\s*[.!?]?\s*$|(?:해|써|가|와)\s*(?:봐|둬|줘)|하는 달이야|들어와[.!]|생겨[.!]|열려[.!]|질 거야|될 거야|올 거야|할 거야/;
+    // 열두 달 블록 밖(분야 장·편지·건강·아씨의 한마디 등)에서도 지난 달을 미래형·권유형으로 말하면 치명
+    const mainY = chart.yearRoles.main;
+    for (const [ch, md] of Object.entries(secs)) {
+      const isThree = ch === "threeYears";
+      let inMonths = false;
+      md.split("\n").forEach((line, i) => {
+        if (/^###\s/.test(line)) inMonths = /열두\s*달/.test(line);
+        if (!line.trim() || /^\s*(?:#|📜|\*\*\d{4}년|<<<)/.test(line)) return;
+        const advice = /^\s*✅/.test(line);
+        if (isThree && inMonths && !advice) return;
+        for (const sent of sentencesOf(line.replace(/[「"“][^」"”]*[」"”]/g, ""))) {
+          const ym = pastMonthFutureHit(sent, past, mainY, isThree && !advice);
+          if (ym) add("F", "결제일 이전 달 추천", ch, i + 1, sent, `${ym}은 결제일 이전의 지난 달인데 추천·권유·미래형으로 씀`);
+        }
+      });
+    }
     const tm = secs.threeYears;
     if (tm) {
       const lines = tm.split("\n");

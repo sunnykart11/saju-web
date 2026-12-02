@@ -31,7 +31,7 @@ export function answerEvidenceLine(chart: ChartFacts): string {
 /** 질문 장(<<<SAJU:answer>>> ~ 다음 표식)의 📜 근거 줄을 코드가 만든 줄로 바꾼다(여러 줄이면 첫 줄만 남기고 지운다). 없으면 ✅ 앞에 넣는다 */
 export function replaceAnswerEvidence(markdown: string, chart: ChartFacts): string {
   const start = markdown.indexOf("<<<SAJU:answer>>>");
-  const startAt = start >= 0 ? start : markdown.search(/^##\s*아씨에게 물은 한 가지/m);
+  const startAt = start >= 0 ? start : markdown.search(/^##\s*(?:아씨에게 물은 한 가지|아씨가 짚어 주는 올해의 한 가지)/m);
   if (startAt < 0) return markdown;
   const nextMark = markdown.indexOf("<<<SAJU:", startAt + 5);
   const end = nextMark >= 0 ? nextMark : markdown.length;
@@ -48,6 +48,34 @@ export function replaceAnswerEvidence(markdown: string, chart: ChartFacts): stri
     out = [...lines.slice(0, at), line, "", ...lines.slice(at)];
   }
   return markdown.slice(0, startAt) + out.join("\n") + markdown.slice(end);
+}
+
+/**
+ * 사주명식풀이의 📜 근거 줄은 코드가 만든다(AI가 쓰면 순서가 뒤바뀌거나 문장이 깨진다).
+ * 여덟 글자를 해·달·날·시 순서로 그대로 적는다(시간을 모르면 세 기둥만).
+ */
+export function myeongsikEvidenceLine(chart: ChartFacts): string {
+  const p = chart.pillars;
+  const g = (x: { stem: string; branch: string }) => `${x.stem}${x.branch}`;
+  const ko = (x: { stemKo: string; branchKo: string }) => `${x.stemKo}${x.branchKo}`;
+  const head = p.hour ? "태어난 해·달·날·시의 글자는" : "태어난 해·달·날의 글자는";
+  const seq = [g(p.year), g(p.month), g(p.day), ...(p.hour ? [g(p.hour)] : [])].join(" · ");
+  const tail = p.hour ? "" : " (태어난 시간은 몰라서 세 기둥만 봤어)";
+  return `📜 근거: ${head} ${seq}이고, 태어난 날의 글자는 ${g(p.day)}(${ko(p.day)})이야.${tail}`;
+}
+
+/** 사주명식풀이 본문의 📜 근거 줄(여러 줄이어도)을 코드가 만든 한 줄로 바꾼다. 없으면 ✅ 앞(없으면 맨 끝)에 넣는다 */
+export function replaceMyeongsikEvidence(markdown: string, chart: ChartFacts): string {
+  const line = myeongsikEvidenceLine(chart);
+  const lines = markdown.split("\n");
+  const idxs = lines.map((l, i) => (/^\s*📜/.test(l) ? i : -1)).filter((i) => i >= 0);
+  if (idxs.length) {
+    const drop = new Set(idxs.slice(1));
+    return lines.flatMap((l, i) => (i === idxs[0] ? [line] : drop.has(i) ? [] : [l])).join("\n");
+  }
+  const adv = lines.findIndex((l) => /^\s*✅/.test(l));
+  const at = adv >= 0 ? adv : lines.length;
+  return [...lines.slice(0, at), line, "", ...lines.slice(at)].join("\n");
 }
 
 const EVIDENCE_PREFIX = /^\s*📜\s*근거:\s*/;

@@ -380,8 +380,8 @@ export function computeChart(input: ComputeInput): ChartFacts {
   const daewoon = daYunList.slice(1, 11).map((d, i) => {
     const gz = d.getGanZhi();
     return {
-      // 대운 시작 나이는 시작일 기준 만 나이(본문·대운 표 모두 만 나이로 통일)
-      startAge: manAge(recorded as WallTime, startWalls[i]),
+      // 나이 기준은 하나: 결제일 기준 만 나이 + (그 해 − 결제 연도). 본문 "N살 무렵"(ageInYear)과 대운 목록이 같은 값을 쓴다.
+      startAge: startWalls[i].year - asOfWall.year + manAge(recorded as WallTime, asOfWall),
       // 만세력식 대운수(반올림). 외부 대조 검증용으로만 보관한다
       classicStartAge: offsetYears + i * 10,
       startYear: recorded.year + offsetYears + i * 10,

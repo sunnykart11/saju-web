@@ -19,6 +19,7 @@ export const REGEN_TRIGGER_CODES: ReadonlySet<string> = new Set([
   "연도·나이 쌍 불일치",
   "간지 불일치",
   "대운 날짜 불일치",
+  "대운 목록 밖 연도", // 대운 목록이 끝난 뒤 연도를 지어냄
   "달 평가 불일치",
   "배정 밖 달",
   "달 언급 불허 장",
@@ -34,6 +35,9 @@ export const REGEN_TRIGGER_CODES: ReadonlySet<string> = new Set([
   "편지 시나리오", // 후회·실패 시나리오(편지)
   "질문 핵심어 누락", // 질문 장 첫 문단이 질문(상황·대상)에 답하지 않음
   "성별 암시", // 태아 성별 예측·암시
+  "분야 장 연도 톤 표현", // 분야 장이 그해 전체 톤을 말함
+  "질문 달 상반 평가", // 질문 달을 다른 장이 조심으로 평가
+  "질문 지어내기", // 질문 없음인데 질문을 지어 인용
 ]);
 
 export type SectionAudit = {

@@ -287,3 +287,25 @@ const PHRASE_IMP: Record<string, string> = {
 export function phraseForms(ger: string): { ger: string; cond: string; imp: string } {
   return { ger, cond: ger.replace(/기$/, "려면"), imp: PHRASE_IMP[ger] ?? ger.replace(/기$/, "해 봐") };
 }
+
+/**
+ * 질문 상황(연애 중·헤어진 뒤·이미 결혼·임신 중 …)을 연애·결혼·편지 장 재료에도 같은 문장으로 넘긴다.
+ * 질문 장만 상황을 알고 다른 장이 모르면 장끼리 어긋난다(연애 중인데 새 인연 이야기, 임신 중인데 자녀를 앞으로 갖는 이야기).
+ */
+export function situationLinesFor(chart: { question: string | null; concern: string; maritalStatus: string }, chapter: string): string[] {
+  const intent = parseQuestionIntent(chart.question, chart.concern);
+  const s = intent?.situation?.key;
+  if (!s || !["love", "marriage", "futureLetters"].includes(chapter)) return [];
+  const out = [`- 질문 상황(전제): ${intent!.situation!.premise}. 이 장도 같은 전제로 쓴다.`];
+  if (chapter === "love") {
+    if (s === "has_partner") out.push("- 이 장의 기준은 새 인연이 아니라 지금 만나는 사람과의 사이다. '누군가 나타난다·새 인연이 들어온다' 같은 말은 쓰지 않고, 이 관계에서 끌리는 점·부딪히는 점·솔직하게 나눌 시기를 쓴다.");
+    if (s === "broke_up") out.push("- 이 장의 기준은 이미 헤어진 뒤다. 지금 만나는 상대를 가정하지 않고, 마음을 정리하는 방식과 다음 인연을 준비하는 흐름을 쓴다.");
+  }
+  if (chapter === "marriage") {
+    if (s === "has_partner") out.push("- 결혼은 지금 만나는 사람과의 관계를 기준으로 쓴다(만나는 해 = 이 관계가 깊어지는 해).");
+    if (s === "broke_up") out.push("- 헤어진 뒤이므로 결혼은 다음 인연 기준으로 쓰고, 헤어진 상대와의 결혼을 말하지 않는다.");
+    if (s === "pregnant") out.push("- 자녀 항목은 이미 품고 있는 아이와 이후 가정의 변화 기준으로 쓴다(자녀를 새로 갖는 시기가 아니다).");
+  }
+  if (chapter === "futureLetters") out.push("- 편지도 이 전제를 따른다(연애 중이면 지금 관계, 임신 중이면 아이를 품은 시간, 헤어진 뒤면 마음을 정리한 시간).");
+  return out;
+}

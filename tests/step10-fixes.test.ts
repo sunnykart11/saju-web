@@ -99,14 +99,12 @@ describe("별점·태그 일치, 대운 만 나이·구간", () => {
     }
   });
 
-  it("대운 시작 나이는 시작일 기준 만 나이이고 구간 문자열은 코드가 준다", () => {
+  it("대운 시작 나이는 본문 연도 나이(ageInYear)와 같은 기준이고 구간 문자열은 코드가 준다", async () => {
     const chart = computeChart(sample);
-    const birth = { y: 1990, m: 5, d: 15 };
+    const { ageInYear } = await import("../src/lib/report/timing-plan.ts");
     for (const d of chart.daewoon) {
-      const [y, m, day] = (d.startDate as string).split("-").map(Number);
-      let age = y - birth.y;
-      if (m < birth.m || (m === birth.m && day < birth.d)) age -= 1;
-      assert.equal(d.startAge, age, d.startDate);
+      const y = Number((d.startDate as string).slice(0, 4));
+      assert.equal(d.startAge, ageInYear(chart, y), d.startDate);
     }
     const items = buildDaewoonPromptItems(chart);
     for (let i = 0; i < items.length - 1; i++) {

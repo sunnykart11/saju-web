@@ -325,7 +325,11 @@ export const SECTION_ORDER = [
   "futureLetters",
 ] as const;
 
-export function sectionTitle(id: string, mainYear: number, married = false): string {
+/** 질문이 없을 때의 질문 장 제목(질문을 한 적이 없으니 "물은"이라 하지 않는다) */
+export const ANSWER_TITLE_NO_QUESTION = "아씨가 짚어 주는 올해의 한 가지";
+
+export function sectionTitle(id: string, mainYear: number, married = false, noQuestion = false): string {
+  if (id === "answer" && noQuestion) return ANSWER_TITLE_NO_QUESTION;
   const raw = (married ? SECTION_TITLES_MARRIED[id] : undefined) ?? SECTION_TITLES[id] ?? id;
   return raw.replaceAll("{main}", String(mainYear));
 }

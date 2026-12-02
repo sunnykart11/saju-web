@@ -2,6 +2,7 @@
  * 시기 배정표·열두 달 블록·편지·결혼 여부 분기 감사. 순수 함수(AI 호출 없음).
  * audit-depth의 checkDepth가 부른다. 모든 치명은 "코드가 정한 배정표를 AI가 지켰는가"를 본다.
  */
+import { YEAR_TONE_PHRASE_RE } from "./year-tone";
 import { ENGINE_LEAK, MONTH_BLOCK_BAN } from "../ai/forbidden-phrases";
 import type { ChapterId } from "../saju/analysis";
 import { fieldLabel } from "../saju/analysis/fields";
@@ -200,7 +201,7 @@ export function checkPlan(chart: ChartFacts, secs: Record<string, string>, add: 
   if (secs.love?.trim() && !new RegExp(`^##\\s+${loveT}`, "m").test(secs.love)) add("F", "결혼 여부 제목 분기", "love", 0, loveT, `${married ? "기혼" : "미혼·선택 안 함"}의 연애 장 제목은 "${loveT}"`);
   if (secs.marriage?.trim()) {
     if (!new RegExp(`^##\\s+${marT}`, "m").test(secs.marriage)) add("F", "결혼 여부 제목 분기", "marriage", 0, marT, `${married ? "기혼" : "미혼·선택 안 함"}의 결혼 장 제목은 "${marT}"`);
-    if (!/^###\s+.*자녀/m.test(secs.marriage)) add("F", "자녀 소제목 없음", "marriage", 0, marT, "결혼·가정 장에 '자녀' 소제목이 있어야 함");
+    if (!/^###\s+.*(?:자녀|아이와의 인연)/m.test(secs.marriage)) add("F", "자녀 소제목 없음", "marriage", 0, marT, "결혼·가정 장에 '자녀' 소제목이 있어야 함");
   }
   checkExtra(chart, secs, add, partial, plan);
 }
@@ -259,6 +260,20 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
       if (it.g.kind === "mixed") continue;
       if (rec.pos.length && rec.cau.length) add("F", "같은 대운 반대 평가", "daewoon", 0, `${rec.pos[0]} ↔ ${rec.cau[0]}`, `${age}세 ${it.gz}을 한 장에서 좋게도 나쁘게도 평가`);
     }
+    // 대운 목록은 앞 8개에서 끝난다. 그 뒤 연도를 대운·구간·시작 말과 함께 지어내면 치명
+    const listed = chart.daewoon.slice(0, 8);
+    const lastStart = listed.length ? Number((listed[listed.length - 1].startDate ?? String(listed[listed.length - 1].startYear)).slice(0, 4)) : 0;
+    if (lastStart) {
+      for (const l of proseLines(dw)) {
+        if (/^\s*-\s*\d+세부터/.test(l.text)) continue;
+        for (const sent of sentencesOf(l.text)) {
+          if (!/대운|구간|시작|바뀌|넘어/.test(sent)) continue;
+          for (const m of sent.matchAll(/(?<!\d)(20\d{2}|2[1-9]\d{2})\s*년/g)) {
+            if (Number(m[1]) > lastStart) add("F", "대운 목록 밖 연도", "daewoon", l.no, sent, `${m[1]}년은 대운 목록(마지막 ${lastStart}년 시작) 밖의 연도라 지어낸 것`);
+          }
+        }
+      }
+    }
     if (!partial && plan.daewoonYears.length >= 3) {
       const found = new Set<number>();
       for (const l of proseLines(dw)) for (const m of l.text.matchAll(FUTURE_RE)) if (plan.daewoonYears.includes(Number(m[1]))) found.add(Number(m[1]));
@@ -307,6 +322,40 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
         if (!yrs.length) continue;
         if (!EVAL_GOOD.test(sent) && !EVAL_BAD.test(sent)) continue;
         add("F", "배정 밖 연도 평가", ch, l.no, sent, yrs.join("·") + "년은 이 장에 배정되지 않아 분야 평가로 쓰지 않음(언급 금지)");
+      }
+    }
+  }
+
+  // ---- 분야 장은 그해 전체 톤 표현("조심하며 다지는 해" 등)을 쓰지 않는다(자기 분야 평가만)
+  for (const [ch] of Object.entries(FIELD_OF) as [ChapterId, FieldId][]) {
+    const md = secs[ch];
+    if (!md?.trim()) continue;
+    for (const l of proseLines(md)) {
+      for (const sent of sentencesOf(l.text)) {
+        if (YEAR_TONE_PHRASE_RE.test(sent)) add("F", "분야 장 연도 톤 표현", ch, l.no, sent, "분야 장은 자기 분야 평가만 말하고 그해 전체 톤(조심하며 다지는 해 등)은 쓰지 않음");
+      }
+    }
+  }
+
+  // ---- 질문 달 상반 평가: 질문 시기로 정한 좋은 달을 다른 장이 조심·부담·미룸으로 평가하면 치명(장끼리 모순)
+  if (plan.questionMonths.length) {
+    const QM_BAD = /조심|주의|피해|피하|미루|부담|흔들|불안|서두르지|쉬어\s*가|지켜보|위험/;
+    const qm = new Set(plan.questionMonths);
+    for (const [ch, md] of Object.entries(secs)) {
+      if (ch === "answer" || ch === "futureLetters" || ch === "threeYears") continue;
+      for (const l of proseLines(md)) {
+        for (const sent of sentencesOf(l.text)) {
+          if (!QM_BAD.test(sent)) continue;
+          let year: number | null = null;
+          for (const m of sent.matchAll(/(?<![0-9])(?:(20\d{2})\s*년\s*)?(\d{1,2})\s*월/g)) {
+            if (m[1]) year = Number(m[1]);
+            const ym = `${year ?? main}-${String(Number(m[2])).padStart(2, "0")}`;
+            if (qm.has(ym)) {
+              add("F", "질문 달 상반 평가", ch, l.no, sent, `${ym}은 질문 시기로 정한 좋은 달인데 이 장에서는 조심·부담으로 평가함`);
+              break;
+            }
+          }
+        }
       }
     }
   }

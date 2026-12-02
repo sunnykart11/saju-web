@@ -188,7 +188,7 @@ describe("MOCK 전체 생성: 미혼·기혼 모두 치명 0 (4단계 완료 기
           assert.deepEqual(f.map((x) => `${x.code}:${x.section}:${x.note ?? x.snippet}`), []);
           // 장 제목
           assert.match(secs.love, new RegExp(`^## ${sectionTitle("love", chart.yearRoles.main, ms === "married")}`));
-          assert.match(secs.marriage, /^###\s+.*자녀/m);
+          assert.match(secs.marriage, /^###\s+.*(?:자녀|아이와의 인연)/m);
           // 편지 한 통
           assert.equal((secs.futureLetters.match(/12월\s*31일의\s*내가/g) ?? []).length, 1);
           // 열두 달: 근거 줄 0개

@@ -37,7 +37,7 @@ export type Tone = "strong" | "normal" | "mild" | "hard";
 export const PRED: Record<Group, { pos: { strong: string[]; normal: string[] }; neg: { hard: string[]; normal: string[]; mild: string[] } }> = {
   인성: {
     pos: { strong: ["윗사람의 도움이 눈에 띄게 따라와", "배울 거리와 든든한 도움이 먼저 다가와"], normal: ["도움받을 곳이 차분히 자리 잡아", "배우고 의지할 데가 안정돼"] },
-    neg: { hard: ["기대던 도움이 크게 흔들리고 달라져", "믿고 의지하던 도움이 갑자기 끊겨"], normal: ["기대던 도움을 두고 마찰과 부담이 쌓여", "믿고 의지하던 도움을 두고 신경 쓸 일이 쌓여"], mild: ["기대던 도움이 기대만큼 빨리 오지 않아", "도움이 조금 더디게 와"] },
+    neg: { hard: ["기대던 도움이 크게 흔들리고 달라져", "믿고 의지하던 도움이 갑자기 끊겨"], normal: ["기대던 도움을 두고 마찰과 부담이 쌓여", "믿고 의지하던 도움을 두고 신경 쓸 일이 쌓여"], mild: ["기대던 도움이 생각보다 더디게 와", "도움이 조금 더디게 와"] },
   },
   관성: {
     pos: { strong: ["인정받을 자리가 눈에 띄게 열려", "맡은 일의 성과가 눈에 띄게 인정받아"], normal: ["맡은 일이 차분히 자리 잡아", "책임이 무리 없이 정리돼"] },
@@ -96,7 +96,7 @@ export function placeOfDomain(dom: Domain, ctx: PlaceCtx, seed: number, kind: "r
     case "close":
       return kind === "rel" ? (ctx.married ? "배우자와의 사이에서" : "가까운 사람과의 사이에서") : "";
     case "plan":
-      if (ctx.pregnant) return ctx.future ? pick(["앞으로의 계획에서", "앞으로 준비할 것에서"], seed) : pick(["준비하는 부분에서", "챙기는 것들에서"], seed);
+      if (ctx.pregnant) return ctx.future ? pick(["앞으로의 계획에서", "앞으로 준비할 것에서"], seed) : pick(["준비하는 일에서", "준비하는 부분에서"], seed);
       if (ctx.kids) return pick(["아이 쪽에서", "가정에서"], seed);
       return ctx.future ? pick(["앞으로 이어 갈 계획에서", "앞으로 챙길 계획에서"], seed) : pick(["진행 중인 계획에서", "하고 있는 계획에서"], seed);
     case "multi":

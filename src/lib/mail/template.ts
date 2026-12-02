@@ -93,7 +93,7 @@ export function buildReportHtmlAttachment(args: {
     const raw = args.sections[id];
     if (!raw?.trim()) return "";
     const cleaned = stripSectionMarkers(raw);
-    const heading = sectionTitle(id, years.main, args.chart.maritalStatus === "married");
+    const heading = sectionTitle(id, years.main, args.chart.maritalStatus === "married", !args.chart.question?.trim());
     return `<section id="${id}"><h2>${escapeHtml(heading)}</h2><pre style="white-space:pre-wrap;font-family:inherit;line-height:1.75">${escapeHtml(cleaned)}</pre></section>`;
   })
     .filter(Boolean)

@@ -134,26 +134,21 @@ export function buildTimingPlan(chart: ChartFacts): TimingPlan {
     chapters.futureLetters.months = questionMonths;
     chapters.futureLetters.monthBasis = "months:question-timing(편지는 질문 시기 달만, 최대 3번)";
   }
-  // 질문 시기 달은 질문 도메인이 쓰고, 연애·결혼 장의 달은 그것과 겹치지 않는다
+  // 질문 시기 달은 질문 장·편지가 쓴다. 질문과 같은 분야 장에는 달을 배정하지 않는다
+  // (분야 장이 따로 고른 달이 질문 장의 달과 엇갈려 장끼리 모순되던 문제: 그 장은 구조·습관 중심, 시기는 연 단위만).
+  // 연애·결혼 장의 달은 질문 달과 겹치지 않게 번갈아 고른다.
   const used = new Set<string>(questionMonths);
   const own: ("love" | "marriage")[] = [];
   for (const chapter of ["love", "marriage"] as const) {
-    // 질문 분야 장도 질문 달을 받지 않는다: 그 장 본래 주제의 점수로 고른 다른 달만(질문 장과 같은 달 금지)
+    if (chapter === qChapter) {
+      chapters[chapter].monthBasis = "months:none(질문과 같은 분야 장: 달은 질문 장이 맡는다)";
+      continue;
+    }
     own.push(chapter);
     chapters[chapter].monthBasis = `months:field:${chapter === "love" ? "bond" : "marriage"}`;
   }
-  if (qChapter && qChapter !== "love" && qChapter !== "marriage") {
-    const f = CHAPTER_FIELD[qChapter];
-    if (f) {
-      const picks: string[] = [];
-      for (const ym of rankMonths(chart, f, new Set(questionMonths))) {
-        if (picks.length >= 2) break;
-        picks.push(ym);
-      }
-      chapters[qChapter].months = picks.sort();
-      chapters[qChapter].monthBasis = `months:field:${f}(질문 달과 다른 달)`;
-      for (const ym of picks) used.add(ym);
-    }
+  if (qChapter && qChapter !== "love" && qChapter !== "marriage" && CHAPTER_FIELD[qChapter]) {
+    chapters[qChapter].monthBasis = "months:none(질문과 같은 분야 장: 달은 질문 장이 맡는다)";
   }
   // 후보가 모자라도 두 장이 한 달씩은 갖도록 번갈아 고른다(연애 1 → 결혼 1 → 결혼 2)
   for (let round = 0; round < 2; round++) {

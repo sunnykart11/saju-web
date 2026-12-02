@@ -213,7 +213,7 @@ export async function GET(request: Request, ctx: RouteCtx) {
 
   const toc = SECTION_ORDER.map((id) => ({
     id,
-    title: sectionTitle(id, years.main, married),
+    title: sectionTitle(id, years.main, married, !report?.chart?.question?.trim()),
     ready: Boolean(sections[id]?.trim()),
   }));
   const tocReadyCount = toc.filter((t) => t.ready).length;

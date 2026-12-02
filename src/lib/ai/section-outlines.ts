@@ -231,6 +231,8 @@ export function adaptOutline(base: SectionOutline, jobId: string, chart: ChartFa
     if (jobId === "love" && !loveCaution) map["서로 멀어지는 해와 달"] = "가까워지는 때";
     if (jobId === "marriage" && plan.marriage.cautionYears.length === 0) map["갈등 주의 해"] = "부부 사이를 단단하게 하는 방법";
   }
+  // 50세 이상 미혼의 결혼 장은 자녀 소제목을 "아이와의 인연"으로(자녀를 낳는 이야기로 읽히지 않게)
+  if (chart.maritalStatus !== "married" && chart.age >= 50 && jobId === "marriage") map["자녀"] = "아이와의 인연";
   const childQ = hasQuestion(chart) && questionTypeOf(chart) === "child" && plan.questionChapter === "marriage" && jobId === "marriage";
   const items = base.items.map((it) => {
     let next = map[it.heading] ? { ...it, heading: map[it.heading] } : it;

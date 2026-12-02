@@ -2,6 +2,7 @@
  * 복기·신년운(threeYears)은 JSON(structured output)으로 받는다.
  * AI는 문단과 월별 본문만 쓰고, 제목·달 이름·별점·월 근거 줄·두 해 요약 목록은 코드가 조립한다.
  */
+import { yearToneOf } from "./year-tone";
 import { toBanmal } from "./banmal";
 import { replaceRelativeYearsWithBase } from "../ai/postprocess";
 import type { CoreInsight } from "../ai/types";
@@ -116,7 +117,7 @@ export function yearEvidenceLine(chart: ChartFacts, year: number): string {
   if (!row || !eff) return "";
   const married = chart.maritalStatus === "married";
   const fields = row.top.map((f) => fieldLabel(f, married)).join("·");
-  const note = row.verdict === "주의" ? "조심하며 다지는 해" : row.verdict === "기회" ? "기회가 열리는 해" : "차분히 이어지는 해";
+  const note = yearToneOf(chart, year)!.phrase;
   return `${year}년 ${eff.stem}${eff.branch}년(${agePhraseOf(chart, year)}) — ${fields} 쪽이 두드러지고 ${note}`;
 }
 

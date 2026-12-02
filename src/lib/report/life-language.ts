@@ -3,11 +3,12 @@
  * 엔진의 점수(분야별)만 읽고, 오행·자리 이름·십신 풀이 말·비유는 한 글자도 쓰지 않는다(열두 달 블록 금지어 0건 보증).
  * AI는 이 문장의 뜻을 자기 말로 풀어 쓴다. AI 호출 0회.
  */
+import { yearSummaryLine, yearToneOf } from "./year-tone";
 import { questionMonthSignal } from "../saju/month-scores";
 import { analysisOf } from "../saju/analysis/chart-analysis";
 import { FIELD_W, fieldLabel as rawFieldLabel, type FieldId, type FieldScores } from "../saju/analysis/fields";
 import type { ChartFacts } from "../saju/compute";
-import { isPregnantQuestion, lovePhraseOf, parseQuestionIntent, phraseForms, questionPhraseOf } from "./question-intent";
+import { isPregnantQuestion, loveKindOf, lovePhraseOf, parseQuestionIntent, phraseForms, questionPhraseOf } from "./question-intent";
 import { buildFixedCoreMonths, daewoonChangeYms, tenseOfMonth, monthTagToCustomerLabel, planQuestionTimingForChart } from "../saju/month-scores";
 import { classifyQuestion, type QuestionType } from "./question-type";
 import { ageInYear } from "./timing-plan";
@@ -356,12 +357,23 @@ const MARRIAGE_UP = {
   todo: ["서로의 생각을 솔직히 나눠 봐", "앞으로의 계획을 함께 그려 봐", "가족에게 서로를 알리는 자리를 가볍게 생각해 봐"],
 };
 
+/**
+ * 결혼·가정 장이 짚는 달(미혼 + 지금 만나는 사람 없음): 결혼 이야기를 꺼내거나 가족에게 알리는 것이 아니라
+ * 원하는 생활 기준을 정리하는 쪽(결혼 장의 "만나는 해 전에는 결혼 준비 행동 금지" 규칙과 맞춘다)
+ */
+const MARRIAGE_STANDARD = {
+  event: ["함께 살고 싶은 모습이 또렷해지는 시간이 생겨", "원하는 생활 방식을 곰곰이 정리하게 돼", "결혼에서 바라는 기준이 차분히 잡혀"],
+  todo: ["바라는 결혼 모습을 종이에 적어 봐", "함께 살고 싶은 모습을 한 줄로 정리해 봐", "결혼에서 포기할 수 없는 것을 하나 골라 봐"],
+};
+
 type Cand = { key: string; happen: string; todo: (variant: number) => string; rank: number; field: FieldId; qcap?: number };
 
 /** 신년 열두 달의 생활 언어 재료. 그 달의 가장 센 엔진 신호 → 없으면 분야 점수 문장. 같은 영역은 최대 3개 달(센 신호부터 영역을 배정) */
 export function monthLifeList(chart: ChartFacts): MonthLife[] {
   const a = analysisOf(chart);
   const married = chart.maritalStatus === "married";
+  // 미혼이고 지금 만나는 사람이 없으면 결혼 달은 "생활 기준 정리"로(결혼 이야기·가족에게 알리기 금지)
+  const noPartner = !married && loveKindOf(chart.question, chart.concern, chart.maritalStatus) === "single";
   const usedHappen = new Set<string>();
   const usedTodo = new Set<string>();
   // 복기·신년 한 해와 무거운 달 재료에 쓴 문장과 똑같은 문장은 열두 달에서 되풀이하지 않는다(같은 장 안 똑같은 문장은 후처리가 지운다)
@@ -431,8 +443,9 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
         for (const clause of [sig.clause, ...(sig.alts ?? [])]) cands.push({ key: sig.domain, happen: clause, todo: (v) => todoFor(sig, v + mo), rank: sig.rank, field: "bond" });
       }
       const useMarriage = chapterConc === "marriage" && !married;
-      const evs = useMarriage ? MARRIAGE_UP.event : chapterConc === "love" ? sceneEv("bond", "up") : eventOf("bond", "up").map((s) => withSubject(s, subj));
-      for (let i = 0; i < evs.length; i++) cands.push({ key: "close", happen: evs[(mo - 1 + i) % evs.length], todo: (v) => (useMarriage ? MARRIAGE_UP.todo : chapterConc === "love" ? sceneTd("bond", "up") : todoOf("bond", "up"))[(mo + v) % 3], rank: 8, field: "bond" });
+      const MARRIAGE_SRC = noPartner ? MARRIAGE_STANDARD : MARRIAGE_UP;
+      const evs = useMarriage ? MARRIAGE_SRC.event : chapterConc === "love" ? sceneEv("bond", "up") : eventOf("bond", "up").map((s) => withSubject(s, subj));
+      for (let i = 0; i < evs.length; i++) cands.push({ key: "close", happen: evs[(mo - 1 + i) % evs.length], todo: (v) => (useMarriage ? MARRIAGE_SRC.todo : chapterConc === "love" ? sceneTd("bond", "up") : todoOf("bond", "up"))[(mo + v) % 3], rank: 8, field: "bond" });
     } else {
       const fallbackField = monthField(scores, dir);
       const sigs = signalsOf(chart, eff);
@@ -517,7 +530,7 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
   {
     const items = markedPlans.map((pl) => {
       const q = partsOf.get(pl.t.ym)!;
-      return q.question ? { p: questionPhraseOf(chart.question, chart.concern, chart.maritalStatus), rank: (q.qRank ?? 1) as 1 | 2 | 3 } : { p: q.chapterConc === "love" ? lovePhraseOf(chart) : married ? "가정 이야기를 나누기" : "결혼 이야기를 꺼내기", rank: null };
+      return q.question ? { p: questionPhraseOf(chart.question, chart.concern, chart.maritalStatus), rank: (q.qRank ?? 1) as 1 | 2 | 3 } : { p: q.chapterConc === "love" ? lovePhraseOf(chart) : married ? "가정 이야기를 나누기" : noPartner ? "원하는 생활 기준을 정리하기" : "결혼 이야기를 꺼내기", rank: null };
     });
     assignMarkers(items).forEach((s, i) => markerOfYm.set(markedPlans[i].t.ym, s));
   }
@@ -583,9 +596,18 @@ export function yearLifeText(chart: ChartFacts, year: number): string {
   const lead = `${year}년(${agePhraseOf(chart, year)})은`;
   const picked: string[] = [];
   const domains = new Set<string>();
-  // 나쁜 쪽 신호(마찰·충·묶임) → 십신 뜻 → 좋은 쪽 신호 순으로, 영역이 다른 두 가지
+  // 연도 전체 톤(근거 줄 꼬리말·대운 장 연도 흐름·별점과 같은 값)에 맞춰 신호 순서를 정한다:
+  // 기회 → 좋은 쪽 먼저, 조심 → 나쁜 쪽 먼저, 혼재 → 나쁜 쪽 하나 + 좋은 쪽 하나, 평온 → 십신 뜻·좋은 쪽 먼저
   const all = signalsOf(chart, eff);
-  const sigs = [...all.filter((x) => x.pol === "neg" && x.cls < 5), ...all.filter((x) => x.cls === 5), ...all.filter((x) => x.pol === "pos" && x.cls < 5)];
+  const tone = yearToneOf(chart, year)!.tone;
+  const negs = all.filter((x) => x.pol === "neg" && x.cls < 5);
+  const poss = all.filter((x) => x.pol === "pos" && x.cls < 5);
+  const mids = all.filter((x) => x.cls === 5);
+  const sigs =
+    tone === "기회" ? [...poss, ...mids, ...negs]
+    : tone === "조심" ? [...negs, ...mids, ...poss]
+    : tone === "혼재" ? [...negs.slice(0, 1), ...poss.slice(0, 1), ...negs.slice(1), ...poss.slice(1), ...mids]
+    : [...mids, ...poss, ...negs];
   for (const sig of sigs) {
     if (picked.length >= 2) break;
     if (domains.has(sig.domain)) continue;
@@ -599,7 +621,13 @@ export function yearLifeText(chart: ChartFacts, year: number): string {
   } else {
     parts.push(`${lead} ${row.top.map((f) => fieldLabel(f, married)).join("·")} 쪽이 두드러져서 ${yearUp(row.top[0], married)}`);
   }
-  parts.push(row.verdict === "주의" ? "무리하게 벌이기보다 지키고 다지는 쪽이 맞아" : row.verdict === "기회" ? `${fieldLabel(row.top[0], married)} 쪽 기회가 보이면 준비해 둔 것부터 움직이는 쪽이 맞아` : "서두르지 말고 하던 일을 차분히 이어 가는 쪽이 맞아");
+  const topLabel = fieldLabel(row.top[0], married);
+  parts.push(
+    tone === "조심" ? "무리하게 벌이기보다 지키고 다지는 쪽이 맞아"
+    : tone === "기회" ? `${topLabel} 쪽 기회가 보이면 준비해 둔 것부터 움직이는 쪽이 맞아`
+    : tone === "혼재" ? `${topLabel} 쪽 기회와 부담이 함께 오니, 준비해 둔 것부터 하나씩 움직이되 무리하게 벌이지는 마`
+    : "서두르지 말고 하던 일을 차분히 이어 가는 쪽이 맞아",
+  );
   return parts.join(". ") + ".";
 }
 
@@ -688,6 +716,7 @@ export function yearFlowLine(chart: ChartFacts, year: number, withAge = true): s
   if (!row) return "";
   const married = chart.maritalStatus === "married";
   const label = row.top.map((f) => fieldLabel(f, married)).join("·");
-  const note = row.verdict === "주의" ? "조심하며 다지는 해" : row.verdict === "기회" ? "기회가 열리는 해" : "차분히 이어지는 해";
-  return withAge ? `${year}년(${agePhraseOf(chart, year)}): ${label} 쪽이 두드러지고 ${note}` : `${year}년: ${label} 쪽이 두드러지고 ${note}`;
+  void label;
+  const sum = yearSummaryLine(chart, year);
+  return withAge ? `${year}년(${agePhraseOf(chart, year)}): ${sum}` : `${year}년: ${sum}`;
 }

@@ -732,7 +732,7 @@ function checkForbidden(L: Loaded, secs: Record<string, string>) {
 function checkStructure(L: Loaded, secs: Record<string, string>) {
   const main = L.chart.yearRoles.main;
   for (const [sid, md] of Object.entries(secs)) {
-    const title = sectionTitle(sid, main, L.chart.maritalStatus === "married");
+    const title = sectionTitle(sid, main, L.chart.maritalStatus === "married", !L.chart.question?.trim());
     for (const ln of toLines(md)) {
       if (/^##\s+(?!#)/.test(ln.raw) && ln.raw.replace(/^##\s+/, "").trim() !== title) {
         add("F", "목차에 없는 제목", sid, ln.no, ln.raw, `이 장의 제목은 "${title}"`);

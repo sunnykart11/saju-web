@@ -83,9 +83,10 @@ function titleFallbackSplit(
     return out;
   }
   for (const sid of job.sectionIds) {
-    const title = sectionTitle(sid, mainYear, married);
+    const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const title = [...new Set([sectionTitle(sid, mainYear, married), sectionTitle(sid, mainYear, married, true)])].map(esc).join("|");
     const re = new RegExp(
-      `^##\\s+${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[\\s\\S]*?(?=^##\\s+|$)`,
+      `^##\\s+(?:${title})[\\s\\S]*?(?=^##\\s+|$)`,
       "m",
     );
     const m = markdown.match(re);

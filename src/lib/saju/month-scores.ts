@@ -2,6 +2,7 @@
  * 월별 점수·태그는 해석 엔진(analysis)만 정한다 (Haiku가 정하지 않음).
  * 미리보기 별점·CoreInsight.months·본문이 같은 값. 달 이름은 24개월 상대 순위, 움직임 큰 달은 별점 ≤3.
  */
+import { yearStarsOf } from "../report/year-tone";
 import type { ChartFacts } from "./compute";
 import { analysisOf } from "./analysis/chart-analysis";
 import { groupOfGod, type Group } from "./analysis/tables";
@@ -30,6 +31,11 @@ export function buildFixedCoreMonths(chart: ChartFacts): CoreInsight["months"] {
  */
 export function pastYmsOf(chart: ChartFacts): string[] {
   return chart.monthly.filter((m) => m.tense !== "future").map((m) => m.ym);
+}
+
+/** 결제일보다 앞선 지난 달만(결제일이 든 "지금 달"은 뺀다). 지금 달은 두 문장(요즘 + 남은 날에는)이므로 한 문장으로 줄이면 안 된다. */
+export function pastOnlyYmsOf(chart: ChartFacts): string[] {
+  return chart.monthly.filter((m) => m.tense === "past").map((m) => m.ym);
 }
 
 /** 이 달이 결제일 기준 지난 달(past)·결제일이 든 달(current)·이후 달(future)인가 */
@@ -412,6 +418,8 @@ export function sanitizeCoreMonthConflicts(chart: ChartFacts, core: CoreInsight)
     questionType: classifyQuestion(chart.question, chart.concern),
     questionFocus: questionFocusFor(chart.question, chart.concern),
     months: fixedMonths,
+    // 두 해 한눈에 별점은 AI가 아니라 코드가 연도 점수로 정한다(전부 ★3으로 나오던 문제)
+    yearThemes: core.yearThemes.map((y) => ({ ...y, score: yearStarsOf(chart, y.year) })),
     peakMoneyYm,
     cautionYms: mergedCaution,
     questionTiming,

@@ -2,6 +2,8 @@
  * 장별 근거 재료 — 해석 엔진(analysis)이 계산한 근거 중 그 장에 배정된 것만, 강도 순으로 프롬프트에 넘긴다.
  * 프롬프트는 이 문장의 '뜻'만 쓰게 하고(그대로 베끼면 감사 경고), 강도 3 근거가 본문에 반영되지 않으면 감사 치명이다.
  */
+import { coreTraitLines } from "./core-traits";
+import { situationLinesFor } from "./question-intent";
 import { analysisOf } from "../saju/analysis/chart-analysis";
 import type { ChapterId, Evidence } from "../saju/analysis";
 import type { ChartFacts } from "../saju/compute";
@@ -249,7 +251,7 @@ export const MATERIAL_RULES = [
 export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): string[] {
   const plan = buildTimingPlan(chart);
   const married = plan.married;
-  const lines: string[] = [];
+  const lines: string[] = [...coreTraitLines(chart)];
   const ym = (v: string) => `${v.slice(0, 4)}년 ${Number(v.slice(5, 7))}월`;
   // 달·해를 넘길 때 좋은 시기/조심할 시기를 같이 넘긴다(본문 평가가 열두 달 태그와 반대로 나오지 않게)
   const tagByYm = new Map(analysisOf(chart).monthTags.map((t) => [t.ym, t.tag]));
@@ -265,8 +267,14 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
       lines.push(`- 아래 연도 중 최소 ${Math.min(3, plan.daewoonYears.length)}개 연도를 본문(지금 지나는 구간·앞으로의 흐름)에서 '2027년에는 ~'처럼 연도로 풀어 쓴다. 연도 없이 대운 이야기만 하면 안 된다.`);
       lines.push("- 대운 평가는 사주 데이터 daewoon의 gradeLabel을 그대로 따른다: '부담이 커서 지키는 구간'을 안정·무난·가장 좋다고 쓰지 않고, '도움은 이어지지만 부담이 함께 커지는 구간'을 '가장 안정적'이라 쓰지 않는다. 같은 대운은 장 안에서 한 가지로만 평가한다.");
       for (const y of plan.daewoonYears) lines.push(`- ${yearFlowLine(chart, y, false)}`);
+      {
+        const shown = chart.daewoon.slice(0, 8);
+        const last = shown[shown.length - 1];
+        if (last) lines.push(`- 대운 목록은 ${(last.startDate ?? String(last.startYear)).slice(0, 4)}년에 시작하는 대운에서 끝난다. 그 뒤의 연도나 '~년에 시작하는 구간'을 지어내지 않는다. 나이는 본문에 쓰지 않고 연도로만 말한다.`);
+      }
       continue;
     }
+    lines.push(...situationLinesFor(chart, ch));
     if (ch === "futureLetters") {
       lines.push(`- 편지에서 쓸 수 있는 달: ${t.months.length ? t.months.map(ymp).join(" · ") : "없음(달을 쓰지 않는다)"} (편지 전체 최대 3번)`);
       lines.push(`- 마지막 한두 문장은 이 해를 기대하는 말로 끝낸다: ${letterHopeLine(chart, plan.letter.year, plan.letter.fields)}`);
@@ -299,7 +307,7 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
       if (ch === "health") lines.push("- 건강은 '위험 신호가 있는 해 1개 + 습관 만들기 좋은 해 1개' 형식으로 쓴다(병명·수술·사고 예측 금지).");
     }
     if (hasQuestion(chart) && plan.questionChapter === ch) {
-      lines.push(`- 이 장은 질문 주제(${QUESTION_RULES[typeOfChart(chart)].label})를 2~3문장으로만 다룬다. 질문 장이 답한 시기(해·달)와 직답을 되풀이하지 않고, 이 장 본래 주제(구조·관리)는 근거대로 충분히 쓴다. 다른 장을 가리키는 말("자세한 시기는 질문 장에서" 등)은 쓰지 않는다.`);
+      lines.push(`- 이 장은 질문 주제(${QUESTION_RULES[typeOfChart(chart)].label})를 2~3문장으로만 다룬다. 이 장은 질문과 같은 분야라 구체적인 달은 하나도 쓰지 않는다(달은 질문 장이 맡는다). 구조·습관 중심으로 쓰고, 시기는 연 단위(해)로만 말한다. 질문 장이 답한 시기와 직답을 되풀이하지 않고, 이 장 본래 주제(구조·관리)는 근거대로 충분히 쓴다. 다른 장을 가리키는 말("자세한 시기는 질문 장에서", "질문 장에서 다뤘다" 등)은 쓰지 않는다.`);
     }
     if (ch === "marriage") {
       const m = plan.marriage;

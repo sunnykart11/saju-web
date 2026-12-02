@@ -1,4 +1,7 @@
 import { sentRe } from "./sentence-src";
+import { YEAR_TONE_PHRASE_RE } from "../report/year-tone";
+import { parseQuestionIntent } from "../report/question-intent";
+import { genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
 import {
   findBodyJargon,
   D_DAY_LEAK,
@@ -10,6 +13,7 @@ import {
   HONORIFIC_LEAK,
   INTERNAL_NAME_LEAK,
   META_RULE_LEAK,
+  META_SECTION_POINTER,
   SCORE_LEAK,
   type StyleIssue,
 } from "./forbidden-phrases";
@@ -329,15 +333,15 @@ export function stripInternalNames(markdown: string): string {
     .join("\n");
 }
 
-function lineHasMetaRule(text: string): boolean {
-  return META_RULE_LEAK.some((re) => {
+function lineHasMetaRule(text: string, list: readonly RegExp[] = META_RULE_LEAK): boolean {
+  return list.some((re) => {
     re.lastIndex = 0;
     return re.test(text);
   });
 }
 
 /** "~로 읽어 줘" 같은 규칙 설명 문장은 고치지 말고 통째로 삭제한다. */
-export function stripMetaRuleSentences(markdown: string): string {
+export function stripMetaRuleSentences(markdown: string, list: readonly RegExp[] = META_RULE_LEAK): string {
   const sentenceRe = sentRe();
   const out: string[] = [];
   for (const line of markdown.split("\n")) {
@@ -349,12 +353,12 @@ export function stripMetaRuleSentences(markdown: string): string {
     const scrollIdx = line.indexOf("📜");
     const bodyPart = scrollIdx >= 0 ? line.slice(0, scrollIdx) : line;
     const evPart = scrollIdx >= 0 ? line.slice(scrollIdx) : "";
-    if (!lineHasMetaRule(bodyPart)) {
+    if (!lineHasMetaRule(bodyPart, list)) {
       out.push(line);
       continue;
     }
     const parts = bodyPart.match(sentenceRe) ?? [bodyPart];
-    const kept = parts.filter((p) => !lineHasMetaRule(p));
+    const kept = parts.filter((p) => !lineHasMetaRule(p, list));
     const rebuilt = kept.join("").replace(/[ \t]{2,}/g, " ").trim();
     if (rebuilt && evPart) out.push(`${rebuilt}\n${evPart}`);
     else if (rebuilt) out.push(rebuilt);
@@ -736,7 +740,7 @@ export function inspectCrossSectionOveruse(
 ): StyleIssue[] {
   const currentSet = new Set(currentSectionIds);
   const otherTitles = SECTION_ORDER.filter((id) => !currentSet.has(id)).flatMap((id) => [
-    ...new Set([sectionTitle(id, mainYear), sectionTitle(id, mainYear, true)]),
+    ...new Set([sectionTitle(id, mainYear), sectionTitle(id, mainYear, true), sectionTitle(id, mainYear, false, true)]),
   ]);
   let count = 0;
   const matched: string[] = [];
@@ -982,12 +986,49 @@ export function postprocessSection(
       best: opts.questionTiming ? parseBestYm(opts.questionTiming) : null,
     });
   }
+  // 다른 장을 가리키거나 "시기를 짚지 않겠다"는 메타 문장은 재생성을 기다리지 않고 코드가 문장째 지운다
+  text = pruneAfter(text, (t) => stripMetaRuleSentences(t, META_SECTION_POINTER));
+  // 분야 장은 자기 분야 평가만 말한다: 그해 전체 톤 표현("조심하며 다지는 해" 등)은 코드가 문장째 지운다
+  if (opts?.jobId && ["money", "career", "love", "marriage", "health", "people_gaewoon"].includes(opts.jobId)) {
+    const toneRe = [new RegExp(YEAR_TONE_PHRASE_RE.source, "g")];
+    text = pruneAfter(text, (t) => stripMetaRuleSentences(t, toneRe));
+  }
   text = fixCommonTypos(text);
+  text = fixNeoGa(text);
+  text = fixDoubleParens(text);
+  text = fixSpouseSelfCorrection(text);
+  // 성별 질문 정책: 첫마디와 두 통의 편지에서는 성별(아들·딸·성별)을 아예 꺼내지 않는다. 첫마디는 "이야기는 뒤에서" 한 문장으로만 넘긴다
+  if (opts?.question?.trim() && parseQuestionIntent(opts.question, null)?.genderAsk) {
+    if (opts.jobId === "intro_letter") {
+      text = pruneAfter(text, stripGenderSentences);
+      if (!/뒤에서\s*자세히/.test(text)) {
+        const lines = text.split("\n");
+        const at = lines.findIndex((l) => l.trim() && !/^\s*(?:#|<<<|📜|✅)/.test(l));
+        if (at >= 0) lines[at] = `${lines[at].trimEnd()} ${genderPointerSentence(opts.question)}`;
+        text = lines.join("\n");
+      }
+    } else if (opts.jobId === "answer_futureLetters") {
+      text = mapJobSegments(text, ["answer", "futureLetters"], (id, seg) => (id === "futureLetters" ? stripGenderSentences(seg) : seg));
+    }
+  }
+  // 질문이 없으면 질문 장에서 질문을 지어 따옴표로 인용하지 않는다(코드가 문장째 지운다)
+  if (!opts?.question?.trim() && opts?.jobId === "answer_futureLetters") {
+    text = mapJobSegments(text, ["answer", "futureLetters"], (id, seg) => (id === "answer" ? stripInventedQuestionQuotes(seg) : seg));
+  }
+  text = dropConsecutiveDuplicateSentences(text);
+  // 대운 장 본문의 "N살 무렵"은 코드가 연도로 바꾼다(재생성으로도 안 사라지던 나이)
+  if (opts?.jobId === "daewoon" && opts.asOf) text = convertDaewoonAgesToYears(text, age, opts.asOf);
   text = fixRedundantEndings(text);
   // 일간과 다른 오행을 "같은 쇠 기운"이라 부르지 않는다
   text = fixSameElementWord(text, opts?.dayElementWord);
   // 대운 장: 나이는 코드가 준 구간 숫자만(어릴 때부터 서른 후반까지 같은 어림말 문장은 지운다)
   if (opts?.legacyDeletions && opts?.jobId === "daewoon") text = pruneAfter(text, stripVagueAgeSentences);
+  // 결제일 이전 달을 추천·권유·미래형으로 말하는 문장은 코드가 지운다(지난 달은 과거형으로만)
+  if (opts?.pastYms?.length && opts.mainYear) {
+    const py = opts.pastYms;
+    const my = opts.mainYear;
+    text = pruneAfter(text, (t) => stripPastMonthFutureSentences(t, py, my));
+  }
   if (opts?.jobId === "threeYears" && opts.asOf) {
     text = fixThreeYearsMonthBlocks(text, new Date(opts.asOf).toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }).slice(0, 7), opts.pastYms);
   }
