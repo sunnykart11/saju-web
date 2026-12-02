@@ -116,7 +116,15 @@ export function analyzeChart(input0: AnalysisInput): ChartAnalysis {
     years.push(yearRow(fc, e, y));
   }
   const monthFields = wolun.map((w) => ({ ym: w.id.slice(6), scores: fieldScoresOf(fc, w) }));
-  const monthTags = assignMonthTags(wolun.map((w) => ({ ym: w.id.slice(6), raw: w.raw, volatility: w.volatility, moving: w.moving })));
+  const monthTags = assignMonthTags(
+    wolun.map((w) => ({
+      ym: w.id.slice(6),
+      raw: w.raw,
+      volatility: w.volatility,
+      moving: w.moving,
+      yongBound: w.relations.some((r) => (r.kind === "육합" || r.kind === "천간합") && r.judge?.bound === "용신"),
+    })),
+  );
   const pastScan = scanPastYears(ctx);
   const pastYears = pastYearEvidence(pastScan);
 

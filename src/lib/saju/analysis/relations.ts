@@ -261,10 +261,16 @@ export function judgeRel(rel: Rel, ctx: RelCtx): Judgement {
     }
     case "육합":
     case "천간합": {
+      // 합거: 필요한 기운(용신·희신)이 합에 묶이면 제 힘을 못 쓰고, 부담 기운(기신)이 묶이면 오히려 잠잠해진다
+      const yongBound = tiers.filter((t) => t === 2).length === 1 && !(tiers.every((t) => t >= 0) && tiers.some((t) => t > 0));
+      const heeBound = !tiers.includes(2) && tiers.filter((t) => t === 1).length === 1 && tiers.some((t) => t < 0);
+      const giBound = !tiers.some((t) => t > 0) && tiers.includes(-2) && tiers.some((t) => t >= -1);
+      const bound: Judgement["bound"] = yongBound ? "용신" : heeBound ? "희신" : giBound ? "기신" : undefined;
+      const flag = bound ? { bound } : {};
       if (tiers.every((t) => t >= 0) && tiers.some((t) => t > 0)) return { verdict: "이로움", good: its.map((i) => i.slot), bad: [] };
-      if (tiers.every((t) => t <= 0) && tiers.some((t) => t < 0)) return { verdict: "해로움", good: [], bad: its.map((i) => i.slot) };
+      if (tiers.every((t) => t <= 0) && tiers.some((t) => t < 0)) return { verdict: "해로움", good: [], bad: its.map((i) => i.slot), ...flag };
       if (tiers.some((t) => t > 0) && tiers.some((t) => t < 0)) {
-        return { verdict: "복합", good: its.filter((_, k) => tiers[k] > 0).map((i) => i.slot), bad: its.filter((_, k) => tiers[k] < 0).map((i) => i.slot) };
+        return { verdict: "복합", good: its.filter((_, k) => tiers[k] > 0).map((i) => i.slot), bad: its.filter((_, k) => tiers[k] < 0).map((i) => i.slot), ...flag };
       }
       return { ...none };
     }
@@ -408,10 +414,22 @@ export function relationPlain(r: Rel, ctx: RelCtx): string {
     case "육합":
     case "천간합": {
       // 필요한 기운(용신)이 합으로 묶이고 짝은 용신이 아니면 합거: 제 힘을 못 쓴다
-      const bound = r.items.filter((i) => ctx.tier[itemEl(i)] === 2);
-      if (bound.length === 1 && j.verdict !== "이로움" && !ctx.neutral) {
-        s1 = `${withJosa(A, "과")} ${withJosa(B, "이")} 서로 끌려 묶이는데, 나에게 꼭 필요한 기운인 ${withJosa(godLabel(bound[0], ctx), "이")} 묶여 힘을 제대로 못 써.`;
+      if (j.bound === "용신" && !ctx.neutral) {
+        const yb = r.items.filter((i) => ctx.tier[itemEl(i)] === 2);
+        s1 = `${withJosa(A, "과")} ${withJosa(B, "이")} 서로 끌려 묶이는데, 나에게 꼭 필요한 기운인 ${withJosa(godLabel(yb[0], ctx), "이")} 묶여 힘을 제대로 못 써.`;
         s2 = `${domain} ${gmPair} 얽혀서 필요한 힘이 잠깐 가려져.`;
+        break;
+      }
+      if (j.bound === "희신" && !ctx.neutral) {
+        const hb = r.items.filter((i) => ctx.tier[itemEl(i)] === 1);
+        s1 = `${withJosa(A, "과")} ${withJosa(B, "이")} 서로 끌려 묶이는데, 나를 거들어 주던 ${withJosa(godLabel(hb[0], ctx), "이")} 묶여 도움이 줄어.`;
+        s2 = `${domain} ${gmPair} 얽혀서 거들던 힘이 약해져.`;
+        break;
+      }
+      if (j.bound === "기신" && !ctx.neutral) {
+        const gb = r.items.filter((i) => ctx.tier[itemEl(i)] === -2);
+        s1 = `${withJosa(A, "과")} ${withJosa(B, "이")} 서로 끌려 묶이는데, 부담을 크게 주던 ${withJosa(godLabel(gb[0], ctx), "이")} 묶여 힘이 줄어.`;
+        s2 = `${domain} ${gmPair} 얽혀서 부담이 한풀 꺾여.`;
         break;
       }
       if (j.verdict === "이로움") {

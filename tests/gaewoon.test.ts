@@ -58,7 +58,14 @@ describe("gaewoon · usefulElement 대응표", () => {
 });
 
 describe("pickUsefulElement · 조후 → 억부", () => {
-  it("庚午·辛巳·庚辰·辛巳 → 수 (1단계 조후)", () => {
+  it("丁丑·丙午·乙未·甲申(여름생·물 0·불과 흙 가득) → 수 (조후 필요도 강 → 조후 단계)", () => {
+    const chart = computeChart(baseInput({ year: 1997, month: 6, day: 22, hour: 15, minute: 30 }));
+    assert.equal(chart.usefulElement, "수");
+    assert.equal(chart.usefulElementReason.stage, "조후");
+    assert.equal(chart.gaewoon.element, "수");
+  });
+
+  it("庚午·辛巳·庚辰·辛巳 → 수 (조후 필요도 중 → 억부 용신 유지, 개운은 같은 물)", () => {
     // 1990-05-15 10:30 → 경진일주 테스트 사주
     const chart = computeChart(baseInput({ year: 1990, month: 5, day: 15, hour: 10, minute: 30 }));
     assert.equal(
@@ -78,7 +85,7 @@ describe("pickUsefulElement · 조후 → 억부", () => {
       "辛巳",
     );
     assert.equal(chart.usefulElement, "수");
-    assert.equal(chart.usefulElementReason.stage, "조후");
+    assert.equal(chart.usefulElementReason.stage, "억부");
     assert.equal(chart.gaewoon.element, "수");
     assert.deepEqual(chart.gaewoon.colors, ["검정", "남색"]);
   });
@@ -240,12 +247,12 @@ describe("pickUsefulElement · 조후 → 억부", () => {
   });
 
   it("computeChart에 usefulElement·reason·gaewoon이 붙는다", () => {
-    const chart = computeChart(baseInput({ year: 1990, month: 5, day: 15 }));
+    const chart = computeChart(baseInput({ year: 1997, month: 6, day: 22, hour: 15, minute: 30 }));
     assert.ok(chart.usefulElement);
     assert.ok(chart.usefulElementReason.detail.includes(chart.usefulElement));
     assert.equal(
       chart.usefulElementReason.customerSummary,
-      "여름(巳월)에 태어났는데 물이 없어, 열을 식혀 줄 水가 필요해",
+      "여름(午월)에 태어났는데 물이 없어, 열을 식혀 줄 水가 필요해",
     );
     assert.equal(chart.gaewoon.element, chart.usefulElement);
     assert.deepEqual(chart.gaewoon, buildGaewoon(chart.usefulElement));
@@ -254,10 +261,10 @@ describe("pickUsefulElement · 조후 → 억부", () => {
   it("usefulElementReason.customerSummary는 판정 용어·숫자 없이 고객용 문장을 만든다", () => {
     const forbidden = /점수|동점|득령|설기|신강|신약|\d/;
     // 조후 여름(巳월, 수 0)
-    const summer = computeChart(baseInput({ year: 1990, month: 5, day: 15 }));
+    const summer = computeChart(baseInput({ year: 1997, month: 6, day: 22, hour: 15, minute: 30 }));
     assert.equal(
       summer.usefulElementReason.customerSummary,
-      "여름(巳월)에 태어났는데 물이 없어, 열을 식혀 줄 水가 필요해",
+      "여름(午월)에 태어났는데 물이 없어, 열을 식혀 줄 水가 필요해",
     );
     assert.doesNotMatch(summer.usefulElementReason.customerSummary, forbidden);
 

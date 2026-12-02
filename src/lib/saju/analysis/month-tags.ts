@@ -17,6 +17,8 @@ export type MonthTagRow = {
   rank: number;
   /** 순위로는 좋은 달이었지만 움직임이 커서 낮춘 달 */
   capped: boolean;
+  /** 순위로는 좋은 달이었지만 필요한 기운(용신)이 합으로 묶여(합거) 다지기 달로 낮춘 달 */
+  boundDown?: boolean;
 };
 
 /**
@@ -43,7 +45,7 @@ export function starForTag(tag: MonthTag, raw: number): 1 | 2 | 3 | 4 | 5 {
 export const MONTH_SHARE = { good: 0.25, steady: 0.25, rest: 0.3, caution: 0.2 } as const;
 
 export function assignMonthTags(
-  months: { ym: string; raw: number; volatility: number; moving: boolean }[],
+  months: { ym: string; raw: number; volatility: number; moving: boolean; yongBound?: boolean }[],
 ): MonthTagRow[] {
   const n = months.length;
   const good = Math.round(n * MONTH_SHARE.good);
@@ -55,17 +57,22 @@ export function assignMonthTags(
   order.forEach((m, i) => {
     let tag: MonthTag;
     let capped = false;
+    let boundDown = false;
     if (i < good) {
       // 좋은 달 안에서도 앞쪽 절반은 기회, 나머지는 재물(기존 두 이름 모두 고객에게는 "좋은 달")
       tag = i < Math.ceil(good / 2) ? "기회" : "재물";
       if (m.moving) {
         tag = "다지기";
         capped = true;
+      } else if (m.yongBound) {
+        // 이유 문장이 "필요한 기운이 묶여 힘을 못 써"인 달이 좋은 달 이름을 달면 안 된다
+        tag = "다지기";
+        boundDown = true;
       }
     } else if (i < good + steady) tag = "다지기";
     else if (i < good + steady + rest) tag = "휴식";
     else tag = "주의";
-    rows.set(m.ym, { ym: m.ym, raw: m.raw, volatility: m.volatility, moving: m.moving, tag, star: starForTag(tag, m.raw), rank: i + 1, capped });
+    rows.set(m.ym, { ym: m.ym, raw: m.raw, volatility: m.volatility, moving: m.moving, tag, star: starForTag(tag, m.raw), rank: i + 1, capped, ...(boundDown ? { boundDown } : {}) });
   });
   return months.map((m) => rows.get(m.ym)!);
 }

@@ -93,6 +93,18 @@ export function checkConsistency(chart: ChartFacts, secs: Record<string, string>
     });
   }
 
+  // ---- 합거 이유와 달 이름: 열두 달 재료에서 이유 문장이 "필요한 기운이 묶여 힘을 못 써"인데 좋은 달(기회·재물·귀인·연애)이면 치명
+  if (!partial) {
+    const goodTags = new Set(["기회", "재물", "귀인", "연애"]);
+    for (const w of a.wolun) {
+      const ym = w.id.slice(6);
+      const tag = tagOf.get(ym);
+      if (!tag || !goodTags.has(tag)) continue;
+      const hit = w.reasons.find((r) => r.includes("묶여 힘을 제대로 못 써"));
+      if (hit) add("F", "합거 달 평가 충돌", "all", 0, hit, `${ym}은 열두 달에서 좋은 달(${tag})인데 재료의 이유는 필요한 기운이 합으로 묶였다고 함`);
+    }
+  }
+
   // ---- '가장 좋은/환한 달'은 질문 시기 1순위 달이나 별점이 가장 높은 달에만
   const mainTags = a.monthTags.filter((t) => t.ym.startsWith(`${main}-`));
   const maxStar = Math.max(...mainTags.map((t) => t.star));

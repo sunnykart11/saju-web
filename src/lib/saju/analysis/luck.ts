@@ -84,6 +84,10 @@ export const W = {
   stemChung: 0.6,
   hap: { 육합: 0.6, 삼합: 0.9, 반합: 0.5, 방합: 0.4, 천간합: 0.4 },
   hapCap: 1.2,
+  /** 합거(필요한 기운이 합에 묶임) 감점. 용신 묶임 > 희신 묶임. 합 가점을 대신한다. 근거는 docs/PLAN-rewrite.md 20 */
+  hapgeo: { 용신: 2.0, 희신: 1.0 },
+  /** 기신이 합에 묶이면 부담이 한풀 꺾이는 가점(합 가점에 더한다) */
+  hapgeoGi: 0.6,
 } as const;
 
 /** 변동 강도 가중치(길흉과 별개) */
@@ -124,7 +128,11 @@ function scoreRaw(src: Src, stemGod: TenGod, branchGod: TenGod, stemTier: number
     else if (r.kind === "형(일부)" || r.kind === "상형") raw -= W.hyeong / (hyeongCount > 1 ? 2 : 1);
     else if (r.kind === "자형") raw -= W.jahyeong;
     else if (r.kind === "천간충") stemChung = Math.max(stemChung, W.stemChung * W.chungFactor[r.judge?.verdict ?? "중립"]);
-    else if (r.kind in W.hap) hap += W.hap[r.kind as keyof typeof W.hap];
+    else if (r.kind in W.hap) {
+      const b = (r.kind === "육합" || r.kind === "천간합") && !r.far ? r.judge?.bound : undefined;
+      if (b === "용신" || b === "희신") raw -= W.hapgeo[b];
+      else hap += W.hap[r.kind as keyof typeof W.hap] + (b === "기신" ? W.hapgeoGi : 0);
+    }
   }
   raw -= stemChung;
   raw += Math.min(hap, W.hapCap);

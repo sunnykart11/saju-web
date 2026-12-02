@@ -164,6 +164,54 @@ export function groupElement(dayMaster: El, g: Group): El {
 const SUMMER = new Set(["巳", "午", "未"]);
 const WINTER = new Set(["亥", "子", "丑"]);
 
+/**
+ * 조후 필요도 J의 기준 상수. 근거와 "5건 테스트 후 조정" 메모는 docs/PLAN-rewrite.md 20.
+ * 여름 달: 물 비율이 JOHU.otherMax 미만일 때 J = clamp((불+흙 비율 − JOHU.heat) / JOHU.span, 0, 1). 겨울 달은 불·물 반대.
+ * 구간: J ≥ strong → 강(조후가 용신), J ≥ mid → 중(억부 용신 유지, 조후 용신을 희신으로), 그 아래 → 약(억부만).
+ */
+export const JOHU = { heat: 0.4, span: 0.2, otherMax: 0.15, strong: 0.6, mid: 0.3 } as const;
+export type JohuBand = "강" | "중" | "약";
+export type JohuInfo = { season: "여름" | "겨울" | null; pct: Record<El, number>; J: number; band: JohuBand; yong: El | null; tier: Record<El, number> };
+
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+
+/** 월지가 여름·겨울일 때 지장간 가중 오행 비율로 조후 필요도 J와 구간을 계산한다 */
+export function johuOf(positions: Position[], monthBranch: string): JohuInfo {
+  const w = elementWeights(positions);
+  const tot = EL_ORDER.reduce((n, e) => n + w[e], 0) || 1;
+  const pct = Object.fromEntries(EL_ORDER.map((e) => [e, w[e] / tot])) as Record<El, number>;
+  const bandOf = (J: number): JohuBand => (J >= JOHU.strong ? "강" : J >= JOHU.mid ? "중" : "약");
+  if (SUMMER.has(monthBranch)) {
+    const J = pct.수 < JOHU.otherMax ? clamp01((pct.화 + pct.토 - JOHU.heat) / JOHU.span) : 0;
+    return { season: "여름", pct, J, band: bandOf(J), yong: "수", tier: { 수: 2, 금: 1, 토: -1, 화: -2, 목: 0 } };
+  }
+  if (WINTER.has(monthBranch)) {
+    const J = pct.화 < JOHU.otherMax ? clamp01((pct.수 + pct.금 - JOHU.heat) / JOHU.span) : 0;
+    return { season: "겨울", pct, J, band: bandOf(J), yong: "화", tier: { 화: 2, 목: 1, 금: -1, 수: -2, 토: 0 } };
+  }
+  return { season: null, pct, J: 0, band: "약", yong: null, tier: { 목: 0, 화: 0, 토: 0, 금: 0, 수: 0 } };
+}
+
+/** 억부 등급과 조후 등급을 구간(강·중·약)으로 합친다 */
+export function mergeJohu(base: Record<El, number>, j: JohuInfo): Record<El, number> {
+  if (j.band === "약" || !j.yong) return { ...base };
+  const out = { ...base };
+  if (j.band === "강") {
+    const dev = EL_ORDER.find((e) => base[e] === 2);
+    for (const e of EL_ORDER) out[e] = j.tier[e];
+    // 억부 용신은 최소 희신(+1)으로 남긴다
+    if (dev && dev !== j.yong) out[dev] = Math.max(out[dev], 1);
+    return out;
+  }
+  for (const e of EL_ORDER) {
+    const jt = j.tier[e];
+    // 억부 용신(+2)은 그대로. 조후와 부호가 반대인 나머지 오행은 한신(0)으로 낮춘다
+    if (base[e] !== 2 && jt !== 0 && base[e] !== 0 && Math.sign(jt) !== Math.sign(base[e])) out[e] = 0;
+  }
+  out[j.yong] = Math.max(out[j.yong], 1);
+  return out;
+}
+
 type Tier = -2 | -1 | 0 | 1 | 2;
 
 /** 전왕(비겁만)·종강(인성 포함): 일간 오행과 그를 낳는 오행이 가중 85% 이상(또는 겉 글자 전부+가중 70% 이상)이고 극하는 오행의 뿌리가 없다 */
@@ -191,7 +239,6 @@ function pickYongshin(
   positions: Position[],
 ): Yongshin {
   const dayEl = stemEl(input.pillars.day.stem);
-  const ec = elementCounts(input);
   const mb = input.pillars.month.branch;
   const tier: Record<El, Tier> = { 목: 0, 화: 0, 토: 0, 금: 0, 수: 0 };
 
@@ -215,23 +262,30 @@ function pickYongshin(
     };
   }
 
-  // 1단계 조후 (여름은 식히고 겨울은 데운다 — 궁통보감의 기본 원리)
-  if (SUMMER.has(mb) && (ec.화 >= 3 || ec.수 === 0)) {
-    tier.수 = 2;
-    tier.금 = 1;
-    tier.토 = -1;
-    tier.화 = -2;
-    return { element: "수", stage: "조후", group: null, tier, hee: ["금"], gi: ["화"], note: `여름 달(${mb}) · 불 ${ec.화}·물 ${ec.수} → 물로 식힘` };
-  }
-  if (WINTER.has(mb) && (ec.화 === 0 || ec.수 >= 3)) {
-    tier.화 = 2;
-    tier.목 = 1;
-    tier.금 = -1;
-    tier.수 = -2;
-    return { element: "화", stage: "조후", group: null, tier, hee: ["목"], gi: ["수"], note: `겨울 달(${mb}) · 불 ${ec.화}·물 ${ec.수} → 불로 데움` };
+  // 1단계 조후 필요도 J (여름은 식히고 겨울은 데운다 — 궁통보감의 기본 원리). 강 구간이면 조후가 용신, 중 구간이면 억부 위에 조후 용신을 희신으로 더한다
+  const johu = johuOf(positions, mb);
+  const seasonWord = johu.season === "여름" ? "물로 식힘" : "불로 데움";
+  const johuNote = `${johu.season} 달(${mb}) · 조후 필요도 ${johu.J.toFixed(2)}(${johu.band}) · ${seasonWord}`;
+  if (johu.band === "강" && johu.yong) {
+    const base = yongshinByEokbu(dayEl, verdict, weights, counts);
+    const merged = mergeJohu(base.tier, johu) as Record<El, Tier>;
+    return finalizeTier({ element: johu.yong, stage: "조후", group: null, tier: merged, note: johuNote }, weights, counts, dayEl);
   }
 
   // 2단계 억부 (기존 PRD 7-3 분기 규칙과 같은 순서, 강약만 새 기준)
+  const eokbu = yongshinByEokbu(dayEl, verdict, weights, counts);
+  if (johu.band === "중" && johu.yong) {
+    const merged = mergeJohu(eokbu.tier, johu) as Record<El, Tier>;
+    return finalizeTier({ element: eokbu.element, stage: "억부", group: eokbu.group, tier: merged, note: `${eokbu.note} / ${johuNote} (억부 용신 유지, 조후 용신을 희신으로)` }, weights, counts, dayEl);
+  }
+  return finalizeTier(eokbu, weights, counts, dayEl);
+}
+
+type YongBase = { element: El; stage: "억부" | "조후" | "종강"; group: Group | null; tier: Record<El, Tier>; note: string };
+
+/** 억부 용신과 등급표(조후 없이) */
+function yongshinByEokbu(dayEl: El, verdict: "신강" | "신약", weights: Record<Group, number>, counts: Record<Group, number>): YongBase {
+  const tier: Record<El, Tier> = { 목: 0, 화: 0, 토: 0, 금: 0, 수: 0 };
   const groupTier: Record<Group, Tier> = { 비겁: 0, 식상: 0, 재성: 0, 관성: 0, 인성: 0 };
   let yong: Group;
   let note: string;
@@ -273,9 +327,23 @@ function pickYongshin(
     groupTier.비겁 = -2;
   }
   for (const g of GROUPS) tier[groupElement(dayEl, g)] = groupTier[g];
+  return { element: groupElement(dayEl, yong), stage: "억부", group: yong, tier, note };
+}
+
+/** 넘치는 기운은 희신이 될 수 없다: 구조 판정에서 '과다'인 십성의 오행은 희신(+1)이면 한신(0)으로 낮춘다(용신·기신은 그대로) */
+export function overGroups(weights: Record<Group, number>, counts: Record<Group, number>): Group[] {
+  return GROUPS.filter((g) => counts[g] >= 3 || (g === "인성" && weights.인성 >= 3.5));
+}
+
+function finalizeTier(b: YongBase, weights: Record<Group, number>, counts: Record<Group, number>, dayEl: El): Yongshin {
+  const tier = { ...b.tier } as Record<El, Tier>;
+  for (const g of overGroups(weights, counts)) {
+    const e = groupElement(dayEl, g);
+    if (tier[e] === 1) tier[e] = 0;
+  }
   const hee = EL_ORDER.filter((e) => tier[e] === 1);
   const gi = EL_ORDER.filter((e) => tier[e] === -2);
-  return { element: groupElement(dayEl, yong), stage: "억부", group: yong, tier, hee, gi, note };
+  return { element: b.element, stage: b.stage, group: b.group, tier, hee, gi, note: b.note };
 }
 
 export function analyzeStrength(input: AnalysisInput, positions: Position[]): StrengthResult {
