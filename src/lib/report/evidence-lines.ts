@@ -31,7 +31,7 @@ export function answerEvidenceLine(chart: ChartFacts): string {
 /** 질문 장(<<<SAJU:answer>>> ~ 다음 표식)의 📜 근거 줄을 코드가 만든 줄로 바꾼다(여러 줄이면 첫 줄만 남기고 지운다). 없으면 ✅ 앞에 넣는다 */
 export function replaceAnswerEvidence(markdown: string, chart: ChartFacts): string {
   const start = markdown.indexOf("<<<SAJU:answer>>>");
-  const startAt = start >= 0 ? start : markdown.search(/^##\s*(?:아씨에게 물은 한 가지|아씨가 짚어 주는 올해의 한 가지)/m);
+  const startAt = start >= 0 ? start : markdown.search(/^##\s*(?:아씨에게 물은 한 가지|(?:\d{4}년 )?아씨가 짚어 주는 한 가지)/m);
   if (startAt < 0) return markdown;
   const nextMark = markdown.indexOf("<<<SAJU:", startAt + 5);
   const end = nextMark >= 0 ? nextMark : markdown.length;

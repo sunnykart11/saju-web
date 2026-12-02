@@ -61,7 +61,7 @@ export function buildDaewoonListBlock(chart: ChartFacts): string {
     return `- ${d.startAge}세부터 · ${start} · ${d.stem}${d.branch}(${ganjiKo(d.stem, d.branch)}) · ${ganjiElementsKo(d.stem, d.branch)} 기운${grade}${now}`;
   });
   const next = chart.nextDaewoonDate ? [`- 다음 대운이 바뀌는 날: ${dateKo(chart.nextDaewoonDate)}`] : [];
-  return [`**${DAEWOON_BLOCK_TITLE}** (나이는 모두 만 나이)`, ...lines, ...next].join("\n");
+  return [`**${DAEWOON_BLOCK_TITLE}** (나이는 결제일 기준 만 나이이고, 본문의 연도별 나이와 같은 기준)`, ...lines, ...next].join("\n");
 }
 
 /* ------------------------------------------------------------------ 개운 */

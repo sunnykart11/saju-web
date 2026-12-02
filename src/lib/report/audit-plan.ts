@@ -2,6 +2,7 @@
  * 시기 배정표·열두 달 블록·편지·결혼 여부 분기 감사. 순수 함수(AI 호출 없음).
  * audit-depth의 checkDepth가 부른다. 모든 치명은 "코드가 정한 배정표를 AI가 지켰는가"를 본다.
  */
+import { coreTraitsOf } from "./core-traits";
 import { YEAR_TONE_PHRASE_RE } from "./year-tone";
 import { ENGINE_LEAK, MONTH_BLOCK_BAN } from "../ai/forbidden-phrases";
 import type { ChapterId } from "../saju/analysis";
@@ -322,6 +323,33 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
         if (!yrs.length) continue;
         if (!EVAL_GOOD.test(sent) && !EVAL_BAD.test(sent)) continue;
         add("F", "배정 밖 연도 평가", ch, l.no, sent, yrs.join("·") + "년은 이 장에 배정되지 않아 분야 평가로 쓰지 않음(언급 금지)");
+      }
+    }
+  }
+
+  // ---- 공통 사실표 어김: 힘의 세기·내 편 수·돈 감각·표현력·책임을 전체 판정과 반대로 말하면 치명(자리별 특징은 "~지만 바탕은 ~"으로 합쳐야 한다)
+  {
+    const tr = coreTraitsOf(chart);
+    const MERGE = /지만|는데|해도|바탕|이라도|반면|그래도|다만/;
+    const lo = (l: string) => l === "없음" || l === "약함";
+    const rules: { when: boolean; re: RegExp; what: string }[] = [
+      { when: lo(tr.money.level), re: /돈 감각(?:이|은)\s*(?:뛰어|좋|빨|밝)|돈 계산이 빠|돈 기운(?:이|은)\s*(?:강|큰|풍부|넘)|돈을 크게 벌/, what: "돈 기운이 얇은데 강하다고 씀" },
+      { when: tr.money.level === "강함", re: /돈 감각(?:이|은)\s*(?:약|둔|없)|돈 기운(?:이|은)\s*(?:얇|약|없|부족)/, what: "돈 기운이 큰데 약하다고 씀" },
+      { when: tr.allies.count === 0, re: /내 편(?:이|은)\s*(?:많|여럿|든든)/, what: "내 편이 없는데 많다고 씀" },
+      { when: tr.allies.count >= 2, re: /내 편(?:이|은)\s*(?:없|하나뿐|거의 없)/, what: "내 편이 여럿인데 없다고 씀" },
+      { when: tr.power.verdict === "신약", re: /타고난 힘(?:이|은)\s*(?:센|강한|넘)|스스로 밀고 가는 힘이 (?:강|세|넘)/, what: "힘이 약한 사주인데 세다고 씀" },
+      { when: tr.power.verdict === "신강", re: /타고난 힘(?:이|은)\s*(?:약|부족)|스스로 밀고 가는 힘이 (?:약|없)/, what: "힘이 센 사주인데 약하다고 씀" },
+      { when: lo(tr.duty.level), re: /책임(?:과 규칙)?의? 틀(?:이|은)\s*(?:탄탄|단단)|책임과 규칙이 몸에 배/, what: "책임 틀이 느슨한데 탄탄하다고 씀" },
+      { when: tr.duty.level === "강함", re: /책임(?:과 규칙)?의? 틀(?:이|은)\s*(?:느슨|약)|책임감이 약/, what: "책임 틀이 강한데 느슨하다고 씀" },
+      { when: lo(tr.expression.level), re: /표현(?:력)?(?:이|은)\s*(?:넘|풍부|뛰어)|재주와 표현이 넘/, what: "표현이 약한데 넘친다고 씀" },
+      { when: tr.expression.level === "강함", re: /표현(?:력)?(?:이|은)\s*(?:약|서툴)|재주와 표현은 아끼/, what: "표현이 강한데 약하다고 씀" },
+    ];
+    for (const [ch, md] of Object.entries(secs)) {
+      for (const l of proseLines(md)) {
+        for (const sent of sentencesOf(l.text)) {
+          if (MERGE.test(sent)) continue;
+          for (const ru of rules) if (ru.when && ru.re.test(sent)) add("F", "공통 사실표 어김", ch, l.no, sent, ru.what);
+        }
       }
     }
   }

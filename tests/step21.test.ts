@@ -341,7 +341,7 @@ describe("21차 결제월·세기·말투·상황별 문장(추가 수정)", () 
 
   it("대운 목록 머리에 만 나이 표시, 라벨은 순풍 계열", () => {
     const block = buildDaewoonListBlock(computeChart(BASE));
-    assert.match(block.split("\n")[0], /\*\*대운 한눈에\*\* \(나이는 모두 만 나이\)/);
+    assert.match(block.split("\n")[0], /\*\*대운 한눈에\*\* \(나이는 결제일 기준 만 나이/);
     assert.ok(!/도움이 이어지는 구간|도움이 크게 실리는/.test(block));
   });
 });

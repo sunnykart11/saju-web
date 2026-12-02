@@ -110,7 +110,7 @@ describe("22차 코드가 바로 고치는 것들", () => {
   });
 
   it("3-3 질문이 없으면 질문 장 제목이 바뀐다", () => {
-    assert.equal(sectionTitle("answer", 2027, false, true), "아씨가 짚어 주는 올해의 한 가지");
+    assert.equal(sectionTitle("answer", 2027, false, true), "2027년 아씨가 짚어 주는 한 가지");
     assert.match(sectionTitle("answer", 2027, false, false), /아씨에게 물은 한 가지/);
   });
 });
@@ -228,5 +228,22 @@ ${lastYear + 8}년에 시작하는 구간은 흐름이 바뀌어.` }, { partial:
 
 ${lastYear}년에 시작하는 구간은 마무리의 시기야.` }, { partial: true });
     assert.ok(!ok.some((f) => f.code === "대운 목록 밖 연도"));
+  });
+});
+
+describe("22차 추가: 공통 사실표 어김 검사·제목·나이 문구", () => {
+  it("공통 사실표와 반대로 말하면 치명, 합쳐 쓰면 통과", async () => {
+    const { checkDepth } = await import("../src/lib/report/audit-depth.ts");
+    const { coreTraitsOf } = await import("../src/lib/report/core-traits.ts");
+    const chart = computeChart(SAMPLES[2]); // 돈 기운 약함
+    assert.equal(coreTraitsOf(chart).money.level, "약함");
+    const bad = checkDepth(chart, { money: "## 재물운\n\n돈 감각이 뛰어나서 벌이가 커." }, { partial: true });
+    assert.ok(bad.some((f) => f.code === "공통 사실표 어김"), JSON.stringify(bad.map((f) => f.code)));
+    const ok = checkDepth(chart, { money: "## 재물운\n\n일터에서는 돈 계산이 빠르게 드러나지만 바탕의 돈 기운은 얇아." }, { partial: true });
+    assert.ok(!ok.some((f) => f.code === "공통 사실표 어김"));
+  });
+  it("질문 없음 제목은 연도를 쓰고 '올해'를 쓰지 않는다", () => {
+    const t = sectionTitle("answer", 2027, false, true);
+    assert.ok(t.includes("2027년") && !t.includes("올해"));
   });
 });

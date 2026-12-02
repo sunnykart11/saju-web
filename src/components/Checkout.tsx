@@ -23,6 +23,8 @@ type Props = {
   character: Character;
   productTitle: string;
   preview: PreviewResult;
+  /** 질문을 쓰지 않았으면 질문 장 제목이 달라진다 */
+  noQuestion?: boolean;
   onBack: () => void;
   /** 개발 환경 전용: 결제 대신 바로 리포트 생성을 시작한다 */
   onDevPay?: (devAsOf?: string) => void | Promise<void>;
@@ -38,7 +40,7 @@ function formatPrice(n: number): string {
   return n.toLocaleString("ko-KR");
 }
 
-export function Checkout({ product, character, productTitle, preview, onBack, onDevPay, married = false }: Props) {
+export function Checkout({ product, character, productTitle, preview, onBack, onDevPay, married = false, noQuestion = false }: Props) {
   const { theme } = product;
   const [email, setEmail] = useState("");
   const [emailConfirm, setEmailConfirm] = useState("");
@@ -62,7 +64,7 @@ export function Checkout({ product, character, productTitle, preview, onBack, on
     setNotice("결제 준비 중");
   }
 
-  const titles = SECTION_ORDER.map((id) => sectionTitle(id, preview.years.main, married));
+  const titles = SECTION_ORDER.map((id) => sectionTitle(id, preview.years.main, married, noQuestion));
 
   return (
     <div className="relative flex min-h-dvh flex-col pb-8" style={{ color: "#F5F0E8" }}>
