@@ -72,7 +72,9 @@ export function buildMailSummaryBody(args: {
     "",
     ...(args.tocTitles?.length ? ["목차", ...args.tocTitles.map((t, i) => `${i + 1}. ${t}`), ""] : []),
     "자세한 풀이는 HTML 첨부 파일을 폰으로 열어봐.",
-    ...(args.viewUrl ? [`리포트 화면으로 바로 보기: ${args.viewUrl}`] : []),
+    ...(args.viewUrl
+      ? [`리포트 화면으로 바로 보기: ${args.viewUrl}`, "링크는 30일간 열려요. 첨부 파일과 배경화면 이미지는 미리 저장해 두세요."]
+      : ["첨부 파일과 배경화면 이미지는 미리 저장해 두세요."]),
     "이 메일을 지우면 다시 볼 수 없어. 보관함에 넣어두렴.",
     "",
     `— 혜안아씨 · ${formatPrice(price)}원`,

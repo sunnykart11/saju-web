@@ -74,7 +74,7 @@ export async function composeOrderMail(orderId: string): Promise<(SendMailArgs &
   const tocTitles = SECTION_ORDER.filter((id) => sections[id]?.trim()).map((id) =>
     sectionTitle(id, report.chart!.yearRoles.main, married, !report.chart!.question?.trim()),
   );
-  // 리포트 화면 링크: 서비스 주소(APP_BASE_URL)가 있을 때만. 운영에서 리포트는 발송 후 1시간만 남는다
+  // 리포트 화면 링크: 서비스 주소(APP_BASE_URL)가 있을 때만. 운영에서 리포트는 발송 후 30일 남는다
   const base = (process.env.APP_BASE_URL ?? "").trim().replace(/\/+$/, "");
   const viewUrl = /^https?:\/\//.test(base) ? `${base}/report/${orderId}?t=${encodeURIComponent(order.viewToken)}` : undefined;
   const summary = { name, chart: report.chart, core: report.core, introMarkdown: sections.intro, productId: order.productId, tocTitles, viewUrl };

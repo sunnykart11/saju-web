@@ -109,9 +109,9 @@ describe("report pipeline constants", () => {
 
   it("TTL 상수는 job 72h · report 발송 후 운영 1h / 개발 24h", () => {
     assert.equal(JOB_TTL_SECONDS, 72 * 3600);
-    assert.equal(REPORT_SENT_TTL_SECONDS, 3600);
+    assert.equal(REPORT_SENT_TTL_SECONDS, 30 * 24 * 3600);
     assert.equal(DEV_REPORT_SENT_TTL_SECONDS, 24 * 3600);
-    assert.equal(reportSentTtlSeconds("production"), 3600);
+    assert.equal(reportSentTtlSeconds("production"), 30 * 24 * 3600);
     assert.equal(reportSentTtlSeconds("development"), 24 * 3600);
   });
 

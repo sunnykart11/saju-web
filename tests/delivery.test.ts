@@ -75,6 +75,7 @@ describe("메일 본문 목차·링크", () => {
     const text = buildMailSummaryBody(args);
     assert.ok(text.includes("목차\n1. 혜안아씨의 첫마디\n2. 사주명식풀이"));
     assert.ok(text.includes("리포트 화면으로 바로 보기: https://example.com/report/abc?t=tok"));
+    assert.ok(text.includes("링크는 30일간 열려요. 첨부 파일과 배경화면 이미지는 미리 저장해 두세요."));
     const html = buildMailSummaryHtml(args);
     assert.ok(html.includes('<a href="https://example.com/report/abc?t=tok"'));
     assert.ok(Buffer.byteLength(html) < 100 * 1024);

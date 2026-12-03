@@ -50,7 +50,7 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 개발·운영 보조 키�
 | --- | --- | --- | --- |
 | `order:{orderId}` | 주문 기록(상태·금액·yearRoles) | 법정 보존 | PRD 7-2 |
 | `job:{orderId}` | 암호화한 사주 입력값 | 72시간 | PRD 7-2 |
-| `report:{orderId}` | 리포트 메타(core·chart·usage) | 72시간 / 발송 후 1시간 | PRD 7-2 |
+| `report:{orderId}` | 리포트 메타(core·chart·usage) | 72시간 / 발송 후 30일(2026-12-04 사용자 결정) | PRD 7-2 |
 | `report:{orderId}:sec:{jobId}` | 장별 결과 | `report:`와 동일 | `store.ts` |
 | `report:{orderId}:done` | 완료 장 수 카운터 | `report:`와 동일 | `store.ts` |
 | `report:{orderId}:ledger` | API 호출 원장(RPUSH 리스트, 토큰·캐시 토큰) | `report:`와 동일 | `store.ts` (H단계) |
