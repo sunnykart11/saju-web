@@ -351,6 +351,8 @@ export type CountFixFacts = {
   child?: { outer: number; inner: number };
   /** 지정하면 연도 없는 "N월까지(는)"에서 이 목록에 없는 달을 "그 전까지(는)"로 바꾼다(그 장들에 배정된 달만 남긴다) */
   deadlineOkMonths?: readonly number[];
+  /** 전체(하늘·땅) 오행별 개수 — "흙 기운이 겉에 세 글자"처럼 전체 개수를 겉이라고 쓴 것을 바로잡는다 */
+  elementTotal?: Record<string, number>;
 };
 
 /** 연도 없는 "5월까지"·"5월까지는"(바로 앞이 "…년"이면 연월이라 달 정책이 맡는다) */
@@ -384,6 +386,14 @@ export function fixCountClaims(markdown: string, facts: CountFixFacts, jobId?: s
   if (ch && ch.outer + ch.inner > 0) {
     const where = ch.outer > 0 ? "타고난 자리 겉에 드러나 있" : "타고난 자리 속에 숨어 있";
     t = t.replace(/(자녀[^.!?\n]{0,24}?(?:기운|신호)[^.!?\n]{0,14}?)(?:이\s*)?자리\s*밖에\s*있/g, `$1${where}`);
+  }
+  // "흙 기운이 겉에 세 글자": 세 글자는 전체 합이고 겉(하늘 글자)은 다른 수면 "사주 전체에"로 바로잡는다
+  if (facts.elementTotal) {
+    const tot = facts.elementTotal;
+    t = t.replace(/(나무|불|흙|쇠|물)(\s*기운(?:이|은|도)?)\s*겉에\s*(한|두|세|네|다섯|여섯|\d)\s*글자/g, (m, el: string, mid: string, n: string) => {
+      const num = N(n);
+      return num != null && num === tot[el] && num !== (facts.stemByEl[el] ?? 0) ? `${el}${mid} 사주 전체에 ${n} 글자` : m;
+    });
   }
   if (facts.deadlineOkMonths) {
     const okMonths = facts.deadlineOkMonths;
@@ -556,6 +566,8 @@ export function fixMissingSentenceSpace(text: string): string {
 /** "점수"는 내부 점수 노출로 보는 금지어라서, 일상 관용구("점수를 따다·점수가 깎이다")는 같은 뜻의 다른 말로 바꾼다 */
 export function replaceScoreIdioms(text: string): string {
   return text
+    // ("점수를 크게 따."처럼 서술어가 잘린 채 끝나면 "얻어"로 이어 붙인다)
+    .replace(/점수를?\s*(크게\s*|많이\s*)?(?:따|얻)(?=[.!?]|\s*$)/g, (_m, adv?: string) => `마음을 ${adv ?? ""}얻어`)
     .replace(/점수를?\s*(크게\s*|많이\s*)?(?:따|얻)/g, (_m, adv?: string) => `마음을 ${adv ?? ""}얻`)
     .replace(/(쌓은|쌓아 둔|쌓아 온)\s*점수/g, "$1 신뢰")
     .replace(/점수가\s*(한\s*번에\s*)?(?:깎|떨어)/g, (_m, adv?: string) => `신뢰가 ${adv ?? ""}깎`)

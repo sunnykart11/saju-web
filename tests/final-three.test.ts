@@ -78,3 +78,25 @@ describe("배정 연도 평가문 보정", () => {
     assert.equal(ensureYearClauses("연도 없는 글이야.", [c]), "연도 없는 글이야.");
   });
 });
+
+describe("오행 상생·전체 개수·점수 관용구 마무리", () => {
+  it("'나무와 쇠 기운은 물을 거들어'는 치명, '쇠 기운은 물을 거들어'는 통과", async () => {
+    const { checkPlan } = await import("../src/lib/report/audit-plan.ts");
+    const chart = computeChart(BASE);
+    const run = (t: string) => {
+      const out: string[] = [];
+      checkPlan(chart, { gaewoon: `## 개운법\n\n${t}` }, (_s, code) => out.push(code), true);
+      return out.includes("오행 상생 오류");
+    };
+    assert.equal(run("나무와 쇠 기운은 물을 거들어 주니 초록 식물을 곁에 둬도 괜찮아."), true);
+    assert.equal(run("쇠 기운은 물을 거들어 주니 흰색 소품을 곁에 둬."), false);
+  });
+  it("'흙 기운이 겉에 세 글자'는 전체 개수일 때 '사주 전체에'로, 점수 관용구가 잘린 문장은 이어 붙인다", async () => {
+    const { fixCountClaims, replaceScoreIdioms } = await import("../src/lib/ai/code-fixes.ts");
+    const facts = { stemCount: 4, stemByEl: { 흙: 2 }, daewoonCount: 8, elementTotal: { 흙: 3 } };
+    assert.ok(fixCountClaims("흙 기운이 겉에 세 글자나 몰려 있어서 무거워.", facts).includes("흙 기운이 사주 전체에 세 글자나"));
+    assert.equal(fixCountClaims("흙 기운이 겉에 두 글자나 있어서 무거워.", facts), "흙 기운이 겉에 두 글자나 있어서 무거워.");
+    assert.equal(replaceScoreIdioms("그 자체로 점수를 크게 따."), "그 자체로 마음을 크게 얻어.");
+    assert.equal(replaceScoreIdioms("점수를 크게 따고 싶어."), "마음을 크게 얻고 싶어.");
+  });
+});

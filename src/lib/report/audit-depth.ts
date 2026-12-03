@@ -335,8 +335,8 @@ export function checkDepth(chart: ChartFacts, secs: Record<string, string>, opts
     for (const l of lines(md)) {
       for (const t of FORBIDDEN_SINSAL) if (l.text.includes(t)) add("F", "금지 신살", ch, l.no, l.text, `"${t}"는 본문 금지`);
       for (const t of ALLOWED_SINSAL) {
-        // "태양인 사람"의 "양인"은 신살이 아니라 낱말 "태양"의 일부다
-        if (!(t === "양인" ? l.text.replace(/태양인/g, "") : l.text).includes(t)) continue;
+        // "태양인 사람"·"모양인가"의 "양인"은 신살이 아니라 다른 낱말의 일부다(앞에 한글이 붙지 않은 "양인"만 센다)
+        if (t === "양인" ? !/(?<![가-힣])양인/.test(l.text) : !l.text.includes(t)) continue;
         const calc = t === "귀인" ? hasGwiin : sinsalNames.has(t);
         if (!calc) add("F", "계산 없는 신살", ch, l.no, l.text, `"${t}"는 이 사주에서 계산되지 않았다`);
       }

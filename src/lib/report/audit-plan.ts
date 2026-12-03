@@ -363,6 +363,8 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
     const lo = (l: string) => l === "없음" || l === "약함";
     const rules: { when: boolean; re: RegExp; what: string }[] = [
       { when: lo(tr.money.level), re: /돈\s*(?:에\s*대한\s*)?감각(?:이|은|도)\s*(?:뛰어|좋|빨|밝|남달)|돈 계산이 빠|돈 기운(?:이|은)\s*(?:강|큰|풍부|넘)|돈을 크게 벌(?!\s*(?:수\s*)?있을(?:까|지)|\s*까)/, what: "돈 기운이 얇은데 강하다고 씀" },
+      { when: lo(tr.money.level), re: /돈\s*(?:기운|바탕)(?:은|이)\s*평균/, what: "돈 기운이 얇은데 평균이라고 씀" },
+      { when: tr.money.level === "보통", re: /돈\s*(?:기운|바탕)(?:은|이)\s*(?:얇|약|모자)/, what: "돈 기운이 평균인데 얇다고 씀" },
       { when: tr.money.level === "강함", re: /돈 감각(?:이|은)\s*(?:약|둔|없)|돈 기운(?:이|은)\s*(?:얇|약|없|부족)/, what: "돈 기운이 큰데 약하다고 씀" },
       { when: tr.allies.count === 0, re: /내 편(?:이|은)\s*(?:많|여럿|든든)/, what: "내 편이 없는데 많다고 씀" },
       { when: tr.allies.count >= 2, re: /내 편(?:이|은)\s*(?:없|하나뿐|거의 없)/, what: "내 편이 여럿인데 없다고 씀" },
@@ -479,7 +481,7 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
   if (secs.gaewoon?.trim() && weakestElements(chart).includes("수")) {
     for (const l of proseLines(secs.gaewoon)) {
       // 문장 단위로 본다: "찬 음료와 얼음물은 멀리해", "얼음물을 찾으면 오히려 몸이 힘들어져"처럼 피하라는 말이면 모순이 아니다
-      const hit = sentencesOf(l.text).map((s) => ({ s, m: /시원한\s*물|찬\s*물|차가운\s*(?:물|음료)|냉수|얼음/.exec(s) })).find((x) => x.m && !/멀리|피해|피하|말고|마시지|삼가|줄여|대신|금물|오히려|보다|벌컥|힘들어|부담|좋지\s*않|나빠|해로|붓는|차가워지/.test(x.s));
+      const hit = sentencesOf(l.text).map((s) => ({ s, m: /시원한\s*물|찬\s*물|차가운\s*(?:물|음료)|냉수|얼음/.exec(s) })).find((x) => x.m && !/멀리|피해|피하|말고|마시지|삼가|줄여|대신|금물|오히려|보다|벌컥|뿐|순간만|힘들어|부담|좋지\s*않|나빠|해로|붓는|차가워지/.test(x.s));
       const m = hit?.m;
       if (m) add("F", "건강·개운 모순", "gaewoon", l.no, l.text, `건강운은 몸이 차고 붓는 쪽(가장 약한 기운 물)이라 찬 음료를 피하라 했는데 개운법이 "${m[0]}"를 권함`);
     }
@@ -540,6 +542,22 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
       for (const [ch, md] of Object.entries(secs)) {
         for (const l of proseLines(md)) for (const sent of sentencesOf(l.text)) {
           if (/(?:지금|현재)\s*(?:지나는\s*)?대운[^.!?]{0,24}부담(?:을\s*덜|이\s*(?:줄|덜|가벼))/.test(sent)) add("F", "대운 평가 불일치", ch, l.no, sent, `지금 대운은 "${cur.customerLabel}"인데 부담이 줄어든다고 씀`);
+        }
+      }
+    }
+  }
+
+  // ---- 오행 상생 오류: "나무와 쇠 기운은 물을 거들어 주니"처럼 물을 돕는다고 한 기운 중 실제로 물을 낳는 기운(쇠)이 아닌 것이 있으면 치명
+  {
+    const GEN_OF: Record<string, string> = { 불: "나무", 흙: "불", 쇠: "흙", 물: "쇠", 나무: "물" }; // 대상 → 대상을 낳는(돕는) 기운
+    const EL = "나무|불|흙|쇠|물";
+    const RE = new RegExp(`((?:(?:${EL})(?:\\s*(?:와|과|랑|하고|,|·)\\s*)?)+)\\s*기운(?:은|이|도)?\\s*(${EL})(?:을|를)\\s*(?:곁에서\\s*)?(?:거들어|도와|돕|받쳐|살려|키워)`, "g");
+    for (const [ch, md] of Object.entries(secs)) {
+      for (const l of proseLines(md)) for (const sent of sentencesOf(l.text)) {
+        for (const m of sent.matchAll(RE)) {
+          const helpers = [...m[1].matchAll(new RegExp(EL, "g"))].map((x) => x[0]);
+          const bad = helpers.filter((h) => GEN_OF[m[2]] !== h);
+          if (bad.length) add("F", "오행 상생 오류", ch, l.no, sent, `${bad.join("·")}은(는) ${m[2]}을(를) 돕는 기운이 아님(${m[2]}을 돕는 기운은 ${GEN_OF[m[2]]})`);
         }
       }
     }
