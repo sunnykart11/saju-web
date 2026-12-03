@@ -2,19 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { estimateUsd } from "@/lib/ai/pricing";
-import { stripSectionMarkers } from "@/lib/ai/section-split";
-import { SECTION_JOBS } from "@/lib/ai/sections";
-import { selectMainYearMonths } from "@/lib/saju/month-scores";
+import { formatProductTitle, getProduct } from "@/config/products";
+import { ReportDocument } from "@/components/report/ReportDocument";
+import { installReportDocBehavior } from "@/components/report/report-doc-behavior";
 import {
   createReportPoller,
   isReportTerminal,
   REPORT_POLL_MS,
 } from "@/lib/report-poll";
-
-function jobIdForTocSection(sectionId: string): string | null {
-  const job = SECTION_JOBS.find((j) => j.sectionIds.includes(sectionId));
-  return job?.jobId ?? null;
-}
 
 const STORAGE_PREFIX = "saju-web:report:";
 const STORAGE_DAYS = 7;
@@ -185,9 +180,9 @@ export function ReportView({
   const [reprocessBusy, setReprocessBusy] = useState<"postprocess" | "rewrite" | null>(null);
   const [regenMsg, setRegenMsg] = useState<string | null>(null);
   const [pollEpoch, setPollEpoch] = useState(0);
-  const mainYearStars =
-    data?.core && data.yearRoles ? selectMainYearMonths(data.core.months, data.yearRoles.main) : [];
   const started = useRef(0);
+  const hasData = data !== null;
+  useEffect(() => (hasData ? installReportDocBehavior(document) : undefined), [hasData]);
   const clockRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
   const reprocessAll = useCallback(
@@ -346,6 +341,8 @@ export function ReportView({
       (data?.tocTotal == null || tocAllReady) &&
       !failed);
   const late = !terminal && elapsedSec >= 600;
+  const product = getProduct("lifetime");
+  const docTitle = data && product ? formatProductTitle(product.title, data.yearRoles) : "혜안아씨의 신년운세 · 평생사주 총운";
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[375px] flex-col bg-[#1A1228] text-[#F5F0E8]">
@@ -387,47 +384,6 @@ export function ReportView({
             <p className="mt-2 break-words text-xs text-red-200/70">원인: {data.failReason}</p>
           )}
         </div>
-      )}
-
-      {data?.chart && (
-        <section className="border-b border-white/10 px-4 py-4">
-          <p className="text-xs text-white/50">사주팔자 · {data.chart.ilju}일주</p>
-          <div className="mt-2 grid grid-cols-4 gap-1 text-center text-sm">
-            {(
-              [
-                ["시", data.chart.pillars.hour],
-                ["일", data.chart.pillars.day],
-                ["월", data.chart.pillars.month],
-                ["년", data.chart.pillars.year],
-              ] as const
-            ).map(([label, p]) => (
-              <div key={label} className="rounded bg-white/5 py-2">
-                <p className="text-[10px] text-white/40">{label}</p>
-                <p className="font-serif text-lg">{p ? `${p.stem}${p.branch}` : "—"}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {data?.core && (
-        <section className="border-b border-white/10 px-4 py-4">
-          <p className="text-xs text-[#C9A35B]">핵심 한 줄</p>
-          <p className="mt-1 font-serif text-base leading-relaxed">{data.core.oneLine}</p>
-          {mainYearStars.length === 12 && (
-            <>
-              <p className="mt-3 text-[11px] text-white/60">{data.yearRoles.main}년 월별 흐름</p>
-              <div className="mt-1.5 grid grid-cols-6 gap-1">
-                {mainYearStars.map((m) => (
-                  <div key={m.ym} className="rounded bg-white/5 py-1 text-center">
-                    <p className="text-[9px] text-white/40">{Number(m.ym.slice(5))}월</p>
-                    <p className="text-xs text-[#C9A35B]">{"★".repeat(m.score)}</p>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-        </section>
       )}
 
       {showTimings && data?.timings && (
@@ -672,73 +628,25 @@ export function ReportView({
         </section>
       )}
 
-      <nav className="border-b border-white/10 px-4 py-3">
-        <p className="text-xs text-white/50">목차</p>
-        <ol className="mt-2 space-y-1">
-          {(data?.toc ?? []).map((item, i) => (
-            <li key={item.id} className="flex items-center gap-2 text-sm">
-              <span className="w-5 text-white/30">{i + 1}</span>
-              <span className={item.ready ? "text-white" : "text-white/35"}>{item.title}</span>
-              {!item.ready && <span className="text-[10px] text-white/25">쓰는 중…</span>}
-            </li>
-          ))}
-        </ol>
-      </nav>
-
-      <div className="flex-1 space-y-6 px-4 py-6">
-        {(data?.toc ?? []).map((item) => {
-          const md = data?.sections[item.id];
-          const jobId = jobIdForTocSection(item.id);
-          const timing = data?.timings?.find((t) => t.id === jobId);
-          const usd = timing ? jobCostUsd(timing) : null;
-          return (
-            <article key={item.id} id={item.id} className="scroll-mt-20">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <h2 className="font-serif text-lg text-[#C9A35B]">{item.title}</h2>
-                {showDevDiagnostics && jobId && md && (
-                  <div className="flex flex-col items-end gap-1">
-                    <button
-                      type="button"
-                      disabled={regenBusy === jobId}
-                      onClick={() => void regenSection(jobId)}
-                      className="rounded border border-[#C9A35B]/40 px-2 py-1 text-[10px] text-[#C9A35B] disabled:opacity-50"
-                    >
-                      {regenBusy === jobId ? "재생성 중…" : "이 장만 다시 생성"}
-                    </button>
-                    <span className="text-[10px] text-white/40">
-                      이 장 비용 {usd != null ? `$${usd.toFixed(4)}` : "—"}
-                    </span>
-                  </div>
-                )}
-              </div>
-              {md ? (
-                <pre className="mt-3 whitespace-pre-wrap font-sans text-sm leading-7 text-white/85">
-                  {stripSectionMarkers(md)}
-                </pre>
-              ) : (
-                <div className="mt-3 space-y-2" aria-hidden>
-                  <div className="h-3 animate-pulse rounded bg-white/10" />
-                  <div className="h-3 w-5/6 animate-pulse rounded bg-white/10" />
-                  <div className="h-3 w-4/6 animate-pulse rounded bg-white/10" />
-                </div>
-              )}
-            </article>
-          );
-        })}
-      </div>
-
-      {done && !failed && (
-        <footer className="border-t border-white/10 px-4 py-6 text-center text-sm text-white/70">
-          {/* 개발용 자리표시 문구는 고객 화면에 보이지 않는다(dev 화면에서만) */}
-          {showDevDiagnostics && <p>같은 내용을 메일로도 보낼 자리야. (지금은 발송 자리표시)</p>}
-          <button
-            type="button"
-            className="mt-3 rounded-full border border-[#C9A35B]/50 px-5 py-2 text-[#C9A35B]"
-            onClick={() => window.print()}
-          >
-            PDF로 저장
-          </button>
-        </footer>
+      {data && (
+        <ReportDocument
+          title={docTitle}
+          chart={data.chart}
+          core={data.core}
+          mainYear={data.yearRoles.main}
+          toc={data.toc}
+          sections={data.sections}
+          footer={
+            done && !failed ? (
+              <>
+                <p>이 화면은 메일로도 보냈어. 메일을 지우면 다시 볼 수 없으니 보관함에 넣어 둬.</p>
+                <button type="button" className="rd-btn" data-rd-print>
+                  PDF로 저장
+                </button>
+              </>
+            ) : null
+          }
+        />
       )}
     </div>
   );

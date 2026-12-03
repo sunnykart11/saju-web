@@ -9,6 +9,7 @@ import {
 } from "../ai/sections";
 import { REVIEW_COST_ALERT_USD, reviewReportBeforeSend } from "../ai/consistency";
 import { HAIKU_MODEL } from "../ai/types";
+import { deliverReportMail } from "../mail/send";
 import { enqueueAllSections, enqueueRegen, enqueueSend } from "../queue";
 import { applySafetyNet, buildRegenNotes, dedupeTriggers, opsAlertLine, pickBetter } from "../report/regen";
 import { auditSectionJob } from "../report/section-audit";
@@ -462,10 +463,13 @@ export async function handleSend(
   // 모든 장이 끝나고 재생성까지 정리된 뒤, 발송 직전에 리포트 전체 일관성을 한 번 검수한다(실패해도 발송)
   await runConsistencyStep(orderId, (await getReport(orderId, ALL_SECTION_KEYS)) ?? report);
 
+  // 메일 발송(같은 주문은 Resend 멱등 키로 한 번만). 실패하면 던져서 QStash가 재시도하고, 발송 완료 표시는 그 뒤에만 한다
+  await deliverReportMail(orderId);
+
   await markSent(orderId, ALL_SECTION_KEYS);
   // 개발 환경: 감사 + 비문 탐지를 자동으로 돌려 docs/audit/<id>.md에 저장(운영·MOCK에서는 실행 안 함)
   maybeSpawnDevAudit(orderId);
-  console.log("job send done (placeholder)", orderId, "completedAt", new Date().toISOString());
+  console.log("job send done", orderId, "completedAt", new Date().toISOString());
   return { ok: true };
 }
 

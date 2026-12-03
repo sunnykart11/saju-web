@@ -1,0 +1,325 @@
+/**
+ * 고객이 보는 리포트 문서(결과 화면·메일 첨부 공용). 서버·클라이언트 어디서든 같은 모양으로 그린다.
+ * 상호작용(목차 이동·모두 펼치기·인쇄)은 report-doc-behavior.ts가 붙인다. 개발용 표시는 여기에 없다.
+ */
+import type { ReactNode } from "react";
+import { parseSection, splitBold, type Block, type MonthItem } from "@/lib/delivery/parse-section";
+import { REPORT_DOC_CSS } from "./report-doc-css";
+
+type Pillar = { stem: string; branch: string } | null;
+
+export type DocChart = {
+  ilju: string;
+  pillars: { year: Pillar; month: Pillar; day: Pillar; hour: Pillar };
+};
+
+export type DocProps = {
+  /** 맨 위 큰 제목(상품 제목) */
+  title: string;
+  /** 제목 아래 한 줄(받는 사람 등) */
+  subtitle?: string;
+  chart: DocChart | null;
+  core: { oneLine: string; months: { ym: string; score: number }[] } | null;
+  mainYear: number;
+  toc: { id: string; title: string; ready: boolean }[];
+  sections: Record<string, string>;
+  /** 처음부터 펼쳐 둘 장(기본: 첫 장) */
+  openIds?: string[];
+  /** 맨 아래(인쇄 버튼 등) */
+  footer?: ReactNode;
+  /** 맨 위 진행 표시(결과 화면에서만) */
+  top?: ReactNode;
+};
+
+const LETTER_IDS = new Set(["intro", "futureLetters"]);
+
+function Inline({ text }: { text: string }) {
+  return (
+    <>
+      {splitBold(text).map((s, i) => (s.bold ? <strong key={i}>{s.text}</strong> : <span key={i}>{s.text}</span>))}
+    </>
+  );
+}
+
+function Months({ items }: { items: MonthItem[] }) {
+  return (
+    <div className="rd-months">
+      {items.map((m) => (
+        <div key={m.title} className={`rd-month rd-${m.tone}`}>
+          <div className="rd-month-top">
+            <b>{m.title}</b>
+            <span className="rd-chip">{m.tag}</span>
+            <span className="rd-st" aria-label={`별 ${m.stars}개`}>
+              {"★".repeat(m.stars)}
+              {"☆".repeat(Math.max(0, 5 - m.stars))}
+            </span>
+          </div>
+          {m.body ? <p>{m.body}</p> : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function BlockView({ b }: { b: Block }) {
+  switch (b.type) {
+    case "h3":
+      return <h3 className="rd-h3">{b.text}</h3>;
+    case "p":
+      return (
+        <p>
+          <Inline text={b.text} />
+        </p>
+      );
+    case "label":
+      return (
+        <p className="rd-label">
+          {b.text}
+          {b.note ? <small>{b.note}</small> : null}
+        </p>
+      );
+    case "quote":
+      return <p className="rd-quote rd-serif">「{b.text}」</p>;
+    case "evidence":
+      return (
+        <p className="rd-evidence">
+          <b>📜 근거</b>
+          {b.text}
+        </p>
+      );
+    case "oneliner":
+      return (
+        <p className="rd-one">
+          <b>✅ 아씨의 한마디</b>
+          {b.text}
+        </p>
+      );
+    case "daewoon":
+      return (
+        <>
+          <ul className="rd-dw">
+            {b.rows.map((r) => (
+              <li key={r.age + r.date} className={r.now ? "rd-now" : undefined}>
+                <span className="rd-age">{r.age}</span>
+                <div className="rd-dwbox">
+                  <div className="rd-gj">
+                    {r.ganji}
+                    {r.now ? <span className="rd-now-chip">지금</span> : null}
+                  </div>
+                  <div className="rd-meta">
+                    {r.date}부터 · {r.element}
+                  </div>
+                  <div className="rd-lab">{r.label}</div>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {b.footnote ? <p className="rd-foot">{b.footnote}</p> : null}
+        </>
+      );
+    case "yearRows":
+      return (
+        <ul className="rd-years">
+          {b.rows.map((r) => (
+            <li key={r.year}>
+              <b>{r.year}</b>
+              <em style={{ fontStyle: "normal", flex: 1 }}>{r.parts.join(" · ")}</em>
+              <span>{r.stars}</span>
+            </li>
+          ))}
+        </ul>
+      );
+    case "bullets":
+      return (
+        <ul className="rd-bullets">
+          {b.items.map((t, i) => (
+            <li key={i}>
+              <Inline text={t} />
+            </li>
+          ))}
+        </ul>
+      );
+    case "months":
+      return <Months items={b.items} />;
+    case "answerPick":
+      return (
+        <div className="rd-pick">
+          <div className="rd-pick-top">
+            <b>{b.when}</b>
+            <span>{b.note}</span>
+          </div>
+          <dl>
+            <dt>일어나는 일</dt>
+            <dd>{b.what}</dd>
+            <dt>할 일·피할 일</dt>
+            <dd>{b.todo}</dd>
+          </dl>
+        </div>
+      );
+  }
+}
+
+/** 편지 장: 종이 카드. 첫 문단이 "…편지를 써" 같은 안내 한 줄이면 위에 작게 뺀다. */
+function LetterCards({ id, md }: { id: string; md: string }) {
+  const parsed = parseSection(md);
+  return (
+    <>
+      {parsed.parts.map((part, pi) => {
+        const paras = part.blocks.filter((b): b is Extract<Block, { type: "p" }> => b.type === "p");
+        const others = part.blocks.filter((b) => b.type !== "p");
+        const first = paras[0];
+        const cap = id === "futureLetters" && first && /편지를 써/.test(first.text) ? first.text : null;
+        const rest = cap ? paras.slice(1) : paras;
+        return (
+          <div className="rd-letter rd-serif" key={pi}>
+            <p className="rd-letter-to">{id === "intro" ? "혜안아씨가 네게" : "미래의 내가 보낸 편지"}</p>
+            {part.heading ? <h4>{part.heading}</h4> : null}
+            {cap ? <p className="rd-meta-cap">{cap}</p> : null}
+            {rest.map((p, i) => (
+              <p key={i}>
+                <Inline text={p.text} />
+              </p>
+            ))}
+            {others.map((b, i) => (
+              <BlockView key={i} b={b} />
+            ))}
+            <p className="rd-sign">{id === "intro" ? "— 혜안아씨" : "— 그해 마지막 날의 나"}</p>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function ChapterBody({ id, title, md }: { id: string; title: string; md: string }) {
+  if (LETTER_IDS.has(id)) return <LetterCards id={id} md={md} />;
+  const parsed = parseSection(md);
+  return (
+    <>
+      {parsed.parts.map((part, pi) => (
+        <div key={pi}>
+          {part.heading && part.heading !== title ? <p className="rd-kicker">{part.heading}</p> : null}
+          {part.blocks.map((b, i) => (
+            <BlockView key={i} b={b} />
+          ))}
+        </div>
+      ))}
+    </>
+  );
+}
+
+function Stars12({ months, mainYear }: { months: { ym: string; score: number }[]; mainYear: number }) {
+  const list = months.filter((m) => m.ym.startsWith(`${mainYear}-`)).slice(0, 12);
+  if (list.length !== 12) return null;
+  return (
+    <>
+      <p className="rd-year-label">{mainYear}년 월별 흐름</p>
+      <div className="rd-stars12">
+        {list.map((m) => (
+          <div key={m.ym}>
+            <small>{Number(m.ym.slice(5))}월</small>
+            <span>{"★".repeat(m.score)}</span>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+export function ReportDocument(p: DocProps) {
+  const open = new Set(p.openIds ?? p.toc.filter((t) => t.ready).slice(0, 1).map((t) => t.id));
+  const p4 = p.chart?.pillars;
+  return (
+    <div className="rd" data-rd-root>
+      <style dangerouslySetInnerHTML={{ __html: REPORT_DOC_CSS }} />
+      {p.top}
+      <header className="rd-hero">
+        <p className="rd-eyebrow">혜안아씨 리포트</p>
+        <h1 className="rd-title rd-serif">{p.title}</h1>
+        {p.subtitle ? <p className="rd-sub">{p.subtitle}</p> : null}
+        {p.chart && p4 ? (
+          <>
+            <p className="rd-sub" style={{ marginTop: 14 }}>
+              사주팔자 · {p.chart.ilju}일주
+            </p>
+            <div className="rd-pillars">
+              {(
+                [
+                  ["시", p4.hour],
+                  ["일", p4.day],
+                  ["월", p4.month],
+                  ["년", p4.year],
+                ] as const
+              ).map(([label, pl]) => (
+                <div className="rd-pillar" key={label}>
+                  <small>{label}</small>
+                  <b className="rd-serif">{pl ? `${pl.stem}${pl.branch}` : "—"}</b>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : null}
+      </header>
+
+      {p.core ? (
+        <section className="rd-core">
+          <p className="rd-core-label">핵심 한 줄</p>
+          <p className="rd-core-line rd-serif">{p.core.oneLine}</p>
+          <Stars12 months={p.core.months} mainYear={p.mainYear} />
+        </section>
+      ) : null}
+
+      <nav className="rd-toc" aria-label="목차">
+        <div className="rd-toc-head">
+          <p>목차</p>
+          <div className="rd-toc-btns">
+            <button type="button" data-rd-all="open">
+              모두 펼치기
+            </button>
+            <button type="button" data-rd-all="close">
+              모두 접기
+            </button>
+          </div>
+        </div>
+        <ol>
+          {p.toc.map((t, i) => (
+            <li key={t.id} className={t.ready ? undefined : "rd-wait"}>
+              <a href={`#rd-${t.id}`}>
+                <em>{i + 1}</em>
+                <span>{t.title}</span>
+                {!t.ready ? <i>쓰는 중…</i> : null}
+              </a>
+            </li>
+          ))}
+        </ol>
+      </nav>
+
+      <main className="rd-chapters">
+        {p.toc.map((t, i) => {
+          const md = p.sections[t.id];
+          return (
+            <details key={t.id} id={`rd-${t.id}`} className="rd-ch" open={open.has(t.id) && Boolean(md)}>
+              <summary>
+                <span className="rd-no">{i + 1}</span>
+                <span className="rd-name rd-serif">{t.title}</span>
+              </summary>
+              <div className="rd-body">
+                {md ? (
+                  <ChapterBody id={t.id} title={t.title} md={md} />
+                ) : (
+                  <div className="rd-wait-body" aria-hidden>
+                    <div className="rd-sk" />
+                    <div className="rd-sk" style={{ width: "80%" }} />
+                    <div className="rd-sk" style={{ width: "60%" }} />
+                  </div>
+                )}
+              </div>
+            </details>
+          );
+        })}
+      </main>
+
+      {p.footer ? <div className="rd-foot-area">{p.footer}</div> : null}
+    </div>
+  );
+}

@@ -56,7 +56,7 @@ export function Checkout({ product, character, productTitle, preview, onBack, on
 
   function handlePay() {
     if (!canPay) return;
-    if (onDevPay) {
+    if (onDevPay && process.env.NODE_ENV !== "production") {
       setNotice("개발 모드: 결제 없이 리포트 생성을 시작해");
       void onDevPay(devAsOfLocalToIso(devAsOf) ?? undefined);
       return;
@@ -148,7 +148,7 @@ export function Checkout({ product, character, productTitle, preview, onBack, on
             placeholder="한 번 더 입력"
           />
         </label>
-        {onDevPay ? (
+        {onDevPay && process.env.NODE_ENV !== "production" ? (
           <label className="block rounded-xl border border-dashed border-white/25 p-3" data-dev-only="asof">
             <span className="text-[12px] text-white/55">[개발 전용] 결제 시각(한국 시간, 비우면 서버 기준)</span>
             <input

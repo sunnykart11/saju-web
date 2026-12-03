@@ -4,6 +4,7 @@ import type { CoreInsight } from "../ai/types";
 import type { ChartFacts } from "../saju/compute";
 import { nameWithAYa } from "../saju/name";
 import { SECTION_ORDER, sectionTitle } from "../saju/preview";
+import { renderReportHtmlDocument } from "./report-html";
 
 function formatPrice(n: number): string {
   return n.toLocaleString("ko-KR");
@@ -72,9 +73,16 @@ export function buildMailSummaryBody(args: {
   ].join("\n");
 }
 
+/** 첨부 파일명 — PRD 7-5 (파일명에 쓸 수 없는 글자는 뺀다) */
+export function reportAttachmentName(name: string, mainYear: number): string {
+  const safe = name.replace(/[\\/:*?"<>|\s]+/g, "").slice(0, 20) || "고객";
+  return `혜안아씨_${mainYear}_신년운세_${safe}.html`;
+}
+
 /**
  * 이메일 첨부용 풀 리포트 HTML — PRD 7-5.
- * 저장·조립된 장 본문에서 표식(<<<...>>>)을 한 번 더 제거한다.
+ * 결과 화면과 같은 문서 컴포넌트(장별 접기·대운 목록·열두 달·편지 카드)를 서버에서 그려 한 파일로 만든다.
+ * 저장·조립된 장 본문에서 표식(<<<...>>>)은 파서가 한 번 더 제거한다.
  */
 export function buildReportHtmlAttachment(args: {
   name: string;
@@ -82,37 +90,54 @@ export function buildReportHtmlAttachment(args: {
   core: CoreInsight;
   sections: Record<string, string>;
   productId?: string;
+  /** 처음부터 펼쳐 둘 장(기본: 첫 장) */
+  openIds?: string[];
 }): string {
   const product = getProduct(args.productId ?? "lifetime");
   const years = args.chart.yearRoles;
   const title = product
     ? formatProductTitle(product.title, years)
     : `혜안아씨의 ${years.main} 신년운세 · 평생사주 총운`;
+  const married = args.chart.maritalStatus === "married";
+  const noQuestion = !args.chart.question?.trim();
+  const toc = SECTION_ORDER.map((id) => ({
+    id,
+    title: sectionTitle(id, years.main, married, noQuestion),
+    ready: Boolean(args.sections[id]?.trim()),
+  })).filter((t) => t.ready);
+  return renderReportHtmlDocument({
+    docTitle: title,
+    pageTitle: `${title} — ${args.name}`,
+    subtitle: `${args.name}의 풀이`,
+    chart: args.chart,
+    core: { oneLine: stripSectionMarkers(args.core.oneLine), months: args.core.months },
+    mainYear: years.main,
+    toc,
+    sections: args.sections,
+    openIds: args.openIds,
+  });
+}
 
-  const articles = SECTION_ORDER.map((id) => {
-    const raw = args.sections[id];
-    if (!raw?.trim()) return "";
-    const cleaned = stripSectionMarkers(raw);
-    const heading = sectionTitle(id, years.main, args.chart.maritalStatus === "married", !args.chart.question?.trim());
-    return `<section id="${id}"><h2>${escapeHtml(heading)}</h2><pre style="white-space:pre-wrap;font-family:inherit;line-height:1.75">${escapeHtml(cleaned)}</pre></section>`;
-  })
-    .filter(Boolean)
-    .join("\n");
-
+/**
+ * 메일 본문(HTML, 인라인 CSS·모바일 단일 컬럼·100KB 이하). 풀 리포트는 첨부 파일이다.
+ * 내용은 buildMailSummaryBody(텍스트)와 같다.
+ */
+export function buildMailSummaryHtml(args: Parameters<typeof buildMailSummaryBody>[0]): string {
+  const paras = buildMailSummaryBody(args)
+    .split(/\n\s*\n/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const [head, ...rest] = paras;
+  const p = (t: string) =>
+    `<p style="margin:0 0 16px;font-size:15px;line-height:1.75;color:#F5F0E8">${escapeHtml(t).replaceAll("\n", "<br>")}</p>`;
   return [
     "<!doctype html>",
-    '<html lang="ko">',
-    "<head>",
-    '<meta charset="utf-8">',
-    '<meta name="viewport" content="width=device-width,initial-scale=1">',
-    `<title>${escapeHtml(title)} — ${escapeHtml(args.name)}</title>`,
-    "<style>body{max-width:375px;margin:0 auto;padding:20px 16px;background:#1A1228;color:#F5F0E8;font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo',sans-serif}h1,h2{color:#C9A35B}section{margin:24px 0;padding-top:16px;border-top:1px solid rgba(255,255,255,.12)}</style>",
-    "</head>",
-    "<body>",
-    `<h1>${escapeHtml(title)}</h1>`,
-    `<p>${escapeHtml(stripSectionMarkers(args.core.oneLine))}</p>`,
-    articles,
-    "</body>",
-    "</html>",
+    '<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>',
+    '<body style="margin:0;background:#1A1228">',
+    "<div style=\"max-width:420px;margin:0 auto;padding:28px 20px;background:#1A1228;font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif\">",
+    '<p style="margin:0 0 6px;font-size:12px;letter-spacing:.12em;color:#C9A35B">혜안아씨 리포트</p>',
+    `<p style="margin:0 0 18px;font-size:18px;line-height:1.5;color:#F5F0E8">${escapeHtml(head ?? "")}</p>`,
+    ...rest.map(p),
+    "</div></body></html>",
   ].join("\n");
 }
