@@ -25,3 +25,6 @@ docs/compare/*
 
 # 해석 엔진 결과 문서는 사주 8글자를 담으므로 커밋하지 않는다
 docs/analysis/
+
+# dev 서버가 만드는 파일
+AGENTS.md

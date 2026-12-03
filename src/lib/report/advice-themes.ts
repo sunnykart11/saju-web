@@ -8,8 +8,8 @@ export type ThemeId = "help" | "feel" | "rest" | "criteria" | "record" | "delay"
 
 export const THEME_MAX_CHAPTERS = 2;
 /** 참고/치명 기준: 조언 주제 키워드가 나온 장 수 */
-export const THEME_NOTE_AT = 3;
-export const THEME_FATAL_AT = 4;
+export const THEME_NOTE_AT = 3; // (치명 기준이 3이라 참고는 사실상 쓰이지 않는다)
+export const THEME_FATAL_AT = 3;
 
 type Theme = { label: string; re: RegExp };
 

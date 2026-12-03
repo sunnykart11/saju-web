@@ -17,6 +17,7 @@ import { isPregnantQuestion } from "./question-intent";
 import { foreignAdviceFields, MEDICAL_BAN, typeOfChart } from "./question-rules";
 import { checkConsistency } from "./audit-consistency";
 import { materialsForChapter, weakestElements } from "./materials";
+import { futureYearLine } from "./life-language";
 import type { FieldId } from "../saju/analysis/fields";
 import { plannedMonthChapters } from "./topic-policy";
 import { isDaewoonRangeEnd } from "./audit-checks";
@@ -508,6 +509,24 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
         const labels = [th.label, ...(THEME_ALIASES[t as keyof typeof THEMES] ?? [])];
         const hit = labels.find((x) => l.text.replace(/\s+/g, "").includes(x.replace(/\s+/g, "")));
         if (hit) add("F", "조언 주제 이름 노출", ch, l.no, l.text, '"' + hit + '" — 주제 이름을 그대로 쓰지 말고 생활 장면으로');
+      }
+    }
+  }
+
+  // ---- 배정 연도 평가문: 분야 장이 배정받은 이후 연도의 평가는 코드가 정한 문장(futureYearLine)을 글자 그대로 본문에 넣어야 한다
+  {
+    const FIELD_OF: Partial<Record<ChapterId, FieldId>> = { money: "money", career: "work", health: "health", people: "people", love: "bond", marriage: "marriage" };
+    const squash = (s: string) => s.replace(/[\s.,!?·]/g, "");
+    const firstMeet = chart.maritalStatus !== "married" && plan.marriage.meetYears.length ? Math.min(...plan.marriage.meetYears) : null;
+    for (const [ch, f] of Object.entries(FIELD_OF) as [ChapterId, FieldId][]) {
+      const md = secs[ch];
+      if (!md?.trim()) continue;
+      const body = squash(md);
+      for (const y of plan.chapters[ch].futureYears) {
+        if (ch === "marriage" && firstMeet != null && y < firstMeet) continue; // 만나기 전의 해는 따로 쓴다
+        const line = futureYearLine(chart, y, f, plan.chapters[ch].futureNotes?.[y] ?? "good");
+        const clause = line.replace(/^\d{4}년\([^)]*\):\s*/, "");
+        if (clause && !body.includes(squash(clause))) add("F", "배정 연도 평가문 미포함", ch, 0, `${y}년`, `코드가 정한 "${clause.slice(0, 40)}"을(를) 글자 그대로 넣지 않음`);
       }
     }
   }

@@ -170,14 +170,18 @@ describe("22차 장끼리 모순 줄이기(재료 단계)", () => {
     }
   });
 
-  it("1-4 핵심 성향 공통 사실표가 모든 장 재료 맨 앞에 같은 문장으로 들어간다", async () => {
+  it("1-4 핵심 성향은 주인 장 재료에만 같은 문장으로 들어가고, 다른 장에는 주제 이름만 간다", async () => {
     const { timingBlockForPrompt } = await import("../src/lib/report/materials.ts");
     const { coreTraitsOf } = await import("../src/lib/report/core-traits.ts");
     const chart = computeChart(SAMPLES[2]);
     const t = coreTraitsOf(chart);
+    const { CORE_TRAIT_OWNER } = await import("../src/lib/report/allocation.ts");
     for (const ch of ["myeongsik", "money", "career", "gaewoon"] as const) {
       const block = timingBlockForPrompt(chart, [ch]).join("\n");
-      assert.ok(block.includes(t.money.sentence) && block.includes(t.power.sentence) && block.includes("[핵심 성향"), ch);
+      for (const k of ["power", "money", "allies", "expression", "duty"] as const) {
+        assert.equal(block.includes(t[k].sentence), CORE_TRAIT_OWNER[k] === ch, `${ch}: ${k} 성향은 주인 장(${CORE_TRAIT_OWNER[k]})에만`);
+      }
+      assert.ok(block.includes("[다른 장이 다루는 주제"), ch);
     }
   });
 

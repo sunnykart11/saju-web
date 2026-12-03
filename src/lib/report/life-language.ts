@@ -118,6 +118,9 @@ export type MonthLife = {
   text: string;
   /** 열두 달 풀이 끝에 붙은 분야 표식 문장(질문·연애·결혼 달만. 장 재료에 같은 문장을 넘겨 설명이 표식과 같은 방향이 되게 한다) */
   marker?: string;
+  /** 표식이 뜻하는 일(예: "원하는 생활 기준을 정리하기")과 순위(질문 달 1~3, 연애·결혼 달 null). 다듬을 때 표현은 바꿔도 이 뜻은 지킨다 */
+  markerP?: string;
+  markerRank?: 1 | 2 | 3 | null;
 };
 
 /** 신호 문장 변형이 다 쓰였을 때 쓰는 분야 없는 할 일(다른 분야 문장이 섞이지 않게 방향별로만) */
@@ -529,12 +532,16 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
   // 표식이 필요한 달들에 틀을 한 번에 배정한다(블록 안에서 앞 세 어절이 겹치지 않게)
   const markedPlans = plans.filter((pl) => partsOf.get(pl.t.ym)!.tense === "future" && (partsOf.get(pl.t.ym)!.question || partsOf.get(pl.t.ym)!.chapterConc));
   const markerOfYm = new Map<string, string>();
+  const markerMetaOfYm = new Map<string, { p: string; rank: 1 | 2 | 3 | null }>();
   {
     const items = markedPlans.map((pl) => {
       const q = partsOf.get(pl.t.ym)!;
       return q.question ? { p: questionPhraseOf(chart.question, chart.concern, chart.maritalStatus), rank: (q.qRank ?? 1) as 1 | 2 | 3 } : { p: q.chapterConc === "love" ? lovePhraseOf(chart) : married ? "가정 이야기를 나누기" : noPartner ? "원하는 생활 기준을 정리하기" : "결혼 이야기를 꺼내기", rank: null };
     });
-    assignMarkers(items).forEach((s, i) => markerOfYm.set(markedPlans[i].t.ym, s));
+    assignMarkers(items).forEach((s, i) => {
+      markerOfYm.set(markedPlans[i].t.ym, s);
+      markerMetaOfYm.set(markedPlans[i].t.ym, items[i]);
+    });
   }
   for (const pl of plans) {
     const parts = partsOf.get(pl.t.ym)!;
@@ -548,7 +555,12 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
     }
     for (const x of best!.text.split(/(?<=[.!?])\s+/)) startCount.set(keyOf(x), (startCount.get(keyOf(x)) ?? 0) + 1);
     result.get(pl.t.ym)!.text = best!.text;
-    if (marker) result.get(pl.t.ym)!.marker = marker;
+    if (marker) {
+      const r = result.get(pl.t.ym)!;
+      r.marker = marker;
+      r.markerP = markerMetaOfYm.get(pl.t.ym)?.p;
+      r.markerRank = markerMetaOfYm.get(pl.t.ym)?.rank ?? null;
+    }
   }
   return plans.map((pl) => result.get(pl.t.ym)!);
 }

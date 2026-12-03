@@ -66,7 +66,8 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
     targetChars: 1800,
     promptChars: 2200,
     maxTokens: 2900,
-    topics: ["첫인상(겉과 속)", "핵심 키워드 3개", "고민과 두 해의 큰 그림"],
+    // 첫마디는 요약과 질문 연결만 한다. 성향을 자세히 풀거나 장면 예시(약속 시간·회의 …)를 드는 일은 사주명식풀이만 한다
+    topics: ["성향은 한 줄 요약만(풀이·장면 예시 없음)", "핵심 키워드 3개", "고민과 두 해의 큰 그림 + 질문 연결"],
     allowedFacts: ["근거 재료(가장 강한 근거 3개 + 과거 연도 1개)", "questionTiming", "concern", "[시기 배정]에 적힌 달"],
     questionTimingDates: true,
     otherChapterTopics: ["월별 상세는 '복기·신년운'", "개운 목록은 '개운법'", "오행 균형·약점 설명은 '사주명식풀이'"],

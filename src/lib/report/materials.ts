@@ -2,7 +2,7 @@
  * 장별 근거 재료 — 해석 엔진(analysis)이 계산한 근거 중 그 장에 배정된 것만, 강도 순으로 프롬프트에 넘긴다.
  * 프롬프트는 이 문장의 '뜻'만 쓰게 하고(그대로 베끼면 감사 경고), 강도 3 근거가 본문에 반영되지 않으면 감사 치명이다.
  */
-import { coreTraitLines } from "./core-traits";
+import { allocatedTraitLines } from "./allocation";
 import { questionPhraseOf, situationLinesFor } from "./question-intent";
 import { analysisOf } from "../saju/analysis/chart-analysis";
 import type { ChapterId, Evidence } from "../saju/analysis";
@@ -252,7 +252,8 @@ export const MATERIAL_RULES = [
 export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): string[] {
   const plan = buildTimingPlan(chart);
   const married = plan.married;
-  const lines: string[] = [...coreTraitLines(chart, chart.maritalStatus === "married" || chapters.includes("marriage"))];
+  // 구조 변경: 공통 사실표를 모든 장에 주지 않고, 장별 배정표(allocation.ts)에서 이 장이 맡은 성향·사실·장면만 준다
+  const lines: string[] = [...allocatedTraitLines(chart, chapters, plan.questionChapter)];
   const ym = (v: string) => `${v.slice(0, 4)}년 ${Number(v.slice(5, 7))}월`;
   // 달·해를 넘길 때 좋은 시기/조심할 시기를 같이 넘긴다(본문 평가가 열두 달 태그와 반대로 나오지 않게)
   const tagByYm = new Map(analysisOf(chart).monthTags.map((t) => [t.ym, t.tag]));
@@ -311,8 +312,16 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
     const field = CHAPTER_FIELD_OF[ch];
     if (field) {
       lines.push(`- 말할 수 있는 이후 연도(2028년 이후): ${t.futureYears.length ? t.futureYears.join("년 · ") + "년" : "없음"}`);
-      for (const y of t.futureYears) lines.push(`  · [${(t.futureNotes?.[y] ?? "good") === "caution" ? "조심할 해" : "좋은 해"}] ${futureYearLine(chart, y, field, t.futureNotes?.[y] ?? "good")}`);
-      lines.push(`- ${t.futureYears.length ? "이 장은 이후 연도를 위 줄의 해로만 말하고, 대운 설명은 1~2문장으로 줄인다. 조심하라고 적힌 해만 조심으로, 나머지는 좋은 쪽으로 쓴다." : "이 장은 2028년 이후 연도를 쓰지 않는다."}`);
+      // 미혼 결혼 장: 만나는 해보다 이른 해는 결혼·자녀를 확신하지 않는 문장으로 바꾼다(만남 전 결혼 준비·자녀 확신 금지)
+      const firstMeet = !married && ch === "marriage" && plan.marriage.meetYears.length ? Math.min(...plan.marriage.meetYears) : null;
+      for (const y of t.futureYears) {
+        if (firstMeet != null && y < firstMeet) {
+          lines.push(`  · [만나기 전의 해] ${y}년(${agePhraseOf(chart, y)}): 아직 상대를 만나기 전이라 결혼 이야기가 구체적으로 오가는 해가 아니야. 마음의 기준을 차분히 정리하는 해로만 쓴다(결혼 준비·자녀가 온다는 확신 문장 금지)`);
+          continue;
+        }
+        lines.push(`  · [${(t.futureNotes?.[y] ?? "good") === "caution" ? "조심할 해" : "좋은 해"}] ${futureYearLine(chart, y, field, t.futureNotes?.[y] ?? "good")}`);
+      }
+      lines.push(`- ${t.futureYears.length ? "이 장은 이후 연도를 위 줄의 해로만 말하고, 그 해의 평가는 줄의 ‘년(나이): ’ 뒤 문장을 글자 그대로 본문에 넣는다(앞뒤 이어 쓰는 말은 자유, 평가 문장은 바꾸지 않는다). 대운 설명은 1~2문장으로 줄인다. 조심하라고 적힌 해만 조심으로, 나머지는 좋은 쪽으로 쓴다." : "이 장은 2028년 이후 연도를 쓰지 않는다."}`);
       {
         const ys = [chart.yearRoles.review, chart.yearRoles.main];
         lines.push(`- ${ys[0]}년과 ${ys[1]}년은 이 장에서 언급하지 않는다(그 두 해의 흐름은 복기·신년운이 맡는다). 위에 배정된 연도와 달 밖의 해는 좋다·나쁘다를 말하지 않는다.`);
@@ -336,8 +345,12 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
         lines.push(`- 결혼 상대를 만나는 해: ${yl(m.meetYears)} → 결혼으로 이어지는 해: ${yl(m.marryYears)} (만나는 해를 한 번 짚고 이어지는 해까지 한 흐름으로 말한다)`);
       }
       const childWord = married ? "자녀와의 관계" : "자녀 인연";
+      const firstMeetY = !married && m.meetYears.length ? Math.min(...m.meetYears) : null;
+      const earlyChild = firstMeetY != null && m.childYears.some((y) => y < firstMeetY);
       lines.push(
-        m.childYears.length
+        earlyChild
+          ? `- ${childWord}의 해(${yl(m.childYears)})가 만나는 해(${firstMeetY}년)보다 이르다 → 이 해는 "아이에 대한 생각이 구체해지는 해" 정도로만 쓴다(아이가 온다·가족이 는다·준비한다고 확신하지 않는다)`
+          : m.childYears.length
           ? `- ${childWord}${adjustParticle(childWord, "이")} 선명해지는 해: ${yl(m.childYears)} (이 해를 확신 있게 짚는다)`
           : `- ${childWord}${childWord.endsWith("계") ? "는" : "은"} 이 장에서는 자녀 항목의 해를 말하지 않는다(자녀와의 관계 스타일을 2~3문장으로).`,
       );
