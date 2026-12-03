@@ -336,16 +336,55 @@ const WORD_NUM: Record<string, number> = { 하나: 1, 한: 1, 둘: 2, 두: 2, �
  * 세어서 쓰는 사실을 코드가 센 값으로 바로잡는다: "하늘 글자 네 개"(시간 모름이면 세 개), "네 개 중 셋이 쇠"(실제 개수),
  * 대운 장의 "열 개 구간"(목록 개수). 값이 0이거나 맥락을 알 수 없으면 건드리지 않고 감사가 잡는다.
  */
-export function fixCountClaims(markdown: string, facts: { stemCount: number; stemByEl: Record<string, number>; daewoonCount: number }, jobId?: string): string {
+export type CountFixFacts = {
+  stemCount: number;
+  stemByEl: Record<string, number>;
+  daewoonCount: number;
+  allies?: { outer: number; inner: number };
+  child?: { outer: number; inner: number };
+  /** 지정하면 연도 없는 "N월까지(는)"에서 이 목록에 없는 달을 "그 전까지(는)"로 바꾼다(그 장들에 배정된 달만 남긴다) */
+  deadlineOkMonths?: readonly number[];
+};
+
+/** 연도 없는 "5월까지"·"5월까지는"(바로 앞이 "…년"이면 연월이라 달 정책이 맡는다) */
+export const BARE_DEADLINE_RE = /(?<![\d년]\s*)(?<!\d)(\d{1,2})월까지(는|도)?/g;
+
+/** 배정 밖 달로 기한을 말한 "N월까지는"을 "그 전까지는"으로 바꾼다(문장을 지우면 한마디·편지의 흐름이 끊긴다) */
+export function softenBareDeadlines(text: string, okMonths: readonly number[]): string {
+  return text.replace(BARE_DEADLINE_RE, (whole: string, n: string, tail: string | undefined) => (okMonths.includes(Number(n)) ? whole : `그 전까지${tail ?? ""}`));
+}
+
+export function fixCountClaims(markdown: string, facts: CountFixFacts, jobId?: string): string {
   let t = markdown;
   const N = (s: string) => (/^\d+$/.test(s) ? Number(s) : WORD_NUM[s]);
-  t = t.replace(/(하늘\s*글자\s*)(네|세|[34])(\s*개)(\s*중\s*)(하나|한|둘|두|셋|세|넷|네|[1-4])(\s*개)?(가|이)?(\s*)(나무|불|흙|쇠|물)/g, (m, a, tot, c1, mid, mm, c2, p, sp, el) => {
+  t = t.replace(/(하늘\s*글자\s*)(네|세|[34])(\s*개)(\s*중\s*)(하나|한|둘|두|셋|세|넷|네|[1-4])(\s*개)?(가|이)?(\s*)(나무|불|흙|쇠|물)(?!\s*(?:과|와|랑|하고|·|,|이나|나)\s*(?:나무|불|흙|쇠|물))/g, (m, a, tot, c1, mid, mm, c2, p, sp, el) => {
+    // 원소가 둘 이상 묶인 문장("세 개가 흙과 쇠 쪽으로")은 한 원소의 개수로 바꿀 수 없어 건드리지 않는다(위 lookahead)
     const actual = facts.stemByEl[el] ?? 0;
     if (!actual || N(tot) == null) return m;
-    const josa = p ? (actual === 1 ? "가" : "이") : "";
-    return `${a}${CNT_WORD[facts.stemCount]}${c1}${mid}${CNT_PRON[actual]}${c2 ?? ""}${josa}${sp}${el}`;
+    // "세 개가"처럼 '개'가 붙은 말은 관형사(한·두·세·네), 없는 말은 하나·둘·셋·넷
+    const num = c2 ? CNT_WORD[actual] : CNT_PRON[actual];
+    const josa = p ? (c2 || actual === 1 ? "가" : "이") : "";
+    return `${a}${CNT_WORD[facts.stemCount]}${c1}${mid}${num}${c2 ?? ""}${josa}${sp}${el}`;
   });
   t = t.replace(/(하늘\s*글자\s*)(네|세|[34])(\s*개)/g, (m, a, tot, c1) => (N(tot) === facts.stemCount ? m : `${a}${CNT_WORD[facts.stemCount]}${c1}`));
+  // 나와 같은 기운이 겉에는 없고 속에만 있는데 "하나도 없어"라고 쓴 문장은 "겉에는 없어"로 바로잡는다
+  const al = facts.allies;
+  if (al && al.outer === 0 && al.inner > 0) {
+    t = t.replace(/((?:나와\s*같은\s*(?:기운|힘)|내\s*편)[^.!?\n]{0,20}?)(?:하나도|전혀|아예)\s*없/g, "$1겉에는 없");
+  }
+  // 자녀 기운이 타고난 자리에 있는데 "이 자리 밖에 있다"고 쓴 문장은 있는 자리로 바로잡는다
+  const ch = facts.child;
+  if (ch && ch.outer + ch.inner > 0) {
+    const where = ch.outer > 0 ? "타고난 자리 겉에 드러나 있" : "타고난 자리 속에 숨어 있";
+    t = t.replace(/(자녀[^.!?\n]{0,24}?(?:기운|신호)[^.!?\n]{0,14}?)(?:이\s*)?자리\s*밖에\s*있/g, `$1${where}`);
+  }
+  if (facts.deadlineOkMonths) {
+    const okMonths = facts.deadlineOkMonths;
+    t = t
+      .split("\n")
+      .map((line) => (/^\s*(?:#|```)/.test(line) ? line : softenBareDeadlines(line, okMonths)))
+      .join("\n");
+  }
   if (jobId === "daewoon") {
     t = t.replace(/(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|\d+)(\s*개(?:의)?\s*(?:큰\s*)?(?:대운\s*)?구간)/g, (m, n, rest) => (N(n) === facts.daewoonCount ? m : `${CNT_WORD[facts.daewoonCount]}${rest}`));
   }

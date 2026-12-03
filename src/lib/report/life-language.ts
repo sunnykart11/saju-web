@@ -116,6 +116,8 @@ export type MonthLife = {
   current?: boolean;
   /** 코드가 조립한 그 달 풀이 최종 문장(열두 달 블록에 그대로 들어간다. AI는 열두 달을 쓰지 않는다) */
   text: string;
+  /** 열두 달 풀이 끝에 붙은 분야 표식 문장(질문·연애·결혼 달만. 장 재료에 같은 문장을 넘겨 설명이 표식과 같은 방향이 되게 한다) */
+  marker?: string;
 };
 
 /** 신호 문장 변형이 다 쓰였을 때 쓰는 분야 없는 할 일(다른 분야 문장이 섞이지 않게 방향별로만) */
@@ -546,6 +548,7 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
     }
     for (const x of best!.text.split(/(?<=[.!?])\s+/)) startCount.set(keyOf(x), (startCount.get(keyOf(x)) ?? 0) + 1);
     result.get(pl.t.ym)!.text = best!.text;
+    if (marker) result.get(pl.t.ym)!.marker = marker;
   }
   return plans.map((pl) => result.get(pl.t.ym)!);
 }

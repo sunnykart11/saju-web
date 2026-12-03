@@ -93,6 +93,12 @@ export function checkPlan(chart: ChartFacts, secs: Record<string, string>, add: 
   }
 
   // ---- 2) 미래 연도
+  const dwBoundaryYears = new Set<number>();
+  for (const d of chart.daewoon) {
+    const sy = d.startDate ? Number(d.startDate.slice(0, 4)) : d.startYear;
+    dwBoundaryYears.add(sy);
+    dwBoundaryYears.add(sy + 10);
+  }
   const futureYears = [main + 1, main + 2, main + 3];
   const mentionByYear = new Map<number, Set<string>>(futureYears.map((y) => [y, new Set<string>()]));
   const letterYearsMentioned = new Set<number>();
@@ -105,6 +111,8 @@ export function checkPlan(chart: ChartFacts, secs: Record<string, string>, add: 
         for (const m of sent.matchAll(FUTURE_RE)) {
           const y = Number(m[1]);
           if (!futureYears.includes(y)) continue;
+          // 대운이 시작·끝나는 해("이 구간이 끝나는 2030년까지는")는 평가가 아니라 구간의 경계라 배정과 상관없다
+          if (dwBoundaryYears.has(y) && /구간|대운/.test(sent)) continue;
           if (ch !== "futureLetters") mentionByYear.get(y)!.add(ch);
           else letterYearsMentioned.add(y);
           if (!allowedYears.has(y)) add("F", "배정 밖 미래 연도", ch, l.no, sent, `${y}년은 이 장에 배정되지 않음(배정: ${[...allowedYears].join(", ") || "없음"})`);
@@ -333,7 +341,7 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
     const MERGE = /지만|는데|해도|바탕|이라도|반면|그래도|다만/;
     const lo = (l: string) => l === "없음" || l === "약함";
     const rules: { when: boolean; re: RegExp; what: string }[] = [
-      { when: lo(tr.money.level), re: /돈 감각(?:이|은)\s*(?:뛰어|좋|빨|밝)|돈 계산이 빠|돈 기운(?:이|은)\s*(?:강|큰|풍부|넘)|돈을 크게 벌/, what: "돈 기운이 얇은데 강하다고 씀" },
+      { when: lo(tr.money.level), re: /돈 감각(?:이|은)\s*(?:뛰어|좋|빨|밝)|돈 계산이 빠|돈 기운(?:이|은)\s*(?:강|큰|풍부|넘)|돈을 크게 벌(?!\s*(?:수\s*)?있을(?:까|지)|\s*까)/, what: "돈 기운이 얇은데 강하다고 씀" },
       { when: tr.money.level === "강함", re: /돈 감각(?:이|은)\s*(?:약|둔|없)|돈 기운(?:이|은)\s*(?:얇|약|없|부족)/, what: "돈 기운이 큰데 약하다고 씀" },
       { when: tr.allies.count === 0, re: /내 편(?:이|은)\s*(?:많|여럿|든든)/, what: "내 편이 없는데 많다고 씀" },
       { when: tr.allies.count >= 2, re: /내 편(?:이|은)\s*(?:없|하나뿐|거의 없)/, what: "내 편이 여럿인데 없다고 씀" },
@@ -348,7 +356,12 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
       for (const l of proseLines(md)) {
         for (const sent of sentencesOf(l.text)) {
           if (MERGE.test(sent)) continue;
-          for (const ru of rules) if (ru.when && ru.re.test(sent)) add("F", "공통 사실표 어김", ch, l.no, sent, ru.what);
+          for (const ru of rules) {
+            if (!ru.when) continue;
+            const hit = ru.re.exec(sent);
+            // "타고난 힘이 센 편이 아니야"처럼 곧바로 부정하면 사실표와 같은 말이다
+            if (hit && !/^[^.!?]{0,12}(?:아니|않|못)/.test(sent.slice(hit.index + hit[0].length))) add("F", "공통 사실표 어김", ch, l.no, sent, ru.what);
+          }
         }
       }
     }
@@ -363,7 +376,7 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
     for (const [ch, md] of Object.entries(secs)) {
       for (const l of proseLines(md)) {
         for (const sent of sentencesOf(l.text)) {
-          const a = /하늘\s*글자\s*(네|세|[34])\s*개\s*중\s*(하나|한|둘|두|셋|세|넷|네|[1-4])\s*(?:개)?(?:가|이)?\s*(나무|불|흙|쇠|물)/.exec(sent);
+          const a = /하늘\s*글자\s*(네|세|[34])\s*개\s*중\s*(하나|한|둘|두|셋|세|넷|네|[1-4])\s*(?:개)?(?:가|이)?\s*(나무|불|흙|쇠|물)(?!\s*(?:과|와|랑|하고|·|,|이나|나)\s*(?:나무|불|흙|쇠|물))/.exec(sent);
           if (a) {
             const total = num(a[1]);
             const m = num(a[2]);

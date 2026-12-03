@@ -149,11 +149,26 @@ export function questionFocusFor(question: string | null | undefined, concern: s
   return questionFocus(classifyQuestion(question, concern));
 }
 
+/** 첫 문단 첫 두 문장 안에서 상황을 짚는 쉬운 말 예시 */
+const SITUATION_PHRASE: Record<SituationKey, string> = {
+  pregnant: "이미 아이를 품고 있는 지금이니",
+  already_married: "이미 결혼해서 함께 살고 있으니",
+  job_confirmed: "새 일터가 이미 정해졌으니",
+  already_changed: "이미 새 일터로 옮겼으니",
+  has_partner: "지금 만나는 사람이 있으니",
+  broke_up: "이미 헤어졌으니",
+};
+
 /** 질문 장 프롬프트에 붙는 '상황·대상' 규칙 줄 */
 export function intentRuleLines(intent: QuestionIntent): string[] {
   const lines = ["", "[질문 의도 — 상황과 묻는 대상]"];
   lines.push(`- 질문 분류: ${intent.type}. 상황(전제): ${intent.situation ? `${intent.situation.label} — ${intent.situation.premise}` : "특별한 전제 없음"}. 묻는 대상: ${intent.target.label} — ${intent.target.guide}.`);
   lines.push("- 이 장의 첫 문단은 반드시 그 상황을 전제로 시작해, 물은 대상에 대한 답을 먼저 말한다. 질문을 되풀이하거나 '궁금해하셨죠' 같은 되묻기·메타 문장으로 시작하지 않는다.");
+  if (intent.situation) {
+    lines.push(
+      `- 첫 문단의 **첫 두 문장 안에** 질문 상황("${intent.situation.label}")을 쉬운 말로 딱 한 번 짚는다. 예: "${SITUATION_PHRASE[intent.situation.key]}" 처럼 고객이 처한 상황을 그대로 이어받는 말이다. "이 사람"·"그 관계"처럼 가리키는 말만 쓰면 상황을 짚은 것이 아니다. '전제로 말할게' 같은 메타 말은 쓰지 않는다.`,
+    );
+  }
   if (intent.genderAsk) {
     lines.push(
       "- 태아 성별 질문 정책: 성별(아들·딸)은 짚지 않는다. 사주로 성별을 예측하거나 암시하는 문장도 쓰지 않는다(예: '아들일 가능성', '딸 쪽', '남자아이 기운').",
@@ -193,9 +208,9 @@ export function intentOpening(intent: QuestionIntent, focus = ""): string {
  * 질문 장 첫 문단 감사: 상황 단어와 대상 단어(상황이 없으면 분류 어휘)가 첫 문단에 있어야 한다.
  * 반환: 빠진 것들(비어 있으면 통과)
  */
-export function missingIntentWords(intent: QuestionIntent, firstParagraph: string): string[] {
+export function missingIntentWords(intent: QuestionIntent, firstParagraph: string, firstTwoSentences?: string): string[] {
   const missing: string[] = [];
-  if (intent.situation && !intent.situation.words.test(firstParagraph)) missing.push(`상황(${intent.situation.label})`);
+  if (intent.situation && !intent.situation.words.test(firstTwoSentences ?? firstParagraph)) missing.push(`상황(${intent.situation.label})`);
   // 대상 어휘 사전에 없어도 질문 분류의 주제 어휘(돈·이직·아이 …)로 답하면 통과한다(성별 질문은 아이·기질을 요구)
   const tw = intent.target.key === "general" ? TYPE_WORDS[intent.type] : intent.target.words;
   const typeWords = intent.target.key === "gender" ? null : TYPE_WORDS[intent.type];

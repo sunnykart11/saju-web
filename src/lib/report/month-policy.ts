@@ -4,6 +4,7 @@
  */
 import type { ChapterId } from "../saju/analysis";
 import type { ChartFacts } from "../saju/compute";
+import { softenBareDeadlines } from "../ai/code-fixes";
 import { sentRe } from "../ai/sentence-src";
 import { JOB_CHAPTERS } from "./materials";
 import { buildTimingPlan } from "./timing-plan";
@@ -44,13 +45,25 @@ function demote(line: string, allowed: Set<string>): string {
  * (연도로 바꾸면 "조심할 달은 2027년이야. 이 두 달에는…"처럼 문장이 깨진다).
  * 지운 문장을 가리키는 "이 두 달에는…" 같은 뒤따르는 문장도 함께 지운다. 📜 근거·✅ 한마디 줄은 연 단위로만 바꾼다.
  */
+/** 연도 없는 "N월까지"를 그대로 둘 수 있는 달: 이 잡의 모든 장에 배정된 달(한 잡이 두 장을 쓰면 어느 장의 말인지 알 수 없다) */
+export function deadlineOkMonthsOf(chart: ChartFacts, jobId: string): number[] {
+  const chapters: ChapterId[] = JOB_CHAPTERS[jobId] ?? [];
+  if (!chapters.length || chapters.includes("threeYears") || chapters.includes("daewoon")) return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  const plan = buildTimingPlan(chart);
+  const nums = (c: ChapterId) => plan.chapters[c].months.map((ym) => Number(ym.slice(5, 7)));
+  return nums(chapters[0]).filter((n) => chapters.every((c) => nums(c).includes(n)));
+}
+
 export function stripDisallowedMonths(markdown: string, chart: ChartFacts, jobId: string): string {
   const chapters: ChapterId[] = JOB_CHAPTERS[jobId] ?? [];
   if (!chapters.length || chapters.includes("threeYears") || chapters.includes("daewoon")) return markdown;
   const plan = buildTimingPlan(chart);
   const allowed = new Set(chapters.flatMap((c) => plan.chapters[c].months));
   const out: string[] = [];
-  for (const line of markdown.split("\n")) {
+  const okNums = deadlineOkMonthsOf(chart, jobId);
+  for (const rawLine of markdown.split("\n")) {
+    // 연도 없이 쓴 "5월까지는"은 배정 밖 달이면 "그 전까지는"으로 바꾼다(문장을 지우면 한마디·편지의 흐름이 끊긴다)
+    const line = /^\s*#/.test(rawLine) ? rawLine : softenBareDeadlines(rawLine, okNums);
     if (/^\s*#/.test(line) || /12월\s*31일/.test(line) || !line.trim()) {
       out.push(line);
       continue;

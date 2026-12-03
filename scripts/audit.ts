@@ -595,6 +595,8 @@ function checkFacts(L: Loaded, secs: Record<string, string>) {
             // "11월인 지금과 12월은 다지기 달"처럼 달 두 개를 한 번에 말한 문장도 모든 달을 검사한다
             const run = MONTH_RUN_BEFORE_LABEL_RE.exec(pre);
             if (!run) continue;
+            // "조심할 달이 겹치는 1월과 10월만 넘기면 중간의 좋은 달들이…"처럼 달을 넘기는 동작 뒤의 라벨은 그 달들의 평가가 아니다
+            if (/넘기|넘어|피하|지나|거치|빼고|제외/.test(pre.slice(run.index + run[1].length))) continue;
             const mos = monthsIn(run[1]);
             const yy = [...s.slice(0, m.index).matchAll(/(\d{4})\s*년/g)].map((x) => Number(x[1])).pop();
             const years = yy ? [yy] : yearCtx ? [yearCtx] : [review, main];

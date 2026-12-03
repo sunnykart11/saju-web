@@ -176,7 +176,7 @@ export function lineHasStandaloneTerm(line: string, term: string): boolean {
   return false;
 }
 
-const GAEWOON_AVOID_RE = /줄여|줄이|피해|피하|멀리|부담|지쳐|지치|적당히|삼가|조심|과하면|많이\s*접하면|오래\s*머물/;
+const GAEWOON_AVOID_RE = /줄여|줄이|피해|피하|멀리|부담|지쳐|지치|적당히|삼가|조심|과하면|많이\s*접하면|오래\s*머물|한\s*번에\s*많이|[가-힣]+기보다|포인트로만|조금만\s*쓰|가볍게만/;
 
 export function inspectGaewoonMismatches(
   body: string,
@@ -314,6 +314,9 @@ export function inspectDaewoonLabelAgeMismatches(
   return issues;
 }
 
+/** 문장 조각 나누기: 쉼표는 "10월, 11월"처럼 달 목록 사이면 자르지 않는다 */
+const MONTH_SEG_SPLIT_RE = /[.!?。]|(?<=(?<!월),|지만|는데)\s+/;
+
 const CAUTION_CUE_RE = /피해|피하|조심|주의|금지|보류|미루|미뤄|삼가|늦추|멈추|서두르지|흔들리|부담|피로|지치|채우지\s*않|엇갈|부딪/;
 const RECOMMEND_CUE_RE = /차선|추천|좋아|좋은\s*달|움직여|최적/;
 
@@ -354,7 +357,7 @@ export function inspectSectionMonthConflicts(
     const scrollIdx = rawLine.indexOf("📜");
     const line = scrollIdx >= 0 ? rawLine.slice(0, scrollIdx) : rawLine;
     if (!line.trim() || /^\s*#{1,6}\s/.test(line)) return;
-    for (const seg of line.split(/[.!?。]|(?<=,|지만|는데)\s+/)) {
+    for (const seg of line.split(MONTH_SEG_SPLIT_RE)) {
       if (!RECOMMEND_CUE_RE.test(seg) || CAUTION_CUE_RE.test(seg)) continue;
       for (const mo of extractMonthNumbersInSegment(seg)) {
         if (cautionMonths.has(mo)) {
@@ -380,7 +383,7 @@ export function inspectReportMonthConflicts(
       const scrollIdx = rawLine.indexOf("📜");
       const line = scrollIdx >= 0 ? rawLine.slice(0, scrollIdx) : rawLine;
       if (!line.trim() || /^\s*#{1,6}\s/.test(line)) continue;
-      for (const seg of line.split(/[.!?。]|(?<=,|지만|는데)\s+/)) {
+      for (const seg of line.split(MONTH_SEG_SPLIT_RE)) {
         if (!CAUTION_CUE_RE.test(seg)) continue;
         for (const mo of extractMonthNumbersInSegment(seg)) {
           const set = cautionedBySection.get(mo) ?? new Set<string>();
@@ -398,7 +401,7 @@ export function inspectReportMonthConflicts(
       const scrollIdx = rawLine.indexOf("📜");
       const line = scrollIdx >= 0 ? rawLine.slice(0, scrollIdx) : rawLine;
       if (!line.trim() || /^\s*#{1,6}\s/.test(line)) return;
-      for (const seg of line.split(/[.!?。]|(?<=,|지만|는데)\s+/)) {
+      for (const seg of line.split(MONTH_SEG_SPLIT_RE)) {
         if (!RECOMMEND_CUE_RE.test(seg) || CAUTION_CUE_RE.test(seg)) continue;
         for (const mo of extractMonthNumbersInSegment(seg)) {
           const sources = cautionedBySection.get(mo);

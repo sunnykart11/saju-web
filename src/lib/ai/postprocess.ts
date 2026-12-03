@@ -1,7 +1,7 @@
 import { sentRe } from "./sentence-src";
 import { YEAR_TONE_PHRASE_RE } from "../report/year-tone";
 import { parseQuestionIntent } from "../report/question-intent";
-import { fixCountClaims, fixNowMonth, stripSuperlativeOnPlainMonths, convertDecadeAgesToYears, dropAdjacentSimilarSentences, fixBrokenYearLead, genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
+import { type CountFixFacts, fixCountClaims, fixNowMonth, stripSuperlativeOnPlainMonths, convertDecadeAgesToYears, dropAdjacentSimilarSentences, fixBrokenYearLead, genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
 import {
   findBodyJargon,
   D_DAY_LEAK,
@@ -952,7 +952,7 @@ export function postprocessSection(
     /** 결제일 이전(지난·진행 중) 달 — 열두 달 블록에서 이 달은 지난 달로 짧게 쓴다 */
     pastYms?: readonly string[];
     /** 코드가 센 개수(천간 수·오행별 개수·대운 구간 수) — 본문의 개수 주장을 바로잡는다 */
-    countFacts?: { stemCount: number; stemByEl: Record<string, number>; daewoonCount: number };
+    countFacts?: CountFixFacts;
     /** 좋은 달이 아닌 달(최상급 문장 삭제용) */
     plainYms?: readonly string[];
     mainYear?: number;

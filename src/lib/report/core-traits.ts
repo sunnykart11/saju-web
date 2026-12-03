@@ -68,6 +68,23 @@ export type CoreTraits = {
   duty: { level: Level; sentence: string };
 };
 
+/**
+ * 힘의 세기 문장. 판정이 경계(점수 2점 — 도움·소모의 균형으로 갈린 경우)이거나 받쳐 주는 기운(인성)이 큰데 약하다는 판정이면
+ * 독자가 "받쳐 주는 기운이 있는데 왜 약해?"라고 모순으로 읽지 않게 이유를 문장에 붙인다.
+ */
+export function powerSentence(s: { verdict: "신강" | "신약"; points: number; weights: Record<string, number> }): string {
+  const sup = (s.weights.비겁 ?? 0) + (s.weights.인성 ?? 0);
+  if (s.verdict === "신약") {
+    const heavySupport = (s.weights.인성 ?? 0) >= 3 || sup >= 3;
+    if (s.points === 2 || heavySupport) {
+      return `받쳐 주는 기운은 ${heavySupport ? "많지만" : "있지만"} 힘을 빼는 기운이 더 커서 타고난 힘은 약한 편이야. 그래서 받쳐 주는 기운과 사람의 도움이 중요해`;
+    }
+    return "타고난 힘은 약한 편이라 받쳐 주는 기운과 사람의 도움이 중요해";
+  }
+  if (s.points === 2) return "힘을 빼는 기운도 있지만 받쳐 주는 기운이 더 커서 타고난 힘은 센 편이라 스스로 밀고 가는 힘이 있어";
+  return "타고난 힘은 센 편이라 스스로 밀고 가는 힘이 있어";
+}
+
 export function coreTraitsOf(chart: ChartFacts): CoreTraits {
   const s = analysisOf(chart).strength;
   const w = s.weights;
@@ -78,7 +95,7 @@ export function coreTraitsOf(chart: ChartFacts): CoreTraits {
   return {
     power: {
       verdict: s.verdict,
-      sentence: s.verdict === "신강" ? "타고난 힘은 센 편이라 스스로 밀고 가는 힘이 있어" : "타고난 힘은 약한 편이라 받쳐 주는 기운과 사람의 도움이 중요해",
+      sentence: powerSentence(s),
     },
     allies: {
       count: c.비겁,
@@ -106,7 +123,7 @@ export function coreTraitLines(chart: ChartFacts, withChild = true): string[] {
   return [
     "",
     "[핵심 성향 — 모든 장 공통 사실(코드 판정). 어느 장에서든 이 사람을 다르게 말하지 않는다]",
-    `- 힘의 세기: ${t.power.sentence}`,
+    `- 힘의 세기: ${t.power.sentence}${t.power.sentence.includes("더 커서") ? " (힘이 약하다·세다고 말할 때는 이 이유를 함께 쓴다. 이유 없이 결론만 쓰면 받쳐 주는 기운 이야기와 모순으로 읽힌다)" : ""}`,
     `- 내 편: ${t.allies.sentence} (받쳐 주는 기운과 구분: 나를 돕는 기운은 "받쳐 주는 기운"이라 부르고 "내 편"은 나와 같은 기운에만 쓴다)`,
     `- 돈 감각: ${t.money.sentence}`,
     `- 표현력: ${t.expression.sentence}`,

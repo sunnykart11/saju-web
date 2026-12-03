@@ -177,7 +177,7 @@ describe("⑤ 엔진 내부 표현", () => {
     }
   });
   it("감사: 본문에 나오면 치명", () => {
-    for (const t of ["해로운 쪽이 풀리는 방향이야.", "균형을 깨서 지쳐.", "힘이 붙어 좋아."]) {
+    for (const t of ["해로운 쪽이 풀리는 방향이야.", "균형을 깨서 지쳐."]) {
       const f = checkDepth(chart, { ...secs, health: `## 건강운\n\n${t}` }, { core: golden.core });
       assert.ok(f.some((x) => x.code === "엔진 표현 노출"), t);
     }

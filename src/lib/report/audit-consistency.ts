@@ -219,7 +219,7 @@ export function checkConsistency(chart: ChartFacts, secs: Record<string, string>
       const lines = ans.split("\n");
       const idx = lines.findIndex((l) => l.trim() && !/^\s*(?:#|📜|✅|<<<)/.test(l) && !/^\s*[「"“].*[」"”]\s*$/.test(l));
       if (idx >= 0) {
-        const miss = missingIntentWords(intent, lines[idx]);
+        const miss = missingIntentWords(intent, lines[idx], sentencesOf(lines[idx]).slice(0, 2).join(" "));
         if (miss.length) add("F", "질문 핵심어 누락", "answer", idx + 1, lines[idx].slice(0, 200), `질문 장 첫 문단에 ${miss.join("·")}이 없음`);
       }
     }

@@ -1,5 +1,6 @@
 import { ensureSectionHeadings } from "./code-fixes";
 import { countFactsOf } from "../report/core-traits";
+import { deadlineOkMonthsOf } from "../report/month-policy";
 import { sectionTitle } from "../saju/preview";
 import { mergeEvidenceLines, replaceAnswerEvidence, replaceMyeongsikEvidence } from "../report/evidence-lines";
 import type { ChartFacts } from "../saju/compute";
@@ -676,7 +677,7 @@ export async function generateSection(args: {
     asOf: args.chart.asOf,
     pastYms: pastOnlyYmsOf(args.chart),
     plainYms: plainYmsOf(args.chart),
-    countFacts: countFactsOf(args.chart),
+    countFacts: { ...countFactsOf(args.chart), deadlineOkMonths: deadlineOkMonthsOf(args.chart, args.job.jobId) },
     mainYear: args.chart.yearRoles.main,
     daewoon: args.chart.daewoon,
     currentDaewoonIndex: args.chart.currentDaewoonIndex,
@@ -822,7 +823,7 @@ export async function reprocessStoredSection(args: {
     asOf: args.chart.asOf,
     pastYms: pastOnlyYmsOf(args.chart),
     plainYms: plainYmsOf(args.chart),
-    countFacts: countFactsOf(args.chart),
+    countFacts: { ...countFactsOf(args.chart), deadlineOkMonths: deadlineOkMonthsOf(args.chart, args.job.jobId) },
     mainYear: args.chart.yearRoles.main,
     daewoon: args.chart.daewoon,
     currentDaewoonIndex: args.chart.currentDaewoonIndex,

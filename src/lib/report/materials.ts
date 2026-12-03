@@ -10,7 +10,7 @@ import type { ChartFacts } from "../saju/compute";
 import { GROUP_SHORT, TEN_GOD_EASY, groupOfGod, type TenGod } from "../saju/analysis/tables";
 import { adjustParticle } from "../ko-particle";
 import { classifyQuestion, type QuestionType } from "./question-type";
-import { agePhraseOf, futureYearLine, heavyMonthText, letterHopeLine, yearFlowLine, yearLifeText } from "./life-language";
+import { agePhraseOf, futureYearLine, heavyMonthText, letterHopeLine, monthLife, yearFlowLine, yearLifeText } from "./life-language";
 import { buildTimingPlan, daewoonStartLabel } from "./timing-plan";
 import { adviceBlockForPrompt } from "./advice-themes";
 import { answerEvidence, QUESTION_RULES, questionRuleLines, typeOfChart } from "./question-rules";
@@ -240,7 +240,7 @@ export const MATERIAL_RULES = [
   "- 강도 3 근거는 반드시 본문에서 풀어 쓴다(그 뜻이 본문에 나와야 한다). 강도 순서대로 비중을 둔다.",
   "- 근거 문장은 '뜻'으로만 쓴다. 문장을 그대로 베끼지 말고 네 말과 이 사람의 생활 장면(구체 장면 2개 이상)으로 풀어 써라. 근거 문장과 8어절 이상 똑같으면 안 된다.",
   "- 근거 재료의 쉬운 말('꾸준히 쌓는 돈' 같은 따옴표 속 풀이, 어린 시절 자리·일터 자리·속마음 자리·말년 자리)은 이 리포트 전체에서 횟수가 정해져 있다. 따옴표 말은 각각 리포트 전체 최대 2번, 자리 이름은 장마다 최대 1번(리포트 전체 8번)이다. 재료에 이미 다른 말로 바뀌어 있으면(예: '돈 기운', '일하는 곳') 그 말도 그대로 되풀이하지 말고 이 장의 맥락에 맞는 구체적인 표현으로 바꿔 써라. 새 십신·구조를 지어내지 않는다.",
-  "- 재료는 판정 투로 적혀 있다. '해로운 쪽·이로운 쪽·풀리는 방향·균형을 깨서·힘이 붙어' 같은 표현은 본문에 쓰지 말고, 이 사람의 생활 장면(일·돈·사람·집)의 말로 풀어 써라.",
+  "- 재료는 판정 투로 적혀 있다. '해로운 쪽·이로운 쪽·풀리는 방향·균형을 깨서' 같은 표현은 본문에 쓰지 말고, 이 사람의 생활 장면(일·돈·사람·집)의 말로 풀어 써라.",
   "- 재료에 적힌 'N살 무렵' 같은 나이는 그 값만 쓴다. 나이를 새로 계산하거나 지어내지 않는다. 재료에 없는 연도의 나이는 말하지 않는다. 나이가 적힌 연도와 다른 숫자 나이를 붙이지 않는다.",
   "- 도화·역마·화개·천을귀인·문창귀인(양인·괴강은 근거에 있을 때만)은 근거 재료에 나온 것만 쓰고, 처음 나올 때 한 문장으로 쉽게 풀어 준다. 백호·공망은 쓰지 않는다.",
   "- 성격·성향은 현재형으로 자신 있게 쓴다. 과거 연도는 근거에 적힌 연도만, '~였을 거야', '~가 있었지?'처럼 확신형으로 쓴다('반드시 ~했다'처럼 100%를 못 박는 말만 피한다). 재료의 '~해·~일 수 있어' 같은 완곡한 어미는 '~해·~가 들어와·~할 거야'처럼 확신형으로 바꿔 쓴다.",
@@ -295,6 +295,13 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
       continue;
     }
     lines.push(`- 쓸 수 있는 달: ${t.months.length ? t.months.map(ymp).join(" · ") : "없음(구체적인 달을 쓰지 않는다)"}`);
+    // 연애·결혼 장의 달은 신년운 열두 달의 같은 달에 붙은 표식 문장과 같은 방향으로 설명한다(같은 배정표에서 나온 달이다)
+    if (ch === "love" || ch === "marriage") {
+      for (const v of t.months) {
+        const mk = monthLife(chart, v)?.marker;
+        if (mk) lines.push(`- 열두 달의 ${ym(v)}에는 "${mk}"라고 적혀 있다. 이 달은 그 말과 같은 방향(무엇을 하기에 맞는 달인지)으로만 설명하고, 다른 일에 좋다고 하지 않는다.`);
+      }
+    }
     const field = CHAPTER_FIELD_OF[ch];
     if (field) {
       lines.push(`- 말할 수 있는 이후 연도(2028년 이후): ${t.futureYears.length ? t.futureYears.join("년 · ") + "년" : "없음"}`);

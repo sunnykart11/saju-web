@@ -31,7 +31,18 @@ function distinctTokens(plain: string): string[] {
 }
 
 /** 본문에 이 근거가 반영됐는가: 키워드가 나오거나, 근거의 구별 낱말이 3개 이상 겹친다 */
+/** 십성 묶음 근거(group:인성 등)는 "도움 기운"이라는 말이 아니어도 같은 뜻의 생활 말이 나오면 반영이다 */
+const GROUP_SYNONYMS: Record<string, string[]> = {
+  비겁: ["내 편", "나와 같은 기운", "나와 같은 힘", "경쟁자", "비슷한 기운"],
+  식상: ["재주", "표현", "말솜씨", "아이디어"],
+  재성: ["돈 기운", "돈 감각", "재물", "수입", "현실 감각"],
+  관성: ["책임", "규칙", "압박", "윗사람", "조직"],
+  인성: ["도움을 받", "도움이 되", "도와주는", "받쳐 주는", "받침", "배움", "배울", "스승", "선배", "보호"],
+};
+
 export function isReflected(text: string, ev: Evidence): boolean {
+  const grp = /^group:(.+)$/.exec(ev.key)?.[1];
+  if (grp && GROUP_SYNONYMS[grp]?.some((k) => text.includes(k))) return true;
   // 한 글자 오행 말(쇠·불·흙·물)은 "쇠 기운"처럼 기운과 함께 나올 때만 반영으로 본다
   if (ev.keywords.some((k) => (k.length >= 2 && text.includes(k)) || (k.length === 1 && "불흙쇠물".includes(k) && text.includes(`${k} 기운`)))) return true;
   const toks = distinctTokens(ev.plain);
@@ -310,7 +321,8 @@ export function checkDepth(chart: ChartFacts, secs: Record<string, string>, opts
     for (const l of lines(md)) {
       for (const t of FORBIDDEN_SINSAL) if (l.text.includes(t)) add("F", "금지 신살", ch, l.no, l.text, `"${t}"는 본문 금지`);
       for (const t of ALLOWED_SINSAL) {
-        if (!l.text.includes(t)) continue;
+        // "태양인 사람"의 "양인"은 신살이 아니라 낱말 "태양"의 일부다
+        if (!(t === "양인" ? l.text.replace(/태양인/g, "") : l.text).includes(t)) continue;
         const calc = t === "귀인" ? hasGwiin : sinsalNames.has(t);
         if (!calc) add("F", "계산 없는 신살", ch, l.no, l.text, `"${t}"는 이 사주에서 계산되지 않았다`);
       }
