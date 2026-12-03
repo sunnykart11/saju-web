@@ -44,6 +44,13 @@ export const THEME_ALIASES: Partial<Record<ThemeId, string[]>> = {
   share: ["부담 나누기", "책임 나누기"],
 };
 
+/** '말 꺼내기' 조언 계열(서운함 말하기·도움 청하기·대화 시간 정하기·거리 말하기): 계열 전체로 최대 3개 장에만 배정한다 */
+export const SPEAK_FAMILY: readonly ThemeId[] = ["feel", "help", "talk", "distance"];
+export const SPEAK_FAMILY_MAX_CHAPTERS = 3;
+
+/** 후보가 모자란 장을 채우는 말 꺼내기 계열이 아닌 주제 */
+const FALLBACK: ThemeId[] = ["record", "criteria", "frame", "show", "delay", "body", "share"];
+
 /** 장별 후보 주제(앞에서부터 남은 자리가 있는 것을 2개 고른다) */
 const CANDIDATES: Partial<Record<ChapterId, ThemeId[]>> = {
   myeongsik: ["share", "feel", "help"],
@@ -69,15 +76,21 @@ let cache: Partial<Record<ChapterId, ThemeId[]>> | null = null;
 export function adviceThemePlan(): Partial<Record<ChapterId, ThemeId[]>> {
   if (cache) return cache;
   const used: Partial<Record<ThemeId, number>> = {};
+  const speakChapters = new Set<ChapterId>();
   const out: Partial<Record<ChapterId, ThemeId[]>> = {};
   for (const ch of ORDER) {
     const picks: ThemeId[] = [];
-    for (const t of CANDIDATES[ch] ?? []) {
-      if (picks.length >= 2) break;
-      if ((used[t] ?? 0) >= THEME_MAX_CHAPTERS) continue;
+    const tryPick = (t: ThemeId): void => {
+      if (picks.length >= 2 || picks.includes(t)) return;
+      if ((used[t] ?? 0) >= THEME_MAX_CHAPTERS) return;
+      // 말 꺼내기 계열은 계열 전체로 3개 장까지만(이미 이 계열을 가진 장은 그 장 안에서 더 가져도 장 수는 늘지 않는다)
+      if (SPEAK_FAMILY.includes(t) && !speakChapters.has(ch) && speakChapters.size >= SPEAK_FAMILY_MAX_CHAPTERS) return;
       picks.push(t);
       used[t] = (used[t] ?? 0) + 1;
-    }
+      if (SPEAK_FAMILY.includes(t)) speakChapters.add(ch);
+    };
+    for (const t of CANDIDATES[ch] ?? []) tryPick(t);
+    for (const t of FALLBACK) tryPick(t);
     out[ch] = picks;
   }
   cache = out;

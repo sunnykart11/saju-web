@@ -11,12 +11,12 @@ import type { ChartFacts } from "../saju/compute";
 import { sectionTitle } from "../saju/preview";
 import { buildTimingPlan, FUTURE_CHAPTER_CAP, FUTURE_MIN_MENTIONS } from "./timing-plan";
 import { daewoonGrades } from "./daewoon-grade";
-import { adviceTextOf, adviceThemeCounts, THEME_ALIASES, THEMES, THEME_FATAL_AT, THEME_NOTE_AT } from "./advice-themes";
+import { adviceTextOf, adviceThemeCounts, SPEAK_FAMILY, SPEAK_FAMILY_MAX_CHAPTERS, THEME_ALIASES, THEMES, THEME_FATAL_AT, THEME_NOTE_AT } from "./advice-themes";
 import { elementMeaningViolations, TRAITS, traitSentenceCount } from "./trait-owners";
 import { isPregnantQuestion } from "./question-intent";
 import { foreignAdviceFields, MEDICAL_BAN, typeOfChart } from "./question-rules";
 import { checkConsistency } from "./audit-consistency";
-import { materialsForChapter, weakestElements } from "./materials";
+import { bodyTemperature, materialsForChapter, weakestElements } from "./materials";
 import { futureYearLine } from "./life-language";
 import type { FieldId } from "../saju/analysis/fields";
 import { plannedMonthChapters } from "./topic-policy";
@@ -293,6 +293,12 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
 
   // ---- 조언 주제 반복
   if (!partial) {
+    {
+      // 말 꺼내기 조언 계열(서운함 말하기·도움 청하기·대화 시간·거리 말하기)은 계열 전체로 3개 장까지
+      const fam = new Set<string>();
+      for (const [t, chs] of Object.entries(adviceThemeCounts(secs))) if (SPEAK_FAMILY.includes(t as never)) for (const c of chs) fam.add(c);
+      if (fam.size > SPEAK_FAMILY_MAX_CHAPTERS) add("F", "말 꺼내기 조언 계열 반복", "all", 0, "말 꺼내기", `${[...fam].join(", ")} (${fam.size}개 장, 최대 ${SPEAK_FAMILY_MAX_CHAPTERS}개 장)`);
+    }
     for (const [t, chs] of Object.entries(adviceThemeCounts(secs))) {
       const label = THEMES[t as keyof typeof THEMES].label;
       if (chs.length >= THEME_FATAL_AT) add("F", "조언 주제 반복", "all", 0, label, `${chs.join(", ")} (${chs.length}개 장, 최대 2개 장)`);
@@ -509,6 +515,21 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
         const labels = [th.label, ...(THEME_ALIASES[t as keyof typeof THEMES] ?? [])];
         const hit = labels.find((x) => l.text.replace(/\s+/g, "").includes(x.replace(/\s+/g, "")));
         if (hit) add("F", "조언 주제 이름 노출", ch, l.no, l.text, '"' + hit + '" — 주제 이름을 그대로 쓰지 말고 생활 장면으로');
+      }
+    }
+  }
+
+  // ---- 몸의 온도 어김: 태어난 달이 더운 쪽이면 "몸이 차가워진다", 찬 쪽이면 "열이 쌓인다"고 건강·개운법이 말하면 치명(두 장이 정반대로 말하던 문제)
+  {
+    const t = bodyTemperature(chart);
+    const COLD = /(?:몸이|속이|몸은)\s*(?:차가워|차갑|냉해|식어)|차가워지고\s*붓/;
+    const HOT = /(?:몸에|속에)\s*열이\s*(?:쌓|많|올라|차)|열기가\s*(?:가득|눌러|세)|몸이\s*(?:뜨거워|달아올라)/;
+    for (const ch of ["health", "gaewoon"] as const) {
+      const md = secs[ch];
+      if (!md?.trim() || t === "neutral") continue;
+      for (const l of proseLines(md)) for (const sent of sentencesOf(l.text)) {
+        if (t === "hot" && COLD.test(sent)) add("F", "몸 온도 어김", ch, l.no, sent, "태어난 달이 더운 쪽인데 몸이 차갑다고 씀");
+        if (t === "cold" && HOT.test(sent)) add("F", "몸 온도 어김", ch, l.no, sent, "태어난 달이 찬 쪽인데 열이 쌓인다고 씀");
       }
     }
   }

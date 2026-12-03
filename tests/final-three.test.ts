@@ -1,0 +1,59 @@
+/* 마무리 3가지: 오행 약함·몸 설명 방향, 두 해 별점 기준, '말 꺼내기' 조언 계열 최대 3개 장 */
+process.env.MOCK_AI = "1";
+process.env.MOCK_AI_FAST = "1";
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { computeChart, type ComputeInput } from "../src/lib/saju/compute.ts";
+import { adviceThemePlan, SPEAK_FAMILY, SPEAK_FAMILY_MAX_CHAPTERS, THEME_MAX_CHAPTERS } from "../src/lib/report/advice-themes.ts";
+import { bodyTemperature, weakGuide } from "../src/lib/report/materials.ts";
+import { yearStarsOf, yearDirectionsOf } from "../src/lib/report/year-tone.ts";
+import { elementBody } from "../src/lib/saju/analysis/structures.ts";
+
+const BASE: ComputeInput = {
+  name: "합성", gender: "F", calendar: "solar", year: 1990, month: 6, day: 15, hour: 10, minute: 0,
+  concern: "돈", question: "돈을 모을 수 있을까?", maritalStatus: "single", asOf: "2026-12-02T12:00:00+09:00",
+};
+
+describe("조언 주제 배정", () => {
+  it("말 꺼내기 계열은 계열 전체로 최대 3개 장, 주제마다 최대 2개 장, 장마다 2개 주제", () => {
+    const plan = adviceThemePlan();
+    const fam = Object.entries(plan).filter(([, ts]) => (ts ?? []).some((t) => SPEAK_FAMILY.includes(t))).map(([c]) => c);
+    assert.ok(fam.length <= SPEAK_FAMILY_MAX_CHAPTERS, `말 꺼내기 계열 ${fam.length}개 장: ${fam.join(",")}`);
+    const per: Record<string, number> = {};
+    for (const [, ts] of Object.entries(plan)) {
+      assert.equal((ts ?? []).length, 2);
+      for (const t of ts ?? []) per[t] = (per[t] ?? 0) + 1;
+    }
+    for (const [t, n] of Object.entries(per)) assert.ok(n <= THEME_MAX_CHAPTERS, `${t}: ${n}개 장`);
+  });
+});
+
+describe("몸의 온도와 약한 기운의 몸 설명", () => {
+  it("물이 약한 여름생은 '차가워진다'가 아니라 '열이 쌓인다', 겨울생 화는 차다", () => {
+    assert.ok(elementBody("수", "午").includes("열이 쌓이"));
+    assert.ok(!elementBody("수", "午").includes("차가워"));
+    assert.ok(elementBody("수", "子").includes("차가워"));
+    assert.ok(elementBody("화", "子").includes("차고"));
+    const summer = computeChart({ ...BASE });
+    const t = bodyTemperature(summer);
+    assert.equal(t, "hot");
+    assert.ok(weakGuide("수", summer).includes("열이 쌓이"));
+  });
+});
+
+describe("두 해 별점 기준", () => {
+  it("연도 요약의 전체 톤이 칸을 정한다(기회 4~5·평온 3~4·혼재 2~3·조심 1~2)", () => {
+    const range: Record<string, [number, number]> = { 기회: [4, 5], 평온: [3, 4], 혼재: [2, 3], 조심: [1, 2] };
+    for (const y of [1972, 1985, 1990, 1998, 2003]) {
+      const chart = computeChart({ ...BASE, year: y });
+      for (const yr of [chart.yearRoles.review, chart.yearRoles.main, chart.yearRoles.main + 1, chart.yearRoles.main + 2]) {
+        const d = yearDirectionsOf(chart, yr);
+        if (!d) continue;
+        const star = yearStarsOf(chart, yr);
+        const [lo, hi] = range[d.tone];
+        assert.ok(star >= lo && star <= hi, `${y}생 ${yr}년 ${d.tone} ★${star}`);
+      }
+    }
+  });
+});

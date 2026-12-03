@@ -378,6 +378,20 @@ const WEAK_GUIDE: Record<string, string> = {
   목: "눈·목·어깨가 뻣뻣해지는 쪽 → 오래 앉아 있기, 몸을 웅크리는 습관을 권하지 않는다",
 };
 
+/** 태어난 달의 온도(코드): 여름달 더운 쪽, 겨울달 찬 쪽. 건강운과 개운법은 몸의 온도를 이 값과 반대로 말하지 않는다 */
+export function bodyTemperature(chart: ChartFacts): "hot" | "cold" | "neutral" {
+  const b = chart.pillars.month.branch;
+  return "巳午未".includes(b) ? "hot" : "亥子丑".includes(b) ? "cold" : "neutral";
+}
+
+/** 가장 약한 기운의 몸 설명(월령 온도와 반대로 말하지 않는다) */
+export function weakGuide(e: string, chart: ChartFacts): string {
+  const t = bodyTemperature(chart);
+  if (e === "수" && t === "hot") return "몸에 열이 쌓이고 입이 마르며 피로가 쌓이는 쪽 → 늦은 밤 자극적인 음식·카페인·뜨거운 환경을 권하지 않는다. 찬 음료·얼음물을 몰아 마시는 것도 권하지 않고, 미지근한 물을 자주 마시는 습관을 권한다";
+  if (e === "화" && t === "cold") return "몸이 차고 손발이 시려 움츠러드는 쪽 → 찬 음식·차가운 바닥·과한 냉방을 권하지 않는다. 따뜻한 차·보온을 권한다";
+  return WEAK_GUIDE[e] ?? "";
+}
+
 /** 개운법 장에 넘기는 건강 요점: 건강운과 반대되는 생활 조언(찬 음료 피하라 ↔ 시원한 물)을 막는다 */
 export function healthHintForGaewoon(chart: ChartFacts): string[] {
   const ws = weakestElements(chart);
@@ -385,7 +399,7 @@ export function healthHintForGaewoon(chart: ChartFacts): string[] {
   return [
     "",
     "[건강 요점 — 건강운 장과 같은 근거. 개운법의 생활 조언은 이 요점과 반대로 말하지 않는다]",
-    ...ws.map((e) => `- 가장 약한 기운 ${e}: ${WEAK_GUIDE[e] ?? ""}`),
+    ...ws.map((e) => `- 가장 약한 기운 ${e}: ${weakGuide(e, chart)}`),
   ];
 }
 

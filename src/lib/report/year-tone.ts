@@ -71,7 +71,10 @@ export function yearStarsOf(chart: ChartFacts, year: number): 1 | 2 | 3 | 4 | 5 
   if (!row) return 3;
   const t = yearDirectionsOf(chart, year)!;
   const base = Math.round(2 + (row.raw - 6) / 2.5) - (t.tone === "혼재" ? 1 : 0);
-  return Math.max(1, Math.min(5, base)) as 1 | 2 | 3 | 4 | 5;
+  // 별점 기준: 연도 요약의 전체 톤이 칸을 정하고(기회 4~5·평온 3~4·혼재 2~3·조심 1~2), 연도 점수는 그 칸 안의 위치만 정한다
+  // (본문이 "조심하며 다지는 해"인데 별 다섯이던 어긋남을 막는다)
+  const [lo, hi] = t.tone === "기회" ? [4, 5] : t.tone === "평온" ? [3, 4] : t.tone === "혼재" ? [2, 3] : [1, 2];
+  return Math.max(lo, Math.min(hi, Math.max(1, Math.min(5, base)))) as 1 | 2 | 3 | 4 | 5;
 }
 
 /** 두 해 한눈에 라벨: 코드가 만든다(AI 라벨과 별점이 본문과 어긋나던 문제). 별점과 같은 방향 */

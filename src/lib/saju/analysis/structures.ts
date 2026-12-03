@@ -279,6 +279,15 @@ const ELEMENT_BODY: Record<El, string> = {
   수: "몸이 차가워지고 붓거나 피로가 쌓이는 쪽",
 };
 
+/** 가장 약한 오행의 몸 쪽 설명. 태어난 달의 온도(여름 더움·겨울 참)와 반대로 말하지 않는다(수가 약한 여름생은 "차가움"이 아니라 "열이 쌓임") */
+export function elementBody(e: El, monthBranch: string): string {
+  const hot = "巳午未".includes(monthBranch);
+  const cold = "亥子丑".includes(monthBranch);
+  if (e === "수" && hot) return "몸에 열이 쌓이고 입이 마르며 피로가 쌓이는 쪽";
+  if (e === "화" && cold) return "몸이 차고 손발이 시려 움츠러드는 쪽";
+  return ELEMENT_BODY[e];
+}
+
 function ev(
   key: string,
   kind: Evidence["kind"],
@@ -613,7 +622,7 @@ export function buildFacets(
         `element:weakest:${e}`,
         "element",
         [],
-        `속(지장간)까지 힘을 따져 보면 ${EL_EASY[e]} 기운이 가장 약해. ${ELEMENT_BODY[e]}에서 컨디션이 가장 먼저 흔들려.`,
+        `속(지장간)까지 힘을 따져 보면 ${EL_EASY[e]} 기운이 가장 약해. ${elementBody(e, monthBr)}에서 컨디션이 가장 먼저 흔들려.`,
         ["health"],
         3,
         [EL_EASY[e]],
@@ -621,10 +630,10 @@ export function buildFacets(
     );
   }
   for (const e of excess) {
-    out.push(ev(`element:excess:${e}`, "element", [], `${EL_EASY[e]} 기운이 넘쳐서, ${ELEMENT_BODY[e]}이 컨디션 습관으로 나타나.`, ["health"], 2, [EL_EASY[e]]));
+    out.push(ev(`element:excess:${e}`, "element", [], `${EL_EASY[e]} 기운이 넘쳐서, ${elementBody(e, monthBr)}이 컨디션 습관으로 나타나.`, ["health"], 2, [EL_EASY[e]]));
   }
   for (const e of lack.filter((x) => !weakest.includes(x))) {
-    out.push(ev(`element:lack:${e}`, "element", [], `${EL_EASY[e]} 기운이 겉에는 없어서, ${ELEMENT_BODY[e]}에서 쉽게 균형이 깨져.`, ["health"], 2, [EL_EASY[e]]));
+    out.push(ev(`element:lack:${e}`, "element", [], `${EL_EASY[e]} 기운이 겉에는 없어서, ${elementBody(e, monthBr)}에서 쉽게 균형이 깨져.`, ["health"], 2, [EL_EASY[e]]));
   }
   // 원국에서 서로 부딪히거나 엉킨 자리: 있을 때만, 어느 자리가 걸렸는지 구체적으로
   const bodyClash = rels.filter((r) => ["육충", "형(일부)", "삼형", "상형", "자형"].includes(r.kind) && r.bodyUse);
