@@ -1,7 +1,7 @@
 import { sentRe } from "./sentence-src";
 import { YEAR_TONE_PHRASE_RE } from "../report/year-tone";
 import { parseQuestionIntent } from "../report/question-intent";
-import { type CountFixFacts, fixCountClaims, fixMissingSentenceSpace, replaceScoreIdioms, stripProcessLeaks, neutralizeGenderedKin, neutralizeSpouseTerms, stripBeyondDaewoonList, stripMarriedNewPeople, fixNowMonth, stripSuperlativeOnPlainMonths, convertDecadeAgesToYears, dropAdjacentSimilarSentences, fixBrokenYearLead, genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
+import { type CountFixFacts, fixCountClaims, fixMissingSentenceSpace, plainMoneyWordForThreeYears, replaceMaterialWord, replaceScoreIdioms, stripProcessLeaks, neutralizeGenderedKin, neutralizeSpouseTerms, stripBeyondDaewoonList, stripMarriedNewPeople, fixNowMonth, stripSuperlativeOnPlainMonths, convertDecadeAgesToYears, dropAdjacentSimilarSentences, fixBrokenYearLead, genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
 import {
   findBodyJargon,
   D_DAY_LEAK,
@@ -1049,6 +1049,8 @@ export function postprocessSection(
   text = neutralizeSpouseTerms(text);
   text = stripProcessLeaks(text);
   text = replaceScoreIdioms(text);
+  text = replaceMaterialWord(text);
+  if (opts?.jobId === "threeYears") text = plainMoneyWordForThreeYears(text);
   text = fixMissingSentenceSpace(text);
   if (opts?.married) text = stripMarriedNewPeople(text);
   if (opts?.question?.trim() && parseQuestionIntent(opts.question, null)?.genderAsk) text = neutralizeGenderedKin(text);

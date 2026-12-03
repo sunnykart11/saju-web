@@ -305,7 +305,12 @@ export function checkDepth(chart: ChartFacts, secs: Record<string, string>, opts
       const hit = mats.filter((e) => isReflected(body, e));
       if (hit.length === 0) add("F", "근거 0개 반영", ch, 0, `${ch} 장에 배정된 근거 ${mats.length}개가 본문에 하나도 없다`);
       for (const e of mats.filter((x) => x.strength === 3 && !hit.includes(x))) {
-        add("F", "강도3 근거 미반영", ch, 0, e.key, `근거 "${e.plain.slice(0, 40)}…"의 뜻이 본문에 없다`);
+        // 과거 사건(past:연도)은 양념이라 빠져도 고객에게 보이는 오류가 아니다 → 참고
+        if (e.key.startsWith("past:")) {
+          add("N", "과거 사건 근거 미반영", ch, 0, e.key, `근거 "${e.plain.slice(0, 40)}…"의 뜻이 본문에 없다`);
+          continue;
+        }
+        add("F", "강도3 근거 미반영", ch, 0, e.key,`근거 "${e.plain.slice(0, 40)}…"의 뜻이 본문에 없다`);
       }
     }
     for (const e of mats) if (isReflected(body, e)) reflectCount.set(e.key, (reflectCount.get(e.key) ?? 0) + 1);

@@ -57,3 +57,12 @@ describe("두 해 별점 기준", () => {
     }
   });
 });
+
+describe("재료·돈 기운 낱말 교정", () => {
+  it("'재료'는 밑거름으로(물건 재료는 그대로), 복기·신년의 '돈 기운'은 돈 감각으로", async () => {
+    const { replaceMaterialWord, plainMoneyWordForThreeYears } = await import("../src/lib/ai/code-fixes.ts");
+    assert.equal(replaceMaterialWord("그때 쌓인 피로가 너를 움직이게 하는 재료가 돼. 2027년은 그 재료를 들고 방향을 정해."), "그때 쌓인 피로가 너를 움직이게 하는 밑거름이 돼. 2027년은 그 밑거름을 들고 방향을 정해.");
+    assert.equal(replaceMaterialWord("설비를 들이고 재료를 사 두는 순간이야."), "설비를 들이고 재료를 사 두는 순간이야.");
+    assert.equal(plainMoneyWordForThreeYears("바탕의 돈 기운은 평균 정도라"), "바탕의 돈 감각은 평균 정도라");
+  });
+});

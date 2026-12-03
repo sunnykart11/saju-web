@@ -547,3 +547,16 @@ export function replaceScoreIdioms(text: string): string {
     .replace(/점수가\s*(한\s*번에\s*)?(?:깎|떨어)/g, (_m, adv?: string) => `신뢰가 ${adv ?? ""}깎`)
     .replace(/점수를\s*(?:잃|까먹)/g, "신뢰를 잃");
 }
+
+/** "재료"(작성 지시 누출 단어)를 비유로 쓴 곳은 "밑거름"으로 바꾼다. 음식·물건 재료(재료를 사·들·구·고르·준비)는 그대로 둔다 */
+export function replaceMaterialWord(text: string): string {
+  return text.replace(
+    /(?<![가-힣])재료(?!로\s*(?:삼|쓰|두)|를\s*(?:사\s|사두|구입|구하|구해|고르|준비|들이|들여)|비)([을를이가은는도로의와과에]?)(?=\s|[.,!?]|$)/g,
+    (_m, p: string) => `밑거름${p ? adjustParticle("밑거름", p) : ""}`,
+  );
+}
+
+/** 복기·신년운은 "돈 기운"처럼 십신 풀이 말을 쓰지 않는다 → "돈 감각" */
+export function plainMoneyWordForThreeYears(text: string): string {
+  return text.replace(/돈\s*기운/g, "돈 감각");
+}

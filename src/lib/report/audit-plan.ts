@@ -11,7 +11,7 @@ import type { ChartFacts } from "../saju/compute";
 import { sectionTitle } from "../saju/preview";
 import { buildTimingPlan, FUTURE_CHAPTER_CAP, FUTURE_MIN_MENTIONS } from "./timing-plan";
 import { daewoonGrades } from "./daewoon-grade";
-import { adviceTextOf, adviceThemeCounts, SPEAK_FAMILY, SPEAK_FAMILY_MAX_CHAPTERS, THEME_ALIASES, THEMES, THEME_FATAL_AT, THEME_NOTE_AT } from "./advice-themes";
+import { adviceTextOf, adviceThemePlan, adviceThemeCounts, SPEAK_FAMILY, SPEAK_FAMILY_MAX_CHAPTERS, THEME_ALIASES, THEMES, THEME_FATAL_AT, THEME_NOTE_AT } from "./advice-themes";
 import { elementMeaningViolations, TRAITS, traitSentenceCount } from "./trait-owners";
 import { isPregnantQuestion } from "./question-intent";
 import { foreignAdviceFields, MEDICAL_BAN, typeOfChart } from "./question-rules";
@@ -297,7 +297,14 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
       // 말 꺼내기 조언 계열(서운함 말하기·도움 청하기·대화 시간·거리 말하기)은 계열 전체로 3개 장까지
       const fam = new Set<string>();
       for (const [t, chs] of Object.entries(adviceThemeCounts(secs))) if (SPEAK_FAMILY.includes(t as never)) for (const c of chs) fam.add(c);
-      if (fam.size > SPEAK_FAMILY_MAX_CHAPTERS) add("F", "말 꺼내기 조언 계열 반복", "all", 0, "말 꺼내기", `${[...fam].join(", ")} (${fam.size}개 장, 최대 ${SPEAK_FAMILY_MAX_CHAPTERS}개 장)`);
+      if (fam.size > SPEAK_FAMILY_MAX_CHAPTERS) {
+        // 배정표에서 말 꺼내기 계열이 없는 장이 이 계열을 쓴 것을 그 장의 치명으로 붙인다(그 장을 다시 쓰게 한다)
+        const plan = adviceThemePlan();
+        for (const c of fam) {
+          if (!(plan[c as ChapterId] ?? []).some((t) => SPEAK_FAMILY.includes(t))) add("F", "말 꺼내기 조언 계열 반복", c, 0, "말 꺼내기", `${c} 장은 말 꺼내기 계열 조언을 배정받지 않았는데 씀(${[...fam].join(", ")} ${fam.size}개 장, 최대 ${SPEAK_FAMILY_MAX_CHAPTERS}개 장)`);
+        }
+        add("F", "말 꺼내기 조언 계열 반복", "all", 0, "말 꺼내기", `${[...fam].join(", ")} (${fam.size}개 장, 최대 ${SPEAK_FAMILY_MAX_CHAPTERS}개 장)`);
+      }
     }
     for (const [t, chs] of Object.entries(adviceThemeCounts(secs))) {
       const label = THEMES[t as keyof typeof THEMES].label;
@@ -348,7 +355,7 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
     const MERGE = /지만|는데|해도|바탕|이라도|반면|그래도|다만/;
     const lo = (l: string) => l === "없음" || l === "약함";
     const rules: { when: boolean; re: RegExp; what: string }[] = [
-      { when: lo(tr.money.level), re: /돈 감각(?:이|은)\s*(?:뛰어|좋|빨|밝)|돈 계산이 빠|돈 기운(?:이|은)\s*(?:강|큰|풍부|넘)|돈을 크게 벌(?!\s*(?:수\s*)?있을(?:까|지)|\s*까)/, what: "돈 기운이 얇은데 강하다고 씀" },
+      { when: lo(tr.money.level), re: /돈\s*(?:에\s*대한\s*)?감각(?:이|은|도)\s*(?:뛰어|좋|빨|밝|남달)|돈 계산이 빠|돈 기운(?:이|은)\s*(?:강|큰|풍부|넘)|돈을 크게 벌(?!\s*(?:수\s*)?있을(?:까|지)|\s*까)/, what: "돈 기운이 얇은데 강하다고 씀" },
       { when: tr.money.level === "강함", re: /돈 감각(?:이|은)\s*(?:약|둔|없)|돈 기운(?:이|은)\s*(?:얇|약|없|부족)/, what: "돈 기운이 큰데 약하다고 씀" },
       { when: tr.allies.count === 0, re: /내 편(?:이|은)\s*(?:많|여럿|든든)/, what: "내 편이 없는데 많다고 씀" },
       { when: tr.allies.count >= 2, re: /내 편(?:이|은)\s*(?:없|하나뿐|거의 없)/, what: "내 편이 여럿인데 없다고 씀" },
@@ -515,6 +522,18 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
         const labels = [th.label, ...(THEME_ALIASES[t as keyof typeof THEMES] ?? [])];
         const hit = labels.find((x) => l.text.replace(/\s+/g, "").includes(x.replace(/\s+/g, "")));
         if (hit) add("F", "조언 주제 이름 노출", ch, l.no, l.text, '"' + hit + '" — 주제 이름을 그대로 쓰지 말고 생활 장면으로');
+      }
+    }
+  }
+
+  // ---- 지금 대운이 부담 구간인데 "부담을 덜고·부담이 줄어드는"이라고 쓴 문장(어느 장이든 치명, 대운 평가 불일치)
+  {
+    const cur = chart.currentDaewoonIndex >= 0 ? daewoonGrades(chart).find((g) => g.index === chart.currentDaewoonIndex) : undefined;
+    if (cur && (cur.kind === "burden" || cur.kind === "mixed")) {
+      for (const [ch, md] of Object.entries(secs)) {
+        for (const l of proseLines(md)) for (const sent of sentencesOf(l.text)) {
+          if (/(?:지금|현재)\s*(?:지나는\s*)?대운[^.!?]{0,24}부담(?:을\s*덜|이\s*(?:줄|덜|가벼))/.test(sent)) add("F", "대운 평가 불일치", ch, l.no, sent, `지금 대운은 "${cur.customerLabel}"인데 부담이 줄어든다고 씀`);
+        }
       }
     }
   }

@@ -8,6 +8,7 @@
  */
 import type { ChartFacts } from "../saju/compute";
 import { fixMissingSentenceSpace } from "../ai/code-fixes";
+import { sentenceSimilarity } from "../ai/postprocess";
 import { MONTH_BLOCK_BAN } from "../ai/forbidden-phrases";
 import { monthLifeList, type MonthLife } from "./life-language";
 import { auditSectionJob } from "./section-audit";
@@ -106,6 +107,7 @@ export async function polishMonthBlocks(args: { chart: ChartFacts; core?: { ques
     }
     let md = args.threeYears;
     const before = auditSectionJob(args.chart, "threeYears", md, args.core).triggers.length;
+    const acceptedSentences: string[] = [];
     const startsUsed = new Map<string, number>();
     const tailsUsed = new Map<string, number>();
     const startOf = (t: string): string => compact(t).slice(0, 5);
@@ -124,6 +126,12 @@ export async function polishMonthBlocks(args: { chart: ChartFacts; core?: { ques
         out.rejected.push({ ym: m.ym, why: "문장 시작·끝맺음이 다른 달과 겹침" });
         continue;
       }
+      // 다른 달에 이미 쓴 문장과 거의 같은 문장(유사도 0.8 이상)이 있으면 근접 중복이라 이 달은 코드 문장으로 둔다
+      const sents = polished.split(/(?<=[.!?])\s+/).filter(Boolean);
+      if (sents.some((x) => acceptedSentences.some((y) => sentenceSimilarity(x, y) >= 0.8))) {
+        out.rejected.push({ ym: m.ym, why: "다른 달 문장과 거의 같음" });
+        continue;
+      }
       const next = md.replace(m.text, polished);
       const after = auditSectionJob(args.chart, "threeYears", next, args.core).triggers.length;
       if (after > before) {
@@ -133,6 +141,7 @@ export async function polishMonthBlocks(args: { chart: ChartFacts; core?: { ques
       md = next;
       startsUsed.set(startOf(polished), (startsUsed.get(startOf(polished)) ?? 0) + 1);
       tailsUsed.set(tailOf(polished), (tailsUsed.get(tailOf(polished)) ?? 0) + 1);
+      acceptedSentences.push(...sents);
       out.rewritten.push(m.ym);
     }
     if (md !== args.threeYears) out.updated = md;
