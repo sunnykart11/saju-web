@@ -64,3 +64,21 @@ describe("5단계 고객 전달", () => {
     await assert.rejects(sendViaResend(args, bad), (e: Error) => e.message === "resend failed (422)");
   });
 });
+
+describe("메일 본문 목차·링크", () => {
+  it("목차(장 이름 목록)와 화면 링크가 텍스트·HTML 본문에 들어간다", async () => {
+    const { buildMailSummaryBody } = await import("../src/lib/mail/template.ts");
+    const args = {
+      name: "합성", chart: g.chart, core: g.core, introMarkdown: sections.intro,
+      tocTitles: ["혜안아씨의 첫마디", "사주명식풀이"], viewUrl: "https://example.com/report/abc?t=tok",
+    };
+    const text = buildMailSummaryBody(args);
+    assert.ok(text.includes("목차\n1. 혜안아씨의 첫마디\n2. 사주명식풀이"));
+    assert.ok(text.includes("리포트 화면으로 바로 보기: https://example.com/report/abc?t=tok"));
+    const html = buildMailSummaryHtml(args);
+    assert.ok(html.includes('<a href="https://example.com/report/abc?t=tok"'));
+    assert.ok(Buffer.byteLength(html) < 100 * 1024);
+    // 값이 없으면 줄을 넣지 않는다
+    assert.ok(!buildMailSummaryBody({ ...args, tocTitles: undefined, viewUrl: undefined }).includes("목차"));
+  });
+});

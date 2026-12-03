@@ -258,7 +258,7 @@ Korean webtoon style portrait of a young female fortune teller in a dark plum ha
 | 만세력 계산 | `lunar-javascript` (npm) | 사주 8자·십신·대운·절기. 아래 한국 보정 필수 |
 | AI 풀이 | Anthropic API — 핵심 JSON은 claude-haiku-5-5, 본문은 `claude-sonnet-5-5` | 결제 후에만 호출 |
 | 결제 | 토스페이먼츠 결제위젯 (`@tosspayments/tosspayments-sdk`) + 승인 API | 건별 즉시결제만. 구독·포인트 충전 없음 |
-| 메일 | Resend (`resend` npm) | 도메인 인증(SPF/DKIM) 필수, 안 하면 스팸함행 |
+| 메일 | Resend — `resend` npm 대신 REST API(`POST https://api.resend.com/emails`)를 `fetch`로 호출(2026-12-03 사용자 승인. 새 의존성 없음) | 도메인 인증(SPF/DKIM) 필수, 안 하면 스팸함행. 같은 주문 중복 발송은 `Idempotency-Key: report-{orderId}` 헤더로 막는다 |
 | 마크다운→HTML | `marked` | 메일 본문 생성 |
 | 카카오톡 (2차) | 알림톡 발송대행(예: 솔라피) | 비즈니스 채널 + 템플릿 심사 필요 → MVP는 이메일만 |
 
@@ -363,7 +363,8 @@ type CoreInsight = {
 ### 7-5. 메일 발송
 
 - 제목: `[혜안아씨] {이름}, 네 {신년} 신년운세 · 평생사주 총운이 도착했다`
-- 본문: 32장을 통째로 넣으면 Gmail이 102KB 넘는 부분을 자른다. 본문엔 아씨의 첫마디, 기회의 달·조심할 달 요약, 개운법 요약, 목차만 넣는다(모바일 단일 컬럼, 인라인 CSS, 100KB 이하).
+- 본문: 32장을 통째로 넣으면 Gmail이 102KB 넘는 부분을 자른다. 본문엔 아씨의 첫마디, 기회의 달·조심할 달 요약, 개운법 요약, 목차(장 이름 목록)와 "리포트 화면으로 바로 보기" 링크(`APP_BASE_URL/report/{orderId}?t={열람 토큰}`, `APP_BASE_URL`이 있을 때만)만 넣는다(모바일 단일 컬럼, 인라인 CSS, 100KB 이하). 운영에서는 리포트가 발송 후 1시간만 남으므로 링크도 그동안만 열리고, 그 뒤에는 첨부 `.html`이 본이다.
+- 발송 구현: `src/lib/mail/send.ts`(`fetch`로 Resend 호출, 키는 환경변수에서만, 오류 메시지·로그에 수신자·본문 없음). 첨부 `.html`은 결과 화면과 같은 컴포넌트(`ReportDocument`)를 서버에서 그려 만든다. 개발 주문(`dev@localhost`)과, 개발·테스트에서 키가 없을 때는 보내지 않고 건너뛴다(운영에서 키가 없으면 실패 → QStash 재시도).
 - 첨부: `혜안아씨_{신년}_신년운세_{이름}.html`(풀버전, 폰 브라우저로 열림), `혜안아씨_{신년}_운세달력.ics`(신년 12개월만), (2차) `부적카드.png`.
 - 하단: 추천 코드, 다른 상품 할인, "이 메일을 지우면 다시 볼 수 없어. 보관함에 넣어두렴" 안내.
 - `.ics` 규칙: **신년(main) 연도**만. 아직 오지 않은 달 중 `score >= 4` 또는 `<= 2`인 달만, 그 달 절입일에 종일 일정 + 오전 9시 알림. 제목 예: `🔮 [혜안] 기회의 달 시작`.
@@ -376,6 +377,7 @@ TOSS_CLIENT_KEY=          # 프론트용 (NEXT_PUBLIC_로 노출)
 TOSS_SECRET_KEY=          # 서버 전용
 RESEND_API_KEY=
 MAIL_FROM="혜안아씨 <saju@도메인>"
+APP_BASE_URL=             # 메일 본문의 리포트 화면 링크용(예: https://도메인). 비우면 링크 줄 없음
 ADMIN_EMAIL=              # 실패 알림 수신
 COUPON_SECRET=            # 추천코드 HMAC
 # (연도 설정값 없음 — getReportYears()가 계산)         

@@ -33,6 +33,10 @@ export function buildMailSummaryBody(args: {
   core: CoreInsight;
   introMarkdown?: string;
   productId?: string;
+  /** 목차(장 이름 목록). 없으면 목차 줄을 넣지 않는다 */
+  tocTitles?: string[];
+  /** 리포트 화면 링크. 없으면 링크 줄을 넣지 않는다 */
+  viewUrl?: string;
 }): string {
   const product = getProduct(args.productId ?? "lifetime");
   const years = args.chart.yearRoles;
@@ -66,7 +70,9 @@ export function buildMailSummaryBody(args: {
     cautionLine,
     `개운: ${gaewoon.colors.join("·")} · ${gaewoon.directions.join("·")} · ${gaewoon.season}`,
     "",
+    ...(args.tocTitles?.length ? ["목차", ...args.tocTitles.map((t, i) => `${i + 1}. ${t}`), ""] : []),
     "자세한 풀이는 HTML 첨부 파일을 폰으로 열어봐.",
+    ...(args.viewUrl ? [`리포트 화면으로 바로 보기: ${args.viewUrl}`] : []),
     "이 메일을 지우면 다시 볼 수 없어. 보관함에 넣어두렴.",
     "",
     `— 혜안아씨 · ${formatPrice(price)}원`,
@@ -129,7 +135,9 @@ export function buildMailSummaryHtml(args: Parameters<typeof buildMailSummaryBod
     .filter(Boolean);
   const [head, ...rest] = paras;
   const p = (t: string) =>
-    `<p style="margin:0 0 16px;font-size:15px;line-height:1.75;color:#F5F0E8">${escapeHtml(t).replaceAll("\n", "<br>")}</p>`;
+    `<p style="margin:0 0 16px;font-size:15px;line-height:1.75;color:#F5F0E8">${escapeHtml(t)
+      .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:#C9A35B">$1</a>')
+      .replaceAll("\n", "<br>")}</p>`;
   return [
     "<!doctype html>",
     '<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>',

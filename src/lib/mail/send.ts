@@ -4,6 +4,7 @@
  */
 import { assembleTocSections } from "../ai/section-split";
 import { SECTION_JOBS, sectionStorageKey } from "../ai/sections";
+import { SECTION_ORDER, sectionTitle } from "../saju/preview";
 import { getJob, getOrder, getReport } from "../store";
 import { buildIcs, icsFileName, pickIcsMonths } from "./ics";
 import { buildMailSummaryHtml, buildMailSummaryBody, buildReportHtmlAttachment, mailSubject, reportAttachmentName } from "./template";
@@ -70,7 +71,13 @@ export async function composeOrderMail(orderId: string): Promise<(SendMailArgs &
   const sections = assembleTocSections(stored, report.chart.yearRoles.main, married);
 
   const html = buildReportHtmlAttachment({ name, chart: report.chart, core: report.core, sections, productId: order.productId });
-  const summary = { name, chart: report.chart, core: report.core, introMarkdown: sections.intro, productId: order.productId };
+  const tocTitles = SECTION_ORDER.filter((id) => sections[id]?.trim()).map((id) =>
+    sectionTitle(id, report.chart!.yearRoles.main, married, !report.chart!.question?.trim()),
+  );
+  // 리포트 화면 링크: 서비스 주소(APP_BASE_URL)가 있을 때만. 운영에서 리포트는 발송 후 1시간만 남는다
+  const base = (process.env.APP_BASE_URL ?? "").trim().replace(/\/+$/, "");
+  const viewUrl = /^https?:\/\//.test(base) ? `${base}/report/${orderId}?t=${encodeURIComponent(order.viewToken)}` : undefined;
+  const summary = { name, chart: report.chart, core: report.core, introMarkdown: sections.intro, productId: order.productId, tocTitles, viewUrl };
   const asOfYmd = (job?.input.asOf ?? report.chart.asOf).slice(0, 10);
   const ics = buildIcs({ mainYear: report.chart.yearRoles.main, months: pickIcsMonths(report.chart, report.core, asOfYmd) });
   const attachments: MailAttachment[] = [
