@@ -595,6 +595,8 @@ function checkFacts(L: Loaded, secs: Record<string, string>) {
             // "11월인 지금과 12월은 다지기 달"처럼 달 두 개를 한 번에 말한 문장도 모든 달을 검사한다
             const run = MONTH_RUN_BEFORE_LABEL_RE.exec(pre);
             if (!run) continue;
+            // "조심할 달이 1월과 6월, 좋은 달이 2월이니"처럼 목록이 쉼표로 끝나고 다음 절의 라벨이 오면 앞 목록의 평가가 아니다
+            if (/,\s*$/.test(run[1])) continue;
             // "조심할 달이 겹치는 1월과 10월만 넘기면 중간의 좋은 달들이…"처럼 달을 넘기는 동작 뒤의 라벨은 그 달들의 평가가 아니다
             if (/넘기|넘어|피하|지나|거치|빼고|제외/.test(pre.slice(run.index + run[1].length))) continue;
             const mos = monthsIn(run[1]);
@@ -695,7 +697,7 @@ function checkParticles(L: Loaded, secs: Record<string, string>) {
 
 function checkForbidden(L: Loaded, secs: Record<string, string>) {
   const tagLeak = /(?:기회|귀인|재물|연애|주의|휴식)\s*달|(?:월|달)\s*태그|\b태그\b/g;
-  const judge = /신강|신약|득령|설기|동점/g;
+  const judge = /신강|신약|득령|(?<![가-힣])설기|동점/g; // ("낯설기도"의 설기는 판정 용어가 아니다)
   for (const [sid, md] of Object.entries(secs)) {
     for (const ln of toLines(md)) {
       const body = stripQuotes(ln.body);
@@ -1040,7 +1042,7 @@ function checkDuplicates(secs: Record<string, string>) {
     // 두 통의 편지는 PRD 8-1대로 "N년 12월 31일의 내가"로 같이 시작하므로 그 여는 문장은 중복으로 보지 않는다
     const isLetterOpener = (x: { match: string }) => /^\d{4}년\s*12월\s*31일의\s*내가/.test(x.match);
     for (const i of inspectDuplicateSentences(md).filter((x) => !isLetterOpener(x))) add("F", "중복 문장", sid, i.line, i.match);
-    for (const i of inspectNearDuplicateSentences(md).filter((x) => !/^\*\*(?:\d{4}년\s*)?\d{1,2}월/.test(x.match) && !/^(?:그다음\s*|그\s*뒤\s*)?(?:\d{4}년\(\d+살\s*무렵\)|\d+살\s*무렵)/.test(x.match) && !isLetterOpener(x))) add("F", "근접 중복 문장", sid, i.line, i.match);
+    for (const i of inspectNearDuplicateSentences(md).filter((x) => !/^\*\*(?:\d{4}년\s*)?\d{1,2}월/.test(x.match) && !/^(?:그다음\s*|그\s*뒤\s*)?(?:\d{4}년\(\d+살\s*무렵\)|\d+살\s*무렵)/.test(x.match) && !/\d{4}년[^.!?]{0,12}\d+살\s*무렵/.test(x.match) && !isLetterOpener(x))) add("F", "근접 중복 문장", sid, i.line, i.match);
   }
   // 장 사이 완전 동일 문장 (25자 이상)
   const seen = new Map<string, string>();

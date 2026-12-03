@@ -8,7 +8,7 @@ const SENTENCE_RE = sentRe();
 
 /** 다음 장으로 넘기는 문장: 사주/명식을 풀어 보겠다는 말 */
 export const INTRO_HANDOFF_RE =
-  /사주\s*명식\s*풀이|(?:사주|명식|팔자)[^.!?。…]{0,24}(?:풀어|볼게|보자|열어|펼쳐|들여다|짚어|살펴)|(?:풀어|넘어가|들어가|펼쳐|열어)[^.!?。…]{0,16}(?:사주|명식|팔자)/;
+  /(?:사주|명식|팔자)[^.!?。…]{0,24}(?:풀어|볼게|보자|열어|펼쳐|들여다|짚어|살펴)|(?:풀어|넘어가|들어가|펼쳐|열어)[^.!?。…]{0,16}(?:사주|명식|팔자)/;
 
 export const INTRO_HANDOFF_SENTENCE = "이제 네 사주를 하나씩 풀어 볼게.";
 
@@ -74,8 +74,7 @@ export function shapeIntro(markdown: string, rules: IntroRules): string {
   let text = out.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd();
   const last = lastSentence(text);
   // 마지막 문단이 이미 다음 장(사주명식풀이)으로 넘기고 있으면 코드 이음말을 또 붙이지 않는다
-  const lastPara = text.split("\n").filter((l) => l.trim()).pop() ?? "";
-  if ((!last || !isHandoffSentence(last)) && !/사주\s*명식\s*풀이|명식\s*풀이/.test(lastPara)) text = `${text}\n\n${INTRO_HANDOFF_SENTENCE}`;
+  if (!last || !isHandoffSentence(last)) text = `${text}\n\n${INTRO_HANDOFF_SENTENCE}`;
   return text;
 }
 

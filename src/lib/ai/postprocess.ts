@@ -1,7 +1,7 @@
 import { sentRe } from "./sentence-src";
 import { YEAR_TONE_PHRASE_RE } from "../report/year-tone";
 import { parseQuestionIntent } from "../report/question-intent";
-import { type CountFixFacts, fixCountClaims, fixMissingSentenceSpace, plainMoneyWordForThreeYears, replaceMaterialWord, replaceScoreIdioms, stripProcessLeaks, neutralizeGenderedKin, neutralizeSpouseTerms, stripBeyondDaewoonList, stripMarriedNewPeople, fixNowMonth, stripSuperlativeOnPlainMonths, convertDecadeAgesToYears, dropAdjacentSimilarSentences, fixBrokenYearLead, genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
+import { type CountFixFacts, type YearClause, ensureYearClauses, fixCountClaims, fixMissingSentenceSpace, plainMoneyWordForThreeYears, replaceMaterialWord, replaceScoreIdioms, stripProcessLeaks, neutralizeGenderedKin, neutralizeSpouseTerms, stripBeyondDaewoonList, stripMarriedNewPeople, fixNowMonth, stripSuperlativeOnPlainMonths, convertDecadeAgesToYears, dropAdjacentSimilarSentences, fixBrokenYearLead, genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
 import {
   findBodyJargon,
   D_DAY_LEAK,
@@ -985,6 +985,8 @@ export function postprocessSection(
     hookLines?: readonly string[];
     /** 일간(중심 글자) 오행의 한글 낱말(쇠·물…). "같은 X 기운" 검증용 */
     dayElementWord?: string;
+    /** 분야 장이 배정받은 이후 연도의 평가문(코드 문장). 본문에 글자 그대로 없으면 그 해를 말한 문장을 이 문장으로 바꾼다 */
+    yearClauses?: readonly YearClause[];
     /** 기혼이면 새 사람·새 인연을 만나라는 문장을 코드가 지운다 */
     married?: boolean;
     /** 고객이 쓴 질문 원문 — 인용은 「원문」 그대로 */
@@ -1001,6 +1003,8 @@ export function postprocessSection(
   },
 ): { markdown: string; styleIssues: StyleIssue[] } {
   let text = markdown;
+  // 구조를 가리키는 말("다음 장에서 …", "이 장에서 …", "아래 약점에서 …")은 첫마디 다듬기보다 먼저 지운다(첫마디는 코드 이음말만 남긴다)
+  text = stripProcessLeaks(text);
   if (opts?.allowedSectionIds) {
     text = stripDisallowedMarkers(text, opts.allowedSectionIds);
   }
@@ -1043,11 +1047,16 @@ export function postprocessSection(
   }
   if (opts?.asOf) text = fixNowMonth(text, opts.asOf);
   text = fixBrokenYearLead(text);
+  // 연도 치환 뒤 깨진 조사: "2027년든" → "2027년이든"
+  text = text.replace(/(\d{4}년)든/g, "$1이든");
   text = fixDoubleParens(text);
   text = fixSpouseSelfCorrection(text);
   // 배우자의 성별은 입력에 없다: 남편·아내는 배우자로. 성별 질문(임신 중)이면 성별이 드러나는 가족 호칭도 중립 말로
   text = neutralizeSpouseTerms(text);
   text = stripProcessLeaks(text);
+  if (opts?.yearClauses?.length) text = ensureYearClauses(text, opts.yearClauses);
+  // 일·이직 질문이 아닌데 과거 사건 문장에 "이직"이 끼면(질문 유형 불일치) 같은 뜻의 중립 말로 바꾼다
+  if (opts?.question?.trim() && parseQuestionIntent(opts.question, null)?.type !== "career") text = text.replace(/이사든\s*이직이든/g, "이사든 환경 변화든");
   text = replaceScoreIdioms(text);
   text = replaceMaterialWord(text);
   if (opts?.jobId === "threeYears") text = plainMoneyWordForThreeYears(text);

@@ -186,7 +186,11 @@ function checkPolicies(chart: ChartFacts, secs: Record<string, string>, core: { 
     if (!mAllowed.has(ch as ChapterId)) {
       for (const l of prose) {
         // 두 통의 편지 첫 문장은 읽는 시점의 달을 고정으로 쓴다
-        const ms = monthMentions(cleanDaewoonStarts(l.text)).filter((m) => !(ch === "futureLetters" && readingMonth && m.replace(/\s+/g, " ") === readingMonth));
+        // (편지 머리의 "1월의 나야"처럼 읽는 시점의 달을 연도 없이 부르는 것도 같다)
+        const readNum = readingMonth ? Number(/(\d{1,2})월/.exec(readingMonth)?.[1]) : 0;
+        const ms = monthMentions(cleanDaewoonStarts(l.text)).filter(
+          (m) => !(ch === "futureLetters" && readingMonth && (m.replace(/\s+/g, " ") === readingMonth || (!/\d{4}/.test(m) && Number(/(\d{1,2})월/.exec(m)?.[1]) === readNum))),
+        );
         if (ms.length) add("F", "달 언급 불허 장", ch, l.no, l.text, `구체적인 달 "${ms[0]}" — 달은 복기·신년운·질문 장·질문 분야 장에서만`);
       }
     } else if (ch === "futureLetters") {

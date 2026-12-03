@@ -308,7 +308,12 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
     }
     for (const [t, chs] of Object.entries(adviceThemeCounts(secs))) {
       const label = THEMES[t as keyof typeof THEMES].label;
-      if (chs.length >= THEME_FATAL_AT) add("F", "조언 주제 반복", "all", 0, label, `${chs.join(", ")} (${chs.length}개 장, 최대 2개 장)`);
+      if (chs.length >= THEME_FATAL_AT) {
+        // 이 주제를 배정받지 않은 장이 쓴 것을 그 장의 치명으로도 붙인다(그 장을 다시 쓰게 한다)
+        const themePlan = adviceThemePlan();
+        for (const c of chs) if (!(themePlan[c as ChapterId] ?? []).includes(t as never)) add("F", "조언 주제 반복", c, 0, label, `${c} 장은 이 조언 주제를 배정받지 않았는데 씀(${chs.join(", ")} ${chs.length}개 장, 최대 2개 장)`);
+        add("F", "조언 주제 반복", "all", 0, label, `${chs.join(", ")} (${chs.length}개 장, 최대 2개 장)`);
+      }
       else if (chs.length >= THEME_NOTE_AT) add("N", "조언 주제 반복(참고)", "all", 0, label, `${chs.join(", ")} (${chs.length}개 장)`);
     }
   }
@@ -339,6 +344,8 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
     for (const l of proseLines(md)) {
       for (const sent of sentencesOf(l.text)) {
         if (/대운/.test(sent) || /\d{1,2}\s*월/.test(sent)) continue;
+        // 질문 분야 장은 질문 장의 결론("2027년 안에 …에 맞는 흐름이 열려 있어")을 연 단위로 한 줄 받아 쓸 수 있다
+        if (ch === plan.questionChapter && /흐름이\s*열려\s*있/.test(sent)) continue;
         // 코드가 이 장에 배정한 해(기혼 결혼·가정 장의 "서로 멀어지는 조심할 해" 등)는 말해도 된다
         const assigned = new Set<number>([...(plan.chapters[ch]?.futureYears ?? []), ...(ch === "marriage" ? [...plan.marriage.meetYears, ...plan.marriage.marryYears, ...plan.marriage.cautionYears, ...plan.marriage.childYears] : [])]);
         const yrs = [review, main].filter((y) => !assigned.has(y) && new RegExp("(?<!\\d)" + y + "\\s*년").test(sent));
@@ -472,7 +479,7 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
   if (secs.gaewoon?.trim() && weakestElements(chart).includes("수")) {
     for (const l of proseLines(secs.gaewoon)) {
       // 문장 단위로 본다: "찬 음료와 얼음물은 멀리해", "얼음물을 찾으면 오히려 몸이 힘들어져"처럼 피하라는 말이면 모순이 아니다
-      const hit = sentencesOf(l.text).map((s) => ({ s, m: /시원한\s*물|찬\s*물|차가운\s*(?:물|음료)|냉수|얼음/.exec(s) })).find((x) => x.m && !/멀리|피해|피하|말고|마시지|삼가|줄여|대신|금물|오히려|힘들어|부담|좋지\s*않|나빠|해로|붓는|차가워지/.test(x.s));
+      const hit = sentencesOf(l.text).map((s) => ({ s, m: /시원한\s*물|찬\s*물|차가운\s*(?:물|음료)|냉수|얼음/.exec(s) })).find((x) => x.m && !/멀리|피해|피하|말고|마시지|삼가|줄여|대신|금물|오히려|보다|벌컥|힘들어|부담|좋지\s*않|나빠|해로|붓는|차가워지/.test(x.s));
       const m = hit?.m;
       if (m) add("F", "건강·개운 모순", "gaewoon", l.no, l.text, `건강운은 몸이 차고 붓는 쪽(가장 약한 기운 물)이라 찬 음료를 피하라 했는데 개운법이 "${m[0]}"를 권함`);
     }

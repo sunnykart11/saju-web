@@ -1,6 +1,7 @@
 import { ensureSectionHeadings } from "./code-fixes";
 import { countFactsOf } from "../report/core-traits";
 import { deadlineOkMonthsOf } from "../report/month-policy";
+import { yearClausesForJob } from "../report/year-clauses";
 import { sectionTitle } from "../saju/preview";
 import { mergeEvidenceLines, replaceAnswerEvidence, replaceMyeongsikEvidence } from "../report/evidence-lines";
 import type { ChartFacts } from "../saju/compute";
@@ -688,6 +689,7 @@ export async function generateSection(args: {
     weakness: getIljuProfile(args.chart.ilju).weakness,
     question: args.chart.question ?? undefined,
     married: args.chart.maritalStatus === "married",
+    yearClauses: yearClausesForJob(args.chart, args.job.jobId),
     hookLines: getIljuProfile(args.chart.ilju).hookLines,
     dayElementWord: dayElementWord(args.chart.dayMaster?.element),
   };
@@ -835,6 +837,7 @@ export async function reprocessStoredSection(args: {
     weakness: getIljuProfile(args.chart.ilju).weakness,
     question: args.chart.question ?? undefined,
     married: args.chart.maritalStatus === "married",
+    yearClauses: yearClausesForJob(args.chart, args.job.jobId),
     hookLines: getIljuProfile(args.chart.ilju).hookLines,
     dayElementWord: dayElementWord(args.chart.dayMaster?.element),
   };

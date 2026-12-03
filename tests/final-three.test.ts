@@ -66,3 +66,15 @@ describe("재료·돈 기운 낱말 교정", () => {
     assert.equal(plainMoneyWordForThreeYears("바탕의 돈 기운은 평균 정도라"), "바탕의 돈 감각은 평균 정도라");
   });
 });
+
+describe("배정 연도 평가문 보정", () => {
+  it("평가문이 글자 그대로 없으면 그 해를 말한 첫 문장을 코드 문장으로 바꾸고, 이미 있으면 건드리지 않는다", async () => {
+    const { ensureYearClauses } = await import("../src/lib/ai/code-fixes.ts");
+    const c = { year: 2029, clause: "하던 일이 성과로 이어져 인정받아", sentence: "2029년(31살 무렵)에는 하던 일이 성과로 이어져 인정받아." };
+    const md = "## 직업\n\n준비를 해 둬. 2029년은 성과가 눈에 띄는 해라서 기대해도 좋아. 마무리는 차분하게.\n\n✅ 아씨의 한마디: 천천히 가.";
+    const out = ensureYearClauses(md, [c]);
+    assert.ok(out.includes("2029년(31살 무렵)에는 하던 일이 성과로 이어져 인정받아.") && !out.includes("성과가 눈에 띄는 해라서"), out);
+    assert.equal(ensureYearClauses(out, [c]), out);
+    assert.equal(ensureYearClauses("연도 없는 글이야.", [c]), "연도 없는 글이야.");
+  });
+});

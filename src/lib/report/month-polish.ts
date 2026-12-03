@@ -80,11 +80,19 @@ export function polishLooksSafe(m: MonthLife, text: string): { ok: boolean; why?
     if (ban.re.test(t)) return { ok: false, why: "열두 달 금지어" };
   }
   if (/(?:재료|코드|태그|사실표|검수)/.test(t)) return { ok: false, why: "작성 과정 말" };
+  // 상대 시간 말은 감사 치명이다("YYYY년 M월"로만 시기를 말한다). 지난·결제월과 달리 미래 달에 "지금"도 쓰지 않는다
+  if (/이번\s*달|지금|올해|내년|작년|다음\s*달|이\s*시기|요즘/.test(t)) return { ok: false, why: "상대 시간 말" };
   const bad = m.label === "조심할 달" || m.label === "쉬어 가는 달";
   if (bad && POS.test(t) && !POS.test(m.text)) return { ok: false, why: "조심·쉬어 가는 달에 좋은 방향 말" };
   if (m.label === "좋은 달" && NEG.test(t) && !NEG.test(m.text)) return { ok: false, why: "좋은 달에 부담 방향 말" };
   if (!/[.!]$/.test(t)) return { ok: false, why: "끝맺음 없음" };
   return { ok: true };
+}
+
+/** 표식 문장(마지막 문장)의 앞 세 어절 */
+function markerKeyOf(text: string): string {
+  const last = text.split(/(?<=[.!?])\s+/).filter(Boolean).pop() ?? "";
+  return last.replace(/[.,!?]/g, "").split(/\s+/).slice(0, 3).join(" ");
 }
 
 export type PolishOutcome = { updated?: string; rewritten: string[]; rejected: { ym: string; why: string }[]; calls: Awaited<ReturnType<ReviewCall>>[]; status: "ok" | "none" | "failed"; error?: string };
@@ -108,6 +116,7 @@ export async function polishMonthBlocks(args: { chart: ChartFacts; core?: { ques
     let md = args.threeYears;
     const before = auditSectionJob(args.chart, "threeYears", md, args.core).triggers.length;
     const acceptedSentences: string[] = [];
+    const markerKeys = new Set<string>();
     const startsUsed = new Map<string, number>();
     const tailsUsed = new Map<string, number>();
     const startOf = (t: string): string => compact(t).slice(0, 5);
@@ -120,6 +129,14 @@ export async function polishMonthBlocks(args: { chart: ChartFacts; core?: { ques
       if (!safe.ok) {
         out.rejected.push({ ym: m.ym, why: safe.why ?? "" });
         continue;
+      }
+      // 표식 문장은 앞 세 어절이 달마다 달라야 한다(분야 표식 틀 중복 감사)
+      if (m.markerP) {
+        const key3 = markerKeyOf(polished);
+        if (markerKeys.has(key3)) {
+          out.rejected.push({ ym: m.ym, why: "표식 문장 앞 세 어절이 다른 달과 같음" });
+          continue;
+        }
       }
       // 열두 달 전체에서 문장 시작(앞 5자)·끝맺음(뒤 6자)이 같은 달은 2번까지만
       if ((startsUsed.get(startOf(polished)) ?? 0) >= 2 || (tailsUsed.get(tailOf(polished)) ?? 0) >= 2) {
@@ -142,6 +159,7 @@ export async function polishMonthBlocks(args: { chart: ChartFacts; core?: { ques
       startsUsed.set(startOf(polished), (startsUsed.get(startOf(polished)) ?? 0) + 1);
       tailsUsed.set(tailOf(polished), (tailsUsed.get(tailOf(polished)) ?? 0) + 1);
       acceptedSentences.push(...sents);
+      if (m.markerP) markerKeys.add(markerKeyOf(polished));
       out.rewritten.push(m.ym);
     }
     if (md !== args.threeYears) out.updated = md;

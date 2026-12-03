@@ -113,3 +113,31 @@ describe("작성 과정·구조 가리킴 문장, 점수 관용구", () => {
     assert.equal(replaceScoreIdioms("상대가 날짜를 정해 오면 점수를 크게 따고, 그동안 쌓은 점수가 한 번에 깎여."), "상대가 날짜를 정해 오면 마음을 크게 얻고, 그동안 쌓은 신뢰가 한 번에 깎여.");
   });
 });
+
+describe("구조 가리킴·지어낸 인용·조사 깨짐(4차)", () => {
+  it("'다음 장…'·'이 장에서 …'·'아래 약점에서 …'·'네가 …말했던' 문장은 지우고 첫마디는 코드 이음말만 남긴다", async () => {
+    const { stripProcessLeaks } = await import("../src/lib/ai/code-fixes.ts");
+    for (const s of [
+      "다음 장 '사주명식풀이'에서 차근차근 풀어 줄게.",
+      "다음 장인 사주명식풀이에서 이어 갈게.",
+      "이 장에서 기억해야 할 큰 그림은 이거야.",
+      "이 장에서 눈여겨볼 시기는 두 해야.",
+      "이 얇은 부분이 약점으로 이어지니, 아래 약점에서 이어 설명할게.",
+      "네가 2023년 삶의 판이 바뀔 거라고 말했던 바로 그 구간이야.",
+      "다음은 '사주명식풀이'야.",
+    ]) assert.equal(stripProcessLeaks(`앞 문장이야. ${s} 뒤 문장이야.`), "앞 문장이야. 뒤 문장이야.", s);
+    assert.ok(stripProcessLeaks("✅ 아씨의 한마디: 다음 장에서 풀어 줄게.").startsWith("✅ 아씨의 한마디:"));
+  });
+  it("첫마디: AI가 쓴 다음 장 안내는 지워지고 코드 이음말 한 문장만 붙는다", async () => {
+    const { postprocessSection } = await import("../src/lib/ai/postprocess.ts");
+    const chart = computeChart({ ...BASE, hour: 14, minute: 0 });
+    const r = postprocessSection("## 혜안아씨의 첫마디\n\n너는 단단한 사람이야. 다음 장 '사주명식풀이'에서 차근차근 풀어 줄게.", chart.age, { jobId: "intro_letter", mainYear: chart.yearRoles.main, asOf: chart.asOf });
+    assert.ok(!r.markdown.includes("다음 장") && r.markdown.trim().endsWith("이제 네 사주를 하나씩 풀어 볼게."), r.markdown);
+  });
+  it("연도 뒤 '든'은 '이든'으로", async () => {
+    const { postprocessSection } = await import("../src/lib/ai/postprocess.ts");
+    const chart = computeChart(BASE);
+    const r = postprocessSection("## 장\n\n네가 2027년든 앞으로든 챙길 열쇠야.", chart.age, { jobId: "money" });
+    assert.ok(r.markdown.includes("2027년이든"), r.markdown);
+  });
+});

@@ -416,7 +416,8 @@ export function stripBeyondDaewoonList(markdown: string, lastStartYear: number):
     const years = [...s.matchAll(/(?<!\d)(20\d{2}|2[1-9]\d{2})\s*년/g)].map((m) => Number(m[1]));
     // 마지막 대운이 끝나는 해(시작+10) 이후의 연도는 대운 말이 없어도 지어낸 것("2050년에도 불이 이어져서")
     // (마지막 구간이 끝나는 해 자체는 "~2050년·2050년까지"처럼 구간의 끝으로만 쓸 수 있다)
-    const endOk = /(?:~|∼|-)\s*\d{4}\s*년|\d{4}\s*년\s*까지/.test(s);
+    // 구간의 끝으로 허용하는 것은 "2056~2066년"처럼 마지막 구간의 시작 연도와 함께 범위로 쓴 경우뿐이다("2046년과 2066년까지"처럼 건너뛴 표현은 지어낸 것)
+    const endOk = new RegExp(`${lastStartYear}\\s*년?\\s*(?:~|∼|-)\\s*${lastStartYear + 10}`).test(s);
     if (years.some((y) => y > lastStartYear + 10 || (y === lastStartYear + 10 && !endOk))) return true;
     if (!/대운|구간|시작|바뀌|넘어/.test(s)) return false;
     return years.some((y) => y > lastStartYear && !(y === lastStartYear + 10 && endOk));
@@ -507,10 +508,21 @@ export function stripMarriedNewPeople(markdown: string): string {
 }
 
 /** 고객이 본 적 없는 "미리보기"를 가리키는 말·작성 과정 문장(코드가 지운다) */
-const PREVIEW_PREFIX_RE = /(?:먼저\s*)?미리보기(?:에서|에)\s*(?:말한\s*것처럼|말했듯이|말했듯|말한|짚은|본)\s*,?\s*/g;
+const PREVIEW_PREFIX_RE = /(?:먼저\s*|가장\s*먼저\s*짚을\s*건\s*)?(?:네\s*)?미리보기(?:에서|에)\s*(?:이미\s*)?(?:말한\s*것처럼|말했듯이|말했듯|말한|짚은|본)\s*,?\s*/g;
 /** 문장째 지우는 작성 과정·구조 가리킴 말("이 장이 전담", "이 장에서 설명할 이유의 전부", "다음 장에서 풀어 줄게", "아래 약점에서 한 번 더 풀게") */
-const PROCESS_DROP_RE =
-  /이\s*장이\s*전담|이\s*장에서\s*(?:쓰는\s*유일|설명할\s*이유|말할\s*이유)|부르면\s*틀려|(?:다음\s*장|아래\s*[가-힣]{1,6}(?:에서)?|뒤\s*장)에서[^.!?]{0,14}(?:풀어|풀게|말해|짚어|이야기)/;
+const PROCESS_DROP_RE = new RegExp(
+  [
+    String.raw`이\s*장이\s*전담`,
+    String.raw`이\s*장에서\s*(?:쓰는\s*유일|설명할\s*이유|말할\s*이유|기억|눈여겨|말할|풀|다룰|짚|쓰는)`,
+    String.raw`부르면\s*틀려`,
+    // 구조를 가리키는 말: "다음 장 '사주명식풀이'에서 …", "다음 장인 사주명식풀이에서 이어 갈게", "아래 약점에서 이어 설명할게"
+    String.raw`다음\s*장`,
+    String.raw`(?:아래|뒤)\s*[가-힣]{1,6}에서\s*(?:이어|다시|한\s*번\s*더|풀|설명)`,
+    String.raw`다음은\s*['"‘“]?\s*사주\s*명식\s*풀이`,
+    // 고객이 말하지 않은 말을 고객이 말했다고 지어 인용한 문장
+    String.raw`네가\s*[^.!?]{0,40}말했던`,
+  ].join("|"),
+);
 const PROCESS_SENTENCE_RE =/이\s*장이\s*전담|이\s*장에서\s*쓰는\s*유일|부르면\s*틀려|지금\s*현재\s*\d+세/;
 
 /** "먼저 미리보기에서 말한 것처럼, X" → "X", 작성 과정 말이 든 문장은 문장째 지운다 */
@@ -524,6 +536,8 @@ export function stripProcessLeaks(markdown: string): string {
       if (parts) {
         const kept = parts.filter((p) => !PROCESS_DROP_RE.test(p));
         if (kept.length !== parts.length) t = kept.join("").trim();
+        // 아씨의 한마디 줄이 통째로 지워지지 않게
+        if (/^\s*✅/.test(line) && !/✅\s*[^:]*:\s*\S/.test(t)) t = "✅ 아씨의 한마디: 서두르지 말고 한 번에 하나씩 정리해 가면 돼.";
       }
       return t.replace(/지금\s*현재(\s*\d+세)/g, "지금$1");
     })
@@ -559,4 +573,31 @@ export function replaceMaterialWord(text: string): string {
 /** 복기·신년운은 "돈 기운"처럼 십신 풀이 말을 쓰지 않는다 → "돈 감각" */
 export function plainMoneyWordForThreeYears(text: string): string {
   return text.replace(/돈\s*기운/g, "돈 감각");
+}
+
+export type YearClause = { year: number; sentence: string; clause: string };
+
+/**
+ * 분야 장이 배정받은 이후 연도의 평가문(코드 문장)이 본문에 글자 그대로 없으면, 그 해를 말한 첫 문장을 코드 문장으로 바꾼다.
+ * (AI가 평가문을 바꿔 쓰면 장끼리 같은 해를 다르게 말하게 된다) 그 해를 말한 문장이 없으면 건드리지 않고 감사가 잡는다.
+ */
+export function ensureYearClauses(markdown: string, clauses: readonly YearClause[]): string {
+  const squash = (s: string): string => s.replace(/[\s.,!?·]/g, "");
+  let lines = markdown.split("\n");
+  for (const c of clauses) {
+    if (squash(lines.join("\n")).includes(squash(c.clause))) continue;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line.trim() || /^\s*(?:#|📜|\*\*|<<<|-\s|✅)/.test(line)) continue;
+      const parts = line.match(/[^.!?。]+[.!?。]*\s*/g);
+      if (!parts) continue;
+      const at = parts.findIndex((p) => p.includes(`${c.year}년`));
+      if (at < 0) continue;
+      parts[at] = `${c.sentence} `;
+      lines[i] = parts.join("").trim();
+      break;
+    }
+  }
+  lines = lines.map((l) => l);
+  return lines.join("\n");
 }
