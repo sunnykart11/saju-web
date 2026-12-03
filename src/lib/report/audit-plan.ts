@@ -379,6 +379,8 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
       for (const l of proseLines(md)) {
         for (const sent of sentencesOf(l.text)) {
           if (MERGE.test(sent)) continue;
+          // 배우자(상대)의 돈·성향을 말한 문장은 이 사람의 사실표와 상관없다
+          if (/배우자|남편|아내|상대방|그\s*사람의/.test(sent)) continue;
           for (const ru of rules) {
             if (!ru.when) continue;
             const hit = ru.re.exec(sent);
@@ -551,7 +553,7 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
   {
     const GEN_OF: Record<string, string> = { 불: "나무", 흙: "불", 쇠: "흙", 물: "쇠", 나무: "물" }; // 대상 → 대상을 낳는(돕는) 기운
     const EL = "나무|불|흙|쇠|물";
-    const RE = new RegExp(`((?:(?:${EL})(?:\\s*(?:와|과|랑|하고|,|·)\\s*)?)+)\\s*기운(?:은|이|도)?\\s*(${EL})(?:을|를)\\s*(?:곁에서\\s*)?(?:거들어|도와|돕|받쳐|살려|키워)`, "g");
+    const RE = new RegExp(`((?:(?:${EL})(?:\\s*(?:와|과|랑|하고|,|·)\\s*)?)+)\\s*기운(?:은|이|도)?\\s*(?:그\\s*)?(${EL})(?:을|를)\\s*(?:곁에서\\s*)?(?:거들어|도와|돕|받쳐|살려|키워|보조|보태|북돋)`, "g");
     for (const [ch, md] of Object.entries(secs)) {
       for (const l of proseLines(md)) for (const sent of sentencesOf(l.text)) {
         for (const m of sent.matchAll(RE)) {

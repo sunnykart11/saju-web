@@ -1,7 +1,7 @@
 import { sentRe } from "./sentence-src";
 import { YEAR_TONE_PHRASE_RE } from "../report/year-tone";
 import { parseQuestionIntent } from "../report/question-intent";
-import { type CountFixFacts, type YearClause, ensureYearClauses, fixCountClaims, fixMissingSentenceSpace, plainMoneyWordForThreeYears, replaceMaterialWord, replaceScoreIdioms, stripProcessLeaks, neutralizeGenderedKin, neutralizeSpouseTerms, stripBeyondDaewoonList, stripMarriedNewPeople, fixNowMonth, stripSuperlativeOnPlainMonths, convertDecadeAgesToYears, dropAdjacentSimilarSentences, fixBrokenYearLead, genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
+import { type CountFixFacts, type YearClause, ensureYearClauses, fixCountClaims, fixLetterSameYear, fixMissingSentenceSpace, plainMoneyWordForThreeYears, stripChipQuotes, replaceMaterialWord, replaceScoreIdioms, stripProcessLeaks, neutralizeGenderedKin, neutralizeSpouseTerms, stripBeyondDaewoonList, stripMarriedNewPeople, fixNowMonth, stripSuperlativeOnPlainMonths, convertDecadeAgesToYears, dropAdjacentSimilarSentences, fixBrokenYearLead, genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
 import {
   findBodyJargon,
   D_DAY_LEAK,
@@ -987,6 +987,8 @@ export function postprocessSection(
     dayElementWord?: string;
     /** 분야 장이 배정받은 이후 연도의 평가문(코드 문장). 본문에 글자 그대로 없으면 그 해를 말한 문장을 이 문장으로 바꾼다 */
     yearClauses?: readonly YearClause[];
+    /** 고민 칩 값(질문이 없을 때 따옴표 인용을 지우는 데 쓴다) */
+    concern?: string;
     /** 기혼이면 새 사람·새 인연을 만나라는 문장을 코드가 지운다 */
     married?: boolean;
     /** 고객이 쓴 질문 원문 — 인용은 「원문」 그대로 */
@@ -1058,6 +1060,7 @@ export function postprocessSection(
   // 일·이직 질문이 아닌데 과거 사건 문장에 "이직"이 끼면(질문 유형 불일치) 같은 뜻의 중립 말로 바꾼다
   if (opts?.question?.trim() && parseQuestionIntent(opts.question, null)?.type !== "career") text = text.replace(/이사든\s*이직이든/g, "이사든 환경 변화든");
   text = replaceScoreIdioms(text);
+  if (!opts?.question?.trim() && opts?.concern) text = stripChipQuotes(text, opts.concern);
   text = replaceMaterialWord(text);
   if (opts?.jobId === "threeYears") text = plainMoneyWordForThreeYears(text);
   text = fixMissingSentenceSpace(text);
@@ -1137,7 +1140,7 @@ export function postprocessSection(
     // 두 통의 편지는 신년 12월 31일 시점의 글이라 올해·작년·내년을 결제 시점 기준 연도로 바꾸지 않는다
     const sectionIds = evJob?.sectionIds ?? ["_"];
     text = mapJobSegments(text, sectionIds, (id, seg) =>
-      id === "futureLetters" ? fixLetterEarlyYears(fixBrokenYearParticles(seg), asOf) : replaceRelativeYears(seg, asOf),
+      id === "futureLetters" ? fixLetterSameYear(fixLetterEarlyYears(fixBrokenYearParticles(seg), asOf), opts?.mainYear ?? 0) : replaceRelativeYears(seg, asOf),
     );
   } else {
     text = fixBrokenYearParticles(text);

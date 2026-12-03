@@ -100,3 +100,40 @@ describe("오행 상생·전체 개수·점수 관용구 마무리", () => {
     assert.equal(replaceScoreIdioms("점수를 크게 따고 싶어."), "마음을 크게 얻고 싶어.");
   });
 });
+
+describe("고민 칩 인용·양인·편인 오탐", () => {
+  it("질문이 없을 때 고민 칩을 따옴표로 인용한 문장은 지운다", async () => {
+    const { stripChipQuotes } = await import("../src/lib/ai/code-fixes.ts");
+    assert.equal(stripChipQuotes("앞 문장이야. 지금 네가 마음에 두고 온 건 '방향'이라는 주제야. 뒤 문장이야.", "방향"), "앞 문장이야. 뒤 문장이야.");
+    assert.equal(stripChipQuotes("방향이 흔들릴 때는 쉬어 가.", "방향"), "방향이 흔들릴 때는 쉬어 가.");
+  });
+  it("'양인지'·'약한 편인 네게는'은 전문어가 아니다", async () => {
+    const { findBodyJargon } = await import("../src/lib/ai/forbidden-phrases.ts");
+    assert.deepEqual(findBodyJargon("힘이 약한 편인 네게는 도움이 필요해."), []);
+    const { checkDepth } = await import("../src/lib/report/audit-depth.ts");
+    const chart = computeChart(BASE);
+    const f = checkDepth(chart, { daewoon: "## 대운\n\n감당할 만한 양인지 먼저 따져 봐." }, { partial: true });
+    assert.ok(!f.some((x) => x.code === "계산 없는 신살"));
+  });
+});
+
+describe("최종 배치 판정 반영(오탈자·작성 과정·편지 같은 해)", () => {
+  it("'어른들게'→'어른들께', '구체해지'→'구체화되'", async () => {
+    const { fixCommonTypos } = await import("../src/lib/report/typos.ts");
+    assert.equal(fixCommonTypos("어른들게 하기 어려운 이야기가 구체해지는 해야."), "어른들께 하기 어려운 이야기가 구체화되는 해야.");
+  });
+  it("작성 과정 말은 문장째 지우고, 편지는 같은 문장의 연도와 '올해'를 섞지 않는다", async () => {
+    const { stripProcessLeaks, fixLetterSameYear } = await import("../src/lib/ai/code-fixes.ts");
+    for (const s of ["이런 기질은 장마다 되풀이해 말하지 않고 담당 장에서만 풀어 쓸 거야.", "흙 기운 얘기는 빼고, 몸이 쉽게 지치니까 쉬어.", "자세한 이야기는 곧 이어서 해 줄게.", "이어서 '사주명식풀이'에서 글자 하나하나 짚어 줄게."]) {
+      assert.equal(stripProcessLeaks(`앞이야. ${s} 뒤야.`), "앞이야. 뒤야.", s);
+    }
+    assert.equal(fixLetterSameYear("2027년에 맞춰 둔 사람들이 올해 길을 열어 줬어. 2026년은 달랐어.", 2027), "맞춰 둔 사람들이 올해 길을 열어 줬어. 2026년은 달랐어.");
+  });
+  it("'불 기운은 그 쇠를 보조해 주는 쪽'은 오행 상생 오류", async () => {
+    const { checkPlan } = await import("../src/lib/report/audit-plan.ts");
+    const chart = computeChart(BASE);
+    const out: string[] = [];
+    checkPlan(chart, { gaewoon: "## 개운법\n\n불 기운은 그 쇠를 보조해 주는 쪽이라 해롭지 않아." }, (_s, c) => out.push(c), true);
+    assert.ok(out.includes("오행 상생 오류"));
+  });
+});

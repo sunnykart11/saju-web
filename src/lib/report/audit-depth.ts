@@ -286,7 +286,7 @@ function checkPolicies(chart: ChartFacts, secs: Record<string, string>, core: { 
 }
 
 /** 반복류(2026-12-04 사용자 결정): 고객이 읽고 바로 틀렸다고 느끼는 오류가 아니라서 치명이 아니라 참고로 기록한다. 재생성도 일으키지 않는다 */
-export const REPEAT_CODES_AS_NOTE: ReadonlySet<string> = new Set(["조언 주제 반복", "말 꺼내기 조언 계열 반복", "성격 특성 반복", "성격 특성 배정 밖 설명", "근접 중복 문장", "강도3 근거 미반영", "장 사이 반복 구절"]);
+export const REPEAT_CODES_AS_NOTE: ReadonlySet<string> = new Set(["조언 주제 반복", "말 꺼내기 조언 계열 반복", "성격 특성 반복", "성격 특성 배정 밖 설명", "근접 중복 문장", "강도3 근거 미반영", "장 사이 반복 구절", "자리 이름 반복"]);
 
 export function checkDepth(chart: ChartFacts, secs: Record<string, string>, opts: { partial?: boolean; core?: { questionTiming?: string } } = {}): DepthFinding[] {
   const out: DepthFinding[] = [];
@@ -336,7 +336,7 @@ export function checkDepth(chart: ChartFacts, secs: Record<string, string>, opts
       for (const t of FORBIDDEN_SINSAL) if (l.text.includes(t)) add("F", "금지 신살", ch, l.no, l.text, `"${t}"는 본문 금지`);
       for (const t of ALLOWED_SINSAL) {
         // "태양인 사람"·"모양인가"의 "양인"은 신살이 아니라 다른 낱말의 일부다(앞에 한글이 붙지 않은 "양인"만 센다)
-        if (t === "양인" ? !/(?<![가-힣])양인/.test(l.text) : !l.text.includes(t)) continue;
+        if (t === "양인" ? !/(?<![가-힣])양인(?!지|가|데|걸|이야|이라|이니|이었|이다)/.test(l.text) : !l.text.includes(t)) continue;
         const calc = t === "귀인" ? hasGwiin : sinsalNames.has(t);
         if (!calc) add("F", "계산 없는 신살", ch, l.no, l.text, `"${t}"는 이 사주에서 계산되지 않았다`);
       }

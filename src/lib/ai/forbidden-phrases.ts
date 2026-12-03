@@ -247,7 +247,7 @@ export type StyleIssue = { kind: StyleIssueKind; match: string; line: number };
 /**
  * 일상어 속에 우연히 들어 있는 전문어 글자(습관성의 "관성", 상관없다의 "상관")는 전문어로 보지 않는다.
  */
-const JARGON_FALSE_POSITIVES = /습관성|낯설기|상관(?=없|있|이\s*없|이\s*있|하지|할\s*|\s*안)|편인(?=데|지|걸)|(?<=(?:네|내|우리|니)\s)편인(?=\s*(?:사람|이야|이니|이라))/g;
+const JARGON_FALSE_POSITIVES = /습관성|낯설기|(?<=한\s)편인(?=\s*(?:네|내|너|사람|나|우리))|상관(?=없|있|이\s*없|이\s*있|하지|할\s*|\s*안)|편인(?=데|지|걸)|(?<=(?:네|내|우리|니)\s)편인(?=\s*(?:사람|이야|이니|이라))/g;
 
 /** 본문 한 줄/문장에서 실제로 노출된 전문어 목록 (일상어 오탐 제외) */
 export function findBodyJargon(text: string): string[] {

@@ -531,6 +531,14 @@ const PROCESS_DROP_RE = new RegExp(
     String.raw`다음은\s*['"‘“]?\s*사주\s*명식\s*풀이`,
     // 고객이 말하지 않은 말을 고객이 말했다고 지어 인용한 문장
     String.raw`네가\s*[^.!?]{0,40}말했던`,
+    // 작성 과정을 드러내는 말("장마다 되풀이해 말하지 않고 담당 장에서만", "흙 기운 얘기는 빼고", "곧 이어서 해 줄게", "이어서 '사주명식풀이'에서")
+    String.raw`담당\s*장`,
+    String.raw`장마다\s*되풀이`,
+    String.raw`얘기는\s*빼고`,
+    String.raw`이야기는\s*빼고`,
+    String.raw`곧\s*이어서\s*해\s*줄게`,
+    String.raw`이어서\s*['"‘“]?\s*사주\s*명식\s*풀이`,
+    String.raw`사주\s*명식\s*풀이에서\s*(?:글자|차근|하나|짚|풀|보여)`,
   ].join("|"),
 );
 const PROCESS_SENTENCE_RE =/이\s*장이\s*전담|이\s*장에서\s*쓰는\s*유일|부르면\s*틀려|지금\s*현재\s*\d+세/;
@@ -612,4 +620,36 @@ export function ensureYearClauses(markdown: string, clauses: readonly YearClause
   }
   lines = lines.map((l) => l);
   return lines.join("\n");
+}
+
+/** 질문이 없을 때 고민 칩 값(예: '방향')을 고객이 남긴 말처럼 따옴표로 인용한 문장은 문장째 지운다 */
+export function stripChipQuotes(markdown: string, concern: string): string {
+  const c = concern.trim();
+  if (!c) return markdown;
+  const esc = c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const QUOTED = new RegExp(`["'“‘「]\\s*${esc}\\s*[.,]?\\s*["'”’」]`);
+  return markdown
+    .split("\n")
+    .map((line) => {
+      if (!line.trim() || /^\s*(?:#|📜|-\s|<<<|✅)/.test(line)) return line;
+      const parts = line.match(/[^.!?。]+[.!?。]*\s*/g);
+      if (!parts) return line;
+      const kept = parts.filter((p) => !QUOTED.test(p));
+      return kept.length === parts.length ? line : kept.join("").trim();
+    })
+    .join("\n");
+}
+
+/** 편지는 그해 12월 31일에 쓴 글이라, 같은 문장에서 그해를 연도로 말하면서 "올해·이번 해"도 쓰면 "올해"로만 쓴다 */
+export function fixLetterSameYear(text: string, mainYear: number): string {
+  return text
+    .split("\n")
+    .map((line) => {
+      const parts = line.match(/[^.!?。]+[.!?。]*\s*/g);
+      if (!parts) return line;
+      return parts
+        .map((p) => (/올해|이번\s*해|이번\s*한\s*해/.test(p) && p.includes(`${mainYear}년`) ? p.replace(new RegExp(`${mainYear}년(?:에는|에도|에|은|는)?\\s*`, "g"), "").trimStart() : p))
+        .join("");
+    })
+    .join("\n");
 }

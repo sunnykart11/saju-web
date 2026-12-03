@@ -15,10 +15,13 @@ export function fixCommonTypos(markdown: string): string {
   return markdown
     .replace(/낫아(?![가-힣])/g, "나아")
     .replace(/됬/g, "됐")
+    .replace(/구체해지/g, "구체화되")
     .replace(/몇일/g, "며칠")
     .replace(/어떻해/g, "어떡해")
     // "할께·만날께" 같은 ㄹ+께 → ㄹ+게 (문장 끝·띄어쓰기 앞 어미만)
-    .replace(RIEUL_KKE, (m, ch: string) => (endsWithRieul(ch) ? `${ch}게` : m));
+    .replace(RIEUL_KKE, (m, ch: string) => (endsWithRieul(ch) ? `${ch}게` : m))
+    // ("어른들께"의 께는 ㄹ+께 규칙의 대상이 아니라서 마지막에 되돌린다)
+    .replace(/어른들게/g, "어른들께");
 }
 
 /** 📜 근거 줄의 한자 月은 한글 월로 (예: 辛巳月 → 辛巳월) */
