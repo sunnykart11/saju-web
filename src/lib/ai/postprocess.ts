@@ -1062,6 +1062,8 @@ export function postprocessSection(
   text = replaceScoreIdioms(text);
   if (!opts?.question?.trim() && opts?.concern) text = stripChipQuotes(text, opts.concern);
   text = replaceMaterialWord(text);
+  // 상대 시간 표현 "이달"은 시기를 "YYYY년 M월"로만 말하는 규칙에 어긋나 "한 달"로 바꾼다("이달에 얼마까지 쓸지" → "한 달에 얼마까지 쓸지")
+  text = text.replace(/이달(?=에|의|은|는|부터|까지|도|만)/g, "한 달");
   if (opts?.jobId === "threeYears") text = plainMoneyWordForThreeYears(text);
   text = fixMissingSentenceSpace(text);
   if (opts?.married) text = stripMarriedNewPeople(text);
@@ -1140,7 +1142,10 @@ export function postprocessSection(
     // 두 통의 편지는 신년 12월 31일 시점의 글이라 올해·작년·내년을 결제 시점 기준 연도로 바꾸지 않는다
     const sectionIds = evJob?.sectionIds ?? ["_"];
     text = mapJobSegments(text, sectionIds, (id, seg) =>
-      id === "futureLetters" ? fixLetterSameYear(fixLetterEarlyYears(fixBrokenYearParticles(seg), asOf), opts?.mainYear ?? 0) : replaceRelativeYears(seg, asOf),
+      id === "futureLetters"
+        ? // 편지에는 후회 시나리오를 쓰지 않는다: "후회했을·후회할"은 "아쉬웠을·아쉬울"로
+          fixLetterSameYear(fixLetterEarlyYears(fixBrokenYearParticles(seg), asOf), opts?.mainYear ?? 0).replace(/후회했을/g, "아쉬웠을").replace(/후회했겠/g, "아쉬웠겠").replace(/후회할/g, "아쉬울")
+        : replaceRelativeYears(seg, asOf),
     );
   } else {
     text = fixBrokenYearParticles(text);

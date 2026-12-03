@@ -64,7 +64,7 @@ async function main() {
     if (report?.chart && report.core) {
       const html = buildReportHtmlAttachment({ name: "고객", chart: report.chart, core: report.core, sections });
       mailLen = html.length;
-      scan("메일 첨부 HTML", html.replace(/<style>[\s\S]*?<\/style>/g, ""), hits);
+      scan("메일 첨부 HTML", html.replace(/<style[^>]*>[\s\S]*?<\/style>/g, ""), hits);
       void buildMailSummaryBody;
     }
     totalHits += hits.length;

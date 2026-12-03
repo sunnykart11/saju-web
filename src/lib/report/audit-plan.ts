@@ -68,7 +68,9 @@ export function checkPlan(chart: ChartFacts, secs: Record<string, string>, add: 
     const allowed = new Set(plan.chapters[ch].months.map((ym) => Number(ym.slice(5, 7))));
     const seen = new Set<number>();
     // 대운이 시작되는 연월("2040년 4월부터")은 배정과 상관없이 쓸 수 있다
-    for (const m of monthsIn(md, (tok) => dwStartTokens.has(tok.replace(/\s+/g, " ")))) {
+    // 결제 시점을 말하는 "지금이 2027년 3월"도 배정 달이 아니다(현재 시점 언급)
+    const payTok = `${chart.asOf.slice(0, 4)}년 ${Number(chart.asOf.slice(5, 7))}월`;
+    for (const m of monthsIn(md, (tok) => dwStartTokens.has(tok.replace(/\s+/g, " ")) || tok.replace(/\s+/g, " ") === payTok)) {
       seen.add(m.month);
       const ok = allowed.has(m.month) && (m.ym == null || plan.chapters[ch].months.includes(m.ym));
       if (!ok) add("F", "배정 밖 달", ch, m.no, m.text, `${m.ym ?? `${m.month}월`}은 이 장에 배정된 달(${plan.chapters[ch].months.join(", ") || "없음"})이 아님`);

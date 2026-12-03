@@ -122,7 +122,8 @@ export function checkConsistency(chart: ChartFacts, secs: Record<string, string>
         if (ms.length !== 1) continue; // 한 문장에 달이 하나일 때만 평가한다
         const tag = tagOf.get(ms[0]);
         if (!tag) continue;
-        const neg = NEG_STRONG.test(sent);
+        // ("9월이 오기 전에 풀어 둬"처럼 그 달을 앞두고 미리 하라는 말은 그 달을 나쁘게 평가한 게 아니다)
+        const neg = NEG_STRONG.test(sent) && !/월(?:이|은)?\s*(?:오기\s*전|되기\s*전|오기\s*전에|오기\s*앞)/.test(sent);
         const pos = POS_STRONG.test(sent);
         if (POS_TAGS.has(tag) && neg && !pos) add("F", "달 평가 불일치", ch, i + 1, sent, `${ms[0]}은 열두 달에서 좋은 쪽 달(${tag})인데 나쁜 쪽으로 씀`);
         if (tag === "주의" && pos && !neg) add("F", "달 평가 불일치", ch, i + 1, sent, `${ms[0]}은 열두 달에서 조심할 달인데 좋은 쪽으로 씀`);

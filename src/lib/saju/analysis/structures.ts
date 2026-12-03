@@ -678,7 +678,11 @@ export function buildFacets(
   // 개운: 용신·희신·기신
   const y = st.yongshin;
   out.push(ev("yongshin", "strength", [], yongshinReasonPlain({ stage: y.stage, element: y.element, strength: st.verdict, group: y.group }), ["gaewoon"], 3, [EL_EASY[y.element]]));
-  out.push(ev("heesin", "strength", [], y.hee.length ? `${y.hee.map((e) => EL_EASY[e]).join("·")} 기운은 필요한 ${EL_EASY[y.element]} 기운을 낳아 거들어 줘(나 자신을 직접 돕는다는 말이 아니야).` : "필요한 기운을 직접 거드는 기운은 뚜렷하지 않아.", ["gaewoon"], 2, y.hee.map((e) => EL_EASY[e])));
+  // 희신 중 용신 오행을 실제로 낳는 오행(상생: 목→화→토→금→수→목)만 "낳아 거들어 줘"라고 쓴다
+  const GEN_ORDER: El[] = ["목", "화", "토", "금", "수"];
+  const genOfYong = GEN_ORDER[(GEN_ORDER.indexOf(y.element) + 4) % 5];
+  const heeGen = y.hee.filter((e) => e === genOfYong);
+  out.push(ev("heesin", "strength", [], heeGen.length ? `${heeGen.map((e) => EL_EASY[e]).join("·")} 기운은 필요한 ${EL_EASY[y.element]} 기운을 낳아 거들어 줘(나 자신을 직접 돕는다는 말이 아니야).` : "필요한 기운을 직접 거드는 기운은 뚜렷하지 않아.", ["gaewoon"], 2, heeGen.map((e) => EL_EASY[e])));
   out.push(ev("gisin", "strength", [], y.gi.length ? `${y.gi.map((e) => EL_EASY[e]).join("·")} 기운은 부담이 돼서 많이 접하면 지쳐.` : "균형을 깨는 기운은 뚜렷하지 않아.", ["gaewoon"], 2, y.gi.map((e) => EL_EASY[e])));
   return out;
 }
