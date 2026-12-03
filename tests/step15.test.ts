@@ -217,12 +217,12 @@ describe("15차 ④ 성격 특성 담당 장", () => {
     const married = computeChart({ ...BASE, maritalStatus: "married" });
     assert.ok(traitBlockForPrompt(married, ["marriage"]).join("\n").includes("감정·표현·설렘 이야기는 쓰지 않는다"));
   });
-  it("같은 특성을 4개 장 이상에서 2문장 넘게 설명하면 치명, 3개 장이면 참고", () => {
+  it("같은 특성을 4개 장 이상에서 2문장 넘게 설명해도 치명이 아니라 참고다(반복류는 참고, 사용자 결정 2026-12-04)", () => {
     const chart = computeChart(BASE);
     const para = "혼자 다 짊어지는 습관이 있어. 혼자 버티다 지쳐. 도움을 못 청해서 힘들어. 그래서 더 외로워.";
     const mk = (chs: string[]) => Object.fromEntries(chs.map((c) => [c, `## ${c}\n\n${para}`]));
     const full = (secs: Record<string, string>) => checkDepth(chart, secs, {});
-    assert.ok(full(mk(["money", "career", "love", "marriage"])).some((f) => f.code === "성격 특성 반복" && f.sev === "F"));
+    assert.ok(full(mk(["money", "career", "love", "marriage"])).some((f) => f.code === "성격 특성 반복" && f.sev === "N"));
     assert.ok(full(mk(["money", "career", "love"])).some((f) => f.code === "성격 특성 반복(참고)"));
     assert.ok(traitSentenceCount(para, TRAITS.carry.re) >= 3);
   });

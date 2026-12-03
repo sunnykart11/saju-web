@@ -30,7 +30,8 @@ export function isBalanceSentence(sentence: string): boolean {
   const tokens = new Set([...s.matchAll(ELEM_TOKEN)].map((m) => m[1]));
   if (tokens.size === 0) return false;
   // "물 기운을 채우면 좋아"처럼 부족한 기운을 채우라는 말도 균형 설명의 일부로 본다
-  if (FILL_WORD.test(s)) return true;
+  // 다만 "손 닿는 곳부터 물의 기운을 채워 줘"처럼 어떻게 하라는 권유(명령형 끝맺음)는 균형 설명이 아니라 개운 행동이다
+  if (FILL_WORD.test(s)) return !/(?:줘|봐|둬|써|해|라)\s*[.!?]?\s*$/.test(s.trim());
   if (!QTY_WORD.test(s)) return false;
   if (NATAL_WORD.test(s)) return true;
   return tokens.size >= 2 && !TIME_WORD.test(s);

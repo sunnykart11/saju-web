@@ -10,6 +10,7 @@
 import type { ChapterId } from "../saju/analysis";
 import type { ChartFacts } from "../saju/compute";
 import { coreTraitsOf, countLines } from "./core-traits";
+import { bodyTemperature } from "./materials";
 
 export type CoreTraitKey = "power" | "allies" | "money" | "expression" | "duty";
 
@@ -84,6 +85,11 @@ export function allocatedTraitLines(chart: ChartFacts, chapters: ChapterId[], qu
   if (factKeys.size) {
     lines.push("[이 장에서 쓸 수 있는 사실 — 코드가 센 값. 이와 다르게 쓰지 않는다]");
     for (const f of factKeys) if (all[FACT_INDEX[f]]) lines.push(all[FACT_INDEX[f]]);
+  }
+  // 건강·개운: 몸의 온도는 하나(태어난 달 기준). 오행 약함 설명도 이 온도와 반대로 쓰지 않는다
+  if (own.has("health") || own.has("gaewoon")) {
+    const t = bodyTemperature(chart);
+    lines.push(`[몸의 온도 — 코드 판정] ${t === "hot" ? "더운 쪽(열이 쌓이기 쉽다)" : t === "cold" ? "찬 쪽(몸이 식기 쉽다)" : "치우치지 않음"}. 건강운과 개운법은 몸이 차다·열이 많다를 이 판정과 반대로 말하지 않는다.`);
   }
   const ownedHere = new Set(keys);
   const rest = others.filter((k) => !ownedHere.has(k)).map((k) => CORE_TRAIT_LABEL[k]);

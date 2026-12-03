@@ -109,11 +109,11 @@ describe("② 자리 이름·십신 풀이 말 예산", () => {
     const text = all.flatMap((m) => m.items.map((e) => e.plain)).join("\n");
     for (const phrase of Object.values(TEN_GOD_EASY)) assert.ok(text.split(phrase).length - 1 <= GOD_PHRASE_LIMIT, phrase);
   });
-  it("감사: 횟수 초과는 참고, 2배 초과는 치명", () => {
+  it("감사: 횟수 초과도 2배 초과도 참고(반복류), 십신 풀이 말 반복만 치명", () => {
     const twice = { ...secs, money: "## 재물운\n\n일터 자리가 흔들려. 일터 자리를 보면 돈이 보여." };
     assert.ok(checkDepth(chart, twice, { core: golden.core }).some((x) => x.sev === "N" && x.code === "자리 이름 반복" && x.section === "money"));
     const thrice = { ...secs, money: "## 재물운\n\n일터 자리, 일터 자리, 일터 자리." };
-    assert.ok(checkDepth(chart, thrice, { core: golden.core }).some((x) => x.sev === "F" && x.code === "자리 이름 반복" && x.section === "money"));
+    assert.ok(checkDepth(chart, thrice, { core: golden.core }).some((x) => x.sev === "N" && x.code === "자리 이름 반복" && x.section === "money")); // 반복류는 참고
     const phrase = TEN_GOD_EASY["정재"];
     const many = { ...secs, money: `## 재물운\n\n${phrase}. ${phrase}. ${phrase}.`, career: `## 직업\n\n${phrase}. ${phrase}. ${phrase}.` };
     assert.ok(checkDepth(chart, many, { core: golden.core }).some((x) => x.sev === "F" && x.code === "십신 풀이 말 반복" && x.snippet === phrase));

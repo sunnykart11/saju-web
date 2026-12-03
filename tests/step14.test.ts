@@ -95,14 +95,14 @@ describe("14차 ② 조언 주제는 리포트 전체에서 최대 2개 장", ()
     }
     for (const [t, n] of Object.entries(count)) assert.ok(n <= THEME_MAX_CHAPTERS, `${t}: ${n}`);
   });
-  it("같은 주제가 3개 장 이상에 나오면 치명, 2개 장은 괜찮다", () => {
+  it("같은 주제가 3개 장 이상에 나와도 치명이 아니라 참고다(반복류는 참고), 2개 장은 괜찮다", () => {
     const chart = computeChart(BASE);
     const mk = (chs: string[]) => Object.fromEntries(chs.map((c) => [c, `## ${c}\n\n### 지금 할 일\n힘들면 도움을 청해 봐.\n`]));
     const full = (secs: Record<string, string>) => checkDepth(chart, secs, { core: undefined as unknown as CoreInsight });
     const four = full(mk(["money", "career", "people", "love"]));
-    assert.ok(four.some((f) => f.code === "조언 주제 반복" && f.sev === "F"));
+    assert.ok(four.some((f) => f.code === "조언 주제 반복" && f.sev === "N"));
     const three = full(mk(["money", "career", "people"]));
-    assert.ok(three.some((f) => f.code === "조언 주제 반복" && f.sev === "F"));
+    assert.ok(three.some((f) => f.code === "조언 주제 반복" && f.sev === "N"));
     const two = full(mk(["money", "career"]));
     assert.ok(!two.some((f) => f.code === "조언 주제 반복"));
     assert.deepEqual(Object.keys(adviceThemeCounts(mk(["money", "career"]))), ["help"]);

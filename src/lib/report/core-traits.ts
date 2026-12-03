@@ -23,6 +23,8 @@ export type CountFacts = {
   allies: { outer: number; inner: number };
   support: { outer: number; inner: number };
   child: { group: "관성" | "식상"; outer: number; inner: number; now: boolean; sentence: string };
+  /** 여덟 글자(시간 모름이면 여섯) 전체의 오행별 개수(하늘·땅 합계) */
+  elementTotal: Record<string, number>;
 };
 
 export function countFactsOf(chart: ChartFacts): CountFacts {
@@ -57,6 +59,7 @@ export function countFactsOf(chart: ChartFacts): CountFacts {
     allies: tally.비겁,
     support: tally.인성,
     child: { group: childGroup, outer: c.outer, inner: c.inner, now, sentence },
+    elementTotal: { 나무: chart.elementCount.wood, 불: chart.elementCount.fire, 흙: chart.elementCount.earth, 쇠: chart.elementCount.metal, 물: chart.elementCount.water },
   };
 }
 
@@ -111,7 +114,7 @@ export function coreTraitsOf(chart: ChartFacts): CoreTraits {
     },
     duty: {
       level: duty,
-      sentence: duty === "강함" ? "책임과 규칙이 몸에 배어 있는 편이야" : duty === "보통" ? "책임은 맡은 만큼 지는 편이야" : duty === "약함" ? "책임과 규칙의 틀은 느슨한 편이야" : "책임과 규칙의 틀이 거의 없어",
+      sentence: duty === "강함" ? "책임과 규칙이 몸에 배어 있는 편이야" : duty === "보통" ? "맡은 책임은 끝까지 지는 편이야" : duty === "약함" ? "책임과 규칙의 틀은 느슨한 편이야" : "책임과 규칙의 틀이 거의 없어",
     },
   };
 }

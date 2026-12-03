@@ -186,7 +186,11 @@ function checkPolicies(chart: ChartFacts, secs: Record<string, string>, core: { 
     if (!mAllowed.has(ch as ChapterId)) {
       for (const l of prose) {
         // 두 통의 편지 첫 문장은 읽는 시점의 달을 고정으로 쓴다
-        const ms = monthMentions(cleanDaewoonStarts(l.text)).filter((m) => !(ch === "futureLetters" && readingMonth && m.replace(/\s+/g, " ") === readingMonth));
+        // (편지 머리의 "1월의 나야"처럼 읽는 시점의 달을 연도 없이 부르는 것도 같다)
+        const readNum = readingMonth ? Number(/(\d{1,2})월/.exec(readingMonth)?.[1]) : 0;
+        const ms = monthMentions(cleanDaewoonStarts(l.text)).filter(
+          (m) => !(ch === "futureLetters" && readingMonth && (m.replace(/\s+/g, " ") === readingMonth || (!/\d{4}/.test(m) && Number(/(\d{1,2})월/.exec(m)?.[1]) === readNum))),
+        );
         if (ms.length) add("F", "달 언급 불허 장", ch, l.no, l.text, `구체적인 달 "${ms[0]}" — 달은 복기·신년운·질문 장·질문 분야 장에서만`);
       }
     } else if (ch === "futureLetters") {
@@ -281,6 +285,9 @@ function checkPolicies(chart: ChartFacts, secs: Record<string, string>, core: { 
   void PLACE_PHRASES;
 }
 
+/** 반복류(2026-12-04 사용자 결정): 고객이 읽고 바로 틀렸다고 느끼는 오류가 아니라서 치명이 아니라 참고로 기록한다. 재생성도 일으키지 않는다 */
+export const REPEAT_CODES_AS_NOTE: ReadonlySet<string> = new Set(["조언 주제 반복", "말 꺼내기 조언 계열 반복", "성격 특성 반복", "성격 특성 배정 밖 설명", "근접 중복 문장", "강도3 근거 미반영", "장 사이 반복 구절", "자리 이름 반복"]);
+
 export function checkDepth(chart: ChartFacts, secs: Record<string, string>, opts: { partial?: boolean; core?: { questionTiming?: string } } = {}): DepthFinding[] {
   const out: DepthFinding[] = [];
   const add = (sev: "F" | "N", code: string, section: string, line: number, snippet: string, note?: string) =>
@@ -305,7 +312,12 @@ export function checkDepth(chart: ChartFacts, secs: Record<string, string>, opts
       const hit = mats.filter((e) => isReflected(body, e));
       if (hit.length === 0) add("F", "근거 0개 반영", ch, 0, `${ch} 장에 배정된 근거 ${mats.length}개가 본문에 하나도 없다`);
       for (const e of mats.filter((x) => x.strength === 3 && !hit.includes(x))) {
-        add("F", "강도3 근거 미반영", ch, 0, e.key, `근거 "${e.plain.slice(0, 40)}…"의 뜻이 본문에 없다`);
+        // 과거 사건(past:연도)은 양념이라 빠져도 고객에게 보이는 오류가 아니다 → 참고
+        if (e.key.startsWith("past:")) {
+          add("N", "과거 사건 근거 미반영", ch, 0, e.key, `근거 "${e.plain.slice(0, 40)}…"의 뜻이 본문에 없다`);
+          continue;
+        }
+        add("F", "강도3 근거 미반영", ch, 0, e.key,`근거 "${e.plain.slice(0, 40)}…"의 뜻이 본문에 없다`);
       }
     }
     for (const e of mats) if (isReflected(body, e)) reflectCount.set(e.key, (reflectCount.get(e.key) ?? 0) + 1);
@@ -323,8 +335,8 @@ export function checkDepth(chart: ChartFacts, secs: Record<string, string>, opts
     for (const l of lines(md)) {
       for (const t of FORBIDDEN_SINSAL) if (l.text.includes(t)) add("F", "금지 신살", ch, l.no, l.text, `"${t}"는 본문 금지`);
       for (const t of ALLOWED_SINSAL) {
-        // "태양인 사람"의 "양인"은 신살이 아니라 낱말 "태양"의 일부다
-        if (!(t === "양인" ? l.text.replace(/태양인/g, "") : l.text).includes(t)) continue;
+        // "태양인 사람"·"모양인가"의 "양인"은 신살이 아니라 다른 낱말의 일부다(앞에 한글이 붙지 않은 "양인"만 센다)
+        if (t === "양인" ? !/(?<![가-힣])양인(?!지|가|데|걸|이야|이라|이니|이었|이다)/.test(l.text) : !l.text.includes(t)) continue;
         const calc = t === "귀인" ? hasGwiin : sinsalNames.has(t);
         if (!calc) add("F", "계산 없는 신살", ch, l.no, l.text, `"${t}"는 이 사주에서 계산되지 않았다`);
       }
@@ -356,5 +368,7 @@ export function checkDepth(chart: ChartFacts, secs: Record<string, string>, opts
     for (const [k, n] of reflectCount) if (n >= 3) add("N", "같은 근거 3개 장 이상", "all", 0, k, `${n}개 장에 반영`);
     for (const [y, n] of yearCount) if (n >= 3) add("N", "같은 과거 연도 3개 장 이상", "all", 0, `${y}년`, `${n}개 장에 등장`);
   }
+  // 반복류는 참고로 낮춘다
+  for (const f of out) if (f.sev === "F" && REPEAT_CODES_AS_NOTE.has(f.code)) f.sev = "N";
   return out;
 }

@@ -351,6 +351,8 @@ export type CountFixFacts = {
   child?: { outer: number; inner: number };
   /** 지정하면 연도 없는 "N월까지(는)"에서 이 목록에 없는 달을 "그 전까지(는)"로 바꾼다(그 장들에 배정된 달만 남긴다) */
   deadlineOkMonths?: readonly number[];
+  /** 전체(하늘·땅) 오행별 개수 — "흙 기운이 겉에 세 글자"처럼 전체 개수를 겉이라고 쓴 것을 바로잡는다 */
+  elementTotal?: Record<string, number>;
 };
 
 /** 연도 없는 "5월까지"·"5월까지는"(바로 앞이 "…년"이면 연월이라 달 정책이 맡는다) */
@@ -385,6 +387,14 @@ export function fixCountClaims(markdown: string, facts: CountFixFacts, jobId?: s
     const where = ch.outer > 0 ? "타고난 자리 겉에 드러나 있" : "타고난 자리 속에 숨어 있";
     t = t.replace(/(자녀[^.!?\n]{0,24}?(?:기운|신호)[^.!?\n]{0,14}?)(?:이\s*)?자리\s*밖에\s*있/g, `$1${where}`);
   }
+  // "흙 기운이 겉에 세 글자": 세 글자는 전체 합이고 겉(하늘 글자)은 다른 수면 "사주 전체에"로 바로잡는다
+  if (facts.elementTotal) {
+    const tot = facts.elementTotal;
+    t = t.replace(/(나무|불|흙|쇠|물)(\s*기운(?:이|은|도)?)\s*겉에\s*(한|두|세|네|다섯|여섯|\d)\s*글자/g, (m, el: string, mid: string, n: string) => {
+      const num = N(n);
+      return num != null && num === tot[el] && num !== (facts.stemByEl[el] ?? 0) ? `${el}${mid} 사주 전체에 ${n} 글자` : m;
+    });
+  }
   if (facts.deadlineOkMonths) {
     const okMonths = facts.deadlineOkMonths;
     t = t
@@ -416,7 +426,8 @@ export function stripBeyondDaewoonList(markdown: string, lastStartYear: number):
     const years = [...s.matchAll(/(?<!\d)(20\d{2}|2[1-9]\d{2})\s*년/g)].map((m) => Number(m[1]));
     // 마지막 대운이 끝나는 해(시작+10) 이후의 연도는 대운 말이 없어도 지어낸 것("2050년에도 불이 이어져서")
     // (마지막 구간이 끝나는 해 자체는 "~2050년·2050년까지"처럼 구간의 끝으로만 쓸 수 있다)
-    const endOk = /(?:~|∼|-)\s*\d{4}\s*년|\d{4}\s*년\s*까지/.test(s);
+    // 구간의 끝으로 허용하는 것은 "2056~2066년"처럼 마지막 구간의 시작 연도와 함께 범위로 쓴 경우뿐이다("2046년과 2066년까지"처럼 건너뛴 표현은 지어낸 것)
+    const endOk = new RegExp(`${lastStartYear}\\s*년?\\s*(?:~|∼|-)\\s*${lastStartYear + 10}`).test(s);
     if (years.some((y) => y > lastStartYear + 10 || (y === lastStartYear + 10 && !endOk))) return true;
     if (!/대운|구간|시작|바뀌|넘어/.test(s)) return false;
     return years.some((y) => y > lastStartYear && !(y === lastStartYear + 10 && endOk));
@@ -507,8 +518,30 @@ export function stripMarriedNewPeople(markdown: string): string {
 }
 
 /** 고객이 본 적 없는 "미리보기"를 가리키는 말·작성 과정 문장(코드가 지운다) */
-const PREVIEW_PREFIX_RE = /(?:먼저\s*)?미리보기(?:에서|에)\s*(?:말한\s*것처럼|말했듯이|말했듯|말한|짚은|본)\s*,?\s*/g;
-const PROCESS_SENTENCE_RE = /이\s*장이\s*전담|이\s*장에서\s*쓰는\s*유일|부르면\s*틀려|지금\s*현재\s*\d+세/;
+const PREVIEW_PREFIX_RE = /(?:먼저\s*|가장\s*먼저\s*짚을\s*건\s*)?(?:네\s*)?미리보기(?:에서|에)\s*(?:이미\s*)?(?:말한\s*것처럼|말했듯이|말했듯|말한|짚은|본)\s*,?\s*/g;
+/** 문장째 지우는 작성 과정·구조 가리킴 말("이 장이 전담", "이 장에서 설명할 이유의 전부", "다음 장에서 풀어 줄게", "아래 약점에서 한 번 더 풀게") */
+const PROCESS_DROP_RE = new RegExp(
+  [
+    String.raw`이\s*장이\s*전담`,
+    String.raw`이\s*장에서\s*(?:쓰는\s*유일|설명할\s*이유|말할\s*이유|기억|눈여겨|말할|풀|다룰|짚|쓰는)`,
+    String.raw`부르면\s*틀려`,
+    // 구조를 가리키는 말: "다음 장 '사주명식풀이'에서 …", "다음 장인 사주명식풀이에서 이어 갈게", "아래 약점에서 이어 설명할게"
+    String.raw`다음\s*장`,
+    String.raw`(?:아래|뒤)\s*[가-힣]{1,6}에서\s*(?:이어|다시|한\s*번\s*더|풀|설명)`,
+    String.raw`다음은\s*['"‘“]?\s*사주\s*명식\s*풀이`,
+    // 고객이 말하지 않은 말을 고객이 말했다고 지어 인용한 문장
+    String.raw`네가\s*[^.!?]{0,40}말했던`,
+    // 작성 과정을 드러내는 말("장마다 되풀이해 말하지 않고 담당 장에서만", "흙 기운 얘기는 빼고", "곧 이어서 해 줄게", "이어서 '사주명식풀이'에서")
+    String.raw`담당\s*장`,
+    String.raw`장마다\s*되풀이`,
+    String.raw`얘기는\s*빼고`,
+    String.raw`이야기는\s*빼고`,
+    String.raw`곧\s*이어서\s*해\s*줄게`,
+    String.raw`이어서\s*['"‘“]?\s*사주\s*명식\s*풀이`,
+    String.raw`사주\s*명식\s*풀이에서\s*(?:글자|차근|하나|짚|풀|보여)`,
+  ].join("|"),
+);
+const PROCESS_SENTENCE_RE =/이\s*장이\s*전담|이\s*장에서\s*쓰는\s*유일|부르면\s*틀려|지금\s*현재\s*\d+세/;
 
 /** "먼저 미리보기에서 말한 것처럼, X" → "X", 작성 과정 말이 든 문장은 문장째 지운다 */
 export function stripProcessLeaks(markdown: string): string {
@@ -519,8 +552,10 @@ export function stripProcessLeaks(markdown: string): string {
       let t = line.replace(PREVIEW_PREFIX_RE, "");
       const parts = t.match(/[^.!?。]+[.!?。]*\s*/g);
       if (parts) {
-        const kept = parts.filter((p) => !/이\s*장이\s*전담|이\s*장에서\s*쓰는\s*유일|부르면\s*틀려/.test(p));
+        const kept = parts.filter((p) => !PROCESS_DROP_RE.test(p));
         if (kept.length !== parts.length) t = kept.join("").trim();
+        // 아씨의 한마디 줄이 통째로 지워지지 않게
+        if (/^\s*✅/.test(line) && !/✅\s*[^:]*:\s*\S/.test(t)) t = "✅ 아씨의 한마디: 서두르지 말고 한 번에 하나씩 정리해 가면 돼.";
       }
       return t.replace(/지금\s*현재(\s*\d+세)/g, "지금$1");
     })
@@ -533,5 +568,88 @@ export function fixMissingSentenceSpace(text: string): string {
   return text
     .split("\n")
     .map((line) => (/^\s*(?:#|📜|<<<|-\s)/.test(line) ? line : line.replace(/([가-힣])([.!?])(?=[가-힣])/g, "$1$2 ")))
+    .join("\n");
+}
+
+/** "점수"는 내부 점수 노출로 보는 금지어라서, 일상 관용구("점수를 따다·점수가 깎이다")는 같은 뜻의 다른 말로 바꾼다 */
+export function replaceScoreIdioms(text: string): string {
+  return text
+    // ("점수를 크게 따."처럼 서술어가 잘린 채 끝나면 "얻어"로 이어 붙인다)
+    .replace(/점수를?\s*(크게\s*|많이\s*)?(?:따|얻)(?=[.!?]|\s*$)/g, (_m, adv?: string) => `마음을 ${adv ?? ""}얻어`)
+    .replace(/점수를?\s*(크게\s*|많이\s*)?(?:따|얻)/g, (_m, adv?: string) => `마음을 ${adv ?? ""}얻`)
+    .replace(/(쌓은|쌓아 둔|쌓아 온)\s*점수/g, "$1 신뢰")
+    .replace(/점수가\s*(한\s*번에\s*)?(?:깎|떨어)/g, (_m, adv?: string) => `신뢰가 ${adv ?? ""}깎`)
+    .replace(/점수를\s*(?:잃|까먹)/g, "신뢰를 잃");
+}
+
+/** "재료"(작성 지시 누출 단어)를 비유로 쓴 곳은 "밑거름"으로 바꾼다. 음식·물건 재료(재료를 사·들·구·고르·준비)는 그대로 둔다 */
+export function replaceMaterialWord(text: string): string {
+  return text.replace(
+    /(?<![가-힣])재료(?!로\s*(?:삼|쓰|두)|를\s*(?:사\s|사두|구입|구하|구해|고르|준비|들이|들여)|비)([을를이가은는도로의와과에]?)(?=\s|[.,!?]|$)/g,
+    (_m, p: string) => `밑거름${p ? adjustParticle("밑거름", p) : ""}`,
+  );
+}
+
+/** 복기·신년운은 "돈 기운"처럼 십신 풀이 말을 쓰지 않는다 → "돈 감각" */
+export function plainMoneyWordForThreeYears(text: string): string {
+  return text.replace(/돈\s*기운/g, "돈 감각");
+}
+
+export type YearClause = { year: number; sentence: string; clause: string };
+
+/**
+ * 분야 장이 배정받은 이후 연도의 평가문(코드 문장)이 본문에 글자 그대로 없으면, 그 해를 말한 첫 문장을 코드 문장으로 바꾼다.
+ * (AI가 평가문을 바꿔 쓰면 장끼리 같은 해를 다르게 말하게 된다) 그 해를 말한 문장이 없으면 건드리지 않고 감사가 잡는다.
+ */
+export function ensureYearClauses(markdown: string, clauses: readonly YearClause[]): string {
+  const squash = (s: string): string => s.replace(/[\s.,!?·]/g, "");
+  let lines = markdown.split("\n");
+  for (const c of clauses) {
+    if (squash(lines.join("\n")).includes(squash(c.clause))) continue;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line.trim() || /^\s*(?:#|📜|\*\*|<<<|-\s|✅)/.test(line)) continue;
+      const parts = line.match(/[^.!?。]+[.!?。]*\s*/g);
+      if (!parts) continue;
+      const at = parts.findIndex((p) => p.includes(`${c.year}년`));
+      if (at < 0) continue;
+      parts[at] = `${c.sentence} `;
+      lines[i] = parts.join("").trim();
+      break;
+    }
+  }
+  lines = lines.map((l) => l);
+  return lines.join("\n");
+}
+
+/** 질문이 없을 때 고민 칩 값(예: '방향')을 고객이 남긴 말처럼 따옴표로 인용한 문장은 문장째 지운다 */
+export function stripChipQuotes(markdown: string, concern: string): string {
+  const c = concern.trim();
+  if (!c) return markdown;
+  const esc = c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const QUOTED = new RegExp(`["'“‘「]\\s*${esc}\\s*[.,]?\\s*["'”’」]`);
+  return markdown
+    .split("\n")
+    .map((line) => {
+      if (!line.trim() || /^\s*(?:#|📜|-\s|<<<|✅)/.test(line)) return line;
+      const parts = line.match(/[^.!?。]+[.!?。]*\s*/g);
+      if (!parts) return line;
+      const kept = parts.filter((p) => !QUOTED.test(p));
+      return kept.length === parts.length ? line : kept.join("").trim();
+    })
+    .join("\n");
+}
+
+/** 편지는 그해 12월 31일에 쓴 글이라, 같은 문장에서 그해를 연도로 말하면서 "올해·이번 해"도 쓰면 "올해"로만 쓴다 */
+export function fixLetterSameYear(text: string, mainYear: number): string {
+  return text
+    .split("\n")
+    .map((line) => {
+      const parts = line.match(/[^.!?。]+[.!?。]*\s*/g);
+      if (!parts) return line;
+      return parts
+        .map((p) => (/올해|이번\s*해|이번\s*한\s*해/.test(p) && p.includes(`${mainYear}년`) ? p.replace(new RegExp(`${mainYear}년(?:에는|에도|에|은|는)?\\s*`, "g"), "").trimStart() : p))
+        .join("");
+    })
     .join("\n");
 }
