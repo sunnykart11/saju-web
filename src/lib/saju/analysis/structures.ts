@@ -326,14 +326,19 @@ export function buildFacets(
     ),
   );
   const parts = [`태어난 달의 힘을 ${st.deukryeong ? "받았고" : "못 받았고"}`, `앉은 자리의 힘도 ${st.deukji ? "받았고" : "못 받았고"}`, `주변 세력은 ${st.deukse ? "나와 같은 기운과 받쳐 주는 기운(나를 돕는 도움·배움 기운)이 많아" : "나와 같은 기운과 받쳐 주는 기운(나를 돕는 도움·배움 기운)이 소모하는 기운보다 적어"}`];
+  // 공통 사실표(핵심 성향)의 힘 문장과 같은 이유를 붙인다: 받쳐 주는 기운이 있는데 약하다면 힘을 빼는 기운이 더 커서라고 말한다
+  const supW = (st.weights.비겁 ?? 0) + (st.weights.인성 ?? 0);
+  const heavySupport = (st.weights.인성 ?? 0) >= 3 || supW >= 3;
+  const weakReason = st.points === 2 || heavySupport ? `받쳐 주는 기운은 ${heavySupport ? "많지만" : "있지만"} 힘을 빼는 기운(재주·돈·책임)이 더 커서야. ` : "";
+  const strongReason = st.points === 2 ? "힘을 빼는 기운도 있지만 받쳐 주는 기운이 더 커서야. " : "";
   out.push(
     ev(
       "strength",
       "strength",
       ["month", "day"],
       st.verdict === "신강"
-        ? `내 힘이 센 편이야. ${parts.join(", ")}. 쓰지 않으면 힘이 안에서 맴돌아 답답해져.`
-        : `내 힘이 주변 기운보다 약한 편이야. ${parts.join(", ")}. 그래서 혼자 다 떠안기보다 기댈 곳을 만들어야 오래 가.`,
+        ? `내 힘이 센 편이야. ${strongReason}${parts.join(", ")}. 쓰지 않으면 힘이 안에서 맴돌아 답답해져.`
+        : `내 힘이 주변 기운보다 약한 편이야. ${weakReason}${parts.join(", ")}. 그래서 혼자 다 떠안기보다 기댈 곳을 만들어야 오래 가.`,
       ["myeongsik"],
       3,
       [st.verdict === "신강" ? "힘이 센" : "힘이 약한"],
@@ -673,7 +678,7 @@ export function buildFacets(
   // 개운: 용신·희신·기신
   const y = st.yongshin;
   out.push(ev("yongshin", "strength", [], yongshinReasonPlain({ stage: y.stage, element: y.element, strength: st.verdict, group: y.group }), ["gaewoon"], 3, [EL_EASY[y.element]]));
-  out.push(ev("heesin", "strength", [], y.hee.length ? `${y.hee.map((e) => EL_EASY[e]).join("·")} 기운은 필요한 기운을 거들어 줘.` : "필요한 기운을 직접 거드는 기운은 뚜렷하지 않아.", ["gaewoon"], 2, y.hee.map((e) => EL_EASY[e])));
+  out.push(ev("heesin", "strength", [], y.hee.length ? `${y.hee.map((e) => EL_EASY[e]).join("·")} 기운은 필요한 ${EL_EASY[y.element]} 기운을 낳아 거들어 줘(나 자신을 직접 돕는다는 말이 아니야).` : "필요한 기운을 직접 거드는 기운은 뚜렷하지 않아.", ["gaewoon"], 2, y.hee.map((e) => EL_EASY[e])));
   out.push(ev("gisin", "strength", [], y.gi.length ? `${y.gi.map((e) => EL_EASY[e]).join("·")} 기운은 부담이 돼서 많이 접하면 지쳐.` : "균형을 깨는 기운은 뚜렷하지 않아.", ["gaewoon"], 2, y.gi.map((e) => EL_EASY[e])));
   return out;
 }

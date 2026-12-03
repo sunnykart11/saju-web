@@ -9,7 +9,7 @@ function endsWithRieul(ch: string): boolean {
 }
 
 /** 감사용: 남아 있으면 치명인 오타 패턴 */
-export const TYPO_AUDIT_RES: RegExp[] = [/낫아(?![가-힣])/g, /됬/g, /몇일/g, /어떻해/g, /[갈걸날돌들말물발볼불살알얼열올울잘줄할]께(?![가-힣])/g];
+export const TYPO_AUDIT_RES: RegExp[] = [/낫아(?![가-힣])/g, /됬/g, /몇일/g, /어떻해/g, /(?<!어른)[갈걸날돌들말물발볼불살알얼열올울잘줄할]께(?![가-힣])/g]; // ("어른들께"의 께는 맞는 표기)
 
 export function fixCommonTypos(markdown: string): string {
   return markdown

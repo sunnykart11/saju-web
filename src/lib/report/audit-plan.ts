@@ -12,7 +12,7 @@ import { sectionTitle } from "../saju/preview";
 import { buildTimingPlan, FUTURE_CHAPTER_CAP, FUTURE_MIN_MENTIONS } from "./timing-plan";
 import { daewoonGrades } from "./daewoon-grade";
 import { adviceTextOf, adviceThemePlan, adviceThemeCounts, SPEAK_FAMILY, SPEAK_FAMILY_MAX_CHAPTERS, THEME_ALIASES, THEMES, THEME_FATAL_AT, THEME_NOTE_AT } from "./advice-themes";
-import { elementMeaningViolations, TRAITS, traitSentenceCount } from "./trait-owners";
+import { elementMeaning, elementMeaningViolations, TRAITS, traitSentenceCount } from "./trait-owners";
 import { isPregnantQuestion } from "./question-intent";
 import { foreignAdviceFields, MEDICAL_BAN, typeOfChart } from "./question-rules";
 import { checkConsistency } from "./audit-consistency";
@@ -560,6 +560,27 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
           const helpers = [...m[1].matchAll(new RegExp(EL, "g"))].map((x) => x[0]);
           const bad = helpers.filter((h) => GEN_OF[m[2]] !== h);
           if (bad.length) add("F", "오행 상생 오류", ch, l.no, sent, `${bad.join("·")}은(는) ${m[2]}을(를) 돕는 기운이 아님(${m[2]}을 돕는 기운은 ${GEN_OF[m[2]]})`);
+        }
+      }
+    }
+  }
+
+  // ---- 오행 관계 오류(받쳐 줌·힘 뺌): 나를 받쳐 주는 쪽(나·내 편·도움·배움)의 오행이 "힘을 뺀다"고, 힘을 쓰는 쪽(재주·돈·책임)의 오행이 "나를 받쳐 준다"고 쓰면 치명
+  {
+    const table = elementMeaning(chart); // 오행 → [내 편, 재주·표현, 돈, 책임, 도움·배움]
+    const support = table.filter((t) => t.meaning === "나·내 편" || t.meaning === "도움·배움").map((t) => t.element);
+    const use = table.filter((t) => t.meaning === "재주·표현" || t.meaning === "돈" || t.meaning === "책임").map((t) => t.element);
+    const DRAIN = /힘을\s*(?:빼|뺏|깎|소모)|힘이\s*빠/;
+    const HELP = /(?:나를|너를|네\s*힘을|내\s*힘을|나에게|너에게)\s*(?:든든히\s*)?(?:받쳐|도와|돕|힘을\s*실어)/;
+    for (const [ch, md] of Object.entries(secs)) {
+      for (const l of proseLines(md)) for (const sent of sentencesOf(l.text)) {
+        for (const e of support) {
+          const m = new RegExp(`${e}\\s*기운(?:은|이|도)?[^.!?]{0,20}`).exec(sent);
+          if (m && DRAIN.test(m[0])) add("F", "오행 관계 오류", ch, l.no, sent, `${e} 기운은 나를 받쳐 주는 쪽인데 힘을 뺀다고 씀`);
+        }
+        for (const e of use) {
+          const m = new RegExp(`${e}\\s*기운(?:은|이|도)?[^.!?]{0,20}`).exec(sent);
+          if (m && HELP.test(m[0])) add("F", "오행 관계 오류", ch, l.no, sent, `${e} 기운은 힘을 쓰는 쪽인데 나를 받쳐 준다고 씀`);
         }
       }
     }

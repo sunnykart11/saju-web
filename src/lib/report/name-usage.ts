@@ -1,8 +1,8 @@
 /**
  * 이름 사용 규칙 (코드가 지킨다):
- * - 이름은 "용아, "처럼 부르는 말(호칭)로만 쓴다. 호칭 조사는 받침으로 정한다(용아 / 지수야).
- * - 장마다 호칭은 최대 maxCount번. 넘치는 호칭은 "용아, " 전체를 지운다(조사만 남기지 않는다).
- * - 문장 속 이름(주어·목적어: "용아는", "용에게")은 "너"로 바꾼다.
+ * - 이름은 "별아, "처럼 부르는 말(호칭)로만 쓴다. 호칭 조사는 받침으로 정한다(별아 / 지수야).
+ * - 장마다 호칭은 최대 maxCount번. 넘치는 호칭은 "별아, " 전체를 지운다(조사만 남기지 않는다).
+ * - 문장 속 이름(주어·목적어: "별아는", "별에게")은 "너"로 바꾼다.
  */
 import { nameWithAYa } from "../saju/name";
 
@@ -65,10 +65,10 @@ function normalizeLine(
     // 호칭
     state.vocatives += 1;
     if (state.vocatives <= maxCount) {
-      out += voc; // 받침에 맞는 호칭으로 정규화(용야 → 용아)
+      out += voc; // 받침에 맞는 호칭으로 정규화(별야 → 별아)
       continue;
     }
-    // 넘치는 호칭: "용아, " 전체를 지운다. 앞의 쉼표도 함께("…야, 용아." → "…야.")
+    // 넘치는 호칭: "별아, " 전체를 지운다. 앞의 쉼표도 함께("…야, 별아." → "…야.")
     const after = text.slice(end);
     const trail = /^\s*[,，]?\s*/.exec(after)?.[0] ?? "";
     last = end + trail.length;
@@ -130,7 +130,7 @@ export const ORPHAN_PARTICLE_RES: RegExp[] = [
   /(?<=[가-힣]\s)에게(?=\s)/g,
 ];
 
-/** 감사용: 이름 + 호칭 어미 + 주격·목적격 조사("용아는", "용야가") */
+/** 감사용: 이름 + 호칭 어미 + 주격·목적격 조사("별아는", "별야가") */
 export function nameVocativeParticleRe(name: string): RegExp {
   return new RegExp(`(?<![가-힣])${escapeRe(name)}[아야](?:는|은|가|이|를|을|도|의|에게|한테|와|과)(?![가-힣])`, "g");
 }

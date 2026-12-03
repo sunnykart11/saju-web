@@ -22,6 +22,7 @@ import {
   PALACE_SHORT,
   TEN_GOD_EASY,
   branchEl,
+  groupOfGod,
   mainStemOf,
   stemEl,
   tenGodOf,
@@ -154,24 +155,72 @@ function volatilityOf(src: Src, rels: Rel[]): number {
   return v;
 }
 
-const EFFECT: Record<number, [string, string]> = {
-  2: ["나에게 꼭 필요한 기운이라 힘을 받고", "나에게 꼭 필요한 기운이라 힘을 받아"],
-  1: ["필요한 기운을 거들어 도움이 되고", "필요한 기운을 거들어 도움이 돼"],
-  0: ["큰 영향은 없고", "큰 영향은 없어"],
-  [-1]: ["부담이 되어 힘이 빠지고", "부담이 되어 힘이 빠져"],
-  [-2]: ["부담을 크게 더해 지치고", "부담을 크게 더해 지쳐"],
-};
+/**
+ * 등급(용신 기준 -2~2)을 문장으로 바꾸는 표. 등급만 보면 나쁜 쪽은 무엇이든 "힘이 빠져"가 되는 오류가 있어서,
+ * (등급 × 기운 종류 × 힘의 세기)로 정한다.
+ * - 기운 종류: 받쳐 주는 쪽(인성·비겁) / 힘을 쓰는 쪽(식상·재성·관성)
+ * - 힘이 센 사주(신강)에 받쳐 주는 기운이 더 들어와 나쁜 경우는 힘이 빠지는 게 아니라 "이미 넘치는 기운이 더 쌓여 무거워진다".
+ * - 힘이 센 사주에 힘을 쓰는 기운이 들어와 좋은 경우는 "힘을 받는" 게 아니라 "넘치는 힘을 쓸 곳이 생긴다".
+ * - 힘이 약한 사주(신약)는 받쳐 주는 기운이 좋으면 "힘을 받고", 힘을 쓰는 기운이 나쁘면 "부담이 되어 힘이 빠진다".
+ * 각 문장은 [이어지는 꼴(~고), 끝나는 꼴(~어)]이다.
+ */
+export type EffectKind = "support" | "use";
+export function effectKindOf(god: TenGod): EffectKind {
+  const g = groupOfGod(god);
+  return g === "인성" || g === "비겁" ? "support" : "use";
+}
+export function effectPhrase(tier: number, kind: EffectKind, strong: boolean): [string, string] {
+  if (tier === 0) return ["큰 영향은 없고", "큰 영향은 없어"];
+  const good = tier > 0;
+  const big = Math.abs(tier) >= 2;
+  if (strong) {
+    if (kind === "support") {
+      return good
+        ? big
+          ? ["받쳐 주는 기운이 힘을 실어 주고", "받쳐 주는 기운이 힘을 실어 줘"]
+          : ["받쳐 주는 기운이 거들어 도움이 되고", "받쳐 주는 기운이 거들어 도움이 돼"]
+        : big
+          ? ["이미 넘치는 기운이 크게 쌓여 고집과 답답함이 한꺼번에 커지고", "이미 넘치는 기운이 크게 쌓여 고집과 답답함이 한꺼번에 커져"]
+          : ["이미 넘치는 기운이 더 쌓여 무거워지고 고집과 답답함이 커지고", "이미 넘치는 기운이 더 쌓여 무거워지고 고집과 답답함이 커져"];
+    }
+    return good
+      ? big
+        ? ["넘치는 힘을 쓸 곳이 크게 생겨 기운이 시원하게 풀리고", "넘치는 힘을 쓸 곳이 크게 생겨 기운이 시원하게 풀려"]
+        : ["넘치는 힘을 쓸 곳이 생겨 도움이 되고", "넘치는 힘을 쓸 곳이 생겨 도움이 돼"]
+      : big
+        ? ["힘을 지나치게 쏟게 되어 크게 지치고", "힘을 지나치게 쏟게 되어 크게 지쳐"]
+        : ["힘을 쏟을 일이 겹쳐 부담이 되고", "힘을 쏟을 일이 겹쳐 부담이 돼"];
+  }
+  // 힘이 약한 사주
+  if (kind === "support") {
+    return good
+      ? big
+        ? ["나에게 꼭 필요한 받쳐 주는 기운이라 힘을 받고", "나에게 꼭 필요한 받쳐 주는 기운이라 힘을 받아"]
+        : ["필요한 기운을 거들어 도움이 되고", "필요한 기운을 거들어 도움이 돼"]
+      : big
+        ? ["받쳐 주는 기운이 어긋나게 들어와 크게 부담이 되고", "받쳐 주는 기운이 어긋나게 들어와 크게 부담이 돼"]
+        : ["받쳐 주는 기운이 어긋나게 들어와 부담이 되고", "받쳐 주는 기운이 어긋나게 들어와 부담이 돼"];
+  }
+  return good
+    ? big
+      ? ["나에게 필요한 쪽으로 힘을 쓰게 되어 일이 풀리고", "나에게 필요한 쪽으로 힘을 쓰게 되어 일이 풀려"]
+      : ["힘을 쓸 일이 맞게 들어와 도움이 되고", "힘을 쓸 일이 맞게 들어와 도움이 돼"]
+    : big
+      ? ["힘을 쓰게 하는 부담을 크게 더해 지치고", "힘을 쓰게 하는 부담을 크게 더해 지쳐"]
+      : ["힘을 쓰게 하는 기운이라 부담이 되어 힘이 빠지고", "힘을 쓰게 하는 기운이라 부담이 되어 힘이 빠져"];
+}
 
-export function tierSentence(stemGod: TenGod, branchGod: TenGod, stemEle: El, branchEle: El, st: number, bt: number): string {
+export function tierSentence(stemGod: TenGod, branchGod: TenGod, stemEle: El, branchEle: El, st: number, bt: number, strong = false): string {
+  const ef = (tier: number, god: TenGod): [string, string] => effectPhrase(tier, effectKindOf(god), strong);
   const a = `'${TEN_GOD_EASY[stemGod]}'`;
   const b = `'${TEN_GOD_EASY[branchGod]}'`;
   if (stemEle === branchEle && st === bt) {
     // 겉과 속이 같은 오행·같은 등급이면 한 번에 말한다
     return stemGod === branchGod
-      ? `겉과 속 모두 ${withJosa(a, "로")} ${EL_EASY[stemEle]} 기운이 들어와 ${EFFECT[st][1]}.`
-      : `겉으로는 ${withJosa(a, "로")}, 속으로는 ${withJosa(b, "로")} 같은 ${EL_EASY[stemEle]} 기운이 들어와 ${EFFECT[st][1]}.`;
+      ? `겉과 속 모두 ${withJosa(a, "로")} ${EL_EASY[stemEle]} 기운이 들어와 ${ef(st, stemGod)[1]}.`
+      : `겉으로는 ${withJosa(a, "로")}, 속으로는 ${withJosa(b, "로")} 같은 ${EL_EASY[stemEle]} 기운이 들어와 ${ef(st, stemGod)[1]}.`;
   }
-  return `겉으로는 ${withJosa(a, "로")} ${EL_EASY[stemEle]} 기운이 들어와 ${EFFECT[st][0]}, 속으로는 ${withJosa(b, "로")} ${EL_EASY[branchEle]} 기운이 들어와 ${EFFECT[bt][1]}.`;
+  return `겉으로는 ${withJosa(a, "로")} ${EL_EASY[stemEle]} 기운이 들어와 ${ef(st, stemGod)[0]}, 속으로는 ${withJosa(b, "로")} ${EL_EASY[branchEle]} 기운이 들어와 ${ef(bt, branchGod)[1]}.`;
 }
 
 export function effectOf(
@@ -204,7 +253,7 @@ export function effectOf(
   const maxReasons = src === "seun" ? 4 : 2;
   const cands: { cls: number; power: number; text: string }[] = [];
   const tierPower = Math.max(W.stemTier * Math.abs(stemTier), W.branchTier * Math.abs(branchTier));
-  if (tierPower >= 0.8) cands.push({ cls: 5, power: tierPower, text: tierSentence(stemGod, branchGod, stemEl(stem), branchEl(branch), stemTier, branchTier) });
+  if (tierPower >= 0.8) cands.push({ cls: 5, power: tierPower, text: tierSentence(stemGod, branchGod, stemEl(stem), branchEl(branch), stemTier, branchTier, ctx.strength.verdict === "신강") });
   for (const r of relations) {
     const core = r.items.some((i) => i.slot === "dayStem" || i.slot === "dayBranch");
     const breaksYong = ["천간합", "육합", "육충", "천간충"].includes(r.kind) && r.items.some((i) => tier[i.type === "stem" ? stemEl(i.char) : branchEl(i.char)] === 2);
@@ -430,7 +479,7 @@ export function pastYearEvidence(scan: PastYearScore[]): Evidence[] {
 /** 대운 한 칸의 핵심 문장: 용신 등급 문장 + 가장 센 관계 하나 */
 export function daeunSentences(ctx: LuckContext, e: LuckEffect, current: boolean): string[] {
   const rc = relCtxOf(ctx, current ? "지금 지나는 대운" : "그 대운");
-  const out = [tierSentence(e.stemGod, e.branchGod, stemEl(e.stem), branchEl(e.branch), e.stemTier, e.branchTier)];
+  const out = [tierSentence(e.stemGod, e.branchGod, stemEl(e.stem), branchEl(e.branch), e.stemTier, e.branchTier, ctx.strength.verdict === "신강")];
   const top = [...e.relations].sort((a, b) => relationPower(b, "daeun") - relationPower(a, "daeun"))[0];
   if (top) out.push(relationPlain(top, rc));
   return out;

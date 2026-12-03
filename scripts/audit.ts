@@ -838,7 +838,7 @@ function checkNameAndType(L: Loaded, secs: Record<string, string>) {
         re.lastIndex = 0;
         for (const m of body.matchAll(re)) add("F", "홀로 남은 조사", sid, ln.no, body.slice(Math.max(0, (m.index ?? 0) - 6), (m.index ?? 0) + 24), `"${m[0].trim()}"가 문장에 홀로 남음(이름만 지워진 흔적)`);
       }
-      // 이름 + 호칭 어미 + 조사("용아는")
+      // 이름 + 호칭 어미 + 조사("별아는")
       if (name) {
         const re = nameVocativeParticleRe(name);
         for (const m of body.matchAll(re)) add("F", "이름+호칭+조사", sid, ln.no, body, `"${m[0]}" — 이름은 호칭으로만, 문장 속에서는 "너"`);

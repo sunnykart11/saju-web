@@ -6,39 +6,39 @@ import { limitNameVocative, postprocessSection } from "../src/lib/ai/postprocess
 
 describe("이름 사용: 호칭만, 넘치면 전체 삭제, 문장 속 이름은 너", () => {
   it("호칭 조사는 받침으로: 1~3글자 이름", () => {
-    assert.equal(nameWithAYa("용"), "용아"); // 받침 있음
+    assert.equal(nameWithAYa("별"), "별아"); // 받침 있음
     assert.equal(nameWithAYa("수"), "수야"); // 받침 없음
     assert.equal(nameWithAYa("지수"), "지수야");
     assert.equal(nameWithAYa("민준"), "민준아");
     assert.equal(nameWithAYa("김하늘"), "김하늘아"); // ㄹ 받침
   });
 
-  it("넘치는 호칭은 '용아, ' 전체를 지우고 조사를 남기지 않는다", () => {
-    const md = "용아, 첫째야. 용아, 둘째야. 용아, 셋째야.\n용아, 오늘 저녁엔 쉬어.";
-    const out = normalizeNameUsage(md, "용", 2);
-    assert.ok(out.startsWith("용아, 첫째야. 용아, 둘째야."));
+  it("넘치는 호칭은 '별아, ' 전체를 지우고 조사를 남기지 않는다", () => {
+    const md = "별아, 첫째야. 별아, 둘째야. 별아, 셋째야.\n별아, 오늘 저녁엔 쉬어.";
+    const out = normalizeNameUsage(md, "별", 2);
+    assert.ok(out.startsWith("별아, 첫째야. 별아, 둘째야."));
     assert.ok(out.includes("셋째야."));
-    assert.equal(out.includes("용아, 셋째"), false);
+    assert.equal(out.includes("별아, 셋째"), false);
     assert.ok(out.includes("\n오늘 저녁엔 쉬어."));
     assert.equal(/(^|[\s.])아,/.test(out), false);
   });
 
   it("문장 속 이름(주어·목적어)은 '너'로 바꾼다", () => {
-    assert.equal(normalizeNameUsage("증상을 버티는 건 용에게 가장 위험해.", "용", 2), "증상을 버티는 건 너에게 가장 위험해.");
-    assert.equal(normalizeNameUsage("용아는 납득이 되면 움직이는 사람이야.", "용", 2), "너는 납득이 되면 움직이는 사람이야.");
-    assert.equal(normalizeNameUsage("용아가 먼저 손을 내밀어. 용이도 알지.", "용", 2), "네가 먼저 손을 내밀어. 너도 알지.");
+    assert.equal(normalizeNameUsage("증상을 버티는 건 별에게 가장 위험해.", "별", 2), "증상을 버티는 건 너에게 가장 위험해.");
+    assert.equal(normalizeNameUsage("별아는 납득이 되면 움직이는 사람이야.", "별", 2), "너는 납득이 되면 움직이는 사람이야.");
+    assert.equal(normalizeNameUsage("별아가 먼저 손을 내밀어. 별이도 알지.", "별", 2), "네가 먼저 손을 내밀어. 너도 알지.");
     assert.equal(normalizeNameUsage("지수는 오늘 쉬어. 지수를 믿어.", "지수", 2), "너는 오늘 쉬어. 너를 믿어.");
     assert.equal(normalizeNameUsage("민준이가 서두르면 안 돼.", "민준", 2), "네가 서두르면 안 돼.");
   });
 
-  it("받침에 안 맞는 호칭은 바로잡는다(용야→용아, 지수아→지수야)", () => {
-    assert.equal(normalizeNameUsage("용야, 쉬어.", "용", 2), "용아, 쉬어.");
+  it("받침에 안 맞는 호칭은 바로잡는다(별야→별아, 지수아→지수야)", () => {
+    assert.equal(normalizeNameUsage("별야, 쉬어.", "별", 2), "별아, 쉬어.");
     assert.equal(normalizeNameUsage("지수아, 쉬어.", "지수", 2), "지수야, 쉬어.");
   });
 
   it("1글자 이름은 낱말 안의 글자를 건드리지 않는다", () => {
-    const md = "용기를 내. 용아, 괜찮아. 용돈도 아껴.";
-    assert.equal(normalizeNameUsage(md, "용", 2), md);
+    const md = "별기를 내. 별아, 괜찮아. 별돈도 아껴.";
+    assert.equal(normalizeNameUsage(md, "별", 2), md);
   });
 
   it("이름만 지워져 조사가 홀로 남은 저장본을 고친다", () => {
@@ -55,17 +55,17 @@ describe("이름 사용: 호칭만, 넘치면 전체 삭제, 문장 속 이름�
     assert.ok(hit("앞이야. 는 납득이 되면"));
     assert.ok(hit("야, 오늘 저녁엔"));
     assert.equal(hit("친구에게 말해. 이 해는 길어."), false);
-    const re = nameVocativeParticleRe("용");
-    assert.ok(re.test("용아는 쉬어."));
+    const re = nameVocativeParticleRe("별");
+    assert.ok(re.test("별아는 쉬어."));
     re.lastIndex = 0;
-    assert.equal(re.test("용아, 쉬어. 용기는 있어."), false);
+    assert.equal(re.test("별아, 쉬어. 용기는 있어."), false);
   });
 
   it("후처리 전체: 이름 정리 + 홀로 남은 조사 복구", () => {
-    const out = postprocessSection("용아, 하나. 용아, 둘. 용아, 셋. 용아는 쉬어.", 36, { jobId: "health", name: "용" }).markdown;
+    const out = postprocessSection("별아, 하나. 별아, 둘. 별아, 셋. 별아는 쉬어.", 36, { jobId: "health", name: "별" }).markdown;
     assert.equal(/(^|[\s.])(는|에게|야|아),?\s/.test(out), false);
     assert.ok(out.includes("너는 쉬어."));
-    assert.equal(limitNameVocative("용아, 가. 용아, 나. 용아, 다.", "용", 1).split("용아").length - 1, 1);
+    assert.equal(limitNameVocative("별아, 가. 별아, 나. 별아, 다.", "별", 1).split("별아").length - 1, 1);
   });
 });
 
@@ -75,7 +75,7 @@ import { buildDaewoonPromptItems } from "../src/lib/ai/prompts.ts";
 import { classifyQuestion, questionFocus } from "../src/lib/report/question-type.ts";
 
 const sample = {
-  name: "용",
+  name: "별",
   gender: "M" as const,
   calendar: "solar" as const,
   year: 1990,

@@ -446,7 +446,7 @@ export function relationPlain(r: Rel, ctx: RelCtx): string {
     }
     case "삼합":
       s1 = `${names.join(", ")}이 하나로 모여 ${el} 기운이 한쪽으로 크게 쏠려.`;
-      s2 = `${domain} ${j.verdict === "이로움" ? "나에게 꼭 필요한 기운이라 힘을 받아." : j.verdict === "해로움" ? "부담을 더하는 기운이라 쏠림이 짐이 돼." : "그 기운이 도드라져 보여."}`;
+      s2 = `${domain} ${j.verdict === "이로움" ? "나에게 꼭 필요한 기운이 모여 쓰임이 생겨." : j.verdict === "해로움" ? "부담을 더하는 기운이라 쏠림이 짐이 돼." : "그 기운이 도드라져 보여."}`;
       break;
     case "반합":
       s1 = `${withJosa(A, "과")} ${withJosa(B, "이")} 절반쯤 모여 ${el} 기운을 살리려 해.`;
