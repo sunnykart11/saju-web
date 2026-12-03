@@ -300,7 +300,7 @@ describe("22차 추가: 표식 누출·제목·목록·후처리 깨짐", () => 
     const { convertDecadeAgesToYears } = await import("../src/lib/ai/code-fixes.ts");
     const chart = computeChart(SAMPLES[0]);
     const out = convertDecadeAgesToYears("20대 내내 달렸고 서른 후반까지 이어졌어.", chart.age, chart.asOf);
-    assert.ok(!/20대|서른/.test(out) && /\d{4}~\d{4}년 내내/.test(out) && /\d{4}년까지/.test(out), out);
+    assert.ok(!/20대|서른/.test(out) && /그 구간 내내/.test(out) && /\d{4}년까지/.test(out), out);
   });
 });
 

@@ -313,7 +313,8 @@ export function convertDecadeAgesToYears(markdown: string, age: number, asOfIso:
     const [a, b] = span(base, part);
     if (tail === "까지") return `${yearOf(b)}년까지`;
     if (tail === "부터") return `${yearOf(a)}년부터`;
-    if (tail === "내내" || tail === "동안") return `${yearOf(a)}~${yearOf(b)}년 ${tail}`;
+    // "20대 내내"는 대개 바로 앞 문장의 대운 구간(10년)을 가리킨다. 달력상 20대(예: 2006~2015)로 바꾸면 구간(2008~2018)과 어긋난다
+    if (tail === "내내" || tail === "동안") return `그 구간 ${tail}`;
     return `${yearOf(a)}~${yearOf(b)}년`;
   };
   const TAIL = "(까지|부터|내내|동안)?";

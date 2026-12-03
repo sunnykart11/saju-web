@@ -159,9 +159,18 @@ describe("후처리: 연도 없는 '○월까지'", () => {
     assert.ok(out.includes("2027년 5월까지 이어져"), out);
     assert.ok(out.includes("## 5월까지 제목"), out);
   });
-  it("재료 비유('재료가 돼')는 엔진 표현 노출이 아니고 '재료 문장'은 노출이다", () => {
+  it("'재료'는 비유로 써도 노출이다(출시 기준 A6)", () => {
     const hit = (s: string) => ENGINE_LEAK.some((re) => ((re.lastIndex = 0), re.test(s)));
-    assert.equal(hit("그때 쌓인 피로가 지금 너를 움직이게 하는 재료가 돼."), false);
+    assert.equal(hit("그때 쌓인 피로가 지금 너를 움직이게 하는 재료가 돼."), true);
     assert.equal(hit("재료 문장에 따르면 이 달은 좋아."), true);
+  });
+});
+
+describe("지운 연도 문장 뒤의 '이때·이 해'", () => {
+  it("연도가 든 문장을 지우면 뒤따르는 가리키는 말을 그 연도로 바꾼다", async () => {
+    const { stripMetaRuleSentences, anchorDemonstrative } = await import("../src/lib/ai/postprocess.ts");
+    assert.equal(anchorDemonstrative("이때는 자리가 올라가. 이 해를 향해 준비해 둬.", "2028"), "2028년은 자리가 올라가. 2028년을 향해 준비해 둬.");
+    const out = stripMetaRuleSentences("움직임의 때를 정해 둬. 2028년은 큰 기회가 열리는 해야. 이때는 자리가 올라가. 이 해를 향해 준비해 둬.", [/큰 기회가 열리는 해/]);
+    assert.ok(!/이때|이 해/.test(out) && out.includes("2028년은 자리가 올라가") && out.includes("2028년을 향해"), out);
   });
 });

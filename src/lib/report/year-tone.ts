@@ -40,6 +40,13 @@ export function yearDirectionsOf(chart: ChartFacts, year: number): YearDirection
   return { up, down, tone, good, bad };
 }
 
+/** 한 분야의 그해 방향을 연도 요약(yearDirectionsOf)과 같은 값으로: 오르는 분야=good, 부담 분야=caution, 나머지=steady */
+export function fieldPolarityOf(chart: ChartFacts, f: FieldId, year: number): "good" | "caution" | "steady" | null {
+  const d = yearDirectionsOf(chart, year);
+  if (!d) return null;
+  return d.up.includes(f) ? "good" : d.down.includes(f) ? "caution" : "steady";
+}
+
 /** 연도 한 줄 요약(모든 장이 같은 문장을 쓴다) */
 export function yearSummaryLine(chart: ChartFacts, year: number): string {
   const d = yearDirectionsOf(chart, year);

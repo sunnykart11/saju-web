@@ -12,6 +12,7 @@ import { adjustParticle } from "../ko-particle";
 import { classifyQuestion, type QuestionType } from "./question-type";
 import { agePhraseOf, futureYearLine, heavyMonthText, letterHopeLine, monthLife, yearFlowLine, yearLifeText } from "./life-language";
 import { buildTimingPlan, daewoonStartLabel } from "./timing-plan";
+import { daewoonGrades } from "./daewoon-grade";
 import { adviceBlockForPrompt } from "./advice-themes";
 import { answerEvidence, QUESTION_RULES, questionRuleLines, typeOfChart } from "./question-rules";
 import { hasQuestion } from "./topic-policy";
@@ -275,6 +276,11 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
       continue;
     }
     lines.push(...situationLinesFor(chart, ch));
+    // 지금 지나는 대운 평가는 코드가 정한 한 값이다(분야 장이 대운 장과 반대로 말하지 않게)
+    {
+      const g = chart.currentDaewoonIndex >= 0 ? daewoonGrades(chart).find((x) => x.index === chart.currentDaewoonIndex) : undefined;
+      if (g) lines.push(`- 지금 지나는 대운 평가(코드 판정): "${g.label}". 이 장에서 지금의 대운·구간을 말할 때 이 평가와 반대로 쓰지 않는다(부담 구간을 "돈길이 열리는·도움이 이어지는" 구간이라고, 도움 구간을 "부담이 큰" 구간이라고 쓰지 않는다). 분야별 이야기는 이 평가 안에서 한다.`);
+    }
     if (ch === "futureLetters") {
       lines.push(`- 편지에서 쓸 수 있는 달: ${t.months.length ? t.months.map(ymp).join(" · ") : "없음(달을 쓰지 않는다)"} (편지 전체 최대 3번)`);
       lines.push(`- 마지막 한두 문장은 이 해를 기대하는 말로 끝낸다: ${letterHopeLine(chart, plan.letter.year, plan.letter.fields)}`);

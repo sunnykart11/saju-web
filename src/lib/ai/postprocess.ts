@@ -341,6 +341,14 @@ function lineHasMetaRule(text: string, list: readonly RegExp[] = META_RULE_LEAK)
 }
 
 /** "~로 읽어 줘" 같은 규칙 설명 문장은 고치지 말고 통째로 삭제한다. */
+/** "이때는·그때는·이 해를·그 해에"처럼 지운 문장의 해를 가리키던 말을 그 연도로 바꾼다 */
+export function anchorDemonstrative(sentence: string, year: string): string {
+  const J: Record<string, string> = { 는: "은", 를: "을", 가: "이", 에: "에", 에는: "에는", 의: "의", 도: "도", 으로: "으로" };
+  return sentence
+    .replace(/(^|\s)(?:이때|그때)(에는|는|에|도)?/g, (_m, pre: string, j: string | undefined) => `${pre}${year}년${j ? (J[j] ?? j) : ""}`)
+    .replace(/(^|\s)(?:이|그)\s*해(에는|를|는|가|에|의|도|로)?/g, (_m, pre: string, j: string | undefined) => `${pre}${year}년${j ? (J[j] ?? (j === "로" ? "으로" : j)) : ""}`);
+}
+
 export function stripMetaRuleSentences(markdown: string, list: readonly RegExp[] = META_RULE_LEAK): string {
   const sentenceRe = sentRe();
   const out: string[] = [];
@@ -358,7 +366,19 @@ export function stripMetaRuleSentences(markdown: string, list: readonly RegExp[]
       continue;
     }
     const parts = bodyPart.match(sentenceRe) ?? [bodyPart];
-    const kept = parts.filter((p) => !lineHasMetaRule(p, list));
+    // 연도가 든 문장을 지우면 뒤따르는 "이때는…·이 해를 향해…"가 가리킬 연도가 사라진다 → 지운 문장의 연도로 바꿔 붙인다
+    const kept: string[] = [];
+    let anchorYear: string | null = null;
+    let anchorLeft = 0;
+    for (const p of parts) {
+      if (lineHasMetaRule(p, list)) {
+        anchorYear = /(20\d{2})\s*년/.exec(p)?.[1] ?? anchorYear;
+        anchorLeft = anchorYear ? 3 : 0;
+        continue;
+      }
+      kept.push(anchorYear && anchorLeft > 0 ? anchorDemonstrative(p, anchorYear) : p);
+      anchorLeft -= 1;
+    }
     const rebuilt = kept.join("").replace(/[ \t]{2,}/g, " ").trim();
     if (rebuilt && evPart) out.push(`${rebuilt}\n${evPart}`);
     else if (rebuilt) out.push(rebuilt);

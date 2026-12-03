@@ -14,6 +14,7 @@ import { analysisOf } from "../saju/analysis/chart-analysis";
 import type { ChapterId } from "../saju/analysis";
 import { FIELD_W, fieldLabel, type FieldId, type YearFieldRow } from "../saju/analysis/fields";
 import { groupOfGod } from "../saju/analysis/tables";
+import { fieldPolarityOf } from "./year-tone";
 import type { ChartFacts } from "../saju/compute";
 import { buildFixedCoreMonths, daewoonChangeYms, isCandidateTag, pastYmsOf, planQuestionTimingForChart } from "../saju/month-scores";
 import { fieldChapterOf, hasQuestion, questionTypeOf } from "./topic-policy";
@@ -316,6 +317,15 @@ export function buildTimingPlan(chart: ChartFacts): TimingPlan {
 
   for (const c of FUTURE_SLOT) {
     chapters[c].futureYears = [...assigned.get(c)!].sort();
+    // 같은 해를 장마다 정반대로 말하지 않게: 연도 요약(year-tone)이 그 분야를 반대 방향으로 정했으면 장의 방향을 요약에 맞춘다(good↔caution만. 연애·결혼은 만나는 해 배정이 따로 있어 제외)
+    const fld = CHAPTER_FIELD[c];
+    if (fld && c !== "answer" && c !== "love" && c !== "marriage") {
+      for (const y of Object.keys(notes.get(c)!).map(Number)) {
+        const p = fieldPolarityOf(chart, fld, y);
+        const cur = notes.get(c)![y];
+        if (p && p !== "steady" && cur !== "steady" && p !== cur) notes.get(c)![y] = p;
+      }
+    }
     chapters[c].futureNotes = notes.get(c)!;
     chapters[c].futureBasis = c === "answer" ? "years:question-outlook" : `years:field:${CHAPTER_FIELD[c]}`;
   }
