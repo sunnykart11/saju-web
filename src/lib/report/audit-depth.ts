@@ -285,6 +285,9 @@ function checkPolicies(chart: ChartFacts, secs: Record<string, string>, core: { 
   void PLACE_PHRASES;
 }
 
+/** 반복류(2026-12-04 사용자 결정): 고객이 읽고 바로 틀렸다고 느끼는 오류가 아니라서 치명이 아니라 참고로 기록한다. 재생성도 일으키지 않는다 */
+export const REPEAT_CODES_AS_NOTE: ReadonlySet<string> = new Set(["조언 주제 반복", "말 꺼내기 조언 계열 반복", "성격 특성 반복", "성격 특성 배정 밖 설명", "근접 중복 문장", "강도3 근거 미반영", "장 사이 반복 구절"]);
+
 export function checkDepth(chart: ChartFacts, secs: Record<string, string>, opts: { partial?: boolean; core?: { questionTiming?: string } } = {}): DepthFinding[] {
   const out: DepthFinding[] = [];
   const add = (sev: "F" | "N", code: string, section: string, line: number, snippet: string, note?: string) =>
@@ -365,5 +368,7 @@ export function checkDepth(chart: ChartFacts, secs: Record<string, string>, opts
     for (const [k, n] of reflectCount) if (n >= 3) add("N", "같은 근거 3개 장 이상", "all", 0, k, `${n}개 장에 반영`);
     for (const [y, n] of yearCount) if (n >= 3) add("N", "같은 과거 연도 3개 장 이상", "all", 0, `${y}년`, `${n}개 장에 등장`);
   }
+  // 반복류는 참고로 낮춘다
+  for (const f of out) if (f.sev === "F" && REPEAT_CODES_AS_NOTE.has(f.code)) f.sev = "N";
   return out;
 }

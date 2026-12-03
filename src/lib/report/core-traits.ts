@@ -111,7 +111,7 @@ export function coreTraitsOf(chart: ChartFacts): CoreTraits {
     },
     duty: {
       level: duty,
-      sentence: duty === "강함" ? "책임과 규칙이 몸에 배어 있는 편이야" : duty === "보통" ? "책임은 맡은 만큼 지는 편이야" : duty === "약함" ? "책임과 규칙의 틀은 느슨한 편이야" : "책임과 규칙의 틀이 거의 없어",
+      sentence: duty === "강함" ? "책임과 규칙이 몸에 배어 있는 편이야" : duty === "보통" ? "맡은 책임은 끝까지 지는 편이야" : duty === "약함" ? "책임과 규칙의 틀은 느슨한 편이야" : "책임과 규칙의 틀이 거의 없어",
     },
   };
 }

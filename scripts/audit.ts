@@ -46,7 +46,7 @@ import {
   inspectSectionMonthConflicts,
 } from "../src/lib/report/audit-checks";
 import { assembleTocSections } from "../src/lib/ai/section-split";
-import { checkDepth } from "../src/lib/report/audit-depth";
+import { checkDepth, REPEAT_CODES_AS_NOTE } from "../src/lib/report/audit-depth";
 import { endsPlainDa } from "../src/lib/report/banmal";
 import { findDeletions } from "../src/lib/report/deletions";
 import { analysisOf } from "../src/lib/saju/analysis/chart-analysis";
@@ -136,6 +136,7 @@ const ROOT = path.resolve(__dirname, "..");
 const findings: Finding[] = [];
 
 function add(sev: Sev, code: string, section: string, line: number, snippet: string, note?: string) {
+  if (sev === "F" && REPEAT_CODES_AS_NOTE.has(code)) sev = "N"; // 반복류는 참고(사용자 결정 2026-12-04)
   findings.push({ sev, code, section, line, snippet: mask(snippet.replace(/\s+/g, " ").trim()).slice(0, 110), note: note ? mask(note) : note });
 }
 
