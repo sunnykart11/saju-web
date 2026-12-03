@@ -1,7 +1,7 @@
 import { sentRe } from "./sentence-src";
 import { YEAR_TONE_PHRASE_RE } from "../report/year-tone";
 import { parseQuestionIntent } from "../report/question-intent";
-import { type CountFixFacts, fixCountClaims, fixMissingSentenceSpace, stripProcessLeaks, neutralizeGenderedKin, neutralizeSpouseTerms, stripBeyondDaewoonList, stripMarriedNewPeople, fixNowMonth, stripSuperlativeOnPlainMonths, convertDecadeAgesToYears, dropAdjacentSimilarSentences, fixBrokenYearLead, genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
+import { type CountFixFacts, fixCountClaims, fixMissingSentenceSpace, replaceScoreIdioms, stripProcessLeaks, neutralizeGenderedKin, neutralizeSpouseTerms, stripBeyondDaewoonList, stripMarriedNewPeople, fixNowMonth, stripSuperlativeOnPlainMonths, convertDecadeAgesToYears, dropAdjacentSimilarSentences, fixBrokenYearLead, genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
 import {
   findBodyJargon,
   D_DAY_LEAK,
@@ -1048,6 +1048,7 @@ export function postprocessSection(
   // 배우자의 성별은 입력에 없다: 남편·아내는 배우자로. 성별 질문(임신 중)이면 성별이 드러나는 가족 호칭도 중립 말로
   text = neutralizeSpouseTerms(text);
   text = stripProcessLeaks(text);
+  text = replaceScoreIdioms(text);
   text = fixMissingSentenceSpace(text);
   if (opts?.married) text = stripMarriedNewPeople(text);
   if (opts?.question?.trim() && parseQuestionIntent(opts.question, null)?.genderAsk) text = neutralizeGenderedKin(text);

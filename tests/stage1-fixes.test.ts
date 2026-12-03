@@ -103,3 +103,13 @@ describe("판정 지적 반영(3차)", () => {
     assert.equal(fixMissingSentenceSpace("- 47세부터 · 2026.8"), "- 47세부터 · 2026.8");
   });
 });
+
+describe("작성 과정·구조 가리킴 문장, 점수 관용구", () => {
+  it("'이 장에서 설명할 이유'·'다음 장에서 풀어 줄게'는 문장째 지우고, '점수' 관용구는 같은 뜻의 말로 바꾼다", async () => {
+    const { stripProcessLeaks, replaceScoreIdioms } = await import("../src/lib/ai/code-fixes.ts");
+    const out = stripProcessLeaks("이게 이 장에서 설명할 이유의 전부고, 나머지는 쓰는 법이야. 손 닿는 곳부터 채워 줘.");
+    assert.ok(!out.includes("이 장에서") && out.includes("손 닿는 곳부터"), out);
+    assert.ok(!stripProcessLeaks("성격의 결은 다음 장에서 차근차근 풀어 줄게. 오늘은 큰 그림만 볼래.").includes("다음 장"));
+    assert.equal(replaceScoreIdioms("상대가 날짜를 정해 오면 점수를 크게 따고, 그동안 쌓은 점수가 한 번에 깎여."), "상대가 날짜를 정해 오면 마음을 크게 얻고, 그동안 쌓은 신뢰가 한 번에 깎여.");
+  });
+});

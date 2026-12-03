@@ -508,7 +508,10 @@ export function stripMarriedNewPeople(markdown: string): string {
 
 /** 고객이 본 적 없는 "미리보기"를 가리키는 말·작성 과정 문장(코드가 지운다) */
 const PREVIEW_PREFIX_RE = /(?:먼저\s*)?미리보기(?:에서|에)\s*(?:말한\s*것처럼|말했듯이|말했듯|말한|짚은|본)\s*,?\s*/g;
-const PROCESS_SENTENCE_RE = /이\s*장이\s*전담|이\s*장에서\s*쓰는\s*유일|부르면\s*틀려|지금\s*현재\s*\d+세/;
+/** 문장째 지우는 작성 과정·구조 가리킴 말("이 장이 전담", "이 장에서 설명할 이유의 전부", "다음 장에서 풀어 줄게", "아래 약점에서 한 번 더 풀게") */
+const PROCESS_DROP_RE =
+  /이\s*장이\s*전담|이\s*장에서\s*(?:쓰는\s*유일|설명할\s*이유|말할\s*이유)|부르면\s*틀려|(?:다음\s*장|아래\s*[가-힣]{1,6}(?:에서)?|뒤\s*장)에서[^.!?]{0,14}(?:풀어|풀게|말해|짚어|이야기)/;
+const PROCESS_SENTENCE_RE =/이\s*장이\s*전담|이\s*장에서\s*쓰는\s*유일|부르면\s*틀려|지금\s*현재\s*\d+세/;
 
 /** "먼저 미리보기에서 말한 것처럼, X" → "X", 작성 과정 말이 든 문장은 문장째 지운다 */
 export function stripProcessLeaks(markdown: string): string {
@@ -519,7 +522,7 @@ export function stripProcessLeaks(markdown: string): string {
       let t = line.replace(PREVIEW_PREFIX_RE, "");
       const parts = t.match(/[^.!?。]+[.!?。]*\s*/g);
       if (parts) {
-        const kept = parts.filter((p) => !/이\s*장이\s*전담|이\s*장에서\s*쓰는\s*유일|부르면\s*틀려/.test(p));
+        const kept = parts.filter((p) => !PROCESS_DROP_RE.test(p));
         if (kept.length !== parts.length) t = kept.join("").trim();
       }
       return t.replace(/지금\s*현재(\s*\d+세)/g, "지금$1");
@@ -534,4 +537,13 @@ export function fixMissingSentenceSpace(text: string): string {
     .split("\n")
     .map((line) => (/^\s*(?:#|📜|<<<|-\s)/.test(line) ? line : line.replace(/([가-힣])([.!?])(?=[가-힣])/g, "$1$2 ")))
     .join("\n");
+}
+
+/** "점수"는 내부 점수 노출로 보는 금지어라서, 일상 관용구("점수를 따다·점수가 깎이다")는 같은 뜻의 다른 말로 바꾼다 */
+export function replaceScoreIdioms(text: string): string {
+  return text
+    .replace(/점수를?\s*(크게\s*|많이\s*)?(?:따|얻)/g, (_m, adv?: string) => `마음을 ${adv ?? ""}얻`)
+    .replace(/(쌓은|쌓아 둔|쌓아 온)\s*점수/g, "$1 신뢰")
+    .replace(/점수가\s*(한\s*번에\s*)?(?:깎|떨어)/g, (_m, adv?: string) => `신뢰가 ${adv ?? ""}깎`)
+    .replace(/점수를\s*(?:잃|까먹)/g, "신뢰를 잃");
 }

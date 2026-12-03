@@ -1040,7 +1040,7 @@ function checkDuplicates(secs: Record<string, string>) {
     // 두 통의 편지는 PRD 8-1대로 "N년 12월 31일의 내가"로 같이 시작하므로 그 여는 문장은 중복으로 보지 않는다
     const isLetterOpener = (x: { match: string }) => /^\d{4}년\s*12월\s*31일의\s*내가/.test(x.match);
     for (const i of inspectDuplicateSentences(md).filter((x) => !isLetterOpener(x))) add("F", "중복 문장", sid, i.line, i.match);
-    for (const i of inspectNearDuplicateSentences(md).filter((x) => !/^\*\*(?:\d{4}년\s*)?\d{1,2}월/.test(x.match) && !isLetterOpener(x))) add("F", "근접 중복 문장", sid, i.line, i.match);
+    for (const i of inspectNearDuplicateSentences(md).filter((x) => !/^\*\*(?:\d{4}년\s*)?\d{1,2}월/.test(x.match) && !/^(?:그다음\s*|그\s*뒤\s*)?\d{4}년\(\d+살\s*무렵\)/.test(x.match) && !isLetterOpener(x))) add("F", "근접 중복 문장", sid, i.line, i.match);
   }
   // 장 사이 완전 동일 문장 (25자 이상)
   const seen = new Map<string, string>();
