@@ -86,6 +86,9 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 개발·운영 보조 키�
 | 리포트 감사 | `npm run audit -- <orderId 앞자리 또는 전체 \| golden>` → `docs/audit/<id>.md` |
 | 무료 재검증(AI 0회) | `npx tsx scripts/replay.ts [주문앞자리 ...]` → AI 원문을 `docs/compare/raw/<앞자리>/`에 저장하고 지금 후처리·감사를 다시 돌려 `docs/compare/replay-<시각>.md`(전·후 비교) |
 | 엔진 판정 확인 | `npx tsx scripts/engine-check.ts` → `docs/compare/engine-check-<시각>.md` (수정 없음) |
+| 화면·메일 HTML 확인 | dev 서버를 켠 상태에서 `npx tsx scripts/screen-check.ts [주문앞자리 ...]` → `docs/compare/screen-check-<시각>.md` (AI 0회) |
+| 일관성 검수 튜닝 | `npx tsx scripts/consistency-check.ts` (Haiku 주문당 1회, 소량) → `docs/compare/consistency-check-<시각>.md` |
+| 열두 달 다듬기 시험 | `npx tsx scripts/polish-check.ts` (Haiku 주문당 1회, 소량) → `docs/compare/polish-check-<시각>.md` |
 
 ## 일괄 테스트 (`scripts/batch-test.ts`) — 앞으로 실제 테스트는 이 스크립트로 한다
 

@@ -7,6 +7,8 @@ import {
   sectionJobsLongestFirst,
   sectionStorageKey,
 } from "../ai/sections";
+import { REVIEW_COST_ALERT_USD, reviewReportBeforeSend } from "../ai/consistency";
+import { HAIKU_MODEL } from "../ai/types";
 import { enqueueAllSections, enqueueRegen, enqueueSend } from "../queue";
 import { applySafetyNet, buildRegenNotes, dedupeTriggers, opsAlertLine, pickBetter } from "../report/regen";
 import { auditSectionJob } from "../report/section-audit";
@@ -407,6 +409,36 @@ export async function failSectionOnly(
   });
 }
 
+/**
+ * 발송 직전 일관성 검수(Haiku). 실패·시간 초과면 원문을 유지하고 원장에 사유를 남긴다. 발송을 막지 않는다.
+ * MOCK_AI=1이면 실행하지 않는다.
+ */
+async function runConsistencyStep(orderId: string, report: NonNullable<Awaited<ReturnType<typeof getReport>>>): Promise<void> {
+  if (process.env.MOCK_AI === "1" || !report.chart || !report.core) return;
+  try {
+    const sections: Record<string, string> = {};
+    for (const job of SECTION_JOBS) {
+      const sec = report.sections[sectionStorageKey(job)];
+      if (sec?.markdown) sections[job.jobId] = sec.markdown;
+    }
+    const run = await reviewReportBeforeSend({ chart: report.chart, core: report.core, sections });
+    const metas = run.calls.map((c) => ({ phase: "rewrite" as const, model: HAIKU_MODEL as "claude-haiku-5-5", inputTokens: c.inputTokens, outputTokens: c.outputTokens, cacheCreationInputTokens: c.cacheCreationInputTokens, cacheReadInputTokens: c.cacheReadInputTokens, stopReason: c.stopReason }));
+    // 호출이 없었던 실패·시간 초과도 원장에 한 줄 남긴다
+    if (!metas.length && run.status !== "no_issues") metas.push({ phase: "rewrite" as const, model: HAIKU_MODEL as "claude-haiku-5-5", inputTokens: 0, outputTokens: 0, cacheCreationInputTokens: 0, cacheReadInputTokens: 0, stopReason: `consistency:${run.status}` });
+    await appendUsageLedger(orderId, "consistency", 1, metas);
+    for (const job of SECTION_JOBS) {
+      const md = run.updated[job.jobId];
+      const key = sectionStorageKey(job);
+      const sec = report.sections[key];
+      if (md && sec) await replaceReportSection(orderId, key, { ...sec, markdown: md, charCount: md.length });
+    }
+    console.log("job send consistency", orderId, run.status, "issues", run.issues.length, "rewrites", run.rewrites.filter((r) => r.ok).length, "/", run.rewrites.length, "usd", run.costUsd.toFixed(4), "ms", run.ms);
+    if (run.costUsd > REVIEW_COST_ALERT_USD) console.error("OPS_ALERT consistency cost over", orderId, run.costUsd.toFixed(4));
+  } catch (e) {
+    console.error("job send consistency failed (kept original)", orderId, e instanceof Error ? e.message.slice(0, 120) : "unknown");
+  }
+}
+
 export async function handleSend(
   orderId: string,
   publishedAt?: string,
@@ -426,6 +458,9 @@ export async function handleSend(
 
   // 재생성이 끝나지 않은 장(시간 초과)이 남았으면 첫 본문에 안전망을 적용해 확정한다
   for (const jid of pendingRegenJobIds(report)) await giveUpRegen(orderId, jid, "send reached with regen pending");
+
+  // 모든 장이 끝나고 재생성까지 정리된 뒤, 발송 직전에 리포트 전체 일관성을 한 번 검수한다(실패해도 발송)
+  await runConsistencyStep(orderId, (await getReport(orderId, ALL_SECTION_KEYS)) ?? report);
 
   await markSent(orderId, ALL_SECTION_KEYS);
   // 개발 환경: 감사 + 비문 탐지를 자동으로 돌려 docs/audit/<id>.md에 저장(운영·MOCK에서는 실행 안 함)

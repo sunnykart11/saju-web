@@ -41,6 +41,8 @@ const GROUP_SYNONYMS: Record<string, string[]> = {
 };
 
 export function isReflected(text: string, ev: Evidence): boolean {
+  // 힘의 세기 근거: "내 힘이 주변 기운보다 약한 편이야"는 "힘은 약한 편·타고난 힘·힘이 센 …"처럼 쓰면 반영이다
+  if (ev.key === "strength" && /힘(?:이|은|도)?\s*(?:약|센|강|부족|넘)|약한\s*편|센\s*편|타고난\s*힘|힘의\s*세기/.test(text)) return true;
   const grp = /^group:(.+)$/.exec(ev.key)?.[1];
   if (grp && GROUP_SYNONYMS[grp]?.some((k) => text.includes(k))) return true;
   // 한 글자 오행 말(쇠·불·흙·물)은 "쇠 기운"처럼 기운과 함께 나올 때만 반영으로 본다
@@ -89,7 +91,7 @@ const SINSAL_EASY: Record<string, RegExp> = {
 };
 
 /** 병·수술을 부정하거나 "되기 전에"로 막는 문장은 예언이 아니다("큰 병을 예측하는 게 아니라", "큰 병보다", "큰 병이 되기 전에") */
-const NEGATED_HEALTH = /아니라|걱정할|(?:게|건|것|말|뜻|얘기|이야기)\s*아니라|아니야|아닌|보다(?:는)?\s|되기\s*전|되지\s*않|오지\s*않|않아|없어|없는|없다|예측하는\s*게/;
+const NEGATED_HEALTH = /없이|아니라|걱정할|(?:게|건|것|말|뜻|얘기|이야기)\s*아니라|아니야|아닌|보다(?:는)?\s|되기\s*전|되지\s*않|오지\s*않|않아|없어|없는|없다|예측하는\s*게/;
 const HEALTH_FUTURE = /(수술|(?<!수)입원|(?<![가-힣])암(?:에|이|을|으로|\s*진단)|큰\s*병|중병|질병|사고수|골절|응급실|사망|요절|목숨|세상을\s*떠)/;
 
 function lines(md: string): { no: number; text: string }[] {

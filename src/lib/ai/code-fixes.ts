@@ -5,6 +5,7 @@
  * - 이중 괄호·"유월(酉월)" 같은 깨진 표기
  * - 편지의 "남편, 아니 우리 배우자도" 같은 자기 정정
  */
+import { adjustParticle } from "../ko-particle";
 
 const DAEWOON_LIST_LINE = /^\s*-\s*\d+세부터\s*·/;
 
@@ -89,7 +90,7 @@ export function dropConsecutiveDuplicateSentences(markdown: string): string {
 export const PAST_TENSE_MARK = /[았었였했겼왔갔렸랐졌쳤났됐웠봤줬췄섰냈]|지나간|지난/;
 /** 추천·권유·미래형 표지 */
 export const RECO_TENSE =
-  /(?:봐|둬|줘|세요|하자|해라|마라|말고|추천|좋은 때)\s*[.!?]?\s*$|(?:해|써|가|와)\s*(?:봐|둬|줘)|하는 달이야|들어와[.!]|생겨[.!]|열려[.!]|질 거야|될 거야|올 거야|할 거야|조심해야|미루|오니까|다시 와|돌아와/;
+  /(?:봐|둬|줘|세요|하자|해라|마라|말고|추천|좋은 때)\s*[.!?]?\s*$|(?:해|써|가|와)\s*(?:봐|둬|줘)|하는 달이야|들어와[.!]|생겨[.!]|열려[.!]|질 거야|될 거야|올 거야|할 거야|조심해야|미루|오니까|다시 와|돌아와|찾아와|찾아올|붙고|붙어|붙을|열릴|들어올|커질|생길|트여|트일|이어질|풀릴|올라가/;
 
 /**
  * 한 문장이 결제일 이전(지난 달) 달을 미래형·권유형으로 말하는가. 말한 지난 달(ym)을 돌려준다(없으면 null).
@@ -119,10 +120,14 @@ export function stripPastMonthFutureSentences(markdown: string, pastYms: readonl
   const past = new Set(pastYms);
   const isThree = /^###\s*복기 한 해/m.test(markdown);
   let inMonths = false;
+  let inNewYear = false;
   return markdown
     .split("\n")
     .map((line) => {
-      if (/^###\s/.test(line)) inMonths = /열두\s*달/.test(line);
+      if (/^###\s/.test(line)) {
+        inMonths = /열두\s*달/.test(line);
+        inNewYear = /신년\s*(?:한\s*해|운)/.test(line);
+      }
       // 제목·근거 줄·대운 목록 줄·"**…한눈에**" 머리 줄은 코드가 만든 줄이라 절대 건드리지 않는다
       if (!line.trim() || /^\s*(?:#|📜|\*\*|<<<|-\s*\d+세부터|-\s*다음 대운)/.test(line)) return line;
       const advice = /^\s*✅/.test(line);
@@ -130,7 +135,8 @@ export function stripPastMonthFutureSentences(markdown: string, pastYms: readonl
       const prefix = /^(\s*✅[^:]*:\s*)/.exec(line)?.[1] ?? "";
       const parts = line.slice(prefix.length).match(/[^.!?。]+[.!?。]*\s*/g);
       if (!parts) return line;
-      const explicitOnly = isThree && !advice;
+      // 신년 한 해 문단의 연도 없는 "4월"은 신년(main) 연도의 달이다 → 연도가 없어도 본다(복기 문단은 연도가 적힌 달만)
+      const explicitOnly = isThree && !advice && !inNewYear;
       const kept = parts.filter((p) => !pastMonthFutureHit(p, past, mainYear, explicitOnly));
       if (kept.length === parts.length) return line;
       const body = kept.join("").trim();
@@ -398,4 +404,100 @@ export function fixNowMonth(text: string, asOfIso: string): string {
   if (Number.isNaN(at.getTime())) return text;
   const y = at.toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }).slice(0, 4);
   return text.replace(/(?<![가-힣])지금\s*(\d{1,2})월(?!\s*\d{1,2}\s*일)/g, `${y}년 $1월`);
+}
+
+/**
+ * 대운 장: 대운 목록(앞 8개)의 마지막 시작 연도보다 뒤의 연도를 대운·구간·시작과 함께 말하는 문장은 지어낸 것이라 코드가 문장째 지운다
+ * (대운 목록 줄·제목·📜 줄은 건드리지 않는다). 지워 남은 줄이 없으면 줄도 지운다.
+ */
+export function stripBeyondDaewoonList(markdown: string, lastStartYear: number): string {
+  if (!lastStartYear) return markdown;
+  const bad = (s: string): boolean => {
+    if (!/대운|구간|시작|바뀌|넘어/.test(s)) return false;
+    for (const m of s.matchAll(/(?<!\d)(20\d{2}|2[1-9]\d{2})\s*년/g)) if (Number(m[1]) > lastStartYear) return true;
+    return false;
+  };
+  return markdown
+    .split("\n")
+    .map((line) => {
+      if (!line.trim() || /^\s*(?:#|📜|\*\*|<<<|-\s)/.test(line)) return line;
+      const parts = line.match(/[^.!?。]+[.!?。]*\s*/g);
+      if (!parts) return line;
+      const kept = parts.filter((p) => !bad(p));
+      return kept.length === parts.length ? line : kept.join("").trim();
+    })
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n");
+}
+
+const JOSA_ALT = "이|가|은|는|을|를|과|와";
+
+/** 배우자의 성별은 입력에 없다: "남편·아내"는 "배우자"로(조사는 받침에 맞게). 「」 인용 안은 건드리지 않는다 */
+export function neutralizeSpouseTerms(text: string): string {
+  return text
+    .split("\n")
+    .map((line) =>
+      line
+        .split(/([「"“][^」"”]*[」"”])/)
+        .map((seg, i) =>
+          i % 2 === 1
+            ? seg
+            : seg.replace(new RegExp(`(?<![가-힣])(?:남편|아내)(?:분)?(${JOSA_ALT})?(?![가-힣])`, "g"), (_m, p: string | undefined) => `배우자${p ? adjustParticle("배우자", p) : ""}`),
+        )
+        .join(""),
+    )
+    .join("\n");
+}
+
+/**
+ * 성별 질문(임신 중)의 본문·편지: 성별이 드러나는 가족 호칭은 중립 말로 바꾼다
+ * "형이나 누나·오빠나 언니" → "형제", "남매·자매·오빠·언니·누나" → "형제", "아들·딸" → "아이". 「」 인용 안은 건드리지 않는다.
+ */
+export function neutralizeGenderedKin(text: string): string {
+  const pair = /(?<![가-힣])(?:형|오빠)(?:이나|나|과|와|랑|이랑|,)?\s*(?:누나|언니)(이|가|은|는|을|를|과|와)?(?![가-힣])|(?<![가-힣])(?:누나|언니)(?:이나|나|과|와|랑|이랑|,)?\s*(?:형|오빠)(이|가|은|는|을|를|과|와)?(?![가-힣])/g;
+  return text
+    .split("\n")
+    .map((line) =>
+      line
+        .split(/([「"“][^」"”]*[」"”])/)
+        .map((seg, i) => {
+          if (i % 2 === 1) return seg;
+          let t = seg.replace(pair, (_m, p1: string | undefined, p2: string | undefined) => {
+            const p = p1 ?? p2;
+            return `형제${p ? adjustParticle("형제", p) : ""}`;
+          });
+          t = t.replace(/남매|자매/g, "형제");
+          t = t.replace(new RegExp(`(?<![가-힣])(?:남매|자매|오빠|언니|누나)(${JOSA_ALT})?(?![가-힣])`, "g"), (_m, p: string | undefined) => `형제${p ? adjustParticle("형제", p) : ""}`);
+          t = t.replace(new RegExp(`(?<![가-힣])(?:아들|딸)(${JOSA_ALT})?(?![가-힣])`, "g"), (_m, p: string | undefined) => `아이${p ? adjustParticle("아이", p) : ""}`);
+          return t;
+        })
+        .join(""),
+    )
+    .join("\n");
+}
+
+/** 기혼에게 새 사람·새 인연을 만나라고 권하는 말 */
+export const MARRIED_NEW_PEOPLE_RE =
+  /새로운?\s*(?:사람|인연)[^.!?\n]{0,24}(?:만나|만들|찾|소개|사귀)|(?:사람|인연)을\s*(?:새로|만나는\s*자리)|사람\s*(?:만나는|만날)\s*자리|새\s*인연|인연을\s*(?:만나|찾|기다)|소개팅|썸/;
+
+/**
+ * 기혼(maritalStatus married): 새 사람·새 인연을 만나라는 문장은 코드가 문장째 지운다(부부 사이 이야기만 남긴다).
+ * 아씨의 한마디(✅)는 줄이 사라지지 않게 부부 사이 한 줄로 대신한다. 「」 인용은 건드리지 않는다.
+ */
+export function stripMarriedNewPeople(markdown: string): string {
+  return markdown
+    .split("\n")
+    .map((line) => {
+      if (!line.trim() || /^\s*(?:#|📜|\*\*|<<<|-\s)/.test(line)) return line;
+      const prefix = /^(\s*✅[^:]*:\s*)/.exec(line)?.[1] ?? "";
+      const parts = line.slice(prefix.length).match(/[^.!?。]+[.!?。]*\s*/g);
+      if (!parts) return line;
+      const kept = parts.filter((p) => !MARRIED_NEW_PEOPLE_RE.test(p.replace(/[「"“][^」"”]*[」"”]/g, "")));
+      if (kept.length === parts.length) return line;
+      const body = kept.join("").trim();
+      if (!body && prefix) return `${prefix}배우자에게 먼저 고마운 마음을 한 줄로 전해 봐.`;
+      return body ? prefix + body : "";
+    })
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n");
 }

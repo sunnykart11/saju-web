@@ -2,7 +2,7 @@
  * 시기 배정표·열두 달 블록·편지·결혼 여부 분기 감사. 순수 함수(AI 호출 없음).
  * audit-depth의 checkDepth가 부른다. 모든 치명은 "코드가 정한 배정표를 AI가 지켰는가"를 본다.
  */
-import { coreTraitsOf, countFactsOf } from "./core-traits";
+import { coreTraitsOf, countFactsOf, elementDistribution } from "./core-traits";
 import { YEAR_TONE_PHRASE_RE } from "./year-tone";
 import { ENGINE_LEAK, MONTH_BLOCK_BAN } from "../ai/forbidden-phrases";
 import type { ChapterId } from "../saju/analysis";
@@ -367,6 +367,26 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
     }
   }
 
+  // ---- 오행 분포 어김: 가장 적은 오행(0~1개)을 "넘쳐·가득", 많은 오행(3개 이상)을 "모자라·없어"라고 쓰면 치명
+  {
+    const dist = elementDistribution(chart);
+    const MORE = /기운(?:이|은|도)?\s*(?:넘치|넘쳐|가득|너무\s*많|가장\s*강)/;
+    const LESS = /기운(?:이|은|도)?\s*(?:모자라|모자란|부족|하나도\s*없|가장\s*약)/;
+    for (const [ch, md] of Object.entries(secs)) {
+      for (const l of proseLines(md)) {
+        for (const sent of sentencesOf(l.text)) {
+          if (/지만|는데|해도|반면|그래도|다만/.test(sent)) continue;
+          for (const e of dist) {
+            if (!sent.includes(`${e.name} 기운`)) continue;
+            const seg = sent.slice(sent.indexOf(`${e.name} 기운`));
+            if (e.n <= 1 && MORE.test(seg.slice(0, 20 + `${e.name} 기운`.length))) add("F", "오행 분포 어김", ch, l.no, sent, `${e.name}은 여덟 글자 중 ${e.n}개인데 넘친다고 씀`);
+            if (e.n >= 3 && LESS.test(seg.slice(0, 20 + `${e.name} 기운`.length))) add("F", "오행 분포 어김", ch, l.no, sent, `${e.name}은 여덟 글자 중 ${e.n}개인데 모자란다고 씀`);
+          }
+        }
+      }
+    }
+  }
+
   // ---- 세어서 쓰는 사실: "N개 중 M개"·"N개 구간"·"하나도 없어"가 공통 사실표(코드가 센 값)와 다르면 치명
   {
     const cf = countFactsOf(chart);
@@ -488,6 +508,18 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
         const labels = [th.label, ...(THEME_ALIASES[t as keyof typeof THEMES] ?? [])];
         const hit = labels.find((x) => l.text.replace(/\s+/g, "").includes(x.replace(/\s+/g, "")));
         if (hit) add("F", "조언 주제 이름 노출", ch, l.no, l.text, '"' + hit + '" — 주제 이름을 그대로 쓰지 말고 생활 장면으로');
+      }
+    }
+  }
+
+  // ---- 성격 특성 배정 밖 설명: 담당이 아닌 분야 장이 같은 특성을 2문장 이상 다시 설명하면 치명(담당 장에서만 풀어 쓴다)
+  {
+    const FIELD_CHS = ["money", "career", "love", "marriage", "health", "people"];
+    for (const [k, tr] of Object.entries(TRAITS)) {
+      if (k === "rules") continue; // "반듯함"은 명식 밖 장에서도 일상어로 나온다
+      for (const ch of FIELD_CHS) {
+        if (ch === tr.owner || !secs[ch]) continue;
+        if (traitSentenceCount(secs[ch], tr.re) >= 2) add("F", "성격 특성 배정 밖 설명", ch, 0, tr.label, `${ch} 장이 담당(${tr.owner}) 밖에서 같은 특성을 2문장 이상 설명함`);
       }
     }
   }

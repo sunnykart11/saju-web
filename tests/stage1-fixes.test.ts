@@ -1,0 +1,88 @@
+/* 자율 반복 1단계: 코드로 확정하는 교정 회귀 테스트 */
+process.env.MOCK_AI = "1";
+process.env.MOCK_AI_FAST = "1";
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { computeChart, type ComputeInput } from "../src/lib/saju/compute.ts";
+import {
+  MARRIED_NEW_PEOPLE_RE,
+  neutralizeGenderedKin,
+  neutralizeSpouseTerms,
+  stripBeyondDaewoonList,
+  stripMarriedNewPeople,
+  stripPastMonthFutureSentences,
+} from "../src/lib/ai/code-fixes.ts";
+import { monthLifeList } from "../src/lib/report/life-language.ts";
+import { timingBlockForPrompt } from "../src/lib/report/materials.ts";
+
+const BASE: ComputeInput = {
+  name: "합성",
+  gender: "F",
+  calendar: "solar",
+  year: 1985,
+  month: 9,
+  day: 30,
+  hour: 14,
+  minute: 0,
+  concern: "가족",
+  question: "둘째 임신했는데 건강할까?",
+  maritalStatus: "married",
+  asOf: "2027-06-25T12:00:00+09:00",
+};
+
+describe("1-1 대운 목록 밖 연도", () => {
+  it("마지막 대운 시작 연도보다 뒤의 연도를 대운·구간과 함께 말한 문장은 지운다", () => {
+    const md = "## 평생 대운 흐름\n\n그다음 2036년, 2046년, 2056년, 2066년에 시작하는 대운은 이어져. 2056년 구간은 마무리야.\n\n- 47세부터 · 2066년 1월 · 己巳";
+    const out = stripBeyondDaewoonList(md, 2056);
+    assert.ok(!out.includes("2066년에 시작하는") && out.includes("2056년 구간은 마무리야") && out.includes("- 47세부터 · 2066년"), out);
+  });
+});
+
+describe("1-2 지난 달 권유(신년 문단 포함)", () => {
+  it("신년 한 해 문단의 연도 없는 지난 달 권유·미래형은 지우고, 이후 달과 과거형은 둔다", () => {
+    const md = [
+      "## 복기·신년운",
+      "",
+      "### 신년 한 해",
+      "준비해 둔 것부터 움직이면 4월, 5월, 6월에 결실이 붙고, 하반기가 편해져. 7월에는 도움이 들어와. 2월은 무거웠어.",
+      "",
+      "### 두 해 한눈에",
+      "2027년 2월과 10월, 11월은 흔들림이 찾아와.",
+    ].join("\n");
+    const past = ["2027-01", "2027-02", "2027-03", "2027-04", "2027-05"];
+    const out = stripPastMonthFutureSentences(md, past, 2027);
+    assert.ok(!/4월, 5월, 6월에 결실/.test(out), out);
+    assert.ok(out.includes("7월에는 도움이 들어와") && out.includes("2월은 무거웠어"), out);
+    assert.ok(!/2027년 2월과 10월, 11월은 흔들림/.test(out), out);
+  });
+});
+
+describe("1-3 성별 질문 호칭·남편/아내", () => {
+  it("성별이 드러나는 가족 호칭은 중립 말로, 남편·아내는 배우자로 바꾼다", () => {
+    assert.equal(neutralizeGenderedKin("형이나 누나가 뭘 받으면 먼저 계산해."), "형제가 뭘 받으면 먼저 계산해.");
+    assert.equal(neutralizeGenderedKin("샘이 나도 조율하는 남매야. 오빠는 든든하고 언니와 놀아."), "샘이 나도 조율하는 형제야. 형제는 든든하고 형제와 놀아.");
+    assert.equal(neutralizeGenderedKin("아들이 태어나도 딸을 키워도 좋아."), "아이가 태어나도 아이를 키워도 좋아.");
+    assert.equal(neutralizeGenderedKin("「딸일까 아들일까?」 이 질문은 그대로야."), "「딸일까 아들일까?」 이 질문은 그대로야.");
+    assert.equal(neutralizeSpouseTerms("남편과 나도 아내가 아니라 남편은 괜찮아."), "배우자와 나도 배우자가 아니라 배우자는 괜찮아.");
+  });
+});
+
+describe("1-4 기혼에게 새 사람을 권하는 말", () => {
+  it("문장째 지우고, 아씨의 한마디는 부부 사이 한 줄로 대신한다", () => {
+    const md = "한 달에 한 번 새로운 사람을 만나는 자리를 만들어 봐. 배우자와 저녁을 먹어.\n✅ 아씨의 한마디: 사람 만나는 자리를 한 번 만들어 봐.";
+    const out = stripMarriedNewPeople(md);
+    assert.ok(!MARRIED_NEW_PEOPLE_RE.test(out) && out.includes("배우자와 저녁을 먹어") && /✅ 아씨의 한마디: 배우자에게/.test(out), out);
+  });
+
+  for (const [i, ov] of [{}, { year: 1978, month: 12, day: 14, gender: "M" as const, concern: "돈", question: "돈을 모을 수 있을까?" }].entries()) {
+    it(`기혼 사례 ${i + 1}: 열두 달 풀이·연애·결혼 장 재료에 새 인연 권유가 없다`, () => {
+      const chart = computeChart({ ...BASE, ...ov });
+      for (const m of monthLifeList(chart)) assert.ok(!MARRIED_NEW_PEOPLE_RE.test(m.text), `${m.ym}: ${m.text}`);
+      for (const ch of ["love", "marriage"] as const) {
+        const block = timingBlockForPrompt(chart, [ch]).join("\n");
+        assert.ok(!MARRIED_NEW_PEOPLE_RE.test(block), `${ch} 재료에 새 인연 권유`);
+      }
+    });
+  }
+});

@@ -134,6 +134,18 @@ export function coreTraitLines(chart: ChartFacts, withChild = true): string[] {
 }
 
 /** 세어서 쓰는 사실(개수·구간 수·위치)을 정확한 문장으로. 본문의 "N개 중 M개"·"N개 구간"·"하나도 없어"는 이 값과 같아야 한다 */
+/** 오행 한글 이름과 여덟 글자(시간 모름이면 여섯 글자) 안의 개수 */
+export function elementDistribution(chart: ChartFacts): { name: string; n: number }[] {
+  const c = chart.elementCount;
+  return [
+    { name: "나무", n: c.wood },
+    { name: "불", n: c.fire },
+    { name: "흙", n: c.earth },
+    { name: "쇠", n: c.metal },
+    { name: "물", n: c.water },
+  ];
+}
+
 export function countLines(chart: ChartFacts, withChild = true): string[] {
   const f = countFactsOf(chart);
   const els = Object.entries(f.stemByEl).map(([k, v]) => `${k} ${v}개`).join(", ");
@@ -143,6 +155,7 @@ export function countLines(chart: ChartFacts, withChild = true): string[] {
   return [
     `- 하늘 글자(천간): 모두 ${f.stemCount}개${chart.birthTimeKnown ? "" : "(태어난 시간을 몰라 시간 글자가 없어 3개)"}, 오행별로 ${els}. 이 개수와 다르게 쓰지 않는다`,
     `- 대운 구간: 목록에 ${f.daewoonCount}개. "열 개 구간"처럼 목록과 다른 수를 쓰지 않는다`,
+    `- 오행 분포(하늘·땅 글자 합계): ${elementDistribution(chart).map((e) => `${e.name} ${e.n}개`).join(", ")}. 가장 많은 오행 ${(() => { const d = elementDistribution(chart); const mx = Math.max(...d.map((e) => e.n)); return d.filter((e) => e.n === mx).map((e) => e.name).join("·"); })()}, 없거나 적은 오행 ${(() => { const d = elementDistribution(chart); const mn = Math.min(...d.map((e) => e.n)); return d.filter((e) => e.n === mn).map((e) => `${e.name} ${e.n}개`).join("·"); })()}. 오행이 \"가득·넘쳐\"인지 \"모자라·없어\"인지는 이 분포를 따른다(많은 오행을 모자란다고, 적은 오행을 넘친다고 쓰지 않는다)`,
     `- 나와 같은 기운(내 편): 겉(하늘 글자) ${a.outer}개 / 속(땅 글자 속) ${a.inner}개${total(a) === 0 ? " → 하나도 없어" : a.outer === 0 ? " → 겉에는 없고 속에만 있어" : ""}`,
     `- 받쳐 주는 기운(도움·배움): 겉 ${s.outer}개 / 속 ${s.inner}개`,
     ...(withChild ? [`- 자녀 기운(${f.child.group === "관성" ? "책임 기운" : "재주·표현 기운"}): ${f.child.sentence}. 장마다 이 한 문장과 같은 뜻으로만 쓴다`] : []),

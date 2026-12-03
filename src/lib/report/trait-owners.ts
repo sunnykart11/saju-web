@@ -8,9 +8,9 @@ import type { ChartFacts } from "../saju/compute";
 export type TraitKey = "carry" | "swallow" | "hurt" | "rules" | "talentMoney";
 
 export const TRAITS: Record<TraitKey, { label: string; owner: ChapterId; re: RegExp }> = {
-  carry: { label: "혼자 짊어지고 도움을 못 청하는 습관", owner: "people", re: /혼자\s*(?:다\s*)?(?:짊어|떠안|버티|감당|안고)|도움을?\s*(?:잘\s*)?못\s*청|도움\s*청하는\s*걸\s*어려워/ },
-  swallow: { label: "하고 싶은 말을 삼켰다가 한꺼번에 터뜨리는 습관", owner: "career", re: /(?:말|하고\s*싶은\s*말)[^.\n]{0,12}(?:삼키|꾹\s*참|꾹\s*눌)|한꺼번에\s*터|터뜨리/ },
-  hurt: { label: "서운함을 쌓아 두는 습관", owner: "love", re: /서운(?:함|한\s*(?:마음|걸|거))[^.\n]{0,12}(?:쌓|삼키|참|말\s*못)|(?:쌓|삼킨)[^.\n]{0,8}서운/ },
+  carry: { label: "혼자 짊어지고 도움을 못 청하는 습관", owner: "people", re: /혼자\s*(?:다\s*)?(?:짊어|떠안|버티|감당|안고)|도움을?\s*(?:잘\s*)?못\s*청|도움\s*청하는\s*걸\s*어려워|혼자\s*(?:끙끙|견디|참고)|같은\s*편(?:이|은)?\s*(?:없|하나뿐|거의\s*없)|도와\s*달라는?\s*말을?\s*(?:못|잘\s*못)/ },
+  swallow: { label: "하고 싶은 말을 삼켰다가 한꺼번에 터뜨리는 습관", owner: "career", re: /(?:말|하고\s*싶은\s*말)[^.\n]{0,12}(?:삼키|꾹\s*참|꾹\s*눌)|한꺼번에\s*터|터뜨리|말을?\s*(?:삼키|삼켜|속으로\s*눌)/ },
+  hurt: { label: "서운함을 쌓아 두는 습관", owner: "love", re: /서운(?:함|한\s*(?:마음|걸|거))[^.\n]{0,12}(?:쌓|삼키|참|말\s*못)|(?:쌓|삼킨)[^.\n]{0,8}서운|서운함을?\s*(?:삼|쌓|참|말하지|속으로)/ },
   rules: { label: "규칙을 지키는 반듯함", owner: "myeongsik", re: /규칙[^.\n]{0,10}(?:반듯|지키|중시|따르)|반듯(?:하|한|함)|원칙을?\s*지키/ },
   talentMoney: { label: "재주가 돈이 되는 구조", owner: "money", re: /재주[^.\n]{0,16}(?:돈이|수입|벌이|돈으로)|(?:재능|재주)[^.\n]{0,10}밖에\s*(?:내놓|꺼내)/ },
 };

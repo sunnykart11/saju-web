@@ -1,7 +1,7 @@
 import { sentRe } from "./sentence-src";
 import { YEAR_TONE_PHRASE_RE } from "../report/year-tone";
 import { parseQuestionIntent } from "../report/question-intent";
-import { type CountFixFacts, fixCountClaims, fixNowMonth, stripSuperlativeOnPlainMonths, convertDecadeAgesToYears, dropAdjacentSimilarSentences, fixBrokenYearLead, genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
+import { type CountFixFacts, fixCountClaims, neutralizeGenderedKin, neutralizeSpouseTerms, stripBeyondDaewoonList, stripMarriedNewPeople, fixNowMonth, stripSuperlativeOnPlainMonths, convertDecadeAgesToYears, dropAdjacentSimilarSentences, fixBrokenYearLead, genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
 import {
   findBodyJargon,
   D_DAY_LEAK,
@@ -985,6 +985,8 @@ export function postprocessSection(
     hookLines?: readonly string[];
     /** 일간(중심 글자) 오행의 한글 낱말(쇠·물…). "같은 X 기운" 검증용 */
     dayElementWord?: string;
+    /** 기혼이면 새 사람·새 인연을 만나라는 문장을 코드가 지운다 */
+    married?: boolean;
     /** 고객이 쓴 질문 원문 — 인용은 「원문」 그대로 */
     question?: string;
     /** 일주 약점 문장(사주명식풀이 밖 장에서 다시 설명하면 지운다) */
@@ -1027,13 +1029,26 @@ export function postprocessSection(
     const toneRe = [new RegExp(YEAR_TONE_PHRASE_RE.source, "g")];
     text = pruneAfter(text, (t) => stripMetaRuleSentences(t, toneRe));
   }
+  // "위에 붙은 목록은 코드가 정리해 둔 거니까" 같은 내부 작성 과정 문장은 코드가 문장째 지운다
+  text = pruneAfter(text, (t) => stripMetaRuleSentences(t, [/코드가|엔진이|엔진은|프롬프트/g]));
   text = fixCommonTypos(text);
   text = fixNeoGa(text);
   if (opts?.countFacts) text = fixCountClaims(text, opts.countFacts, opts.jobId);
+  // 대운 장: 대운 목록 밖 연도를 지어낸 문장은 코드가 지운다
+  if (opts?.jobId === "daewoon" && opts.daewoon?.length) {
+    const listed = (opts.daewoon as readonly { startDate?: string; startYear?: number }[]).slice(0, 8);
+    const last = listed[listed.length - 1];
+    const ly = last ? Number((last.startDate ?? String(last.startYear ?? 0)).slice(0, 4)) : 0;
+    text = stripBeyondDaewoonList(text, ly);
+  }
   if (opts?.asOf) text = fixNowMonth(text, opts.asOf);
   text = fixBrokenYearLead(text);
   text = fixDoubleParens(text);
   text = fixSpouseSelfCorrection(text);
+  // 배우자의 성별은 입력에 없다: 남편·아내는 배우자로. 성별 질문(임신 중)이면 성별이 드러나는 가족 호칭도 중립 말로
+  text = neutralizeSpouseTerms(text);
+  if (opts?.married) text = stripMarriedNewPeople(text);
+  if (opts?.question?.trim() && parseQuestionIntent(opts.question, null)?.genderAsk) text = neutralizeGenderedKin(text);
   // 성별 질문 정책: 첫마디와 두 통의 편지에서는 성별(아들·딸·성별)을 아예 꺼내지 않는다. 첫마디는 "이야기는 뒤에서" 한 문장으로만 넘긴다
   if (opts?.question?.trim() && parseQuestionIntent(opts.question, null)?.genderAsk) {
     if (opts.jobId === "intro_letter") {

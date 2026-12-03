@@ -250,13 +250,18 @@ export function checkConsistency(chart: ChartFacts, secs: Record<string, string>
     for (const [ch, md] of Object.entries(secs)) {
       const isThree = ch === "threeYears";
       let inMonths = false;
+      let inNewYear = false;
       md.split("\n").forEach((line, i) => {
-        if (/^###\s/.test(line)) inMonths = /열두\s*달/.test(line);
+        if (/^###\s/.test(line)) {
+          inMonths = /열두\s*달/.test(line);
+          inNewYear = /신년\s*(?:한\s*해|운)/.test(line);
+        }
         if (!line.trim() || /^\s*(?:#|📜|\*\*\d{4}년|<<<)/.test(line)) return;
         const advice = /^\s*✅/.test(line);
         if (isThree && inMonths && !advice) return;
         for (const sent of sentencesOf(line.replace(/[「"“][^」"”]*[」"”]/g, ""))) {
-          const ym = pastMonthFutureHit(sent, past, mainY, isThree && !advice);
+          // 신년 한 해 문단의 연도 없는 달은 신년 연도의 달로 본다
+          const ym = pastMonthFutureHit(sent, past, mainY, isThree && !advice && !inNewYear);
           if (ym) add("F", "결제일 이전 달 추천", ch, i + 1, sent, `${ym}은 결제일 이전의 지난 달인데 추천·권유·미래형으로 씀`);
         }
       });

@@ -168,7 +168,7 @@ function logSectionEmpty(payload: Record<string, unknown>) {
   console.log("section empty response", payload);
 }
 
-async function anthropicMessages(args: {
+export async function anthropicMessages(args: {
   model: string;
   system: string;
   messages: { role: "user" | "assistant"; content: string }[];
@@ -687,6 +687,7 @@ export async function generateSection(args: {
     allowedSectionIds: args.job.sectionIds,
     weakness: getIljuProfile(args.chart.ilju).weakness,
     question: args.chart.question ?? undefined,
+    married: args.chart.maritalStatus === "married",
     hookLines: getIljuProfile(args.chart.ilju).hookLines,
     dayElementWord: dayElementWord(args.chart.dayMaster?.element),
   };
@@ -833,6 +834,7 @@ export async function reprocessStoredSection(args: {
     allowedSectionIds: args.job.sectionIds,
     weakness: getIljuProfile(args.chart.ilju).weakness,
     question: args.chart.question ?? undefined,
+    married: args.chart.maritalStatus === "married",
     hookLines: getIljuProfile(args.chart.ilju).hookLines,
     dayElementWord: dayElementWord(args.chart.dayMaster?.element),
   };
