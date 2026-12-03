@@ -1,7 +1,7 @@
 import { sentRe } from "./sentence-src";
 import { YEAR_TONE_PHRASE_RE } from "../report/year-tone";
 import { parseQuestionIntent } from "../report/question-intent";
-import { type CountFixFacts, fixCountClaims, neutralizeGenderedKin, neutralizeSpouseTerms, stripBeyondDaewoonList, stripMarriedNewPeople, fixNowMonth, stripSuperlativeOnPlainMonths, convertDecadeAgesToYears, dropAdjacentSimilarSentences, fixBrokenYearLead, genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
+import { type CountFixFacts, fixCountClaims, fixMissingSentenceSpace, stripProcessLeaks, neutralizeGenderedKin, neutralizeSpouseTerms, stripBeyondDaewoonList, stripMarriedNewPeople, fixNowMonth, stripSuperlativeOnPlainMonths, convertDecadeAgesToYears, dropAdjacentSimilarSentences, fixBrokenYearLead, genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
 import {
   findBodyJargon,
   D_DAY_LEAK,
@@ -1047,6 +1047,8 @@ export function postprocessSection(
   text = fixSpouseSelfCorrection(text);
   // 배우자의 성별은 입력에 없다: 남편·아내는 배우자로. 성별 질문(임신 중)이면 성별이 드러나는 가족 호칭도 중립 말로
   text = neutralizeSpouseTerms(text);
+  text = stripProcessLeaks(text);
+  text = fixMissingSentenceSpace(text);
   if (opts?.married) text = stripMarriedNewPeople(text);
   if (opts?.question?.trim() && parseQuestionIntent(opts.question, null)?.genderAsk) text = neutralizeGenderedKin(text);
   // 성별 질문 정책: 첫마디와 두 통의 편지에서는 성별(아들·딸·성별)을 아예 꺼내지 않는다. 첫마디는 "이야기는 뒤에서" 한 문장으로만 넘긴다
@@ -1059,6 +1061,9 @@ export function postprocessSection(
         if (at >= 0) lines[at] = `${lines[at].trimEnd()} ${genderPointerSentence(opts.question)}`;
         text = lines.join("\n");
       }
+    } else if (opts.jobId && opts.jobId !== "answer_futureLetters") {
+      // 질문 장 밖의 분야 장·명식·대운 등에서도 성별을 맞히지 않겠다는 회피 문장은 코드가 문장째 지운다(질문 장의 정책 문장만 남긴다)
+      text = pruneAfter(text, stripGenderSentences);
     } else if (opts.jobId === "answer_futureLetters") {
       text = mapJobSegments(text, ["answer", "futureLetters"], (id, seg) => (id === "futureLetters" ? stripGenderSentences(seg) : seg));
     }

@@ -7,6 +7,7 @@
  *   하나라도 못 지키면 그 달은 코드 문장을 그대로 쓴다. 실패·시간 초과도 코드 문장 유지.
  */
 import type { ChartFacts } from "../saju/compute";
+import { fixMissingSentenceSpace } from "../ai/code-fixes";
 import { MONTH_BLOCK_BAN } from "../ai/forbidden-phrases";
 import { monthLifeList, type MonthLife } from "./life-language";
 import { auditSectionJob } from "./section-audit";
@@ -97,12 +98,13 @@ export async function polishMonthBlocks(args: { chart: ChartFacts; core?: { ques
     for (const item of parsed.months ?? []) {
       const m = rows.find((x) => x.ym === item.ym);
       if (!m || !item.text) continue;
-      const safe = polishLooksSafe(m, item.text);
+      const polished = fixMissingSentenceSpace(item.text.trim());
+      const safe = polishLooksSafe(m, polished);
       if (!safe.ok) {
         out.rejected.push({ ym: m.ym, why: safe.why ?? "" });
         continue;
       }
-      const next = md.replace(m.text, item.text.trim());
+      const next = md.replace(m.text, polished);
       const after = auditSectionJob(args.chart, "threeYears", next, args.core).triggers.length;
       if (after > before) {
         out.rejected.push({ ym: m.ym, why: `감사 치명 ${before}→${after}` });

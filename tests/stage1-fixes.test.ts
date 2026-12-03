@@ -86,3 +86,20 @@ describe("1-4 기혼에게 새 사람을 권하는 말", () => {
     });
   }
 });
+
+describe("판정 지적 반영(3차)", () => {
+  it("대운 목록 끝 이후 연도는 대운 말이 없어도 지운다(끝 해는 구간의 끝으로만 허용)", () => {
+    const md = "2050년에는 같은 불 기운이 한 번 더 이어져서 큰 영향 없이 가. 2040년 구간은 2040~2050년까지 이어져. 2040년에 시작한 구간이야.";
+    const out = stripBeyondDaewoonList(md, 2040);
+    assert.ok(!out.includes("2050년에는 같은 불"), out);
+    assert.ok(out.includes("2040~2050년까지") && out.includes("2040년에 시작한 구간"), out);
+  });
+
+  it("고객이 본 적 없는 '미리보기'·작성 과정 문장은 코드가 지우고, 마침표 뒤 공백을 채운다", async () => {
+    const { stripProcessLeaks, fixMissingSentenceSpace } = await import("../src/lib/ai/code-fixes.ts");
+    assert.equal(stripProcessLeaks("먼저 미리보기에서 말한 것처럼, 반복되는 상황에 쉽게 지루해져."), "반복되는 상황에 쉽게 지루해져.");
+    assert.ok(!stripProcessLeaks("이 장이 전담하는 약점이니 분명히 말할게. 너는 남의 선택까지 대신하려 해.").includes("전담"));
+    assert.equal(fixMissingSentenceSpace("하나만 정리해 봐.이 달은 좋은 달이야."), "하나만 정리해 봐. 이 달은 좋은 달이야.");
+    assert.equal(fixMissingSentenceSpace("- 47세부터 · 2026.8"), "- 47세부터 · 2026.8");
+  });
+});

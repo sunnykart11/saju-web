@@ -413,9 +413,13 @@ export function fixNowMonth(text: string, asOfIso: string): string {
 export function stripBeyondDaewoonList(markdown: string, lastStartYear: number): string {
   if (!lastStartYear) return markdown;
   const bad = (s: string): boolean => {
+    const years = [...s.matchAll(/(?<!\d)(20\d{2}|2[1-9]\d{2})\s*년/g)].map((m) => Number(m[1]));
+    // 마지막 대운이 끝나는 해(시작+10) 이후의 연도는 대운 말이 없어도 지어낸 것("2050년에도 불이 이어져서")
+    // (마지막 구간이 끝나는 해 자체는 "~2050년·2050년까지"처럼 구간의 끝으로만 쓸 수 있다)
+    const endOk = /(?:~|∼|-)\s*\d{4}\s*년|\d{4}\s*년\s*까지/.test(s);
+    if (years.some((y) => y > lastStartYear + 10 || (y === lastStartYear + 10 && !endOk))) return true;
     if (!/대운|구간|시작|바뀌|넘어/.test(s)) return false;
-    for (const m of s.matchAll(/(?<!\d)(20\d{2}|2[1-9]\d{2})\s*년/g)) if (Number(m[1]) > lastStartYear) return true;
-    return false;
+    return years.some((y) => y > lastStartYear && !(y === lastStartYear + 10 && endOk));
   };
   return markdown
     .split("\n")
@@ -500,4 +504,34 @@ export function stripMarriedNewPeople(markdown: string): string {
     })
     .join("\n")
     .replace(/\n{3,}/g, "\n\n");
+}
+
+/** 고객이 본 적 없는 "미리보기"를 가리키는 말·작성 과정 문장(코드가 지운다) */
+const PREVIEW_PREFIX_RE = /(?:먼저\s*)?미리보기(?:에서|에)\s*(?:말한\s*것처럼|말했듯이|말했듯|말한|짚은|본)\s*,?\s*/g;
+const PROCESS_SENTENCE_RE = /이\s*장이\s*전담|이\s*장에서\s*쓰는\s*유일|부르면\s*틀려|지금\s*현재\s*\d+세/;
+
+/** "먼저 미리보기에서 말한 것처럼, X" → "X", 작성 과정 말이 든 문장은 문장째 지운다 */
+export function stripProcessLeaks(markdown: string): string {
+  return markdown
+    .split("\n")
+    .map((line) => {
+      if (!line.trim() || /^\s*(?:#|📜|-\s|<<<)/.test(line)) return line;
+      let t = line.replace(PREVIEW_PREFIX_RE, "");
+      const parts = t.match(/[^.!?。]+[.!?。]*\s*/g);
+      if (parts) {
+        const kept = parts.filter((p) => !/이\s*장이\s*전담|이\s*장에서\s*쓰는\s*유일|부르면\s*틀려/.test(p));
+        if (kept.length !== parts.length) t = kept.join("").trim();
+      }
+      return t.replace(/지금\s*현재(\s*\d+세)/g, "지금$1");
+    })
+    .join("\n");
+}
+void PROCESS_SENTENCE_RE;
+
+/** 마침표·물음표·느낌표 바로 뒤에 한글이 붙은 문장("봐.이 달은")은 한 칸을 띄운다 */
+export function fixMissingSentenceSpace(text: string): string {
+  return text
+    .split("\n")
+    .map((line) => (/^\s*(?:#|📜|<<<|-\s)/.test(line) ? line : line.replace(/([가-힣])([.!?])(?=[가-힣])/g, "$1$2 ")))
+    .join("\n");
 }

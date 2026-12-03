@@ -63,7 +63,7 @@ async function main() {
   const out: string[] = [`# ${orderId.slice(0, 8)} 본문 (마스킹)`, ""];
   for (const job of SECTION_JOBS) {
     const s = report.sections[sectionStorageKey(job)];
-    out.push(`<!-- ${job.jobId} -->`, mask(s?.markdown ?? "(없음)"), "");
+    out.push(`<!-- ${job.jobId} -->`, mask(s?.markdown ?? "(없음)").replace(/^\s*<<<SAJU:[A-Za-z_]+>>>\s*$/gm, ""), "");
   }
   const dir = path.join(ROOT, "docs", "compare");
   fs.mkdirSync(dir, { recursive: true });
