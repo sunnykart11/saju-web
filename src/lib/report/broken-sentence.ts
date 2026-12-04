@@ -78,10 +78,12 @@ function markersOf(line: string, lineNo: number): OrdItem[] {
       out.push({ line: lineNo, start: at, len: m[0].length, fam, n: null, plusOne: true });
       continue;
     }
-    if (!atLineStart && !/^(?:는|은|\s*[,:])/.test(rest)) continue;
-    if (atLineStart && fam !== "A" && !/^(?:는|은|\s*[,:])/.test(rest)) continue;
-    // "두 번째로 알맞은 달"·"첫 번째 달을 놓쳤다면"은 순위·순서를 말하는 문장이지 목록 번호가 아니다
-    if (fam === "A" && /^(?:로|\s*(?:달|해|때|기회|순위))/.test(rest)) continue;
+    // 번호 표지 뒤: "는/은/,/:" · "첫째로 …" · "네 첫째 강점은 …"(표지 + 짧은 명사 + 은/는)도 목록 번호다(2026-12-04: 이전엔 빠져나갔다)
+    const restOk = /^(?:는|은|\s*[,:])/.test(rest) || /^로\s/.test(rest) || /^\s+[가-힣]{1,5}(?:은|는)(?![가-힣])/.test(rest);
+    if (!restOk && (!atLineStart || fam !== "A")) continue;
+    // "두 번째로 알맞은 달"·"첫 번째 달을 놓쳤다면"은 순위·순서를 말하는 문장이지 목록 번호가 아니다("첫 번째로 새는 길은"은 목록 번호)
+    if (fam === "A" && /^\s*(?:달|해|때|기회|순위)/.test(rest)) continue;
+    if (fam === "A" && /^로\s+(?:[가-힣]+\s+){0,2}?(?:달|해|때|기회|순위|좋은|알맞)/.test(rest)) continue;
     const n = fam === "A" ? ORD_A.indexOf(m[1]) + 1 : fam === "B" ? ORD_B.indexOf(m[2]) + 1 : m[3] ? null : 1;
     out.push({ line: lineNo, start: at, len: m[0].length, fam, n, plusOne: fam === "C" && Boolean(m[3]) });
   }
@@ -113,6 +115,8 @@ function ordinalBlocks(lines: string[]): OrdBlock[] {
     for (const [mi, m] of ms.entries()) {
       // "그다음으로 … 두 부류야. 하나는 …"처럼 뒤에 "하나는"이 따라오는 "그다음으로"는 목록 번호가 아니라 이어 주는 말이다
       if (m.fam === "D" && ms.slice(mi + 1).some((x) => x.fam === "C" && !x.plusOne)) continue;
+      // 첫째·둘째(또는 첫 번째·두 번째) 목록 뒤에 따로 나온 "하나는 …"은 새 번호가 아니라 말투다(2026-12-04: 8번 첫마디 거짓 양성)
+      if (m.fam === "C" && !m.plusOne && (cur.fams.has("A") || cur.fams.has("B"))) continue;
       const prev = cur.nums.length ? cur.nums[cur.nums.length - 1] : cur.lead ? 1 : 0;
       const n = m.n ?? (m.fam === "D" && prev === 0 ? 2 : prev + 1);
       cur.items.push(m);

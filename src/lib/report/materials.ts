@@ -9,7 +9,7 @@ import type { ChapterId, Evidence } from "../saju/analysis";
 import type { ChartFacts } from "../saju/compute";
 import { GROUP_SHORT, TEN_GOD_EASY, groupOfGod, type TenGod } from "../saju/analysis/tables";
 import { adjustParticle } from "../ko-particle";
-import { classifyQuestion, type QuestionType } from "./question-type";
+import { childPremise, classifyQuestion, type QuestionType } from "./question-type";
 import { agePhraseOf, futureYearLine, heavyMonthText, letterHopeLine, monthLife, yearFlowLine, yearLifeText } from "./life-language";
 import { buildTimingPlan, daewoonStartLabel } from "./timing-plan";
 import { daewoonGrades } from "./daewoon-grade";
@@ -208,7 +208,7 @@ function allocate(chart: ChartFacts): Allocated {
       let raw = ch === "daewoon" ? e.plain : withAge(chart, e);
       if (e.kind === "structure") raw = stripPlaceParens(raw);
       let out = fixAliasParticles(render(raw));
-      if (chart.maritalStatus !== "married" && ch !== "marriage") out = familyWordForSingle(out);
+      if (!childPremise(chart) && ch !== "marriage") out = familyWordForSingle(out);
       text.set(`${ch}|${e.key}`, out);
     }
   }

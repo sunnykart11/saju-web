@@ -250,6 +250,8 @@ export function chartForPrompt(chart: ChartFacts, jobId?: string): Record<string
     currentDaewoonLabel: buildCurrentDaewoonLabel(chart, !monthOk),
     ...(topicOk ? { concern: chart.concern, question: chart.question } : {}),
     maritalStatus: chart.maritalStatus,
+    // 자녀 유무: yes일 때만 자녀를 전제로 쓴다(unknown·no는 단정 금지)
+    children: chart.children ?? "unknown",
   };
   if (!jobId || jobId === "daewoon") {
     const { usefulElementDaewoonList, nextUsefulElementDaewoon } = buildUsefulDaewoonSummary(chart);
@@ -350,6 +352,9 @@ export const SYSTEM_PROMPT = `[역할]
 [금지]
 - ‘반드시 ~했다/일어난다’, ‘100%’, ‘무조건’처럼 100%를 못 박는 말만 피한다. 그 밖에는 확신 있게 말한다.
 - 단, 결혼·만남·임신·출산·큰돈은 "N년이 ~하는 해야·N월에 ~를 만나·N년에 아이가 생겨·큰돈이 들어와"처럼 확정하지 않는다. "~가 깊어지기 좋은 흐름이야", "인연이 닿기 쉬운 흐름이 열려", "들어오는 돈의 크기가 커지는 흐름이야"처럼 흐름으로 쓴다(어투는 확신 있게, 사건은 확정하지 않는다).
+- 겪지 않은 과거 단정 금지: "2016년에 크게 앓았겠지"처럼 지난 해의 질병·사고·상실·이별을 추측해 단정하지 않는다. 지난 해 회고는 운의 흐름(일·관계·마음의 무게)만 말하고, 경험은 "그런 일이 있었다면"처럼 조건부로만 쓴다. 건강 쪽 과거 추측(앓았다·아팠다·수술·입원·사고)은 조건부로도 쓰지 않는다.
+- 자녀 유무는 입력에 "자녀 있음"이라고 적혔거나 고객이 질문에 자녀를 직접 말한 경우에만 전제한다. 그 밖에는(기혼이어도) "아이 쪽에서·아이의 학습 환경·네 아이"처럼 자녀가 있다고 단정하지 않는다. 자녀 이야기는 "자녀가 있다면"처럼 조건부로만 쓴다.
+- 이혼·사별·선택 안 함 고객에게 "결혼 기준을 골라 둬·바라는 결혼 모습을 적어 봐" 같은 결혼 준비 조언을 쓰지 않는다. "마음 기댈 사람, 곁의 관계"로 쓴다.
 - 앞으로의 질병·수술·사고·죽음 예언. 건강운은 컨디션과 관리 시기로 확신 있게 말한다. 병원·치료를 대신하거나 말리는 말도 금지.
 - 특정 종목·코인·부동산 매수 권유.
 - 부적·굿·유료 상담 권유, 공포 조장, 저주.

@@ -13,7 +13,7 @@ import {
   monthHeadingLine,
 } from "./facts";
 import { agePhraseOf, monthLifeList } from "./life-language";
-import { pastYmsOf } from "../saju/month-scores";
+import { pastOnlyYmsOf, pastYmsOf } from "../saju/month-scores";
 import { analysisOf } from "../saju/analysis/chart-analysis";
 import { findLowestEnergyMonth } from "../saju/preview";
 
@@ -160,6 +160,37 @@ export function fixFutureNow(text: string, ym: string, asOfYm: string): string {
   return text.replace(/지금(?=[은는이가도을를의]|\s)/g, "이 달");
 }
 
+/**
+ * 지난 달(결제일 이전) 묶기(2026-12-04 사용자 결정): 지난 달이 2개 이상이면 한 문장씩 늘어놓지 않고 "지나온 1~3월" 한 단락으로 묶는다.
+ * 달마다 그 달의 코드 신호(열두 달 이름 구절)를 한 문장씩 넣어 회고만 하고(조언·권유 없음), 문장은 3~5개(달이 5개를 넘으면 고르게 5개).
+ * 남은 달(지금 달·이후 달)은 지금처럼 달마다 풀어 쓴다.
+ */
+export function groupPastMonths(
+  months: { ym: string; text: string }[],
+  past: ReadonlySet<string>,
+  year: number,
+  blockOf: (m: { ym: string; text: string }) => string,
+): string[] {
+  const pastRows = months.filter((m) => past.has(m.ym));
+  if (pastRows.length < 2) return months.map(blockOf);
+  const picked = pastRows.length <= 5 ? pastRows : [0, 1, 2, 3, 4].map((k) => pastRows[Math.round((k * (pastRows.length - 1)) / 4)]);
+  const mo = (ym: string) => Number(ym.slice(5, 7));
+  const first = mo(pastRows[0].ym);
+  const last = mo(pastRows[pastRows.length - 1].ym);
+  const body = picked.map((m) => `${mo(m.ym)}월은 ${m.text.trim()}`).join(" ");
+  const grouped = [`**${year}년 ${first}월~${last}월 · 지나온 달**`, body].join("\n");
+  let placed = false;
+  const out: string[] = [];
+  for (const m of months) {
+    if (!past.has(m.ym)) out.push(blockOf(m));
+    else if (!placed) {
+      placed = true;
+      out.push(grouped);
+    }
+  }
+  return out;
+}
+
 /** JSON → 최종 마크다운. 제목·달 이름·별점·월 근거는 코드가 만든다 */
 export function assembleThreeYears(chart: ChartFacts, core: CoreInsight, d0: ThreeYearsData): string {
   const main = chart.yearRoles.main;
@@ -180,9 +211,11 @@ export function assembleThreeYears(chart: ChartFacts, core: CoreInsight, d0: Thr
   d.main.evidence = yearEvidenceLine(chart, main);
   d.summary.evidence = summaryEvidenceLine(chart);
   const past = new Set(pastYmsOf(chart));
-  const monthBlocks = d.months.map((m) =>
-    // 열두 달 풀이는 코드가 만든다: 지난 달(결제일 이전)은 과거형 한 문장, 이후 달은 일어나는 일·할 일(+분야 표식)
-    [monthHeadingLine(core, m.ym), past.has(m.ym) ? m.text : fixFutureNow(m.text, m.ym, asOfYm)].join("\n"),
+  const monthBlocks = groupPastMonths(
+    d.months,
+    new Set(pastOnlyYmsOf(chart)),
+    main,
+    (m) => [monthHeadingLine(core, m.ym), past.has(m.ym) ? m.text : fixFutureNow(m.text, m.ym, asOfYm)].join("\n"),
   );
   return [
     `## ${sectionTitle("threeYears", main)}`,

@@ -9,6 +9,7 @@
  */
 import type { ChartFacts } from "../saju/compute";
 import type { FactViolation } from "./fact-violations";
+import { childPremise } from "./question-type";
 
 const SKIP_LINE = /^\s*(?:#|📜|-\s|\*\*|<<<|<!--)/;
 const sentences = (line: string): string[] => line.split(/(?<=[.!?。])\s+/).map((s) => s.trim()).filter(Boolean);
@@ -23,10 +24,12 @@ const FIRST_MARRIAGE = /첫\s*결혼|초혼|새신랑|새신부/;
 const SPOUSE_PRESUME = /부부\s*(?:사이|관계|싸움|갈등)|배우자(?:와|랑|에게|한테|의)\s*(?:관계|사이|갈등|대화|거리|시간)|(?<![가-힣])(?:남편|아내)|결혼\s*생활|부부가/;
 /** 하지 말라·필요 없다는 말은 그 사건을 확정해 쓴 것이 아니다 */
 const NEGATED = /(?:필요(?:가|는)?\s*없|않아도|않을게|말은\s*하지|(?:설렘|썸|연애|소개팅)[^.!?]{0,8}(?:보다|부터\s*앞세우|말고)|(?:설렘|썸)이[^.!?]{0,12}(?:아니|않)|아니라|아니어도|아니야)/;
+// 결혼 준비 조언(바라는 결혼 모습·결혼 기준·함께 살고 싶은 모습): 미혼에게만 쓴다. 이혼·사별·선택 안 함에는 "마음 기댈 사람, 곁의 관계"로 쓴다
+const MARRIAGE_PREP_ADVICE = /(?:바라는|원하는)\s*결혼\s*(?:모습|기준|생활)|결혼\s*(?:기준|준비)|결혼에서\s*(?:바라|포기)|함께\s*살고\s*싶은\s*모습|결혼\s*이야기를\s*(?:꺼내|먼저)/;
 const UNMARRIED_PRESUME = /아직\s*결혼(?:을)?\s*(?:안|못)|미혼이라|미혼이니|혼자라서|독신|혼자인\s*(?:너|네)|아직\s*혼자/;
 const WIDOW_LIGHT = /설렘|썸|소개팅|연애를?\s*시작|좋은\s*인연이\s*곧|새\s*사람을\s*만나|새로운\s*사람을\s*만나|짝을\s*찾/;
 const PARENTS = /부모님(?:을|께|이|의|과|도|은|는)?\s*(?:모시|건강|연세|댁|병환|돌보|효도)|부모님을\s*(?:모시|돌보)|어머니(?:가|께|를)\s*(?:건강|연세|모시)|아버지(?:가|께|를)\s*(?:건강|연세|모시)/;
-const CHILD_PRESUME = /(?:네|너의|너희|우리)\s*(?:자녀|아이|아들|딸)(?![가-힣]*\s*(?:인연|자리|궁|쪽|운|기운|위치))|자녀(?:가|는|들이)\s*(?:자라|커|크|독립|있|속|말|공부|결혼)|(?:자녀|아이|아들|딸)(?:를|을)\s*(?:키우|낳|돌보|가르치)|아이(?:가|는)\s*(?:자라|크|커|생겨|태어)|자녀\s*(?:교육|양육|뒷바라지)/;
+const CHILD_PRESUME = /(?:네|너의|너희|우리)\s*(?:자녀|아이|아들|딸)(?![가-힣]*\s*(?:인연|자리|궁|쪽|운|기운|위치))|자녀(?:가|는|들이)\s*(?:자라|커|크|독립|있|속|말|공부|결혼)|(?:자녀|아이|아들|딸)(?:를|을)\s*(?:키우|낳|돌보|가르치)|아이(?:가|는)\s*(?:자라|크|커|생겨|태어)|자녀\s*(?:교육|양육|뒷바라지)|(?:아이|자녀)\s*쪽(?:에서|이|은|으로)|(?:아이|자녀)(?:의|들의)\s*(?:학습|교육|공부|진로|진학|취업|결혼|독립|건강)|(?:아이|자녀)(?:들)?(?:와|과|에게|한테)\s*(?:함께|같이|시간|대화)/;
 /** 결혼·만남·임신·출산·큰돈을 사건으로 못 박는 말(흐름·조건 말이 같은 문장에 있으면 CONDITIONAL이 먼저 거른다) */
 const FIRM_PREDICT_RES: RegExp[] = [
   /(?:인연|배우자|짝|연인|사람)(?:을|를)\s*만나(?:게\s*돼|는\s*(?:해|달)|[.!?]|$)/,
@@ -34,12 +37,20 @@ const FIRM_PREDICT_RES: RegExp[] = [
   /아이(?:가|를)\s*(?:생겨|갖게|낳게)/,
   /(?:큰돈|목돈|거액|횡재)[^.!?]{0,14}(?:들어와|들어온다|생겨|벌어)/,
 ];
+/**
+ * 겪지 않은 과거 단정(2026-12-04): "2016년에 크게 앓았겠지"처럼 지난 해의 질병·사고·상실·이별을 추측해 단정한다.
+ * 지난 해 회고는 운의 흐름만 말한다. 상실·이별은 "그런 일이 있었다면"처럼 조건부로만, 건강 쪽 과거 추측은 조건부여도 쓰지 않는다.
+ */
+const PAST_HEALTH = /앓|아팠|아프셨|병치레|병원|입원|수술|다쳤|부상|사고를?\s*(?:겪|당)|건강(?:이|을)\s*(?:해쳤|잃|상했|나빠졌)/;
+const PAST_LOSS = /이별|헤어졌|헤어지|이혼|사별|잃었|떠나보|돌아가셨|세상을\s*떠|실직|파산|부도|쫓겨|배신당|큰\s*상실/;
+const PAST_MARK = /(?:었|았|였|겠|했|렸|쳤|랐|웠|셨)/;
+const PAST_REF = /그\s*(?:해|무렵)|지난\s*(?:해|몇\s*년)|작년|그\s*시절|그때/;
 const HAS_TIME = /(?:20\d{2}\s*년|\d{1,2}\s*월)/;
 
 type Kind = { code: string; fact: string };
 
 function askedChild(chart: ChartFacts): boolean {
-  return /자녀|아이|임신|출산|아들|딸/.test(chart.question ?? "");
+  return childPremise(chart);
 }
 
 function classify(chart: ChartFacts, sent: string): Kind | null {
@@ -53,6 +64,8 @@ function classify(chart: ChartFacts, sent: string): Kind | null {
     return { code: "혼인 상태 서사 불일치", fact: `${st === "single" ? "미혼" : st === "divorced" ? "이혼" : "사별"}으로 입력했다. 지금 배우자가 있는 것처럼(부부 사이·남편·아내) 쓰지 않는다. 가까운 관계·마음을 나눌 사람 말로 바꾼다.` };
   if (st === "unknown" && (SPOUSE_PRESUME.test(s) || UNMARRIED_PRESUME.test(s) || FIRST_MARRIAGE.test(s)) && !cond)
     return { code: "혼인 상태 서사 불일치", fact: "혼인 상태를 입력하지 않았다. 배우자가 있다·없다, 결혼 전이다 같은 말을 단정하지 않는다. '배우자가 있다면·혼자라면'처럼 조건으로 쓰거나 가까운 관계 말로 바꾼다." };
+  if ((st === "divorced" || st === "widowed" || st === "unknown") && MARRIAGE_PREP_ADVICE.test(s) && !cond)
+    return { code: "혼인 상태 서사 불일치", fact: "미혼이 아닌 입력(이혼·사별·선택 안 함)에는 결혼 준비 조언(바라는 결혼 모습·결혼 기준)을 쓰지 않는다. '마음 기댈 사람, 곁의 관계'로 쓴다." };
   if (st === "widowed" && WIDOW_LIGHT.test(s) && !cond)
     return { code: "혼인 상태 서사 불일치", fact: "사별로 입력했다. 설렘·썸·새 사람을 만나라는 권유처럼 가볍거나 재촉하는 말을 쓰지 않는다. 마음이 준비되는 속도와 기댈 수 있는 관계를 차분하게 쓴다." };
   // 2) 생애 단계: 입력 밖 사건을 확정된 미래로
@@ -65,6 +78,13 @@ function classify(chart: ChartFacts, sent: string): Kind | null {
   // 3) 자녀 단정
   if (!askedChild(chart) && CHILD_PRESUME.test(s) && !cond)
     return { code: "자녀 단정", fact: "자녀 유무는 입력에 없다. 자녀가 있다고도 없다고도 단정하지 않고 '자녀가 있다면·앞으로 아이 인연이 닿는다면'처럼 조건으로 쓴다." };
+  // 3-2) 겪지 않은 과거 단정
+  {
+    const years = [...s.matchAll(/(20\d{2})\s*년/g)].map((m) => Number(m[1]));
+    const pastYear = years.some((y) => y <= chart.yearRoles.review) || (years.length === 0 && PAST_REF.test(s));
+    if (pastYear && PAST_MARK.test(s) && (PAST_HEALTH.test(s) || (PAST_LOSS.test(s) && !cond)))
+      return { code: "겪지 않은 과거 단정", fact: "지난 해에 질병·사고·상실·이별이 있었다고 추측해 단정하지 않는다. 지난 해 회고는 운의 흐름(일·관계·마음의 무게)만 말하고, 경험은 '그런 일이 있었다면'처럼 조건부로만 쓴다. 건강 쪽 과거 추측은 조건부로도 쓰지 않는다." };
+  }
   // 4) 확정 예측
   if (HAS_TIME.test(s) && FIRM_PREDICT_RES.some((re) => re.test(s)) && !cond)
     return { code: "확정 예측", fact: "결혼·만남·임신·출산·큰돈은 'N년이 ~하는 해야'처럼 확정하지 않는다. '관계가 깊어지기 좋은 흐름이야', '들어오는 돈의 크기가 커지는 흐름이야'처럼 흐름으로 쓴다. 연도·달은 그대로 둔다." };
@@ -88,6 +108,7 @@ export function findLifeStageViolations(chart: ChartFacts, secs: Record<string, 
 const FALLBACK: Record<string, (when: string) => string> = {
   "혼인 상태 서사 불일치": () => "가까운 사람과 마음을 나누는 시간을 조금씩 늘려 가는 흐름이야.",
   "생애 단계 부적합": () => "함께하는 생활은 서두르지 않고 천천히 이야기해 보면 돼.",
+  "겪지 않은 과거 단정": (when) => (when ? `${when}은 흐름이 크게 바뀌던 때였을 거야.` : "그때는 흐름이 크게 바뀌던 때였을 거야."),
   "자녀 단정": () => "가족과의 관계는 서두르지 않고 편안하게 이어 가면 돼.",
   "확정 예측": (when) => (when ? `${when}에는 관계와 살림의 흐름이 좋은 쪽으로 열려.` : "관계와 살림의 흐름이 좋은 쪽으로 열려."),
 };
@@ -161,4 +182,29 @@ export function softenLifeStage(chart: ChartFacts, markdown: string): string {
       return next;
     })
     .join("\n");
+}
+
+/**
+ * 장 사이 조언 방향 상반(2026-12-04): 한 장이 "새 인연을 서두르지 않아도 돼"라고 하는데 다른 장·달이 "새 사람을 만들어 봐"라고 하는 식으로
+ * 같은 리포트 안에서 반대 방향의 관계 조언이 나오면 잡는다. 미혼이 아닌 입력(이혼·사별·선택 안 함)에서만 본다.
+ */
+const SLOW_NEW = /(?:인연|만남|새\s*사람|새로운\s*사람)[^.!?]{0,14}(?:서두르지|급하지|재촉하지|급히\s*(?:찾|만들)지|무리해서\s*(?:찾|만들)지)/;
+const PUSH_NEW = /(?:새\s*인연|새로운\s*인연|새\s*사람|새로운\s*사람|좋은\s*사람)(?:을|를|과|와)?[^.!?]{0,12}(?:만들어|찾아|만나\s*봐|나서\s*봐|적극|먼저\s*(?:연락|청|다가))/;
+export function findAdviceDirectionConflicts(chart: ChartFacts, secs: Record<string, string>): FactViolation[] {
+  const st = chart.maritalStatus;
+  if (st === "single" || st === "married") return [];
+  let slow = false;
+  const pushes: FactViolation[] = [];
+  for (const [section, md] of Object.entries(secs)) {
+    md.split("\n").forEach((line, i) => {
+      if (!line.trim() || SKIP_LINE.test(line)) return;
+      for (const sent of sentences(line)) {
+        const s = stripQuote(sent);
+        if (SLOW_NEW.test(s)) slow = true;
+        else if (PUSH_NEW.test(s) && !CONDITIONAL.test(s))
+          pushes.push({ section, line: i + 1, sentence: sent, code: "장 사이 조언 방향 상반", fact: "다른 장은 새 인연·새 사람을 서두르지 말라고 한다. 같은 방향(서두르지 않고 마음 기댈 관계를 천천히 돌아보기)으로 쓴다." });
+      }
+    });
+  }
+  return slow ? pushes : [];
 }

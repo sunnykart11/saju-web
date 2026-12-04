@@ -38,6 +38,7 @@ const defaultValues: BirthFormValues = {
   minute: 0,
   timeUnknown: false,
   maritalStatus: "unknown",
+  children: "unknown",
   concern: "방향",
   question: "",
   agreeAge: false,
@@ -294,6 +295,33 @@ export function BirthForm({ product, character, productTitle, initial, onSubmit,
                 }`}
                 style={values.maritalStatus === code ? { background: theme.accent } : undefined}
                 onClick={() => patch("maritalStatus", code)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <p className={labelClass}>자녀가 있나요? (선택)</p>
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                ["yes", "있음"],
+                ["no", "없음"],
+                ["unknown", "말하지 않을래"],
+              ] as const
+            ).map(([code, label]) => (
+              <button
+                key={code}
+                type="button"
+                className={`${chipBase} ${
+                  values.children === code
+                    ? "border-transparent text-[#2B1E3F]"
+                    : "border-white/20 text-white/80"
+                }`}
+                style={values.children === code ? { background: theme.accent } : undefined}
+                onClick={() => patch("children", code)}
               >
                 {label}
               </button>

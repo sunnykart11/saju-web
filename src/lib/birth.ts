@@ -1,4 +1,4 @@
-import type { MaritalStatus } from "@/lib/saju/marital";
+import type { ChildrenStatus, MaritalStatus } from "@/lib/saju/marital";
 export const CONCERNS = ["돈", "일", "사랑", "건강", "가족", "방향"] as const;
 export type Concern = (typeof CONCERNS)[number];
 
@@ -16,6 +16,7 @@ export type BirthFormValues = {
   minute: number;
   timeUnknown: boolean;
   maritalStatus: MaritalStatus;
+  children: ChildrenStatus;
   concern: Concern;
   question: string;
   agreeAge: boolean;
@@ -42,6 +43,7 @@ export function toPreviewPayload(values: BirthFormValues, asOf: Date) {
     concern: values.concern,
     question: values.question.trim() ? values.question.trim().slice(0, 100) : null,
     maritalStatus: values.maritalStatus,
+    children: values.children,
     asOf: asOf.toISOString(),
   };
 }

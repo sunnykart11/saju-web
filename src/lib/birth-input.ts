@@ -26,6 +26,8 @@ export function parseBirthInput(body: unknown, resolveAsOfFn: (v: unknown) => st
       ? ((b.maritalStatus === "dating" ? "single" : b.maritalStatus) as ComputeInput["maritalStatus"])
       : "unknown";
 
+  const children = b.children === "yes" || b.children === "no" ? b.children : "unknown";
+
   let hour: number | null = null;
   let minute: number | null = null;
   if (b.hour === null || b.hour === undefined) {
@@ -59,6 +61,7 @@ export function parseBirthInput(body: unknown, resolveAsOfFn: (v: unknown) => st
     concern: b.concern.trim(),
     question,
     maritalStatus,
+    children,
     asOf,
   };
 }

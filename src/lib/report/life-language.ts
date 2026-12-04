@@ -10,7 +10,7 @@ import { FIELD_W, fieldLabel as rawFieldLabel, type FieldId, type FieldScores } 
 import type { ChartFacts } from "../saju/compute";
 import { isPregnantQuestion, loveKindOf, lovePhraseOf, parseQuestionIntent, phraseForms, questionPhraseOf } from "./question-intent";
 import { buildFixedCoreMonths, daewoonChangeYms, tenseOfMonth, monthTagToCustomerLabel, planQuestionTimingForChart } from "../saju/month-scores";
-import { classifyQuestion, type QuestionType } from "./question-type";
+import { childPremise, classifyQuestion, type QuestionType } from "./question-type";
 import { ageInYear } from "./timing-plan";
 import { findLowestEnergyMonth } from "../saju/preview";
 import { placeOfDomain, todoFor, signalsOf, type Domain, type PlaceCtx } from "./signals";
@@ -20,8 +20,8 @@ import { buildTimingPlan } from "./timing-plan";
 export type Dir = "up" | "steady" | "down";
 
 /** 생활 언어에서 쓰는 분야 이름: 자녀는 결혼·가정 장에서만 쓰므로 여기서는 "아이·가족"이라 부른다 */
-function fieldLabel(f: FieldId, married: boolean): string {
-  return f === "child" ? (married ? "아이·가족" : "가족") : rawFieldLabel(f, married);
+function fieldLabel(f: FieldId, married: boolean, kids = false): string {
+  return f === "child" ? (kids ? "아이·가족" : "가족") : rawFieldLabel(f, married);
 }
 
 /** 열두 달 블록이 쓰는 분야(일·돈·사람·몸·결정) */
@@ -273,7 +273,7 @@ export function assignMarkers(items: { p: string; rank: 1 | 2 | 3 | null }[]): s
 
 function monthTextOf(chart: ChartFacts, m: MonthParts, startIdx = 0, marker = ""): string {
   const married = chart.maritalStatus === "married";
-  const kids = married || classifyQuestion(chart.question, chart.concern) === "child";
+  const kids = childPremise(chart);
   const ctx: PlaceCtx = { kids, pregnant: isPregnantQuestion(chart.question, chart.concern), married };
   const sentence = (tense: "past" | "current"): string => {
     const topic = tense === "past" ? TOPIC_PAST[m.key] : TOPIC_CUR[m.key];
@@ -404,6 +404,12 @@ const MARRIAGE_STANDARD = {
   todo: ["바라는 결혼 모습을 종이에 적어 봐", "함께 살고 싶은 모습을 한 줄로 정리해 봐", "결혼에서 포기할 수 없는 것을 하나 골라 봐"],
 };
 
+/** 이혼·사별·선택 안 함의 결혼·가정 장이 짚는 달: 결혼 준비가 아니라 "마음 기댈 사람, 곁의 관계"로만 쓴다(새 사람·결혼을 권하지 않는다) */
+const MARRIAGE_OPEN = {
+  event: ["마음 기댈 수 있는 관계가 또렷해져", "곁에 두고 싶은 사람과의 거리를 차분히 돌아보게 돼", "편안히 기댈 관계의 기준이 차분히 잡혀"],
+  todo: ["마음 기댈 수 있는 사람에게 안부를 먼저 전해 봐", "곁에 있는 편한 사람과 시간을 함께 보내 봐", "편안한 관계가 어떤 모습인지 한 줄로 정리해 봐"],
+};
+
 type Cand = { key: string; happen: string; todo: (variant: number) => string; rank: number; field: FieldId; qcap?: number };
 
 /** 신년 열두 달의 생활 언어 재료. 그 달의 가장 센 엔진 신호 → 없으면 분야 점수 문장. 같은 영역은 최대 3개 달(센 신호부터 영역을 배정) */
@@ -411,7 +417,8 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
   const a = analysisOf(chart);
   const married = chart.maritalStatus === "married";
   // 미혼이고 지금 만나는 사람이 없으면 결혼 달은 "생활 기준 정리"로(결혼 이야기·가족에게 알리기 금지)
-  const noPartner = !married && loveKindOf(chart.question, chart.concern, chart.maritalStatus) === "single";
+  const noPartner = chart.maritalStatus === "single" && loveKindOf(chart.question, chart.concern, chart.maritalStatus) === "single";
+  const openRel = relKindOf(chart) === "open";
   const usedHappen = new Set<string>();
   const usedTodo = new Set<string>();
   // 복기·신년 한 해와 무거운 달 재료에 쓴 문장과 똑같은 문장은 열두 달에서 되풀이하지 않는다(같은 장 안 똑같은 문장은 후처리가 지운다)
@@ -482,7 +489,7 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
         for (const clause of [sig.clause, ...(sig.alts ?? [])]) cands.push({ key: sig.domain, happen: clause, todo: (v) => todoFor(sig, v + mo), rank: sig.rank, field: "bond" });
       }
       const useMarriage = chapterConc === "marriage" && !married;
-      const MARRIAGE_SRC = noPartner ? MARRIAGE_STANDARD : MARRIAGE_UP;
+      const MARRIAGE_SRC = openRel ? MARRIAGE_OPEN : noPartner ? MARRIAGE_STANDARD : MARRIAGE_UP;
       const evs = useMarriage ? MARRIAGE_SRC.event : chapterConc === "love" ? sceneEv("bond", "up") : eventOf("bond", "up").map((s) => withSubject(s, subj));
       for (let i = 0; i < evs.length; i++) cands.push({ key: "close", happen: evs[(mo - 1 + i) % evs.length], todo: (v) => (useMarriage ? MARRIAGE_SRC.todo : chapterConc === "love" ? sceneTd("bond", "up") : todoOf("bond", "up"))[(mo + v) % 3], rank: 8, field: "bond" });
     } else {
@@ -575,7 +582,7 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
   {
     const items = markedPlans.map((pl) => {
       const q = partsOf.get(pl.t.ym)!;
-      return q.question ? { p: questionPhraseOf(chart.question, chart.concern, chart.maritalStatus), rank: (q.qRank ?? 1) as 1 | 2 | 3 } : { p: q.chapterConc === "love" ? lovePhraseOf(chart) : married ? "가정 이야기를 나누기" : noPartner ? "원하는 생활 기준을 정리하기" : "결혼 이야기를 꺼내기", rank: null };
+      return q.question ? { p: questionPhraseOf(chart.question, chart.concern, chart.maritalStatus), rank: (q.qRank ?? 1) as 1 | 2 | 3 } : { p: q.chapterConc === "love" ? lovePhraseOf(chart) : married ? "가정 이야기를 나누기" : openRel ? "마음 기댈 관계를 돌아보기" : noPartner ? "원하는 생활 기준을 정리하기" : "결혼 이야기를 꺼내기", rank: null };
     });
     assignMarkers(items).forEach((s, i) => {
       markerOfYm.set(markedPlans[i].t.ym, s);
@@ -645,7 +652,7 @@ const YEAR_UP_OPEN: Partial<Record<FieldId, string>> = {
   marriage: "함께하는 생활을 생각해 볼 흐름이 생겨",
   child: "가족과 마음을 나누는 이야기가 편안해져",
 };
-const yearUp = (f: FieldId, married: boolean, open = false): string => (married ? YEAR_UP_MARRIED[f] : open ? YEAR_UP_OPEN[f] : undefined) ?? YEAR_UP[f];
+const yearUp = (f: FieldId, married: boolean, open = false, kids = true): string => (f === "child" && !kids ? YEAR_UP_OPEN.child : married ? YEAR_UP_MARRIED[f] : open ? YEAR_UP_OPEN[f] : undefined) ?? YEAR_UP[f];
 /** 한 해의 생활 언어 재료. 그해의 가장 센 신호 두 가지(영역이 다른 것)를 직설로 말하고, 신호가 없으면 분야 점수 문장 */
 export function yearLifeText(chart: ChartFacts, year: number): string {
   const a = analysisOf(chart);
@@ -680,10 +687,10 @@ export function yearLifeText(chart: ChartFacts, year: number): string {
     parts.push(`${lead} 한 해 동안 ${picked[0]}`);
     if (picked[1]) parts.push(`또 ${picked[1]}`);
   } else {
-    parts.push(`${lead} ${row.top.map((f) => fieldLabel(f, married)).join("·")} 쪽이 두드러져서 ${yearUp(row.top[0], married, relKindOf(chart) === "open")}`);
+    parts.push(`${lead} ${row.top.map((f) => fieldLabel(f, married, childPremise(chart))).join("·")} 쪽이 두드러져서 ${yearUp(row.top[0], married, relKindOf(chart) === "open", childPremise(chart))}`);
   }
   // 마지막 문장은 코드가 정한 분야별 방향(오르는 분야·부담 분야)을 그대로 따른다
-  const nm = (fs: FieldId[]) => fs.map((f) => fieldLabel(f, married)).join("·");
+  const nm = (fs: FieldId[]) => fs.map((f) => fieldLabel(f, married, childPremise(chart))).join("·");
   const pastYear = year < chart.yearRoles.main; // 복기 해는 지난 일이라 회고형으로 쓴다
   parts.push(
     pastYear
@@ -744,7 +751,7 @@ const FUTURE_DOWN: Record<FieldId, [string, string, string]> = {
 export function futureYearLine(chart: ChartFacts, year: number, field: FieldId, pol: "good" | "caution" | "steady" = "good"): string {
   const k = (((year - chart.yearRoles.main - 1) % 3) + 3) % 3;
   const m = chart.maritalStatus === "married" && (field === "bond" || field === "marriage");
-  const o = relKindOf(chart) === "open" && (field === "bond" || field === "marriage" || field === "child");
+  const o = (relKindOf(chart) === "open" && (field === "bond" || field === "marriage" || field === "child")) || (field === "child" && !childPremise(chart));
   const body = o
     ? pol === "caution" ? FUTURE_DOWN_OPEN[field as "bond" | "marriage" | "child"][k] : pol === "good" ? FUTURE_UP_OPEN[field as "bond" | "marriage" | "child"][k] : FUTURE_STEADY_OPEN[field as "bond" | "marriage" | "child"]
     : m
@@ -790,7 +797,7 @@ const FUTURE_STEADY: Record<FieldId, string> = {
 /** 편지가 끝에서 기대하는 해의 대표 분야 한 줄 */
 export function letterHopeLine(chart: ChartFacts, year: number, fields: FieldId[]): string {
   const married = chart.maritalStatus === "married";
-  return `${year}년은 ${fields.map((f) => fieldLabel(f, married)).join("·")} 쪽이 두드러져서 ${yearUp(fields[0], married, relKindOf(chart) === "open")}`;
+  return `${year}년은 ${fields.map((f) => fieldLabel(f, married, childPremise(chart))).join("·")} 쪽이 두드러져서 ${yearUp(fields[0], married, relKindOf(chart) === "open", childPremise(chart))}`;
 }
 
 /** 해마다 대표 분야 요약(대운 장이 2026~2030 흐름을 짚을 때) */
@@ -799,7 +806,7 @@ export function yearFlowLine(chart: ChartFacts, year: number, withAge = true): s
   const row = a.years.find((y) => y.year === year);
   if (!row) return "";
   const married = chart.maritalStatus === "married";
-  const label = row.top.map((f) => fieldLabel(f, married)).join("·");
+  const label = row.top.map((f) => fieldLabel(f, married, childPremise(chart))).join("·");
   void label;
   const sum = yearSummaryLine(chart, year);
   return withAge ? `${year}년(${agePhraseOf(chart, year)}): ${sum}` : `${year}년: ${sum}`;

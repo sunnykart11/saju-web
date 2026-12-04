@@ -4,6 +4,7 @@
  * - Haiku 1회(장당, 최대 8문장). 다시 쓴 문장이 규칙에 걸리거나 감사 건수가 늘면 원래 문장을 그대로 둔다(그 뒤는 장 재생성이 맡는다).
  * - AI 호출은 rewriter(주입)가 한다: 테스트·replay에서는 부르지 않는다.
  */
+import { fixSummaryMonthLinks } from "./summary-month-link";
 import { sentRe } from "../ai/sentence-src";
 import { sentenceSimilarity } from "../ai/postprocess";
 import { META_RULE_LEAK } from "../ai/forbidden-phrases";
@@ -41,6 +42,8 @@ export const REPAIR_CODES: ReadonlySet<string> = new Set([
   "혼인 상태 서사 불일치",
   "생애 단계 부적합",
   "자녀 단정",
+  "겪지 않은 과거 단정",
+  "연간 요약 월 분야 불일치",
   "확정 예측",
 ]);
 
@@ -200,6 +203,7 @@ export function finalizeSentenceFixes(chart: ChartFacts, markdown: string, jobId
   md = replacePromptTerms(md);
   // 문장 수리(Haiku)가 쓴 문장에도 대운 시작·끝 연도는 대운표가 정한다
   md = fixDaewoonStartYears(md, chart.daewoon, chart.currentDaewoonIndex);
+  md = fixSummaryMonthLinks(chart, md, jobId);
   // 코드가 정답을 아는 감사 항목(나이)은 그 문장만 코드가 고친다
   if (jobId) md = fixAgeFindings(md, auditSectionJob(chart, jobId, md, core).findings);
   return md;

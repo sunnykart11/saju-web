@@ -7,7 +7,8 @@
  */
 import type { ChartFacts } from "../saju/compute";
 import { fieldLabel, type FieldId } from "../saju/analysis/fields";
-import { findLifeStageViolations } from "./life-stage-violations";
+import { findAdviceDirectionConflicts, findLifeStageViolations } from "./life-stage-violations";
+import { findSummaryMonthMismatch } from "./summary-month-link";
 import { countFactsOf } from "./core-traits";
 import { fieldPolarityOf, yearSummaryLine } from "./year-tone";
 
@@ -132,6 +133,8 @@ export function findFactViolations(chart: ChartFacts, secs: Record<string, strin
     });
   }
   out.push(...findLifeStageViolations(chart, secs));
+  out.push(...findSummaryMonthMismatch(chart, secs));
+  out.push(...findAdviceDirectionConflicts(chart, secs));
   return out;
 }
 

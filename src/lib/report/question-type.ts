@@ -55,3 +55,11 @@ export function questionFocus(type: QuestionType): string {
 export function allowsJobChangeTalk(type: QuestionType): boolean {
   return type === "career" || type === "direction";
 }
+
+/**
+ * 자녀를 전제로 쓸 수 있는가(2026-12-04 사용자 결정): 입력에서 자녀가 "있음"이거나 고객이 질문에 자녀·임신을 직접 말했을 때만.
+ * 기혼이어도 자녀 유무는 모른다(말하지 않을래가 기본). 이 값이 false이면 어느 장·달에서도 "아이 쪽에서"처럼 자녀가 있다고 단정하지 않는다.
+ */
+export function childPremise(chart: { children?: string; question: string | null; concern: string }): boolean {
+  return chart.children === "yes" || classifyQuestion(chart.question, chart.concern) === "child" || /자녀|아이|임신|출산|아들|딸/.test(chart.question ?? "");
+}

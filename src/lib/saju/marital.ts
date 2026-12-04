@@ -27,3 +27,11 @@ export const hasNoSpouseInput = (s: string | null | undefined): boolean => s ===
 
 /** 이혼·사별: 새 동반자 관점 */
 export const isFormerlyMarried = (s: string | null | undefined): boolean => s === "divorced" || s === "widowed";
+
+/** 자녀 유무(2026-12-04 사용자 결정): 있음 / 없음 / 말하지 않을래(기본). 있음일 때만 자녀를 전제로 쓴다(질문에 자녀가 나온 경우만 예외) */
+export type ChildrenStatus = "yes" | "no" | "unknown";
+export const CHILDREN_STATUSES: readonly ChildrenStatus[] = ["yes", "no", "unknown"];
+export const CHILDREN_LABEL: Record<ChildrenStatus, string> = { yes: "있음", no: "없음", unknown: "말하지 않을래" };
+export function isChildrenStatus(v: unknown): v is ChildrenStatus {
+  return typeof v === "string" && (CHILDREN_STATUSES as readonly string[]).includes(v);
+}

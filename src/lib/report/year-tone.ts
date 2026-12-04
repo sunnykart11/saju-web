@@ -5,6 +5,7 @@
  * 근거 줄 꼬리말·복기/신년 재료·대운 장 연도 흐름·편지·분야 장이 모두 이 같은 값에서 나온다.
  * 별점도 같은 연도 점수에서 계산한다. 분야 장은 자기 분야 평가만 말하고 이 요약 표현은 쓰지 않는다.
  */
+import { childPremise } from "./question-type";
 import { analysisOf } from "../saju/analysis/chart-analysis";
 import { fieldLabel, type FieldId } from "../saju/analysis/fields";
 import type { ChartFacts } from "../saju/compute";
@@ -52,7 +53,7 @@ export function yearSummaryLine(chart: ChartFacts, year: number): string {
   const d = yearDirectionsOf(chart, year);
   if (!d) return "";
   const married = chart.maritalStatus === "married";
-  const names = (fs: FieldId[]) => fs.map((f) => fieldLabel(f, married)).join("·");
+  const names = (fs: FieldId[]) => fs.map((f) => (f === "child" && !childPremise(chart) ? "가족" : fieldLabel(f, married))).join("·");
   if (d.up.length && d.down.length) return `${names(d.up)} 쪽은 열리고, ${names(d.down)} 쪽은 조심하는 해`;
   if (d.up.length) return `${names(d.up)} 쪽이 열리고 나머지는 차분히 이어지는 해`;
   if (d.down.length) return `${names(d.down)} 쪽은 조심하며 다지고 나머지는 차분히 이어지는 해`;
@@ -82,7 +83,7 @@ export function yearThemeKeyword(chart: ChartFacts, year: number): string {
   const d = yearDirectionsOf(chart, year);
   if (!d) return "";
   const married = chart.maritalStatus === "married";
-  const names = (fs: FieldId[]) => fs.map((f) => fieldLabel(f, married)).join("·");
+  const names = (fs: FieldId[]) => fs.map((f) => (f === "child" && !childPremise(chart) ? "가족" : fieldLabel(f, married))).join("·");
   if (d.up.length && d.down.length) return `${names(d.up)} 열림 · ${names(d.down)} 조심`;
   if (d.up.length) return `${names(d.up)} 열림`;
   if (d.down.length) return `${names(d.down)} 조심하며 다지기`;

@@ -155,6 +155,11 @@ export function lineHasStandaloneTerm(line: string, term: string): boolean {
   while (from <= line.length) {
     const i = line.indexOf(term, from);
     if (i < 0) return false;
+    // "북동쪽·남서쪽" 안의 "동쪽·서쪽"은 단독 방향이 아니다(2026-12-04 거짓 양성)
+    if (/^[동서남북]쪽$/.test(term) && i > 0 && /[동서남북]/.test(line[i - 1])) {
+      from = i + term.length;
+      continue;
+    }
     if (isEmbeddedInCompound(line, term, i, compounds)) {
       from = i + term.length;
       continue;

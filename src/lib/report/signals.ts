@@ -10,7 +10,7 @@ import { branchEl, groupOfGod, stemEl, type Group, type Palace } from "../saju/a
 import type { LuckEffect, Rel } from "../saju/analysis/types";
 import type { ChartFacts } from "../saju/compute";
 import { isPregnantQuestion } from "./question-intent";
-import { classifyQuestion } from "./question-type";
+import { childPremise } from "./question-type";
 
 export type Domain = "family" | "work" | "close" | "plan" | "money" | "study" | "expr" | "rival" | "multi";
 
@@ -186,7 +186,7 @@ export function signalsOf(chart: ChartFacts, e: LuckEffect): Signal[] {
   const bg = groupOfGod(e.branchGod);
   const out: Signal[] = [];
   const married = a.input.married === true;
-  const kids = married || classifyQuestion(chart.question, chart.concern) === "child";
+  const kids = childPremise(chart);
   const seedYm = e.id.slice(e.id.indexOf(":") + 1);
   const future = src === "wolun" ? chart.monthly.find((m) => m.ym === seedYm)?.tense === "future" : Number(seedYm.slice(0, 4)) > Number(chart.asOf.slice(0, 4));
   const ctx: PlaceCtx = { kids, pregnant: isPregnantQuestion(chart.question, chart.concern), married, future };
