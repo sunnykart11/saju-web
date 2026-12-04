@@ -12,7 +12,7 @@ import { deliverReportMail } from "../mail/send";
 import { enqueueAllSections, enqueueRegen, enqueueSend } from "../queue";
 import { applySafetyNet, buildRegenNotes, dedupeTriggers, opsAlertLine, pickBetter } from "../report/regen";
 import { auditSectionJob } from "../report/section-audit";
-import { finalizeSentenceFixes, repairSectionSentences } from "../report/sentence-repair";
+import { dedupeFallbackSentences, finalizeSentenceFixes, repairSectionSentences } from "../report/sentence-repair";
 import { anthropicMessages, type UsageCallMeta } from "../ai/generate";
 import { isMockAi } from "../ai/mock";
 import { HAIKU_MODEL } from "../ai/types";
@@ -502,6 +502,16 @@ export async function handleSend(
   // 재생성이 끝나지 않은 장(시간 초과)이 남았으면 첫 본문에 안전망을 적용해 확정한다
   for (const jid of pendingRegenJobIds(report)) await giveUpRegen(orderId, jid, "send reached with regen pending");
 
+  // 코드 대체 문장("…이미 지나간 달이라…")은 리포트 하나에 1번만 둔다(두 번째부터 빼고 앞뒤를 잇는다). AI 없음
+  {
+    const rep = (await getReport(orderId, ALL_SECTION_KEYS)) ?? report;
+    const keys = SECTION_JOBS.map((j) => sectionStorageKey(j)).filter((k) => rep.sections[k]?.markdown);
+    const before = keys.map((k) => rep.sections[k]!.markdown);
+    const after = dedupeFallbackSentences(before);
+    for (const [i, k] of keys.entries()) {
+      if (after[i] !== before[i]) await replaceReportSection(orderId, k, { ...rep.sections[k]!, markdown: after[i], charCount: after[i].length });
+    }
+  }
   // 모든 장이 끝나고 재생성까지 정리된 뒤, 발송 직전에 리포트 전체 일관성을 한 번 검수한다(실패해도 발송)
   await runConsistencyStep(orderId, (await getReport(orderId, ALL_SECTION_KEYS)) ?? report);
 

@@ -36,7 +36,6 @@ import {
   POSITIVE_DAEWOON_WORDS,
   CAUTION_DAEWOON_WORDS,
   isBalanceSentence,
-  MONTH_RUN_BEFORE_LABEL_RE,
   QUOTE_GAP_RES,
   SAME_YEAR_RUN_RE,
   inspectDaewoonLabelAgeMismatches,
@@ -553,14 +552,9 @@ function checkFacts(L: Loaded, secs: Record<string, string>) {
   ];
   const mm2 = (y: number, m: number) => tagBy.get(`${y}-${String(m).padStart(2, "0")}`);
   for (const [sid, md] of Object.entries(secs)) {
-    let yearCtx: number | null = null;
     const seenBullets: number[] = [];
     for (const ln of toLines(md)) {
-      if (ln.isHeading) {
-        if (/복기/.test(ln.raw) && !/신년/.test(ln.raw)) yearCtx = review;
-        else if (/신년/.test(ln.raw) && !/복기/.test(ln.raw)) yearCtx = main;
-        continue;
-      }
+      if (ln.isHeading) continue;
       const bullet0 = /^\s*\*\*(?:(\d{4})년\s*)?(\d{1,2})월(?:\s*\(([^)]*)\))?\*\*\s*(.*)$/.exec(ln.body);
       // 새 형식: **2027년 4월 · 다지기 달 · ★★★☆☆** (코드가 만든 제목)
       const bullet1 = /^\s*\*\*(\d{4})년\s*(\d{1,2})월\s*·\s*([^·*]+?)\s*·\s*[★☆]+\*\*\s*$/.exec(ln.body);
@@ -585,33 +579,7 @@ function checkFacts(L: Loaded, secs: Record<string, string>) {
         else if (tag && !first.set.has(tag)) add("F", "월 태그≠본문", sid, ln.no, `${mo}월 → "${first.text}"`, `${main}-${String(mo).padStart(2, "0")} 태그는 ${tag}(${monthTagToCustomerLabel(tag)})`);
         continue;
       }
-      for (const s of sentences(stripQuotes(ln.body))) {
-        for (const [re, set, name] of LABELS) {
-          re.lastIndex = 0;
-          let m: RegExpExecArray | null;
-          while ((m = re.exec(s)) !== null) {
-            // "…하면 조심할 달인 2027년 4월"처럼 라벨이 뒤에 오는 달을 꾸미면 앞의 달과 짝짓지 않는다
-            if (/^\s*(?:인|이던|이라는|이었던)\s*(?:\d{4}\s*년\s*)?\d{1,2}\s*월/.test(s.slice(m.index + m[0].length))) continue;
-            const pre = s.slice(Math.max(0, m.index - 36), m.index);
-            // "11월인 지금과 12월은 다지기 달"처럼 달 두 개를 한 번에 말한 문장도 모든 달을 검사한다
-            const run = MONTH_RUN_BEFORE_LABEL_RE.exec(pre);
-            if (!run) continue;
-            // "조심할 달이 1월과 6월, 좋은 달이 2월이니"처럼 목록이 쉼표로 끝나고 다음 절의 라벨이 오면 앞 목록의 평가가 아니다
-            if (/,\s*$/.test(run[1])) continue;
-            // "조심할 달이 겹치는 1월과 10월만 넘기면 중간의 좋은 달들이…"처럼 달을 넘기는 동작 뒤의 라벨은 그 달들의 평가가 아니다
-            if (/넘기|넘어|피하|지나|거치|빼고|제외/.test(pre.slice(run.index + run[1].length))) continue;
-            const mos = monthsIn(run[1]);
-            const yy = [...s.slice(0, m.index).matchAll(/(\d{4})\s*년/g)].map((x) => Number(x[1])).pop();
-            const years = yy ? [yy] : yearCtx ? [yearCtx] : [review, main];
-            for (const mo of mos) {
-              const tags = years.map((y) => mm2(y, mo)).filter((t): t is NonNullable<typeof t> => !!t);
-              if (tags.length && !tags.some((t) => set.has(t))) {
-                add("F", "월 태그≠본문", sid, ln.no, s, `${mo}월을 "${m[0]}"이라 함 — 실제 ${years.map((y) => `${y}:${mm2(y, mo)}`).join(" ")} (${name} 아님)`);
-              }
-            }
-          }
-        }
-      }
+      // 문장 단위 월 태그 검사는 lib(report/audit-month-tags.ts)로 옮겨 checkDepth가 맡는다(실제 생성 경로와 같은 코드)
     }
     if (sid === "threeYears") {
       const miss = Array.from({ length: 12 }, (_, i) => i + 1).filter((m) => seenBullets.filter((x) => x === m).length !== 1);

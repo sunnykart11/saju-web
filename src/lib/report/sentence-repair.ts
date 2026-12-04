@@ -187,3 +187,41 @@ export function finalizeSentenceFixes(chart: ChartFacts, markdown: string): stri
   md = at >= 0 ? fixRelativeYears(md.slice(0, at), "answer", chart) + fixRelativeYears(md.slice(at), "futureLetters", chart) : fixRelativeYears(md, "other", chart);
   return md;
 }
+
+/** 지난 달 코드 대체 문장("N년 M월은 이미 지나간 달이라…") */
+const FALLBACK_RE = /\d{4}년 \d{1,2}월은 이미 지나간 달이라 그때 흐름은 돌아보는 걸로 충분해\.\s*/g;
+const LEAD_CONNECTIVE = /^(?:그래서|그리고|하지만|그런데|그러나|또한|또|다만|그러면|그래도|그렇다면|그러니|따라서)[,\s]+/;
+
+/**
+ * 코드 대체 문장은 리포트 하나에 1번만 쓴다. 장 순서대로 본문 목록을 받아 두 번째부터는 그 문장을 빼고,
+ * 빠진 자리 뒤 문장이 접속어("그래서·하지만 …")로 시작하면 그 접속어를 떼어 앞뒤가 자연스럽게 이어지게 한다.
+ * 줄이 비면 줄을 지우되 아씨의 한마디 줄은 일반 한 문장으로 대신한다.
+ */
+export function dedupeFallbackSentences(mds: readonly string[]): string[] {
+  let seen = false;
+  return mds.map((md) =>
+    md
+      .split("\n")
+      .map((line) => {
+        if (!line.includes("이미 지나간 달이라")) return line;
+        let changed = false;
+        const next = line.replace(FALLBACK_RE, (m) => {
+          if (!seen) {
+            seen = true;
+            return m;
+          }
+          changed = true;
+          return "";
+        });
+        if (!changed) return line;
+        const prefix = /^(\s*✅[^:]*:\s*)/.exec(next)?.[1] ?? "";
+        let body = next.slice(prefix.length).replace(/\s{2,}/g, " ").trim();
+        if (!body) return prefix ? prefix + "서두르지 말고 한 번에 하나씩 정리해 가면 돼." : "\u0000DROP";
+        // 빠진 자리 바로 뒤에 접속어로 시작하는 문장이 오면 접속어를 뗀다(문단 첫 문장 포함)
+        body = body.replace(/([.!?]\s+)(그래서|그리고|하지만|그런데|그러나|또한|다만|그러면|그래도|그렇다면|따라서)[,\s]+/g, (_m, p: string) => p);
+        return prefix + body.replace(LEAD_CONNECTIVE, "");
+      })
+      .filter((l) => l !== "\u0000DROP")
+      .join("\n"),
+  );
+}

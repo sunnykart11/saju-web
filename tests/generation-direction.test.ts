@@ -127,3 +127,12 @@ test("방향이 거꾸로인 받쳐 줌 문장은 코드가 받쳐 주는 쪽을
   assert.equal(swapReversedSupport("도움 기운이 책임 기운을 받쳐 줘."), "책임 기운이 도움 기운을 받쳐 줘.");
   assert.equal(swapReversedSupport("도움 기운을 책임 기운이 받쳐 줘."), "도움 기운을 책임 기운이 받쳐 줘.");
 });
+
+test("코드 대체 문장은 리포트 하나에 1번만: 두 번째부터 빼고 접속어를 떼어 앞뒤를 잇는다", async () => {
+  const { dedupeFallbackSentences } = await import("../src/lib/report/sentence-repair.ts");
+  const F1 = "2027년 4월은 이미 지나간 달이라 그때 흐름은 돌아보는 걸로 충분해.";
+  const F2 = "2027년 5월은 이미 지나간 달이라 그때 흐름은 돌아보는 걸로 충분해.";
+  const [a, b] = dedupeFallbackSentences([`앞이야. ${F1} 뒤야.`, `시작이야. ${F2} 그래서 다음 일을 챙겨.\n\n✅ 아씨의 한마디: ${F2}\n${F2}`]);
+  assert.equal(a, `앞이야. ${F1} 뒤야.`);
+  assert.equal(b, "시작이야. 다음 일을 챙겨.\n\n✅ 아씨의 한마디: 서두르지 말고 한 번에 하나씩 정리해 가면 돼.");
+});
