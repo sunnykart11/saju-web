@@ -94,6 +94,8 @@ const FALLBACK: Record<string, (when: string) => string> = {
  * 라이브 생성은 문장 수리 뒤, replay·mock은 후처리 직후에 부른다.
  */
 export function softenLifeStage(chart: ChartFacts, markdown: string): string {
+  // 같은 대체 문장은 한 장에 한 번만 쓴다(두 번째부터는 문장을 빼고 앞뒤를 잇는다)
+  const used = new Set<string>();
   return markdown
     .split("\n")
     .map((line) => {
@@ -103,7 +105,12 @@ export function softenLifeStage(chart: ChartFacts, markdown: string): string {
         const k = classify(chart, sent);
         if (!k) continue;
         const when = /(?:20\d{2}\s*년(?:\s*\d{1,2}\s*월)?|\d{1,2}\s*월)/.exec(sent)?.[0]?.replace(/\s+/g, " ") ?? "";
-        next = next.replace(sent, FALLBACK[k.code](when));
+        const rep = FALLBACK[k.code](when);
+        if (used.has(rep) || markdown.includes(rep)) next = next.replace(sent, "").replace(/\s{2,}/g, " ").trim();
+        else {
+          used.add(rep);
+          next = next.replace(sent, rep);
+        }
       }
       return next;
     })

@@ -387,7 +387,8 @@ export function computeChart(input: ComputeInput): ChartFacts {
       startAge: manAge(recorded as WallTime, startWalls[i]),
       // 만세력식 대운수(반올림). 외부 대조 검증용으로만 보관한다
       classicStartAge: offsetYears + i * 10,
-      startYear: recorded.year + offsetYears + i * 10,
+      // 시작 연도 = 시작 날짜의 해(프롬프트·감사가 같은 값을 보게). 만세력식 반올림 연도(출생 연도 + 대운수)와 1년 어긋날 수 있다
+      startYear: Number(ymd(startWalls[i]).slice(0, 4)),
       startDate: ymd(startWalls[i]),
       stem: gz[0],
       branch: gz[1],

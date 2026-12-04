@@ -706,7 +706,7 @@ function checkForbidden(L: Loaded, secs: Record<string, string>) {
 function checkStructure(L: Loaded, secs: Record<string, string>) {
   const main = L.chart.yearRoles.main;
   for (const [sid, md] of Object.entries(secs)) {
-    const title = sectionTitle(sid, main, L.chart.maritalStatus === "married", !L.chart.question?.trim());
+    const title = sectionTitle(sid, main, L.chart.maritalStatus, !L.chart.question?.trim());
     // 코드가 책임지는 줄: 장 제목이 있어야 하고, 대운 목록 줄 수는 대운 개수(최대 8)와 같아야 한다
     if (!toLines(md).some((ln) => /^##\s+(?!#)/.test(ln.raw))) add("F", "장 제목 없음", sid, 0, title, "장에 ## 제목 줄이 없음");
     if (sid === "daewoon") {

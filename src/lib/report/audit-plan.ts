@@ -208,8 +208,8 @@ export function checkPlan(chart: ChartFacts, secs: Record<string, string>, add: 
   }
 
   // ---- 5) 결혼 여부 분기: 제목, 자녀 소제목
-  const loveT = sectionTitle("love", main, married);
-  const marT = sectionTitle("marriage", main, married);
+  const loveT = sectionTitle("love", main, chart.maritalStatus);
+  const marT = sectionTitle("marriage", main, chart.maritalStatus);
   if (secs.love?.trim() && !new RegExp(`^##\\s+${loveT}`, "m").test(secs.love)) add("F", "결혼 여부 제목 분기", "love", 0, loveT, `${married ? "기혼" : "미혼·선택 안 함"}의 연애 장 제목은 "${loveT}"`);
   if (secs.marriage?.trim()) {
     if (!new RegExp(`^##\\s+${marT}`, "m").test(secs.marriage)) add("F", "결혼 여부 제목 분기", "marriage", 0, marT, `${married ? "기혼" : "미혼·선택 안 함"}의 결혼 장 제목은 "${marT}"`);
