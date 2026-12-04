@@ -88,6 +88,11 @@ async function main() {
   // 운영 send 작업과 같은 순서: 메일 발송 → 발송 완료 처리(order·report 상태 sent)
   await store.markSent(orderId, keys);
   await expireAll();
+  if (link) {
+    // 화면이 읽는 API로 완성 상태를 확인한다(토큰·내용은 출력하지 않는다)
+    const j = (await (await fetch(link.replace("/report/", "/api/report/"))).json()) as { status?: string; completedJobs?: number; totalJobs?: number; sectionsPublishedAt?: string | null; calendar?: unknown };
+    console.log(`완성 상태: status=${j.status} 장 ${j.completedJobs}/${j.totalJobs} 발행표시=${j.sectionsPublishedAt ? "있음" : "없음"} 캘린더=${j.calendar ? "있음" : "없음"}`);
+  }
   console.log(`\n발송 완료 (Resend id ${id ?? "?"}). 1통만 보냈어. 주문은 sent 상태로 저장(1시간 뒤 삭제).`);
 }
 
