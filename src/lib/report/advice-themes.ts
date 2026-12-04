@@ -1,5 +1,5 @@
 /**
- * 장 사이 조언 반복 방지. 장마다 '지금 할 일'과 '아씨의 한마디'의 주제를 코드가 미리 배정한다.
+ * 장 사이 조언 반복 방지. 장마다 '아씨의 한마디'의 주제를 코드가 미리 배정한다.
  * 같은 주제는 리포트 전체에서 최대 2개 장. 순수 함수(AI 호출 없음).
  */
 import type { ChapterId } from "../saju/analysis";
@@ -108,7 +108,7 @@ export function adviceBlockForPrompt(chapters: ChapterId[]): string[] {
     lines.push(
       "",
       `[조언 주제 배정 — ${ch}]`,
-      `- '지금 할 일'과 '아씨의 한마디'는 이 두 주제로만 쓴다: ${mine.map((t) => THEMES[t].label).join(" / ")}`,
+      `- 행동 조언은 '아씨의 한마디'에만 쓰고(소제목 본문에는 할 일 목록을 쓰지 않는다) 이 두 주제로만 쓴다: ${mine.map((t) => THEMES[t].label).join(" / ")}`,
       `- 다른 장이 맡은 주제는 이 장의 조언으로 쓰지 않는다: ${others.join(" · ")}`,
       "- 주제 이름(위 목록의 말)을 소제목·문장에 그대로 쓰지 않는다. 이 사람의 생활 장면으로 풀어 쓴다.",
     );
@@ -116,7 +116,7 @@ export function adviceBlockForPrompt(chapters: ChapterId[]): string[] {
   return lines;
 }
 
-/** 감사: 장×주제 표. 조언 부분('지금 할 일' 소제목 본문, ✅ 줄)만 본다 */
+/** 감사: 장×주제 표. 조언 부분(✅ 줄)만 본다 — 옛 '지금 할 일' 소제목이 있으면 그 본문도 본다 */
 export function adviceTextOf(md: string): string {
   const out: string[] = [];
   let on = false;

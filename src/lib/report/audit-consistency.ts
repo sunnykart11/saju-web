@@ -11,6 +11,7 @@ import type { TimingPlan } from "./timing-plan";
 import { genderHintOf, missingIntentWords, parseQuestionIntent } from "./question-intent";
 import { findBrokenSentences, findOrdinalGaps } from "./broken-sentence";
 import { findFactViolations } from "./fact-violations";
+import { auditCards } from "./chapter-cards";
 import { findTimelineViolations } from "./timeline";
 import { findMonthTagViolations } from "./audit-month-tags";
 
@@ -122,6 +123,8 @@ export function checkConsistency(chart: ChartFacts, secs: Record<string, string>
   for (const v of findFactViolations(chart, secs)) add("F", v.code, v.section, v.line, v.sentence, v.fact);
   // ---- 월 태그≠본문(문장 단위): 열두 달 태그와 다른 평가를 문장이 말함
   for (const v of findMonthTagViolations(chart, secs)) add("F", "월 태그≠본문", v.section, v.line, v.sentence, v.note);
+  // ---- 장 전용 근거 카드(기록): 자기 카드를 썼는가 / 다른 장 카드를 다시 설명했는가
+  for (const f of auditCards(chart, secs)) add("N", f.code, f.section, 0, f.card, f.note);
   // ---- 시간표 대조: 작년/올해/내년 옆의 연도, 지난 대운 구간에 붙은 현재형 조언
   for (const v of findTimelineViolations(chart, secs)) add("F", v.code, v.section, v.line, v.sentence, v.fact);
 

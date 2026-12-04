@@ -11,6 +11,7 @@ import type { ChapterId } from "../saju/analysis";
 import type { ChartFacts } from "../saju/compute";
 import { coreTraitsOf, countLines } from "./core-traits";
 import { bodyTemperature } from "./materials";
+import { SCENE_BANK, SCENE_CHAPTERS, scenesOf } from "./scene-bank";
 
 export type CoreTraitKey = "power" | "allies" | "money" | "expression" | "duty";
 
@@ -43,18 +44,10 @@ export const FACT_OWNERS: Partial<Record<ChapterId, FactKey[]>> = {
   marriage: ["child"],
 };
 
-/** 장면 예시 배정: 장마다 쓸 수 있는 장면. 다른 장의 장면은 쓰지 않는다 */
-export const SCENE_OWNERS: Partial<Record<ChapterId, string[]>> = {
-  myeongsik: ["약속 시간에 늦는 사람을 보는 순간", "정리 안 된 책상을 보는 순간"],
-  money: ["영수증·가계부를 정리하는 밤", "가격·조건을 흥정하는 자리"],
-  career: ["회의에서 말이 막히는 순간", "마감 앞의 보고서"],
-  love: ["답장을 기다리는 시간", "데이트 약속을 잡는 장면"],
-  marriage: ["양가 인사 자리", "살림 기준을 정하는 대화"],
-  health: ["늦은 밤 야식", "아침에 몸이 무거운 순간"],
-  people: ["단체방에서 말없이 있는 순간", "부탁하기 전에 망설이는 순간"],
-};
-
-const ALL_SCENES = Object.values(SCENE_OWNERS).flat() as string[];
+/** 장면 후보 은행(장마다): 어느 고객에게 어떤 장면이 가는지는 scene-bank.ts(scenesOf)가 명식 특징으로 정한다 */
+export const SCENE_OWNERS: Partial<Record<ChapterId, string[]>> = Object.fromEntries(
+  SCENE_CHAPTERS.map((c) => [c, SCENE_BANK.filter((s) => s.chapter === c).map((s) => s.text)]),
+);
 
 /** 이 장들이 맡는 성향·사실 줄만 돌려준다. questionChapter는 질문 장이 답할 때 쓰는 질문 주제 장 */
 export function allocatedTraitLines(chart: ChartFacts, chapters: ChapterId[], questionChapter?: ChapterId | null): string[] {
@@ -95,12 +88,12 @@ export function allocatedTraitLines(chart: ChartFacts, chapters: ChapterId[], qu
   const rest = others.filter((k) => !ownedHere.has(k)).map((k) => CORE_TRAIT_LABEL[k]);
   if (rest.length) lines.push(`[다른 장이 다루는 주제 — 이 장에서 설명하지 않는다] ${rest.join(" · ")}. 이 장의 재료에 비슷한 말이 있어도 풀어 쓰지 말고, 필요하면 한 구절로만 스친다.`);
   // 장면 예시
-  const mine = chapters.flatMap((c) => SCENE_OWNERS[c] ?? []); // 질문 장은 질문 주제 장의 장면을 쓰지 않는다
+  const mine = chapters.flatMap((c) => scenesOf(chart, c)); // 질문 장은 질문 주제 장의 장면을 쓰지 않는다. 이 사람의 명식 특징에 맞는 장면만
   if (mine.length) {
-    const banned = ALL_SCENES.filter((s) => !mine.includes(s));
+    const banned = SCENE_CHAPTERS.flatMap((c) => scenesOf(chart, c)).filter((s) => !mine.includes(s));
     lines.push(`[장면 예시 배정] 이 장에서 쓸 수 있는 장면: ${mine.join(" · ")}. 다른 장이 쓰는 장면(${banned.join(" · ")})과 "약속 시간·회의 장면"을 이 장에서 다시 쓰지 않는다.`);
   } else if (chapters.some((c) => c !== "intro" && c !== "answer" && c !== "futureLetters")) {
-    lines.push(`[장면 예시 배정] 이 장은 구체적인 장면 예시를 새로 들지 않는다(다른 장이 쓰는 장면 ${ALL_SCENES.length}가지를 되풀이하지 않는다).`);
+    lines.push(`[장면 예시 배정] 이 장은 구체적인 장면 예시를 새로 들지 않는다(다른 장이 쓰는 장면 ${SCENE_BANK.length}가지를 되풀이하지 않는다).`);
   }
   return lines;
 }

@@ -46,6 +46,12 @@ function hiddenOnlyPalaces(positions: Position[], g: Group): Palace[] {
 
 const placesText = (ps: Palace[]): string => ps.map((p) => PALACE_SHORT[p]).join("·");
 
+/**
+ * 같은 구조면 같은 문장이 나오던 것(2026-12-04, "이 분량에 새로 알게 되는 게 적다")을 사람마다 다르게: 풀이 문장 후보를 여럿 두고
+ * 이 사람의 자리(어느 기둥에 있는지)로 고른다. 같은 사람은 항상 같은 문장이다. 자리 이름은 앞 문장에 이미 들어 있다.
+ */
+const pickVariant = (seed: string, options: string[]): string => options[[...seed].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 11) % options.length];
+
 const nGod = (positions: Position[], god: TenGod): number => positions.filter((p) => !p.isDayMaster && p.tenGod === god).length;
 
 function godPalaces(positions: Position[], god: TenGod): Palace[] {
@@ -90,7 +96,7 @@ export function detectStructures(positions: Position[], st: StrengthResult): Evi
       owner: "money",
       strength: 3,
       where: jaeP,
-      plain: `돈 기운이 ${placesText(jaeP)}에 넓게 깔려 있는데 내 힘은 그걸 다 들 만큼 세지 않아. 기회는 많이 보이는데 다 잡으려 하면 몸과 마음이 먼저 지쳐.`,
+      plain: `돈 기운이 ${placesText(jaeP)}에 넓게 깔려 있는데 내 힘은 그걸 다 들 만큼 세지 않아. ${pickVariant(placesText(jaeP), ["기회는 많이 보이는데 다 잡으려 하면 몸과 마음이 먼저 지쳐.", "보이는 돈의 길은 많은데 한꺼번에 쥐면 내 쪽이 먼저 무너져.", "벌 수 있는 일은 넘치는데 다 받으면 체력과 마음이 따라 주지 않아."])}`,
       keywords: ["돈 기운", "지쳐"],
     });
   }
@@ -101,7 +107,7 @@ export function detectStructures(positions: Position[], st: StrengthResult): Evi
       owner: "money",
       strength: w.식상 >= 2 && w.재성 >= 2 ? 3 : 2,
       where: [...new Set([...sikP, ...jaeP])],
-      plain: `재주 기운(${placesText(sikP)})이 돈 기운(${placesText(jaeP)})으로 이어져. 가진 재주를 밖으로 내놓을 때 돈이 따라붙는 구조야.`,
+      plain: `재주 기운(${placesText(sikP)})이 돈 기운(${placesText(jaeP)})으로 이어져. ${pickVariant(placesText(sikP) + placesText(jaeP), ["가진 재주를 밖으로 내놓을 때 돈이 따라붙는 구조야.", "내 손으로 만든 결과물이 사람 앞에 나갈수록 수입이 붙는 구조야.", "머릿속에만 두면 아깝고, 말·글·솜씨로 꺼낼 때 돈의 길이 열리는 구조야.", "잘하는 걸 눈에 보이게 내놓는 만큼 벌이가 따라오는 구조야."])}`,
       keywords: ["재주", "돈이 따라"],
     });
   }
@@ -112,7 +118,7 @@ export function detectStructures(positions: Position[], st: StrengthResult): Evi
       owner: "career",
       strength: 3,
       where: [...new Set([...gwanP, ...inP])],
-      plain: `책임 기운(${placesText(gwanP)})이 도움 기운(${placesText(inP)})으로 이어져. 무거운 자리에 설수록 도와주는 사람이나 배움이 따라붙는 구조야.`,
+      plain: `책임 기운(${placesText(gwanP)})이 도움 기운(${placesText(inP)})으로 이어져. ${pickVariant(placesText(gwanP) + placesText(inP), ["무거운 자리에 설수록 도와주는 사람이나 배움이 따라붙는 구조야.", "책임을 맡을 때마다 뒤에서 받쳐 주는 사람과 배울 거리가 같이 생기는 구조야.", "부담스러운 자리에서도 윗사람의 눈과 배움이 너를 키워 주는 구조야.", "자리가 무거워질수록 오히려 도움의 손길이 가까워지는 구조야."])}`,
       keywords: ["책임", "이어져"],
     });
   }
@@ -123,7 +129,7 @@ export function detectStructures(positions: Position[], st: StrengthResult): Evi
       owner: "career",
       strength: 3,
       where: [...new Set([...godPalaces(positions, "편관"), ...inP])],
-      plain: `거세게 몰아붙이는 책임 기운(${placesText(godPalaces(positions, "편관"))})의 압박을 도움 기운(${placesText(inP)})이 받아 풀어 줘. 압박이 클수록 배움과 도움으로 버텨 내는 구조야.`,
+      plain: `거세게 몰아붙이는 책임 기운(${placesText(godPalaces(positions, "편관"))})의 압박을 도움 기운(${placesText(inP)})이 받아 풀어 줘. ${pickVariant(placesText(inP) + placesText(godPalaces(positions, "편관")), ["압박이 클수록 배움과 도움으로 버텨 내는 구조야.", "몰아치는 일 앞에서 배운 것과 곁의 도움으로 중심을 잡는 구조야.", "힘든 일을 겪을 때마다 쌓인 공부와 인맥이 방패가 되는 구조야.", "버거운 요구를 받아도 준비해 둔 실력으로 넘기는 구조야."])}`,
       keywords: ["몰아붙", "버텨"],
     });
   }
@@ -146,7 +152,7 @@ export function detectStructures(positions: Position[], st: StrengthResult): Evi
       owner: "money",
       strength: 3,
       where: [...new Set([...biP, ...jaeP])],
-      plain: `내 편 기운(${placesText(biP)})이 돈 기운(${placesText(jaeP)})을 두고 같이 달려들어. 같이 번 돈이 새거나 몫을 나눠야 하는 일이 잦은 구조야.`,
+      plain: `내 편 기운(${placesText(biP)})이 돈 기운(${placesText(jaeP)})을 두고 같이 달려들어. ${pickVariant(placesText(biP) + placesText(jaeP), ["같이 번 돈이 새거나 몫을 나눠야 하는 일이 잦은 구조야.", "벌이가 생기면 곁의 사람과 나눠 쓰게 되는 일이 많은 구조야.", "돈이 들어오는 자리에 늘 다른 사람의 몫이 같이 걸리는 구조야.", "내 돈이 내 것만으로 남기 어렵고 함께 쓰이는 일이 잦은 구조야."])}`,
       keywords: ["몫", "나눠", "새"],
     });
   }

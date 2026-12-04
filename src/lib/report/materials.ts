@@ -3,6 +3,7 @@
  * 프롬프트는 이 문장의 '뜻'만 쓰게 하고(그대로 베끼면 감사 경고), 강도 3 근거가 본문에 반영되지 않으면 감사 치명이다.
  */
 import { allocatedTraitLines } from "./allocation";
+import { cardLinesForPrompt } from "./chapter-cards";
 import { questionPhraseOf, situationLinesFor } from "./question-intent";
 import { analysisOf } from "../saju/analysis/chart-analysis";
 import type { ChapterId, Evidence } from "../saju/analysis";
@@ -437,6 +438,7 @@ export function formatMaterialsForPrompt(chart: ChartFacts, jobId: string): stri
   lines.push(...timingBlockForPrompt(chart, JOB_CHAPTERS[jobId] ?? []));
   lines.push(...adviceBlockForPrompt(JOB_CHAPTERS[jobId] ?? []));
   lines.push(...coreAdviceBlockForPrompt(JOB_CHAPTERS[jobId] ?? []));
+  lines.push(...cardLinesForPrompt(chart, JOB_CHAPTERS[jobId] ?? []));
   lines.push(...traitBlockForPrompt(chart, JOB_CHAPTERS[jobId] ?? []));
   lines.push(...elementMeaningBlock(chart));
   if ((JOB_CHAPTERS[jobId] ?? []).includes("gaewoon")) lines.push(...healthHintForGaewoon(chart));

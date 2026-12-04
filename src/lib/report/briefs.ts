@@ -91,7 +91,7 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
     targetChars: 3400,
     promptChars: 3600,
     maxTokens: 4500,
-    topics: ["평생 흐름 지도", "지금 지나는 구간", "지나온 전환점", "앞으로의 흐름", "지금 할 일"],
+    topics: ["평생 흐름 지도", "지금 지나는 구간", "지나온 전환점", "앞으로의 흐름", "네 명식만의 포인트"],
     allowedFacts: ["daewoon", "nextDaewoonDate", "nextUsefulElementDaewoon", "근거 재료(대운별 작용·이동·생활 라벨 연도)"],
     questionTimingDates: false,
     otherChapterTopics: ["월별 흐름은 '복기·신년운'", "개운 목록은 '개운법'", "이직·결정 조언은 '아씨에게 물은 한 가지'"],
@@ -115,7 +115,7 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
     targetChars: 2300,
     promptChars: 2650,
     maxTokens: 3400,
-    topics: ["돈을 버는 방식", "돈이 되는 해와 달(해·달마다 이유 한 문장)", "기회가 오는 모습(월급·사업·투자·부수입 중 이 사주에 맞는 것)", "돈이 새는 길(새는 순서대로)", "지금 할 일(생활 조언은 한 줄)"],
+    topics: ["돈을 버는 방식", "돈이 되는 해와 달(해·달마다 이유 한 문장)", "기회가 오는 모습(월급·사업·투자·부수입 중 이 사주에 맞는 것)", "돈이 새는 길(새는 순서대로)", "네 명식만의 포인트(이 분야에서 이 명식만 가진 특징 해석. 행동 조언·할 일 목록은 쓰지 않는다)"],
     allowedFacts: ["[시기 배정]에 적힌 달·연도", "근거 재료(재성 위치·구조·돈 라벨 연도)"],
     questionTimingDates: false,
     otherChapterTopics: COMMON_OTHER,
@@ -127,7 +127,7 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
     targetChars: 2500,
     promptChars: 2900,
     maxTokens: 3700,
-    topics: ["일하는 스타일", "기회와 강점", "주의할 점", "이직·성취 시기", "지금 할 일"],
+    topics: ["일하는 스타일", "기회와 강점", "주의할 점", "이직·성취 시기", "네 명식만의 포인트"],
     allowedFacts: ["questionTiming", "[시기 배정]에 적힌 달", "concern", "근거 재료(관성·인성·식상·역마·문창·일 라벨 연도)"],
     questionTimingDates: true,
     otherChapterTopics: COMMON_OTHER,
@@ -139,7 +139,7 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
     targetChars: 2500,
     promptChars: 2900,
     maxTokens: 3700,
-    topics: ["끌리는 사람", "만나는 방식", "연애할 때의 패턴", "인연이 들어오는 시기", "지금 할 일"],
+    topics: ["끌리는 사람", "만나는 방식", "연애할 때의 패턴", "인연이 들어오는 시기", "네 명식만의 포인트"],
     allowedFacts: ["maritalStatus", "age", "근거 재료(일지·도화·일지와 합하는 글자·끌리는 사람)"],
     questionTimingDates: false,
     otherChapterTopics: [
@@ -154,7 +154,7 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
     targetChars: 2800,
     promptChars: 3200,
     maxTokens: 4000,
-    topics: ["배우자 상", "결혼 상대를 만나는 해", "결혼으로 이어지는 해", "결혼 후 생활", "자녀", "가족 관계와 집·살림", "지금 할 일"],
+    topics: ["배우자 상", "결혼 상대를 만나는 해", "결혼으로 이어지는 해", "결혼 후 생활", "자녀", "가족 관계와 집·살림", "네 명식만의 포인트"],
     allowedFacts: ["maritalStatus", "age", "birthTimeKnown", "근거 재료(배우자 별·일지 충형·년월주·시주)"],
     questionTimingDates: false,
     otherChapterTopics: [
@@ -169,7 +169,7 @@ export const SECTION_BRIEFS: Record<string, SectionBrief> = {
     targetChars: 2100,
     promptChars: 2450,
     maxTokens: 3100,
-    topics: ["컨디션 습관", "기회와 강점", "주의할 점", "조심할 시기", "지금 할 일"],
+    topics: ["컨디션 습관", "기회와 강점", "주의할 점", "조심할 시기", "네 명식만의 포인트"],
     allowedFacts: ["[시기 배정]에 적힌 달·연도", "근거 재료(가장 약한 기운·충형 걸린 자리·몸 라벨 연도)"],
     questionTimingDates: false,
     otherChapterTopics: COMMON_OTHER,
@@ -219,9 +219,9 @@ export function formatBriefForPrompt(jobId: string, married = false): string {
   const b = getBrief(jobId);
   const topics =
     married && jobId === "love"
-      ? ["부부 사이의 설렘", "설렘을 되찾는 방법", "서로 멀어지는 해와 달", "함께할 일", "지금 할 일"]
+      ? ["부부 사이의 설렘", "설렘을 되찾는 방법", "서로 멀어지는 해와 달", "함께할 일", "네 명식만의 포인트"]
       : married && jobId === "marriage"
-        ? ["부부 관계의 모습", "갈등 주의 해", "가정 재정과 살림", "자녀", "가족 관계", "지금 할 일"]
+        ? ["부부 관계의 모습", "갈등 주의 해", "가정 재정과 살림", "자녀", "가족 관계", "네 명식만의 포인트"]
         : b.topics;
   const lines = [
     "[장별 브리프]",
