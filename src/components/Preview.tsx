@@ -305,7 +305,7 @@ export function Preview({ product, character, productTitle, preview, onContinue 
           <button
             type="button"
             onClick={onContinue}
-            className="w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F] transition active:scale-[0.99]"
+            className="w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F] pressable"
             style={{ background: theme.accent }}
           >
             전체 풀이 구성 보기

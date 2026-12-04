@@ -3,6 +3,12 @@
 :root {
   --background: #1a1228;
   --foreground: #f5f0e8;
+  /* 화면 전환 공통 토큰(docs/compare/ui/reference.md 7) */
+  --t-fast: 0.2s;
+  --t-base: 0.35s;
+  --t-slow: 0.6s;
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --rise: 12px;
 }
 
 @theme inline {
@@ -52,5 +58,58 @@ summary::-webkit-details-marker {
 @media (prefers-reduced-motion: reduce) {
   .hyean-breathe {
     animation: none;
+  }
+}
+
+/* 전환 하나로 통일: 페이드 + 12px 위로 올라오기 */
+@keyframes screen-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.screen-enter {
+  animation: screen-rise var(--t-base) var(--ease) both;
+}
+
+.fade-up {
+  animation: screen-rise var(--t-slow) var(--ease) both;
+  animation-delay: var(--d, 0s);
+}
+
+.pressable {
+  transition: transform var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease);
+}
+.pressable:active {
+  transform: scale(0.985);
+}
+
+@keyframes dot-pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen-enter,
+  .fade-up {
+    animation: none;
+  }
+  .pressable,
+  .pressable:active {
+    transition: none;
+    transform: none;
+  }
+  .dot-pulse {
+    animation: none !important;
   }
 }

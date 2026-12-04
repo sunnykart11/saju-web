@@ -10,7 +10,7 @@ import {
   type BirthFormValues,
   type Concern,
 } from "@/lib/birth";
-import { HyeanAvatar } from "./HyeanAvatar";
+import { PROFILE_IMAGE } from "@/config/profile";
 
 type Props = {
   product: Product;
@@ -102,7 +102,15 @@ export function BirthForm({ product, character, productTitle, initial, onSubmit,
       </header>
 
       <div className="mt-5 flex items-start gap-3">
-        <HyeanAvatar pose="default" size={56} alt={character.name} />
+        {/* eslint-disable-next-line @next/next/no-img-element -- 정적 얼굴 이미지 */}
+        <img
+          src={PROFILE_IMAGE}
+          alt={character.name}
+          width={48}
+          height={48}
+          className="h-12 w-12 shrink-0 rounded-full object-cover ring-2"
+          style={{ ["--tw-ring-color" as string]: `${theme.accent}99` }}
+        />
         <p
           className="rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-[14px] leading-relaxed"
           style={{ background: "rgba(255,255,255,0.08)" }}

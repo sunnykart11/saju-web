@@ -6,7 +6,11 @@ import { assembleTocSections } from "../ai/section-split";
 import { SECTION_JOB_COUNT, SECTION_JOBS, sectionStorageKey } from "../ai/sections";
 import { SECTION_ORDER, sectionTitle } from "../saju/preview";
 import { getJob, getOrder, getReport } from "../store";
+import { renderReportA4Html } from "../report-a4/a4-html";
+import { stripSectionMarkers } from "../ai/section-split";
+import { formatProductTitle, getProduct } from "@/config/products";
 import { buildOrderIcs } from "./ics";
+import { pdfAttachmentEnabled, renderPdfFromHtml } from "./pdf";
 import { buildMailSummaryHtml, buildMailSummaryBody, buildReportHtmlAttachment, mailSubject, reportAttachmentName } from "./template";
 
 export type MailAttachment = { filename: string; content: string; contentType?: string };
@@ -86,9 +90,28 @@ export async function composeOrderMail(orderId: string): Promise<(SendMailArgs &
   const base = (process.env.APP_BASE_URL ?? "").trim().replace(/\/+$/, "");
   const viewUrl = /^https?:\/\//.test(base) ? `${base}/report/${orderId}?t=${encodeURIComponent(order.viewToken)}` : undefined;
   const summary = { name, chart: report.chart, core: report.core, introMarkdown: sections.intro, productId: order.productId, tocTitles, viewUrl };
-  const attachments: MailAttachment[] = [
-    { filename: reportAttachmentName(name, report.chart.yearRoles.main), content: Buffer.from(html, "utf8").toString("base64") },
-  ];
+  // 리포트 첨부: A4 PDF가 기본. 만들지 못하면(브라우저 실행 실패·시간 초과) 예전 HTML 첨부로 되돌아간다
+  const htmlName = reportAttachmentName(name, report.chart.yearRoles.main);
+  let reportAttachment: MailAttachment = { filename: htmlName, content: Buffer.from(html, "utf8").toString("base64") };
+  if (pdfAttachmentEnabled()) {
+    const product = getProduct(order.productId ?? "lifetime");
+    const a4 = renderReportA4Html({
+      docTitle: product ? formatProductTitle(product.title, report.chart.yearRoles) : `혜안아씨의 ${report.chart.yearRoles.main} 신년운세 · 평생사주 총운`,
+      name,
+      chart: report.chart,
+      oneLine: stripSectionMarkers(report.core.oneLine),
+      toc: SECTION_ORDER.filter((id) => sections[id]?.trim()).map((id) => ({ id, title: sectionTitle(id, report.chart!.yearRoles.main, married, !report.chart!.question?.trim()) })),
+      sections,
+    }, { webFonts: true });
+    const made = await renderPdfFromHtml(a4);
+    if (made) {
+      console.log("mail pdf ok", orderId, `${made.ms}ms`, `${Math.round(made.pdf.length / 1024)}KB`);
+      reportAttachment = { filename: htmlName.replace(/\.html$/, ".pdf"), content: made.pdf.toString("base64"), contentType: "application/pdf" };
+    } else {
+      console.log("mail pdf fallback to html", orderId);
+    }
+  }
+  const attachments: MailAttachment[] = [reportAttachment];
   if (calendar) {
     // 네이버 등은 text/calendar 첨부를 초대장(수락/미정/거절)으로 그린다 → 일반 파일 형식으로 보내 확장자(.ics)로만 열리게 한다
     attachments.push({ filename: calendar.fileName, content: Buffer.from(calendar.ics, "utf8").toString("base64"), contentType: "application/octet-stream" });

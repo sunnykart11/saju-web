@@ -13,6 +13,8 @@ function devOriginHost(): string[] {
 
 const nextConfig: NextConfig = {
   allowedDevOrigins: devOriginHost(),
+  // 메일 PDF(브라우저 바이너리 포함)는 번들하지 않고 서버 패키지로 둔다
+  serverExternalPackages: ["@sparticuz/chromium", "puppeteer-core"],
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,

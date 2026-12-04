@@ -128,7 +128,7 @@ export function ProductFlow({ productId, years }: Props) {
 
   return (
     <div className="flex min-h-dvh justify-center" style={{ background: "#1a1228" }}>
-      <div className="relative w-full max-w-[375px] min-h-dvh shadow-2xl" style={shellStyle}>
+      <div key={step} className="screen-enter relative w-full max-w-[375px] min-h-dvh shadow-2xl" style={shellStyle}>
         {step === "landing" && (
           <Landing
             product={product}
@@ -184,6 +184,7 @@ export function ProductFlow({ productId, years }: Props) {
             productTitle={productTitle}
             preview={preview}
             onBack={() => setStep("preview")}
+            name={formValues?.name}
             married={formValues?.maritalStatus === "married"}
             noQuestion={!formValues?.question?.trim()}
             onDevPay={process.env.NODE_ENV !== "production" ? handleDevPay : undefined}
