@@ -125,7 +125,8 @@ describe("메일은 리포트가 완성(모든 장 저장·발행)된 뒤에만 
     const body = sent[0] as { attachments: { filename: string; content: string; content_type?: string }[] };
     const ics = body.attachments.find((a) => a.filename.endsWith(".ics"));
     assert.ok(ics);
-    assert.deepEqual(Object.keys(ics).sort(), ["content", "filename"], "text/calendar 파트·content_type을 따로 주지 않는다");
+    assert.equal(ics.content_type, "application/octet-stream", "text/calendar로 보내면 네이버가 초대장 버튼을 그린다");
+    assert.ok(!body.attachments.some((a) => /calendar/i.test(a.content_type ?? "")));
     const text = Buffer.from(ics.content, "base64").toString("utf8");
     assert.ok(text.includes("METHOD:PUBLISH") && !/ORGANIZER|ATTENDEE/.test(text));
     const html = Buffer.from(body.attachments[0].content, "base64").toString("utf8");

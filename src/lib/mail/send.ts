@@ -44,7 +44,11 @@ export async function sendViaResend(args: SendMailArgs, fetchImpl: typeof fetch 
       subject: args.subject,
       html: args.html,
       text: args.text,
-      attachments: args.attachments.map((a) => ({ filename: a.filename, content: a.content })),
+      attachments: args.attachments.map((a) => ({
+        filename: a.filename,
+        content: a.content,
+        ...(a.contentType ? { content_type: a.contentType } : {}),
+      })),
     }),
   });
   if (!res.ok) {
@@ -86,7 +90,8 @@ export async function composeOrderMail(orderId: string): Promise<(SendMailArgs &
     { filename: reportAttachmentName(name, report.chart.yearRoles.main), content: Buffer.from(html, "utf8").toString("base64") },
   ];
   if (calendar) {
-    attachments.push({ filename: calendar.fileName, content: Buffer.from(calendar.ics, "utf8").toString("base64") });
+    // 네이버 등은 text/calendar 첨부를 초대장(수락/미정/거절)으로 그린다 → 일반 파일 형식으로 보내 확장자(.ics)로만 열리게 한다
+    attachments.push({ filename: calendar.fileName, content: Buffer.from(calendar.ics, "utf8").toString("base64"), contentType: "application/octet-stream" });
   }
   return {
     to: order.email,
