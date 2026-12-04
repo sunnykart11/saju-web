@@ -43,6 +43,8 @@ type Props = {
   onBack: () => void;
   /** 개발 환경 전용: 결제 대신 바로 리포트 생성을 시작한다 */
   onDevPay?: (devAsOf?: string) => void | Promise<void>;
+  /** 결제·생성 시작 실패 메시지 */
+  payError?: string | null;
 };
 
 function isValidEmail(v: string): boolean {
@@ -58,7 +60,7 @@ function LockIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
   );
 }
 
-export function PrePayScreen({ product, character, productTitle, preview, hash, requestBody, noQuestion = false, married = false, onBack, onDevPay }: Props) {
+export function PrePayScreen({ product, character, productTitle, preview, hash, requestBody, noQuestion = false, married = false, onBack, onDevPay, payError }: Props) {
   const { theme } = product;
   const { prepay } = preview;
   const years = preview.years;
@@ -332,7 +334,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
 
       {/* 결제 버튼: 화면 아래에 붙어 스크롤 중에도 보인다. 약관 동의 자리는 버튼 바로 위 */}
       <div className="sticky bottom-0 z-20 mt-6 px-4 pt-3 pb-4" style={{ background: `linear-gradient(to top, ${theme.main} 70%, transparent)` }}>
-        {notice ? <p className="mb-2 text-center text-[12.5px]" style={{ color: accent }} role="status">{notice}</p> : null}
+        {payError ? <p className="mb-2 text-center text-[12.5px] text-red-300" role="alert">{payError} 잠시 뒤 다시 눌러 줘.</p> : notice ? <p className="mb-2 text-center text-[12.5px]" style={{ color: accent }} role="status">{notice}</p> : null}
         {/* 약관 동의 체크박스 자리(나중에 채운다) */}
         <div data-slot="terms-agreement" aria-hidden />
         <button type="button" onClick={handlePay} className="pressable w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F] shadow-lg" style={{ background: accent }} data-testid="pay-button">

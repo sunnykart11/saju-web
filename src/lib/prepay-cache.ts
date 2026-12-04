@@ -38,12 +38,18 @@ export function inputHash(body: unknown): string {
   return `${a.toString(16)}${b.toString(16)}`;
 }
 
+/** 예전 모양(장 카드에 teaser가 없는 저장본)은 버린다 */
+function shapeOk(c: PrepayCache): boolean {
+  const ch = c.preview?.prepay?.chapters;
+  return Array.isArray(ch) && ch.length > 0 && ch.every((x) => typeof x?.teaser === "string");
+}
+
 export function loadPrepay(hash: string, now = Date.now()): PrepayCache | null {
   try {
     const raw = sessionStorage.getItem(KEY);
     if (!raw) return null;
     const c = JSON.parse(raw) as PrepayCache;
-    if (c.hash !== hash || now - c.at > PREPAY_CACHE_MAX_MS || !c.preview?.prepay) return null;
+    if (c.hash !== hash || now - c.at > PREPAY_CACHE_MAX_MS || !shapeOk(c)) return null;
     return c;
   } catch {
     return null;
@@ -56,7 +62,7 @@ export function loadLastPrepay(now = Date.now()): PrepayCache | null {
     const raw = sessionStorage.getItem(KEY);
     if (!raw) return null;
     const c = JSON.parse(raw) as PrepayCache;
-    if (now - c.at > PREPAY_CACHE_MAX_MS || !c.preview?.prepay) return null;
+    if (now - c.at > PREPAY_CACHE_MAX_MS || !shapeOk(c)) return null;
     return c;
   } catch {
     return null;

@@ -144,6 +144,7 @@ export function ProductFlow({ productId, years }: Props) {
   /** 개발 환경 전용: 결제 단계 대신 입력값으로 바로 리포트 생성을 시작한다(/api/dev/start). 운영에서는 이 함수를 쓰지 않는다 */
   async function handleDevPay(devAsOf?: string) {
     if (!previewBody || typeof previewBody !== "object") return;
+    setError(null);
     // asOf: 개발 입력칸 값이 있으면 그 시각, 없으면 서버가 정한다(DEV_NOW가 있으면 그 시각)
     const { asOf: _omit, ...base } = previewBody as Record<string, unknown>;
     void _omit;
@@ -246,6 +247,7 @@ export function ProductFlow({ productId, years }: Props) {
             married={formValues?.maritalStatus === "married"}
             noQuestion={!formValues?.question?.trim()}
             onDevPay={process.env.NODE_ENV !== "production" ? handleDevPay : undefined}
+            payError={error}
           />
         ) : null}
 
