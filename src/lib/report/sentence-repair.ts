@@ -11,9 +11,17 @@ import { findBrokenSentences } from "./broken-sentence";
 import { coreTraitLines } from "./core-traits";
 import type { DepthFinding } from "./audit-depth";
 import { auditSectionJob } from "./section-audit";
+import { swapReversedSupport } from "./fact-violations";
+import { fixRelativeYears, timelineLines } from "./timeline";
+import { stripPastMonthFutureSentences } from "../ai/code-fixes";
+import { pastOnlyYmsOf } from "../saju/month-scores";
+import { sectionMarker } from "../ai/section-markers";
 
 export const REPAIR_CODES: ReadonlySet<string> = new Set([
   "깨진 문장",
+  "결제일 이전 달 추천",
+  "시간표 어김",
+  "지난 대운 현재형",
   "공통 사실표 어김",
   "개수 사실 불일치",
   "오행 분포 어김",
@@ -24,6 +32,9 @@ export const REPAIR_CODES: ReadonlySet<string> = new Set([
   "겉 글자 오행 어김",
   "오행 뜻 불일치",
   "배정 밖 미래 연도",
+  "배정 밖 달",
+  "달 평가 불일치",
+  "월 태그≠본문",
 ]);
 
 export const MAX_REPAIR_PER_SECTION = 8;
@@ -38,6 +49,7 @@ const GENERAL_FACT: Record<string, string> = {
   "오행 상생 오류": "오행은 나무→불→흙→쇠→물→나무 순서로 낳는다. 낳는 쪽이 낳는 대상을 돕는다(거꾸로 말하지 않는다).",
   "오행 뜻 불일치": "오행 뜻은 [오행 뜻 표]를 따른다. 감사가 알려 준 오행·낱말 조합을 쓰지 않고, 그 구간은 오행 이름 없이 일어나는 일만 쉬운 말로 쓴다.",
   "배정 밖 미래 연도": "이 장에 배정되지 않은 연도는 말하지 않는다. 그 연도를 빼고 배정된 연도만으로 같은 뜻을 쓴다.",
+  "배정 밖 달": "이 장에서 말할 수 있는 달은 감사 메모에 적힌 달뿐이다. 그 밖의 달은 빼고, 앞뒤 문장과 이어지는 하나의 완결된 문장으로 같은 뜻을 쓴다.",
   "몸 온도 어김": "태어난 달의 온도(더운 달·추운 달)와 반대로 몸이 차다·열이 쌓인다고 말하지 않는다.",
 };
 
@@ -49,19 +61,29 @@ export function buildRepairTargets(chart: ChartFacts, markdown: string, findings
   const traitFacts = coreTraitLines(chart).filter((l) => l.trim()).join("\n");
   for (const f of findings) {
     if (f.sev !== "F" || !REPAIR_CODES.has(f.code)) continue;
-    const li = f.line - 1;
-    const line = lines[li];
-    if (line == null) continue;
     const key = f.snippet.replace(/\s+/g, "").slice(0, 24);
     if (!key) continue;
-    const parts = (line.match(SENT) ?? [line]).map((p) => p);
+    // 감사의 줄 번호는 장(section) 기준이라 여러 장이 든 작업에서는 어긋날 수 있다: 같은 문장이 있는 줄을 찾되 가까운 줄을 먼저 본다
+    const sentOf = (line: string) => (line.match(SENT) ?? [line]).map((p) => p);
+    const order = lines.map((_, idx) => idx).sort((a, b) => Math.abs(a - (f.line - 1)) - Math.abs(b - (f.line - 1)));
+    const li = order.find((idx) => sentOf(lines[idx]).some((p) => p.replace(/\s+/g, "").includes(key))) ?? -1;
+    if (li < 0) continue;
+    const line = lines[li];
+    const parts = sentOf(line);
     const k = parts.findIndex((p) => p.replace(/\s+/g, "").includes(key));
-    if (k < 0) continue;
     const sentence = parts[k].trim();
     if (seen.has(`${li}:${sentence}`)) continue;
     seen.add(`${li}:${sentence}`);
-    const fact = f.code === "연도 분야 평가 상반" || f.code === "겉 글자 오행 어김" ? (f.note ?? "") : (GENERAL_FACT[f.code] ?? `${traitFacts}\n${f.note ?? ""}`);
-    out.push({ id: out.length + 1, line: f.line, code: f.code, sentence, before: (parts[k - 1] ?? "").trim(), after: (parts[k + 1] ?? "").trim(), fact });
+    const timeFacts = f.code === "결제일 이전 달 추천" || f.code === "시간표 어김" || f.code === "지난 대운 현재형";
+    const fact =
+      f.code === "연도 분야 평가 상반" || f.code === "겉 글자 오행 어김"
+        ? (f.note ?? "")
+        : timeFacts
+          ? `${f.note ?? ""}\n${timelineLines(chart).join("\n")}`
+          : GENERAL_FACT[f.code]
+            ? `${GENERAL_FACT[f.code]}\n${f.note ?? ""}`
+            : `${traitFacts}\n${f.note ?? ""}`;
+    out.push({ id: out.length + 1, line: li + 1, code: f.code, sentence, before: (parts[k - 1] ?? "").trim(), after: (parts[k + 1] ?? "").trim(), fact });
     if (out.length >= MAX_REPAIR_PER_SECTION) break;
   }
   return out;
@@ -150,4 +172,18 @@ export async function repairSectionSentences(args: {
     return { markdown: args.markdown, targets: targets.length, applied, reverted: true };
   }
   return { markdown, targets: targets.length, applied, reverted: false };
+}
+
+/**
+ * 고쳐 쓰기(Haiku)가 끝난 뒤에도 남은 문장만 코드가 대신 쓴다(삭제하지 않는다).
+ * - 지난 달 추천·권유·미래형 문장 -> 코드 대체 문장
+ * - 시간표와 어긋난 "작년인 2027년" 같은 상대 표현 -> 연도만 남김
+ * 라이브 생성은 문장 수리 뒤, replay·mock은 후처리 직후에 부른다.
+ */
+export function finalizeSentenceFixes(chart: ChartFacts, markdown: string): string {
+  let md = swapReversedSupport(stripPastMonthFutureSentences(markdown, pastOnlyYmsOf(chart), chart.yearRoles.main, chart.yearRoles.review));
+  const mk = sectionMarker("futureLetters");
+  const at = md.indexOf(mk);
+  md = at >= 0 ? fixRelativeYears(md.slice(0, at), "answer", chart) + fixRelativeYears(md.slice(at), "futureLetters", chart) : fixRelativeYears(md, "other", chart);
+  return md;
 }

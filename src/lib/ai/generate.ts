@@ -49,6 +49,7 @@ import {
 import { pastOnlyYmsOf, plainYmsOf, sanitizeCoreMonthConflicts } from "../saju/month-scores";
 import { HAIKU_MODEL, SONNET_MODEL, type CoreInsight } from "./types";
 import { restoreCandidates, restoreDeletedSentences } from "../report/restore";
+import { finalizeSentenceFixes } from "../report/sentence-repair";
 
 const RESTORE_SYSTEM = "너는 한국어 운세 리포트의 문장 하나를 고쳐 쓰는 교정자다. 반말을 유지하고, 한 문장만, 설명 없이 출력한다. 숫자·연도·나이는 바꾸지 않는다.";
 
@@ -673,6 +674,7 @@ export async function generateSection(args: {
   const cautionYms = sanitizedCore.cautionYms;
 
   const styleOpts = {
+    deferPastMonthFix: !isMockAi(), // 실제 생성은 Haiku 고쳐 쓰기가 먼저(jobs/handlers), 가짜 AI는 바로 코드 대체 문장
     jobId: args.job.jobId,
     name: args.chart.name,
     asOf: args.chart.asOf,
@@ -848,6 +850,7 @@ export async function reprocessStoredSection(args: {
   const processed = postprocessSection(headed, args.chart.age, styleOpts);
   if (args.job.jobId === "myeongsik") processed.markdown = replaceMyeongsikEvidence(mergeEvidenceLines(processed.markdown), args.chart);
   if (args.job.jobId === "answer_futureLetters") processed.markdown = replaceAnswerEvidence(processed.markdown, args.chart);
+  processed.markdown = finalizeSentenceFixes(args.chart, processed.markdown);
   let finalMarkdown = processed.markdown;
   let styleIssues = processed.styleIssues;
   let styleRewrites: StyleRewrite[] = [];

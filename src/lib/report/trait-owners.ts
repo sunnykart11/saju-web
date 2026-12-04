@@ -84,6 +84,8 @@ export function elementMeaningViolations(chart: ChartFacts, text: string): { sni
     const el = table.find((x) => x.element === m[1]);
     // 접속어가 끼면(…해서 돈) 다른 절이라 건너뛴다
     if (/서|고|며|지만|는데|면|와|과/.test(m[2])) continue;
+    // "나무 기운도 도움이 되니"의 도움은 동사처럼 쓴 말이지 인성(도움·배움) 뜻이 아니다
+    if (m[3] === "도움" && /^\s*(?:이|도|을|를)?\s*(?:되|돼|될|된|주|줘)/.test(text.slice((m.index ?? 0) + m[0].length))) continue;
     if (el && !el.words.includes(m[3])) out.push({ snippet: m[0], element: m[1], word: m[3] });
   }
   return out;

@@ -103,14 +103,19 @@ const FUTURE_TAIL = /(?:수\s*있(?:어|을|겠)|[을를]\s*거야|넘길|넘어
 export function pastMonthFutureHit(sentence: string, pastYms: ReadonlySet<string>, mainYear: number, explicitOnly = false): string | null {
   let year: number | null = null;
   let hit: string | null = null;
-  for (const m of sentence.matchAll(/(?<![0-9])(?:(20\d{2})\s*년\s*)?(\d{1,2})\s*월(?!\s*\d{1,2}\s*일)/g)) {
+  // "4월", "4~6월", "4·6월", "4, 5월"처럼 범위·나열도 한 달씩 펼쳐서 본다
+  for (const m of sentence.matchAll(/(?<![0-9])(?:(20\d{2})\s*년\s*)?(\d{1,2})(?:\s*(?:[~∼-]|부터|에서)\s*(\d{1,2}))?((?:\s*[·,、]\s*\d{1,2})*)\s*월(?!\s*\d{1,2}\s*일)/g)) {
     if (m[1]) year = Number(m[1]);
     else if (explicitOnly && year == null) continue;
     const y = year ?? mainYear;
-    const mo = Number(m[2]);
-    if (mo < 1 || mo > 12) continue;
-    const ym = `${y}-${String(mo).padStart(2, "0")}`;
-    if (pastYms.has(ym)) hit = hit ?? ym;
+    const months = new Set<number>([Number(m[2])]);
+    if (m[3]) for (let k = Number(m[2]); k <= Number(m[3]); k++) months.add(k);
+    for (const x of (m[4] ?? "").matchAll(/\d{1,2}/g)) months.add(Number(x[0]));
+    for (const mo of months) {
+      if (mo < 1 || mo > 12) continue;
+      const ym = `${y}-${String(mo).padStart(2, "0")}`;
+      if (pastYms.has(ym)) hit = hit ?? ym;
+    }
   }
   if (!hit) return null;
   if (PAST_TENSE_MARK.test(sentence) && !RECO_TENSE.test(sentence)) {
@@ -121,19 +126,27 @@ export function pastMonthFutureHit(sentence: string, pastYms: ReadonlySet<string
   return hit;
 }
 
-/** 지난 달을 추천·권유·미래형으로 말하는 문장은 코드가 문장째 지운다(열두 달 블록 줄은 코드가 쓰므로 건드리지 않는다) */
-export function stripPastMonthFutureSentences(markdown: string, pastYms: readonly string[], mainYear: number): string {
+/** 지난 달 문장을 코드가 대신 쓰는 문장(고쳐 쓰기가 끝난 뒤에도 감사에 걸릴 때만 쓴다) */
+export function pastMonthFallbackSentence(ym: string): string {
+  const [y, m] = ym.split("-");
+  return `${y}년 ${Number(m)}월은 이미 지나간 달이라 그때 흐름은 돌아보는 걸로 충분해.`;
+}
+
+/**
+ * 지난 달을 추천·권유·미래형으로 말하는 문장을 찾아 코드 대체 문장으로 바꾼다(삭제하지 않는다. 열두 달 블록 줄은 코드가 쓰므로 건드리지 않는다).
+ * - 연도 없는 달은 소제목으로 연도를 정한다: 복기 한 해 → 복기 연도, 그 밖 → 신년(main) 연도
+ */
+export function stripPastMonthFutureSentences(markdown: string, pastYms: readonly string[], mainYear: number, reviewYear: number = mainYear - 1): string {
   if (!pastYms.length) return markdown;
   const past = new Set(pastYms);
-  const isThree = /^###\s*복기 한 해/m.test(markdown);
   let inMonths = false;
-  let inNewYear = false;
+  let inReview = false;
   return markdown
     .split("\n")
     .map((line) => {
       if (/^###\s/.test(line)) {
         inMonths = /열두\s*달/.test(line);
-        inNewYear = /신년\s*(?:한\s*해|운)/.test(line);
+        inReview = /복기/.test(line);
       }
       // 제목·근거 줄·대운 목록 줄·"**…한눈에**" 머리 줄은 코드가 만든 줄이라 절대 건드리지 않는다
       if (!line.trim() || /^\s*(?:#|📜|\*\*|<<<|-\s*\d+세부터|-\s*다음 대운)/.test(line)) return line;
@@ -142,14 +155,15 @@ export function stripPastMonthFutureSentences(markdown: string, pastYms: readonl
       const prefix = /^(\s*✅[^:]*:\s*)/.exec(line)?.[1] ?? "";
       const parts = line.slice(prefix.length).match(/[^.!?。]+[.!?。]*\s*/g);
       if (!parts) return line;
-      // 신년 한 해 문단의 연도 없는 "4월"은 신년(main) 연도의 달이다 → 연도가 없어도 본다(복기 문단은 연도가 적힌 달만)
-      const explicitOnly = isThree && !advice && !inNewYear;
-      const kept = parts.filter((p) => !pastMonthFutureHit(p, past, mainYear, explicitOnly));
-      if (kept.length === parts.length) return line;
-      const body = kept.join("").trim();
-      // 아씨의 한마디는 한 줄이 통째로 지워지면 안 된다: 지난 달 문장뿐이었다면 달 없는 한 줄로 대신한다
-      if (!body && advice) return prefix + "서두르지 말고 한 번에 하나씩 정리해 가면 돼.";
-      return body ? prefix + body : "";
+      const dy = inReview && !advice ? reviewYear : mainYear;
+      let changed = false;
+      const next = parts.map((p) => {
+        const ym = pastMonthFutureHit(p, past, dy, false);
+        if (!ym) return p;
+        changed = true;
+        return pastMonthFallbackSentence(ym) + (/\s$/.test(p) ? " " : "");
+      });
+      return changed ? prefix + next.join("").trim() : line;
     })
     .join("\n");
 }
@@ -474,7 +488,10 @@ export function neutralizeSpouseTerms(text: string): string {
         .map((seg, i) =>
           i % 2 === 1
             ? seg
-            : seg.replace(new RegExp(`(?<![가-힣])(?:남편|아내)(?:분)?(${JOSA_ALT})?(?![가-힣])`, "g"), (_m, p: string | undefined) => `배우자${p ? adjustParticle("배우자", p) : ""}`),
+            : seg
+                .replace(new RegExp(`(?<![가-힣])(?:남편|아내)(?:분)?(${JOSA_ALT})?(?![가-힣])`, "g"), (_m, p: string | undefined) => `배우자${p ? adjustParticle("배우자", p) : ""}`)
+                // 처가·처갓집(아내 쪽 집안)도 성별을 가리키는 말이라 중립어로
+                .replace(new RegExp(`(?<![가-힣])처(?:가|갓)집?(${JOSA_ALT})?(?![가-힣])`, "g"), (_m, p: string | undefined) => `배우자 쪽 가족${p ? adjustParticle("가족", p) : ""}`),
         )
         .join(""),
     )
@@ -599,7 +616,7 @@ export function replaceScoreIdioms(text: string): string {
     .replace(/점수를\s*(?:잃|까먹)/g, "신뢰를 잃")
     .replace(/점수를\s*(?:가져가|가져갈|가져간|가져|뺏|빼앗)/g, (m) => (/가져갈/.test(m) ? "인정을 가져갈" : /가져간/.test(m) ? "인정을 가져간" : /뺏|빼앗/.test(m) ? "인정을 빼앗" : "인정을 가져가"))
     .replace(/높은\s*점수를?\s*(?=요구|바라|매기|들이대)/g, "높은 기준을 ")
-    .replace(/점수를\s*(?:줘|주는|주고|준다|줄|주)/g, (m) => m.replace(/점수를\s*/, "마음을 "));
+    .replace(/점수를\s*((?:더|좀|조금|많이|크게)\s*)?(?:줘|주는|주고|준다|줄|주)/g, (m, adv?: string) => m.replace(/점수를\s*(?:(?:더|좀|조금|많이|크게)\s*)?/, `마음을 ${adv ?? ""}`));
 }
 
 /** "재료"(작성 지시 누출 단어)를 비유로 쓴 곳은 "밑거름"으로 바꾼다. 음식·물건 재료(재료를 사·들·구·고르·준비)는 그대로 둔다 */

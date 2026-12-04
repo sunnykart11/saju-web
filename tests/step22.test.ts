@@ -116,7 +116,7 @@ describe("22차 코드가 바로 고치는 것들", () => {
 });
 
 describe("22차 지난 달 미래형·권유형(2-5)", () => {
-  it("결제일 6/25: 2월·10월·11월 조심 문장은 지난 달(2월)이 들어 있어 코드가 지우고, 10·11월만 쓴 문장은 남는다", async () => {
+  it("결제일 6/25: 2월·10월·11월 조심 문장은 지난 달(2월)이 들어 있어 코드가 고쳐 쓰고(삭제 없음), 10·11월만 쓴 문장은 남는다", async () => {
     const { stripPastMonthFutureSentences, pastMonthFutureHit } = await import("../src/lib/ai/code-fixes.ts");
     const chart = computeChart(SAMPLES[1]);
     const past = chart.monthly.filter((m) => m.tense === "past").map((m) => m.ym);
@@ -127,7 +127,9 @@ describe("22차 지난 달 미래형·권유형(2-5)", () => {
     assert.equal(pastMonthFutureHit("2027년 10월에는 쉬어 가는 게 좋아.", new Set(past), 2027), null);
     const md = ["## 건강운", "", "2027년 2월, 10월, 11월은 조심해야 해. 10월에는 쉬어 가. 잠을 먼저 챙겨.", "", "✅ 아씨의 한마디: 2월과 10월, 11월에는 큰 결정을 미루고 쉬어 가."].join("\n");
     const out = stripPastMonthFutureSentences(md, past, 2027);
-    assert.ok(!/2월/.test(out), out);
+    // 삭제하지 않고 코드 대체 문장으로 바꾼다("2027년 2월은 이미 지나간 달이라…")
+    assert.ok(!out.includes("조심해야 해") && !out.includes("큰 결정을 미루고"), out);
+    assert.ok(out.includes("2027년 2월은 이미 지나간 달이라"), out);
     assert.ok(out.includes("10월에는 쉬어 가.") && out.includes("잠을 먼저 챙겨."), out);
   });
 });

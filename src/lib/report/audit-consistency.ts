@@ -10,6 +10,7 @@ import type { TimingPlan } from "./timing-plan";
 import { genderHintOf, missingIntentWords, parseQuestionIntent } from "./question-intent";
 import { findBrokenSentences, findOrdinalGaps } from "./broken-sentence";
 import { findFactViolations } from "./fact-violations";
+import { findTimelineViolations } from "./timeline";
 
 type Add = (sev: "F" | "N", code: string, section: string, line: number, snippet: string, note?: string) => void;
 
@@ -118,6 +119,8 @@ export function checkConsistency(chart: ChartFacts, secs: Record<string, string>
 
   // ---- 문장 단위 사실 대조: 연도×분야 평가는 year-tone, 겉 글자 오행은 명식이 정답이다(장끼리 비교하지 않는다)
   for (const v of findFactViolations(chart, secs)) add("F", v.code, v.section, v.line, v.sentence, v.fact);
+  // ---- 시간표 대조: 작년/올해/내년 옆의 연도, 지난 대운 구간에 붙은 현재형 조언
+  for (const v of findTimelineViolations(chart, secs)) add("F", v.code, v.section, v.line, v.sentence, v.fact);
 
   // ---- 달의 좋고 나쁨: 장 본문의 달 평가가 열두 달 태그와 반대면 치명
   const tagOf = new Map(a.monthTags.map((t) => [t.ym, t.tag]));
@@ -262,18 +265,18 @@ export function checkConsistency(chart: ChartFacts, secs: Record<string, string>
     for (const [ch, md] of Object.entries(secs)) {
       const isThree = ch === "threeYears";
       let inMonths = false;
-      let inNewYear = false;
+      let inReview = false;
       md.split("\n").forEach((line, i) => {
         if (/^###\s/.test(line)) {
           inMonths = /열두\s*달/.test(line);
-          inNewYear = /신년\s*(?:한\s*해|운)/.test(line);
+          inReview = /복기/.test(line);
         }
         if (!line.trim() || /^\s*(?:#|📜|\*\*\d{4}년|<<<)/.test(line)) return;
         const advice = /^\s*✅/.test(line);
         if (isThree && inMonths && !advice) return;
         for (const sent of sentencesOf(line.replace(/[「"“][^」"”]*[」"”]/g, ""))) {
-          // 신년 한 해 문단의 연도 없는 달은 신년 연도의 달로 본다
-          const ym = pastMonthFutureHit(sent, past, mainY, isThree && !advice && !inNewYear);
+          // 연도 없는 달은 소제목으로 정한다: 복기 한 해 → 복기 연도, 그 밖(두 해 한눈에·신년 한 해·분야 장·편지 …) → 신년 연도
+          const ym = pastMonthFutureHit(sent, past, inReview && !advice ? chart.yearRoles.review : mainY, false);
           if (ym) add("F", "결제일 이전 달 추천", ch, i + 1, sent, `${ym}은 결제일 이전의 지난 달인데 추천·권유·미래형으로 씀`);
         }
       });

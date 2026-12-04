@@ -12,7 +12,7 @@ import { deliverReportMail } from "../mail/send";
 import { enqueueAllSections, enqueueRegen, enqueueSend } from "../queue";
 import { applySafetyNet, buildRegenNotes, dedupeTriggers, opsAlertLine, pickBetter } from "../report/regen";
 import { auditSectionJob } from "../report/section-audit";
-import { repairSectionSentences } from "../report/sentence-repair";
+import { finalizeSentenceFixes, repairSectionSentences } from "../report/sentence-repair";
 import { anthropicMessages, type UsageCallMeta } from "../ai/generate";
 import { isMockAi } from "../ai/mock";
 import { HAIKU_MODEL } from "../ai/types";
@@ -253,7 +253,8 @@ export async function handleSection(
     // 먼저 문장 단위 수리(깨진 문장·사실 어김 문장만 Haiku가 다시 씀). 그래도 남은 치명이 있을 때만 장 재생성
     const repaired = await jobDeps.repair({ chart: report.chart, jobId, markdown, core: report.core });
     if (repaired.calls.length) await appendUsageLedger(orderId, jobId, progress.attempts, repaired.calls);
-    let finalMarkdown = repaired.markdown;
+    // Haiku가 고쳐 쓴 뒤에도 남은 지난 달·상대 연도 문장만 코드가 대신 쓴다(삭제 없음)
+    let finalMarkdown = finalizeSentenceFixes(report.chart, repaired.markdown);
     let regen: SectionRegen | undefined;
     const triggers = dedupeTriggers(jobDeps.audit(report.chart, jobId, finalMarkdown, report.core).triggers);
     if (triggers.length > 0) {
@@ -382,6 +383,7 @@ export async function handleRegen(orderId: string, jobId: string): Promise<{ ok:
   }
   // 재생성 호출은 phase "regen"으로 원장에 남긴다(비용·하루 호출 집계에 포함)
   await appendUsageLedger(orderId, jobId, sec.attempts, gen.calls.map((c) => ({ ...c, phase: "regen" as const })));
+  gen = { ...gen, markdown: finalizeSentenceFixes(report.chart, gen.markdown) };
 
   const second = dedupeTriggers(jobDeps.audit(report.chart, jobId, gen.markdown, report.core).triggers);
   const pick = pickBetter(sec.regen.triggers.length, second.length);

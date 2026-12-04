@@ -112,8 +112,8 @@ export function detectStructures(positions: Position[], st: StrengthResult): Evi
       owner: "career",
       strength: 3,
       where: [...new Set([...gwanP, ...inP])],
-      plain: `책임 기운(${placesText(gwanP)})을 도움 기운(${placesText(inP)})이 받쳐 줘. 무거운 자리에 설수록 도와주는 사람이나 배움이 따라붙는 구조야.`,
-      keywords: ["책임", "받쳐"],
+      plain: `책임 기운(${placesText(gwanP)})이 도움 기운(${placesText(inP)})으로 이어져. 무거운 자리에 설수록 도와주는 사람이나 배움이 따라붙는 구조야.`,
+      keywords: ["책임", "이어져"],
     });
   }
   // 살인상생: 거센 책임(편관)이 정관 이상이고 도움 기운이 가중 1 이상
@@ -123,7 +123,7 @@ export function detectStructures(positions: Position[], st: StrengthResult): Evi
       owner: "career",
       strength: 3,
       where: [...new Set([...godPalaces(positions, "편관"), ...inP])],
-      plain: `거세게 몰아붙이는 책임 기운(${placesText(godPalaces(positions, "편관"))})을 도움 기운(${placesText(inP)})이 눌러 줘. 압박이 클수록 배움과 도움으로 버텨 내는 구조야.`,
+      plain: `거세게 몰아붙이는 책임 기운(${placesText(godPalaces(positions, "편관"))})의 압박을 도움 기운(${placesText(inP)})이 받아 풀어 줘. 압박이 클수록 배움과 도움으로 버텨 내는 구조야.`,
       keywords: ["몰아붙", "버텨"],
     });
   }

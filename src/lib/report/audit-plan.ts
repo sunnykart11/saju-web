@@ -364,7 +364,7 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
     const MERGE = /지만|는데|해도|바탕|이라도|반면|그래도|다만/;
     const lo = (l: string) => l === "없음" || l === "약함";
     const rules: { when: boolean; re: RegExp; what: string }[] = [
-      { when: lo(tr.money.level), re: /돈\s*(?:에\s*대한\s*)?감각(?:이|은|도)\s*(?:뛰어|좋|빨|밝|남달)|돈 계산이 빠|돈 기운(?:이|은)\s*(?:강|큰|풍부|넘)|돈을 크게 벌(?!\s*(?:수\s*)?있을(?:까|지)|\s*까)/, what: "돈 기운이 얇은데 강하다고 씀" },
+      { when: lo(tr.money.level), re: /돈\s*(?:에\s*대한\s*)?감각(?:이|은|도)\s*(?:뛰어|좋|빨|밝|남달)|돈 계산이 빠|돈 기운(?:이|은)\s*(?:강|큰|풍부|넘)|돈을 크게 벌(?!\s*(?:수\s*)?있(?:을(?:까|지)|느|나|냐|는지)|\s*까)/, what: "돈 기운이 얇은데 강하다고 씀" },
       { when: lo(tr.money.level), re: /돈\s*(?:기운|바탕)(?:은|이)\s*평균/, what: "돈 기운이 얇은데 평균이라고 씀" },
       { when: tr.money.level === "보통", re: /돈\s*(?:기운|바탕)(?:은|이)\s*(?:얇|약|모자)/, what: "돈 기운이 평균인데 얇다고 씀" },
       { when: tr.money.level === "강함", re: /돈 감각(?:이|은)\s*(?:약|둔|없)|돈 기운(?:이|은)\s*(?:얇|약|없|부족)/, what: "돈 기운이 큰데 약하다고 씀" },

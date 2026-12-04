@@ -1,3 +1,4 @@
+import { timelineLines } from "../report/timeline";
 import { parseQuestionIntent } from "../report/question-intent";
 import type { ChartFacts } from "../saju/compute";
 import {
@@ -573,6 +574,7 @@ export function buildSectionUserPrompt(args: {
       ? `복기·신년운: yearRoles.review(${chart.yearRoles.review}) 복기 + yearRoles.main(${chart.yearRoles.main}) 신년 12개월. 복기 달 ${reviewMonth}월을 구체적으로.\n${threeYearsJsonGuide(chart)}`
       : formatOutlineForPrompt(outlineFor(job.jobId, chart.maritalStatus === "married", chart), job.jobId),
     ...extra,
+    ...timelineLines(chart, monthOkJob || job.jobId === "threeYears"),
     ...(args.regenNotes?.length ? ["", "[직전 본문의 치명 오류 — 이번에는 같은 오류를 내지 마라. 해당 문장은 코드가 정한 값·배정만으로 다시 써라]", ...args.regenNotes] : []),
     `시제·연도는 사주 데이터 yearly/monthly의 tense와 yearRoles만 따른다. ${monthOkJob ? `복기 달=${chart.yearRoles.review}년 ${reviewMonth}월.` : ""} yearly·monthly는 복기·신년 2개 연도뿐이다.`,
     `고객용 목차 제목 목록: ${allTocTitles.join(" · ")}`,

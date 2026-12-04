@@ -972,6 +972,8 @@ export function postprocessSection(
     asOf?: string;
     /** 결제일 이전(지난·진행 중) 달 — 열두 달 블록에서 이 달은 지난 달로 짧게 쓴다 */
     pastYms?: readonly string[];
+    /** true면 지난 달 문장을 그 자리에서 바꾸지 않고 둔다(Haiku가 먼저 고쳐 쓰고, 남으면 코드 대체 문장 — jobs/handlers) */
+    deferPastMonthFix?: boolean;
     /** 코드가 센 개수(천간 수·오행별 개수·대운 구간 수) — 본문의 개수 주장을 바로잡는다 */
     countFacts?: CountFixFacts;
     /** 좋은 달이 아닌 달(최상급 문장 삭제용) */
@@ -1105,7 +1107,7 @@ export function postprocessSection(
     const my0 = opts.mainYear;
     text = pruneAfter(text, (t) => stripSuperlativeOnPlainMonths(t, pl, my0));
   }
-  if (opts?.pastYms?.length && opts.mainYear) {
+  if (opts?.pastYms?.length && opts.mainYear && !opts.deferPastMonthFix) {
     const py = opts.pastYms;
     const my = opts.mainYear;
     text = pruneAfter(text, (t) => stripPastMonthFutureSentences(t, py, my));
