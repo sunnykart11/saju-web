@@ -5,6 +5,8 @@ import { estimateUsd } from "@/lib/ai/pricing";
 import { formatProductTitle, getProduct } from "@/config/products";
 import { CalendarAdd, ReportDocument } from "@/components/report/ReportDocument";
 import { installReportDocBehavior } from "@/components/report/report-doc-behavior";
+import { HyeanVideo } from "./HyeanVideo";
+import { LetterVideo } from "./LetterVideo";
 import {
   createReportPoller,
   isReportTerminal,
@@ -379,6 +381,23 @@ export function ReportView({
 
       {error && <p className="px-4 py-2 text-sm text-red-300">{error}</p>}
 
+      {!done && !failed && !late && (
+        <div className="flex flex-col items-center px-4 pt-5 pb-2 text-center" data-writing-video>
+          <HyeanVideo
+            name="writing"
+            mode="loop"
+            background="#1A1228"
+            feather
+            alt="리포트를 쓰는 혜안아씨"
+            className="h-auto w-[210px]"
+            style={{ aspectRatio: "3 / 4" }}
+          />
+          <p className="mt-2 text-[13px] text-white/80" aria-live="polite">
+            목차 {data?.tocReadyCount ?? data?.completedJobs ?? 0}/{data?.tocTotal ?? data?.totalJobs ?? 12}장 완성
+          </p>
+        </div>
+      )}
+
       {failed && (
         <div className="border-b border-white/10 px-4 py-3 text-sm text-red-200/90">
           <p>리포트 생성을 끝내지 못했어. 문의가 필요하면 주문 번호를 알려줘.</p>
@@ -638,6 +657,7 @@ export function ReportView({
           mainYear={data.yearRoles.main}
           toc={data.toc}
           sections={data.sections}
+          letterTop={<LetterVideo />}
           footer={
             done && !failed ? (
               <>

@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { describe, it } from "node:test";
+import { buildMailSummaryHtml } from "../src/lib/mail/template.ts";
+
+const read = (p: string) => fs.readFileSync(p, "utf8");
+
+describe("혜안아씨 영상", () => {
+  it("영상 3개는 mp4·webm·poster가 모두 있고 각각 1MB 이하(소리 없음은 변환 때 -an)", () => {
+    for (const n of ["greet", "writing", "letter"]) {
+      for (const f of [`${n}.mp4`, `${n}.webm`, `${n}-poster.jpg`]) {
+        const size = fs.statSync(`public/videos/${f}`).size;
+        assert.ok(size > 1000 && size < 1_000_000, `${f} ${size}`);
+      }
+    }
+  });
+
+  it("영상 태그는 muted·playsInline·preload=metadata·poster를 쓴다", () => {
+    const src = read("src/components/HyeanVideo.tsx");
+    for (const k of ["muted", "playsInline", 'preload="metadata"', "poster={poster}", "prefers-reduced-motion", "IntersectionObserver"]) {
+      assert.ok(src.includes(k), k);
+    }
+  });
+
+  it("배치: 첫 화면 greet(1회), 작성 중 writing(반복), 편지 letter(화면 진입 1회)", () => {
+    assert.match(read("src/components/Landing.tsx"), /name="greet"\s+mode="once"/);
+    const rv = read("src/components/ReportView.tsx");
+    assert.match(rv, /name="writing"\s+mode="loop"/);
+    assert.ok(rv.includes("letterTop={<LetterVideo />}"));
+    assert.match(read("src/components/LetterVideo.tsx"), /name="letter"\s+mode="viewport"/);
+  });
+
+  it("시작 버튼은 영상과 상관없이 처음부터 보인다(영상 상태를 보지 않는다)", () => {
+    const src = read("src/components/Landing.tsx");
+    assert.ok(src.includes("onStart"));
+    assert.ok(!/ended|onEnded/.test(src));
+  });
+
+  it("메일 첨부 HTML·메일 본문에는 영상이 없다(메일 헤더는 정지 이미지 1장)", () => {
+    assert.ok(!read("src/lib/mail/template.ts").includes("<video"));
+    assert.ok(!read("src/components/report/ReportDocument.tsx").includes("<video"));
+    assert.ok(!read("src/components/report/ReportDocument.tsx").includes("HyeanVideo"));
+    process.env.NEXT_PUBLIC_SITE_URL = "https://example.com/";
+    const html = buildMailSummaryHtml({ name: "가나", chart: { yearRoles: { main: 2027, review: 2026 }, gaewoon: { colors: ["a"], directions: ["b"], season: "c" } } as never, core: { months: [], oneLine: "x" } as never });
+    assert.ok(html.includes('src="https://example.com/mail/mail-header.jpg"'));
+    assert.ok(!html.includes("<video"));
+    assert.ok(fs.existsSync("public/mail/mail-header.jpg"));
+  });
+
+  it("링크 미리보기 이미지는 /og.jpg(1200×630)이고 메타에 연결돼 있다", () => {
+    const layout = read("src/app/layout.tsx");
+    assert.ok(layout.includes('"/og.jpg"') && !layout.includes("/og.png"));
+    assert.match(layout, /width: 1200, height: 630/);
+    const b = fs.readFileSync("public/og.jpg");
+    // JPEG SOF0/SOF2에서 크기를 읽는다
+    let i = 2;
+    let w = 0;
+    let h = 0;
+    while (i < b.length) {
+      if (b[i] !== 0xff) break;
+      const m = b[i + 1];
+      const len = b.readUInt16BE(i + 2);
+      if (m === 0xc0 || m === 0xc2) {
+        h = b.readUInt16BE(i + 5);
+        w = b.readUInt16BE(i + 7);
+        break;
+      }
+      i += 2 + len;
+    }
+    assert.deepEqual([w, h], [1200, 630]);
+  });
+
+  it("편지 카드는 data-folded가 없으면 펼쳐진 채다(메일·인쇄), 화면 쪽만 접는다", () => {
+    const css = read("src/components/report/report-doc-css.ts");
+    assert.ok(css.includes('.rd-fold[data-folded="true"]'));
+    assert.ok(!read("src/components/report/ReportDocument.tsx").includes("data-folded"));
+  });
+});

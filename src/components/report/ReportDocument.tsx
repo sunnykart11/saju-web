@@ -29,6 +29,8 @@ export type DocProps = {
   footer?: ReactNode;
   /** 맨 위 진행 표시(결과 화면에서만) */
   top?: ReactNode;
+  /** 편지 장(미래의 편지) 카드 바로 위(결과 화면의 영상 등). 메일 첨부에는 넣지 않는다 */
+  letterTop?: ReactNode;
 };
 
 const LETTER_IDS = new Set(["intro", "futureLetters"]);
@@ -191,7 +193,20 @@ function LetterCards({ id, md }: { id: string; md: string }) {
   );
 }
 
-function ChapterBody({ id, title, md }: { id: string; title: string; md: string }) {
+function ChapterBody({ id, title, md, letterTop }: { id: string; title: string; md: string; letterTop?: ReactNode }) {
+  if (id === "futureLetters" && letterTop) {
+    // 영상이 끝나면 화면 쪽이 접힘 표시를 풀어 카드가 펼쳐진다. 표시가 없으면(메일 첨부·인쇄) 처음부터 펼쳐진 채다
+    return (
+      <>
+        {letterTop}
+        <div className="rd-fold" data-rd-fold>
+          <div className="rd-fold-in">
+            <LetterCards id={id} md={md} />
+          </div>
+        </div>
+      </>
+    );
+  }
   if (LETTER_IDS.has(id)) return <LetterCards id={id} md={md} />;
   const parsed = parseSection(md);
   return (
@@ -319,7 +334,7 @@ export function ReportDocument(p: DocProps) {
               </summary>
               <div className="rd-body">
                 {md ? (
-                  <ChapterBody id={t.id} title={t.title} md={md} />
+                  <ChapterBody id={t.id} title={t.title} md={md} letterTop={p.letterTop} />
                 ) : (
                   <div className="rd-wait-body" aria-hidden>
                     <div className="rd-sk" />

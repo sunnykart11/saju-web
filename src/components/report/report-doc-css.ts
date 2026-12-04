@@ -91,6 +91,7 @@ export const REPORT_DOC_CSS = `
 .rd-pick dd{margin:0;font-size:14px;line-height:1.65}
 .rd-letter{margin:14px 0 6px;padding:22px 20px 20px;border-radius:6px 6px 14px 14px;background:linear-gradient(180deg,#f7efdc 0,#f1e6cc 100%);color:#3a2d1e;box-shadow:0 6px 18px rgba(0,0,0,.35);position:relative;border-top:4px solid var(--gold)}
 .rd-letter::before{content:'✉';position:absolute;top:-16px;left:50%;transform:translateX(-50%);width:30px;height:30px;line-height:30px;text-align:center;border-radius:50%;background:var(--gold);color:#2B1E3F;font-size:15px}
+.rd-fold{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows .9s ease,opacity .9s ease}.rd-fold[data-folded="true"]{grid-template-rows:0fr;opacity:0}.rd-fold-in{min-height:0;overflow:hidden;padding-top:18px;margin-top:-18px}@media (prefers-reduced-motion:reduce){.rd-fold{transition:none}}@media print{.rd-fold[data-folded="true"]{grid-template-rows:1fr;opacity:1}}
 .rd-letter-to{font-size:11px;letter-spacing:.1em;color:#8a6f3b;text-align:center;margin:6px 0 0}
 .rd-letter h4{font-size:17px;line-height:1.5;text-align:center;margin:4px 0 12px;font-weight:700;color:#2f2416}
 .rd-letter .rd-meta-cap{font-size:12px;color:#8a6f3b;text-align:center;border-bottom:1px solid rgba(138,111,59,.3);padding-bottom:10px;margin:0 0 12px}

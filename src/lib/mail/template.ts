@@ -139,6 +139,11 @@ export function buildMailSummaryHtml(args: Parameters<typeof buildMailSummaryBod
     .map((t) => t.trim())
     .filter(Boolean);
   const [head, ...rest] = paras;
+  // 헤더 그림은 영상이 아니라 편지 영상의 한 장면(public/mail/mail-header.jpg). 메일은 절대 주소가 필요해 사이트 주소가 있을 때만 넣는다
+  const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").trim().replace(/\/+$/, "");
+  const header = /^https?:\/\//.test(site)
+    ? `<img src="${escapeHtml(site)}/mail/mail-header.jpg" width="380" alt="혜안아씨" style="display:block;width:100%;max-width:380px;height:auto;margin:0 auto 20px;border-radius:16px">`
+    : "";
   const p = (t: string) =>
     `<p style="margin:0 0 16px;font-size:15px;line-height:1.75;color:#F5F0E8">${escapeHtml(t)
       .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:#C9A35B">$1</a>')
@@ -148,6 +153,7 @@ export function buildMailSummaryHtml(args: Parameters<typeof buildMailSummaryBod
     '<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>',
     '<body style="margin:0;background:#1A1228">',
     "<div style=\"max-width:420px;margin:0 auto;padding:28px 20px;background:#1A1228;font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif\">",
+    ...(header ? [header] : []),
     '<p style="margin:0 0 6px;font-size:12px;letter-spacing:.12em;color:#C9A35B">혜안아씨 리포트</p>',
     `<p style="margin:0 0 18px;font-size:18px;line-height:1.5;color:#F5F0E8">${escapeHtml(head ?? "")}</p>`,
     ...rest.map(p),

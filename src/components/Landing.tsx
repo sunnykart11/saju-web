@@ -3,7 +3,7 @@
 import type { Character } from "@/config/characters";
 import type { Product } from "@/config/products";
 import { BlurredMonthCalendar } from "./BlurredMonthCalendar";
-import { HyeanAvatar } from "./HyeanAvatar";
+import { HyeanVideo } from "./HyeanVideo";
 
 const EMPATHY = [
   "열심히 사는데 왜 제자리 같을까",
@@ -46,7 +46,15 @@ export function Landing({ product, character, productTitle, mainYear, onStart }:
       <header className="px-5 pt-5 text-center text-[11px] tracking-wide text-white/55">{productTitle}</header>
 
       <section className="flex flex-1 flex-col items-center px-5 pt-6 text-center">
-        <HyeanAvatar pose="focus" size={180} alt={character.name} />
+        <HyeanVideo
+          name="greet"
+          mode="once"
+          background={product.theme.main}
+          feather
+          alt={character.name}
+          className="h-auto w-[230px]"
+          style={{ aspectRatio: "3 / 4" }}
+        />
         <h1 className="mt-6 font-serif text-[22px] leading-snug font-semibold tracking-tight">
           {product.landing.hook}
         </h1>
