@@ -217,11 +217,18 @@ function placeForKey(key: string, ctx: PlaceCtx, seed: number): string {
   return p || "생활 전반에서";
 }
 
-type MonthParts = { reason?: string; ym: string; mo: number; dir: Dir; happen: string; todo: string; key: string; tense: "past" | "current" | "future"; question?: "최적" | "차선"; qRank?: 1 | 2 | 3; chapterConc?: "love" | "marriage" };
+type MonthParts = { label?: string; reason?: string; ym: string; mo: number; dir: Dir; happen: string; todo: string; key: string; tense: "past" | "current" | "future"; question?: "최적" | "차선"; qRank?: 1 | 2 | 3; chapterConc?: "love" | "marriage" };
 
 /** 첫 문장 시작 변형(같은 문장 시작이 열두 달에 3번 넘게 나오지 않게 달마다 고른다) */
 const START_FUTURE = ["", "이 달은 ", "이 달에는 "];
 const START_PAST = ["", "그 달에는 ", "그때는 "];
+/** 지난 달의 코드 신호(열두 달 이름) 한 구절: 과거형 서술만, 조언·권유 없음. 같은 문장 앞에 붙어 달끼리 구별되게 한다(문장 수는 그대로 한 문장) */
+export const PAST_LABEL: Record<string, string[]> = {
+  "좋은 달": ["흐름이 열려 있던 달이라 ", "기운이 받쳐 주던 달이라 "],
+  "다지기 달": ["기반을 다지던 달이라 ", "바탕을 쌓던 달이라 "],
+  "쉬어 가는 달": ["숨을 고르던 달이라 ", "속도를 늦추던 달이라 "],
+  "조심할 달": ["조심스럽던 달이라 ", "신경이 곤두서던 달이라 "],
+};
 
 /**
  * 분야 표식 틀(한 문장). p는 "이직 이야기를 꺼내기"처럼 -기로 끝나는 말이고 "…기에/…기엔" 조사를 붙인다.
@@ -282,7 +289,10 @@ function monthTextOf(chart: ChartFacts, m: MonthParts, startIdx = 0, marker = ""
     if ((raw.match(/일/g) ?? []).length + (P.match(/일/g) ?? []).length > 1) P = "생활 전반에서";
     return raw.replace("{P}", P);
   };
-  if (m.tense === "past") return START_PAST[startIdx % START_PAST.length] + sentence("past");
+  if (m.tense === "past") {
+    const lab = m.label ? PAST_LABEL[m.label] : undefined;
+    return (lab ? lab[m.mo % lab.length] : START_PAST[startIdx % START_PAST.length]) + sentence("past");
+  }
   if (m.tense === "current") {
     const td = CUR_TODO[m.key];
     const todo = td ? (m.dir === "up" ? td.up : m.dir === "down" ? td.down : td.steady)[m.mo % (m.dir === "up" ? td.up : m.dir === "down" ? td.down : td.steady).length] : m.todo;
@@ -527,6 +537,7 @@ export function monthLifeList(chart: ChartFacts): MonthLife[] {
     if (reasonCand) usedHappen.add(reasonCand.happen);
     partsOf.set(pl.t.ym, {
       reason: reasonCand?.happen,
+      label: monthTagToCustomerLabel(pl.t.tag),
       ym: pl.t.ym,
       mo: pl.mo,
       dir: pl.dir,
