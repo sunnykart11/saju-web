@@ -9,6 +9,7 @@ import type { FirstWords } from "@/lib/saju/first-words";
 import { devAsOfLocalToIso } from "@/lib/dev-asof";
 import { fetchFirstWords, loadPrepay, trackOnce, type PreviewResponse } from "@/lib/prepay-cache";
 import { A4Gallery } from "./A4Gallery";
+import { TeaserText } from "./TeaserText";
 import { HyeanVideo } from "./HyeanVideo";
 import { PROFILE_IMAGE } from "@/config/profile";
 
@@ -244,6 +245,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
                 <h3 className="font-serif text-[15px] leading-snug font-semibold">{sectionTitle(c.id, years.main, married, noQuestion)}</h3>
               </div>
               <p className="mt-1.5 pl-[30px] text-[12.5px] leading-relaxed text-white/60">{c.what}</p>
+              <p className="mt-2.5 pl-[30px] text-[13.5px] leading-[1.75] text-white/90" data-testid="teaser"><TeaserText text={c.teaser} accent={accent} /></p>
             </li>
           ))}
         </ol>
@@ -257,13 +259,16 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
           {prepay.months.map((m) => {
             const chip = MONTH_CHIP[m.label];
             return (
-              <div key={m.month} className="flex items-center gap-3 border-b border-white/5 px-4 py-2.5 text-[12.5px] last:border-b-0">
-                <span className="w-9 shrink-0 text-white/80">{m.month}월</span>
-                <span className="w-[84px] shrink-0 rounded-full px-2 py-[3px] text-center text-[11.5px]" style={{ color: chip.fg, background: chip.bg }}>{m.label}</span>
-                <span className="w-[62px] shrink-0 tracking-tight" style={{ color: accent }} aria-label={m.star ? `별 ${m.star}개` : undefined}>
-                  {m.star ? "★".repeat(m.star) + "☆".repeat(5 - m.star) : ""}
-                </span>
-                <span className="flex flex-1 items-center justify-end gap-1 text-[11px] text-white/45"><LockIcon className="h-3 w-3" />조언</span>
+              <div key={m.month} className="border-b border-white/5 px-4 py-2.5 text-[12.5px] last:border-b-0">
+                <div className="flex items-center gap-3">
+                  <span className="w-9 shrink-0 text-white/80">{m.month}월</span>
+                  <span className="w-[84px] shrink-0 rounded-full px-2 py-[3px] text-center text-[11.5px]" style={{ color: chip.fg, background: chip.bg }}>{m.label}</span>
+                  <span className="w-[62px] shrink-0 tracking-tight" style={{ color: accent }} aria-label={m.star ? `별 ${m.star}개` : undefined}>
+                    {m.star ? "★".repeat(m.star) + "☆".repeat(5 - m.star) : ""}
+                  </span>
+                  <span className="flex flex-1 items-center justify-end gap-1 text-[11px] text-white/45"><LockIcon className="h-3 w-3" />조언</span>
+                </div>
+                {m.teaser ? <p className="mt-1.5 pl-12 text-[12.5px] leading-relaxed text-white/80"><TeaserText text={m.teaser} accent={accent} /></p> : null}
               </div>
             );
           })}

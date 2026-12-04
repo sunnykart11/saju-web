@@ -4,22 +4,16 @@
  *  - 오행 분포·열두 달 표(달 이름·별점만, 본문 없음)·장별 카드(노출 1~2개 + 잠금 목록)
  * 노출 문장·잠금 범위는 `config/chapter-guide.ts`가 정한다. 이름·생일·질문 원문은 이 값에 들어가지 않는다.
  */
-import { CHAPTER_GUIDE, chapterCardOf, type ChapterCardData, type PrePayFacts } from "../../config/chapter-guide";
+import { chapterWhat, type ChapterCardData } from "../../config/chapter-guide";
+import { MONTH_TEASERS, pickTeaser, type AgeBand, type Marital, type TeaserCtx } from "../../config/chapter-teasers";
 import { coreTraitsOf, elementDistribution, type CoreTraits } from "../report/core-traits";
-import { hasQuestion, fieldChapterOf } from "../report/topic-policy";
-import { fieldPolarityOf, yearDirectionsOf } from "../report/year-tone";
-import { fieldLabel, type FieldId } from "./analysis/fields";
+import { hasQuestion } from "../report/topic-policy";
+import { yearDirectionsOf } from "../report/year-tone";
 import { analysisOf } from "./analysis/chart-analysis";
 import type { ChartFacts } from "./compute";
 import { SECTION_ORDER } from "./preview";
 
-const EL_WORD: Record<string, string> = { 목: "나무", 화: "불", 토: "흙", 금: "쇠", 수: "물" };
-const GAN = "甲乙丙丁戊己庚辛壬癸";
-const GAN_KO = "갑을병정무기경신임계";
-const ZHI = "子丑寅卯辰巳午未申酉戌亥";
-const ZHI_KO = "자축인묘진사오미신유술해";
-
-export type MonthRow = { month: number; label: "좋은 달" | "다지기 달" | "쉬어 가는 달" | "조심할 달" | "지난 달"; star: number | null };
+export type MonthRow = { month: number; label: "좋은 달" | "다지기 달" | "쉬어 가는 달" | "조심할 달" | "지난 달"; star: number | null; /** 별점 최고·최저 달에만: 가림 자리([분야])가 있는 한 줄 */ teaser?: string };
 
 export type PrePay = {
   /** 후킹 한 줄 */
@@ -65,7 +59,7 @@ export function elementLineOf(chart: ChartFacts): string {
 function monthRows(chart: ChartFacts): MonthRow[] {
   const tags = analysisOf(chart).monthTags;
   const label = { 기회: "좋은 달", 재물: "좋은 달", 귀인: "좋은 달", 연애: "좋은 달", 다지기: "다지기 달", 휴식: "쉬어 가는 달", 주의: "조심할 달" } as const;
-  return Array.from({ length: 12 }, (_, i) => {
+  const rows: MonthRow[] = Array.from({ length: 12 }, (_, i) => {
     const ym = `${chart.yearRoles.main}-${String(i + 1).padStart(2, "0")}`;
     const t = tags.find((x) => x.ym === ym);
     const tense = chart.monthly.find((m) => m.ym === ym)?.tense;
@@ -73,51 +67,66 @@ function monthRows(chart: ChartFacts): MonthRow[] {
     if (tense === "past") return { month: i + 1, label: "지난 달" as const, star: null };
     return { month: i + 1, label: label[t.tag], star: t.star };
   });
+  // 별점이 가장 높은 달 1개·가장 낮은 달 1개에만 한 줄 맛보기(동점이면 이른 달, 둘의 별점이 같으면 달지 않는다)
+  const live = rows.filter((r) => r.star !== null);
+  if (live.length >= 2) {
+    const best = live.reduce((a, r) => (r.star! > a.star! ? r : a));
+    const worst = live.reduce((a, r) => (r.star! < a.star! ? r : a));
+    if (best.star! > worst.star!) {
+      best.teaser = best.star! >= 4 ? MONTH_TEASERS.best : MONTH_TEASERS.warm;
+      if (worst.star! <= 2) worst.teaser = MONTH_TEASERS.worst;
+    }
+  }
+  return rows;
 }
 
-export function prePayFactsOf(chart: ChartFacts): PrePayFacts {
+const MARITALS: readonly string[] = ["single", "married", "divorced", "widowed", "unknown"];
+export function maritalOf(raw: string): Marital {
+  return (MARITALS.includes(raw) ? raw : "unknown") as Marital;
+}
+export function ageBandOf(age: number): AgeBand {
+  return age < 30 ? "u30" : age < 40 ? "30s" : age < 50 ? "40s" : age < 60 ? "50s" : "60p";
+}
+
+/** 맛보기 문장 조건에 쓰는 코드 값(이름·생일·질문 원문 없음) */
+export function teaserCtxOf(chart: ChartFacts): TeaserCtx {
   const t = coreTraitsOf(chart);
-  const married = chart.maritalStatus === "married";
-  const main = chart.yearRoles.main;
-  const dir = yearDirectionsOf(chart, main);
-    const polar = (f: FieldId) => fieldPolarityOf(chart, f, main) ?? undefined;
-  const cur = chart.currentDaewoonIndex >= 0 ? chart.daewoon[chart.currentDaewoonIndex] : null;
-  const first = chart.daewoon[0];
-  const dayWord = EL_WORD[chart.dayMaster.element] ?? chart.dayMaster.element;
-  const qChapter = hasQuestion(chart) ? fieldChapterOf(chart) : null;
-  const qField: Record<string, string> = { money: "돈", career: "일", love: married ? "부부 애정" : "인연", marriage: married ? "가정" : "결혼", health: "건강", people: "사람" };
-  const ganji = (s: string, b: string) => `${GAN_KO[GAN.indexOf(s)] ?? ""}${ZHI_KO[ZHI.indexOf(b)] ?? ""}`;
-  const startOf = (d: { startDate?: string; startYear: number }) => Number((d.startDate ?? `${d.startYear}`).slice(0, 4));
+  const dir = yearDirectionsOf(chart, chart.yearRoles.main);
+  const rows = monthRows(chart);
+  const live = rows.filter((r) => r.label !== "지난 달");
   return {
-    mainYear: main,
-    reviewYear: chart.yearRoles.review,
-    ilju: chart.ilju,
-    dayElement: dayWord,
-    powerSentence: t.power.sentence,
+    mainYear: chart.yearRoles.main,
     concern: chart.concern,
+    marital: maritalOf(chart.maritalStatus),
     hasQuestion: hasQuestion(chart),
-    questionField: qChapter ? (qField[qChapter] ?? null) : null,
-    married,
-    // 미혼은 결혼·자녀를 오르는 분야 이름에 쓰지 않는다(확정 예측 금지) — 인연으로 묶는다
-    yearUp: [...new Set((dir?.up ?? []).filter((f) => married || f !== "child").map((f) => (!married && f === "marriage" ? "인연" : fieldLabel(f, married))))],
-    moneySentence: t.money.sentence,
-    daewoon: cur ? { label: `${ganji(cur.stem, cur.branch)} 대운`, startYear: startOf(cur) } : first ? { label: null, startYear: startOf(first) } : null,
-    polarity: { money: polar("money"), career: polar("work"), love: polar("bond"), marriage: polar("marriage"), health: polar("health"), people: polar("people") },
-    usefulElement: EL_WORD[chart.usefulElement] ?? chart.usefulElement,
+    birthTimeKnown: chart.birthTimeKnown,
+    ageBand: ageBandOf(chart.age),
+    up: dir?.up ?? [],
+    down: dir?.down ?? [],
+    hasGoodMonth: live.some((r) => r.label === "좋은 달"),
+    hasCautionMonth: live.some((r) => r.label === "조심할 달"),
+    hasCurrentDaewoon: chart.currentDaewoonIndex >= 0,
+    hasNextDaewoon: chart.currentDaewoonIndex >= 0 && chart.currentDaewoonIndex + 1 < chart.daewoon.length,
+    beforeFirstDaewoon: chart.currentDaewoonIndex < 0 && chart.daewoon.length > 0,
+    powerStrong: t.power.verdict === "신강",
+    noAllies: t.allies.count === 0,
   };
 }
 
-export function buildPrePay(chart: ChartFacts): PrePay {
-  const facts = prePayFactsOf(chart);
+/** seed: 입력값 해시(같은 고객은 같은 문장) */
+export function buildPrePay(chart: ChartFacts, seed = "0"): PrePay {
+  const ctx = teaserCtxOf(chart);
+  const chapters: ChapterCardData[] = [];
+  for (const id of SECTION_ORDER) {
+    const what = chapterWhat(id, ctx.hasQuestion);
+    const tz = pickTeaser(id, ctx, seed);
+    if (what && tz) chapters.push({ id, what, teaser: tz.text });
+  }
   return {
     hook: hookOf(coreTraitsOf(chart)),
     elements: elementDistribution(chart),
     elementLine: elementLineOf(chart),
     months: monthRows(chart),
-    chapters: SECTION_ORDER.map((id) => chapterCardOf(id, facts)).filter((c): c is ChapterCardData => !!c && id_ok(c.id)),
+    chapters,
   };
-}
-
-function id_ok(id: string): boolean {
-  return id in CHAPTER_GUIDE;
 }
