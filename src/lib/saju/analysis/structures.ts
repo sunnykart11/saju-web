@@ -615,7 +615,7 @@ export function buildFacets(
       "element:overview",
       "element",
       [],
-      `겉으로 드러난 글자는 ${tops.map((e) => EL_EASY[e]).join("·")} 기운이 ${tops.length > 1 ? `${maxCount}글자씩으로` : `${maxCount}글자로`} 가장 많아. ${lack.length ? `${lack.map((e) => EL_EASY[e]).join("·")} 기운은 겉에 하나도 없어.` : "겉에 빠진 기운은 없어."}`,
+      `사주 글자 전체(하늘·땅 글자를 모두 센 값)로 보면 ${tops.map((e) => EL_EASY[e]).join("·")} 기운이 ${tops.length > 1 ? `${maxCount}글자씩으로` : `${maxCount}글자로`} 가장 많아. ${lack.length ? `${lack.map((e) => EL_EASY[e]).join("·")} 기운은 사주 전체에 하나도 없어.` : "사주 전체에 빠진 기운은 없어."}`,
       ["health"],
       2,
       tops.map((e) => EL_EASY[e]),

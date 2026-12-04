@@ -8,11 +8,14 @@ import {
   sectionStorageKey,
 } from "../ai/sections";
 import { REVIEW_COST_ALERT_USD, reviewReportBeforeSend } from "../ai/consistency";
-import { HAIKU_MODEL } from "../ai/types";
 import { deliverReportMail } from "../mail/send";
 import { enqueueAllSections, enqueueRegen, enqueueSend } from "../queue";
 import { applySafetyNet, buildRegenNotes, dedupeTriggers, opsAlertLine, pickBetter } from "../report/regen";
 import { auditSectionJob } from "../report/section-audit";
+import { repairSectionSentences } from "../report/sentence-repair";
+import { anthropicMessages, type UsageCallMeta } from "../ai/generate";
+import { isMockAi } from "../ai/mock";
+import { HAIKU_MODEL } from "../ai/types";
 import { computeChart } from "../saju/compute";
 import { getIljuProfile } from "../saju/ilju";
 import {
@@ -45,7 +48,41 @@ const FAIL_ONCE_PREFIX = "failonce:";
 const ALL_SECTION_KEYS = SECTION_JOBS.map((j) => sectionStorageKey(j));
 
 /** 테스트에서 감사를 바꿔 끼울 수 있게 둔다 */
-export const jobDeps = { audit: auditSectionJob };
+/** 감사가 잡은 문장만 사실 문장을 함께 줘서 Haiku가 다시 쓴다(장 전체 재생성 전 1단계). 가짜 AI·테스트에서는 건너뛴다 */
+async function repairSentencesStep(args: {
+  chart: Parameters<typeof repairSectionSentences>[0]["chart"];
+  jobId: string;
+  markdown: string;
+  core?: { questionTiming?: string };
+}): Promise<{ markdown: string; calls: UsageCallMeta[] }> {
+  const calls: UsageCallMeta[] = [];
+  if (isMockAi()) return { markdown: args.markdown, calls };
+  try {
+    const r = await repairSectionSentences({
+      ...args,
+      rewriter: async (system, prompt) => {
+        const res = await anthropicMessages({ model: HAIKU_MODEL, system, messages: [{ role: "user", content: prompt }], maxTokens: 900, role: "core" });
+        calls.push({
+          phase: "rewrite",
+          model: HAIKU_MODEL,
+          inputTokens: res.usage.inputTokens,
+          outputTokens: res.usage.outputTokens,
+          cacheCreationInputTokens: res.usage.cacheCreationInputTokens,
+          cacheReadInputTokens: res.usage.cacheReadInputTokens,
+          stopReason: res.stopReason,
+        });
+        return res.text;
+      },
+    });
+    console.log("job sentence repair", args.jobId, "targets", r.targets, "applied", r.applied, r.reverted ? "reverted" : "");
+    return { markdown: r.markdown, calls };
+  } catch (err) {
+    console.warn("job sentence repair failed", args.jobId, err instanceof Error ? err.message : String(err));
+    return { markdown: args.markdown, calls };
+  }
+}
+
+export const jobDeps = { audit: auditSectionJob, repair: repairSentencesStep };
 
 /**
  * 모든 장이 끝났고 재생성 중인 장이 없을 때만 send를 한 번 발행한다.
@@ -213,9 +250,12 @@ export async function handleSection(
     await appendUsageLedger(orderId, jobId, progress.attempts, calls);
 
     // 장 단위 감사: 정밀한 치명이 있으면 이 장만 1회 다시 생성한다(주문당 4장 상한). 상한을 넘으면 삭제형 안전망 + 운영자 알림
-    let finalMarkdown = markdown;
+    // 먼저 문장 단위 수리(깨진 문장·사실 어김 문장만 Haiku가 다시 씀). 그래도 남은 치명이 있을 때만 장 재생성
+    const repaired = await jobDeps.repair({ chart: report.chart, jobId, markdown, core: report.core });
+    if (repaired.calls.length) await appendUsageLedger(orderId, jobId, progress.attempts, repaired.calls);
+    let finalMarkdown = repaired.markdown;
     let regen: SectionRegen | undefined;
-    const triggers = dedupeTriggers(jobDeps.audit(report.chart, jobId, markdown, report.core).triggers);
+    const triggers = dedupeTriggers(jobDeps.audit(report.chart, jobId, finalMarkdown, report.core).triggers);
     if (triggers.length > 0) {
       const now = new Date().toISOString();
       if (await reserveRegen(orderId)) {

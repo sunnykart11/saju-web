@@ -8,6 +8,8 @@ import { monthGanzhi, yearGanzhi } from "../saju/analysis/tables";
 import type { ChapterId } from "../saju/analysis";
 import type { TimingPlan } from "./timing-plan";
 import { genderHintOf, missingIntentWords, parseQuestionIntent } from "./question-intent";
+import { findBrokenSentences, findOrdinalGaps } from "./broken-sentence";
+import { findFactViolations } from "./fact-violations";
 
 type Add = (sev: "F" | "N", code: string, section: string, line: number, snippet: string, note?: string) => void;
 
@@ -107,6 +109,15 @@ export function checkConsistency(chart: ChartFacts, secs: Record<string, string>
       }
     });
   }
+
+  // ---- 깨진 문장(끝맺음 없음·연결 어미로 끝남·어색한 접속 조각)과 번호 목록 건너뜀: 그 문장·항목만 다시 쓴다
+  for (const [ch, md] of Object.entries(secs)) {
+    for (const b of findBrokenSentences(md)) add("F", "깨진 문장", ch, b.line, b.sentence, `${b.kind} — 이 문장만 다시 쓴다`);
+    for (const g of findOrdinalGaps(md)) add("F", "번호 목록 건너뜀", ch, g.line, g.found, "번호가 1부터 이어지지 않음(항목이 빠졌을 수 있음)");
+  }
+
+  // ---- 문장 단위 사실 대조: 연도×분야 평가는 year-tone, 겉 글자 오행은 명식이 정답이다(장끼리 비교하지 않는다)
+  for (const v of findFactViolations(chart, secs)) add("F", v.code, v.section, v.line, v.sentence, v.fact);
 
   // ---- 달의 좋고 나쁨: 장 본문의 달 평가가 열두 달 태그와 반대면 치명
   const tagOf = new Map(a.monthTags.map((t) => [t.ym, t.tag]));

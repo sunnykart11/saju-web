@@ -1,0 +1,153 @@
+/**
+ * 문장 단위 수리: 장 전체를 다시 생성하지 않고, 감사가 잡은 그 문장만 사실 문장을 함께 줘서 다시 쓰게 한다.
+ * - 대상: 깨진 문장, 공통 사실표·개수·오행 관계 어김, 연도×분야 평가 상반, 겉 글자 오행 어김
+ * - Haiku 1회(장당, 최대 8문장). 다시 쓴 문장이 규칙에 걸리거나 감사 건수가 늘면 원래 문장을 그대로 둔다(그 뒤는 장 재생성이 맡는다).
+ * - AI 호출은 rewriter(주입)가 한다: 테스트·replay에서는 부르지 않는다.
+ */
+import { sentRe } from "../ai/sentence-src";
+import { META_RULE_LEAK } from "../ai/forbidden-phrases";
+import type { ChartFacts } from "../saju/compute";
+import { findBrokenSentences } from "./broken-sentence";
+import { coreTraitLines } from "./core-traits";
+import type { DepthFinding } from "./audit-depth";
+import { auditSectionJob } from "./section-audit";
+
+export const REPAIR_CODES: ReadonlySet<string> = new Set([
+  "깨진 문장",
+  "공통 사실표 어김",
+  "개수 사실 불일치",
+  "오행 분포 어김",
+  "오행 관계 오류",
+  "오행 상생 오류",
+  "몸 온도 어김",
+  "연도 분야 평가 상반",
+  "겉 글자 오행 어김",
+  "오행 뜻 불일치",
+  "배정 밖 미래 연도",
+]);
+
+export const MAX_REPAIR_PER_SECTION = 8;
+
+export type RepairTarget = { id: number; line: number; code: string; sentence: string; before: string; after: string; fact: string };
+
+const SENT = sentRe();
+
+const GENERAL_FACT: Record<string, string> = {
+  "깨진 문장": "끝맺음이 있는 자연스러운 한 문장으로 다시 쓴다. 앞뒤 문장의 뜻과 사실(연도·달·나이)은 그대로 둔다.",
+  "오행 관계 오류": "받쳐 주는 기운(나와 같은 기운·나를 낳는 기운)은 힘을 보태고, 힘을 쓰는 기운(재주·돈·책임)은 힘을 쓰게 한다. 둘을 뒤바꿔 말하지 않는다.",
+  "오행 상생 오류": "오행은 나무→불→흙→쇠→물→나무 순서로 낳는다. 낳는 쪽이 낳는 대상을 돕는다(거꾸로 말하지 않는다).",
+  "오행 뜻 불일치": "오행 뜻은 [오행 뜻 표]를 따른다. 감사가 알려 준 오행·낱말 조합을 쓰지 않고, 그 구간은 오행 이름 없이 일어나는 일만 쉬운 말로 쓴다.",
+  "배정 밖 미래 연도": "이 장에 배정되지 않은 연도는 말하지 않는다. 그 연도를 빼고 배정된 연도만으로 같은 뜻을 쓴다.",
+  "몸 온도 어김": "태어난 달의 온도(더운 달·추운 달)와 반대로 몸이 차다·열이 쌓인다고 말하지 않는다.",
+};
+
+/** 감사 결과에서 수리 대상 문장을 모은다(같은 문장은 한 번만) */
+export function buildRepairTargets(chart: ChartFacts, markdown: string, findings: readonly DepthFinding[]): RepairTarget[] {
+  const lines = markdown.split("\n");
+  const out: RepairTarget[] = [];
+  const seen = new Set<string>();
+  const traitFacts = coreTraitLines(chart).filter((l) => l.trim()).join("\n");
+  for (const f of findings) {
+    if (f.sev !== "F" || !REPAIR_CODES.has(f.code)) continue;
+    const li = f.line - 1;
+    const line = lines[li];
+    if (line == null) continue;
+    const key = f.snippet.replace(/\s+/g, "").slice(0, 24);
+    if (!key) continue;
+    const parts = (line.match(SENT) ?? [line]).map((p) => p);
+    const k = parts.findIndex((p) => p.replace(/\s+/g, "").includes(key));
+    if (k < 0) continue;
+    const sentence = parts[k].trim();
+    if (seen.has(`${li}:${sentence}`)) continue;
+    seen.add(`${li}:${sentence}`);
+    const fact = f.code === "연도 분야 평가 상반" || f.code === "겉 글자 오행 어김" ? (f.note ?? "") : (GENERAL_FACT[f.code] ?? `${traitFacts}\n${f.note ?? ""}`);
+    out.push({ id: out.length + 1, line: f.line, code: f.code, sentence, before: (parts[k - 1] ?? "").trim(), after: (parts[k + 1] ?? "").trim(), fact });
+    if (out.length >= MAX_REPAIR_PER_SECTION) break;
+  }
+  return out;
+}
+
+export const REPAIR_SYSTEM =
+  "너는 한국어 교정자다. 리포트의 문장 몇 개만 고친다. 각 문장은 코드가 확인한 사실(fact)과 어긋나거나 깨져 있다. " +
+  "규칙: ① 사실(fact)에 맞게, 뜻이 통하는 자연스러운 한 문장으로 다시 쓴다(다른 말 덧붙이기 금지). ② 말투는 원래 문장처럼 반말(~야·~어)로, 원래 문장의 연도·달·나이·고유 사실은 바꾸지 않는다. " +
+  "③ 따옴표·번호·마크다운·이모지를 쓰지 않는다. ④ 앞뒤 문장(before/after)은 참고만 하고 다시 쓰지 않는다. " +
+  '출력은 JSON 한 개만: {"fixes":[{"id":1,"text":"고친 문장"}]}. 고칠 수 없으면 그 id는 빼라.';
+
+export function buildRepairPrompt(targets: readonly RepairTarget[]): string {
+  return JSON.stringify({
+    items: targets.map((t) => ({ id: t.id, problem: t.code, fact: t.fact, before: t.before, sentence: t.sentence, after: t.after })),
+  });
+}
+
+export function parseRepairResponse(text: string, ids: readonly number[]): Map<number, string> {
+  const m = /\{[\s\S]*\}/.exec(text);
+  const out = new Map<number, string>();
+  if (!m) return out;
+  try {
+    const parsed = JSON.parse(m[0]) as { fixes?: { id?: number; text?: string }[] };
+    for (const f of parsed.fixes ?? []) {
+      if (typeof f.id === "number" && ids.includes(f.id) && typeof f.text === "string" && f.text.trim()) out.set(f.id, f.text.trim());
+    }
+  } catch {
+    /* 형식이 틀리면 아무것도 고치지 않는다 */
+  }
+  return out;
+}
+
+/** 다시 쓴 문장이 받아들일 만한가: 길이 범위, 끝맺음, 작성 지시·표식 없음, 깨진 문장 규칙에 안 걸림 */
+export function acceptableRewrite(original: string, next: string): boolean {
+  const t = next.trim();
+  if (!t || t === original.trim()) return false;
+  if (t.length < Math.max(8, original.length * 0.4) || t.length > original.length * 1.8 + 20) return false;
+  if (!/[.!?]$/.test(t)) return false;
+  if (/[「」"“”<>#*📜✅]|SAJU/.test(t)) return false;
+  for (const re of META_RULE_LEAK) {
+    re.lastIndex = 0;
+    if (re.test(t)) return false;
+  }
+  return findBrokenSentences(t).length === 0;
+}
+
+export function applyRepairs(markdown: string, targets: readonly RepairTarget[], fixes: ReadonlyMap<number, string>): { markdown: string; applied: number } {
+  const lines = markdown.split("\n");
+  let applied = 0;
+  for (const t of targets) {
+    const next = fixes.get(t.id);
+    if (!next || !acceptableRewrite(t.sentence, next)) continue;
+    const li = t.line - 1;
+    if (lines[li]?.includes(t.sentence)) {
+      lines[li] = lines[li].replace(t.sentence, next);
+      applied += 1;
+    }
+  }
+  return { markdown: lines.join("\n"), applied };
+}
+
+const countRepairable = (findings: readonly DepthFinding[]) => findings.filter((f) => f.sev === "F" && REPAIR_CODES.has(f.code)).length;
+
+export type RepairResult = { markdown: string; targets: number; applied: number; reverted: boolean };
+
+/**
+ * 한 작업(장)의 문장 수리. rewriter가 Haiku를 부른다(테스트에서는 가짜). 호출은 대상이 있을 때 1회뿐.
+ * 다시 쓴 뒤 같은 감사에서 수리 대상 건수가 줄지 않으면 원래 본문으로 되돌린다.
+ */
+export async function repairSectionSentences(args: {
+  chart: ChartFacts;
+  jobId: string;
+  markdown: string;
+  core?: { questionTiming?: string };
+  rewriter: (system: string, prompt: string) => Promise<string>;
+}): Promise<RepairResult> {
+  const before = auditSectionJob(args.chart, args.jobId, args.markdown, args.core);
+  const targets = buildRepairTargets(args.chart, args.markdown, before.findings);
+  if (!targets.length) return { markdown: args.markdown, targets: 0, applied: 0, reverted: false };
+  const text = await args.rewriter(REPAIR_SYSTEM, buildRepairPrompt(targets));
+  const fixes = parseRepairResponse(text, targets.map((t) => t.id));
+  const { markdown, applied } = applyRepairs(args.markdown, targets, fixes);
+  if (!applied) return { markdown: args.markdown, targets: targets.length, applied: 0, reverted: false };
+  const after = auditSectionJob(args.chart, args.jobId, markdown, args.core);
+  if (countRepairable(after.findings) >= countRepairable(before.findings) || after.triggers.length > before.triggers.length) {
+    return { markdown: args.markdown, targets: targets.length, applied, reverted: true };
+  }
+  return { markdown, targets: targets.length, applied, reverted: false };
+}

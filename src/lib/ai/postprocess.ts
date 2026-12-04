@@ -29,6 +29,7 @@ import { nameWithAYa } from "../saju/name";
 import { SECTION_ORDER, sectionTitle } from "../saju/preview";
 import { adjustParticle, ALTERNATING_PARTICLES, replaceTermWithJosa } from "../ko-particle";
 import { getReportYears } from "../years";
+import { ensureTerminalPunctuation, renumberOrdinals } from "../report/broken-sentence";
 import type { GaewoonFacts } from "../saju/gaewoon";
 
 const FORBIDDEN = [/반드시\s*일어난다/g, /100%/g, /무조건\s*된다/g];
@@ -1181,11 +1182,15 @@ export function postprocessSection(
     text = text.replaceAll("썸", "인연");
   }
   if (age >= 60) {
-    text = text.replace(/부모님이(?!\s*계시다면)/g, "부모님이 계시다면");
+    // ("부모님이나·부모님이라는"처럼 조사가 이어지는 말은 건드리지 않는다. 뒤에 공백이 올 때만)
+    text = text.replace(/부모님이(?=\s)(?!\s*계시다면)/g, "부모님이 계시다면");
   }
   for (const re of FORBIDDEN) {
     text = text.replace(re, "가능성이 크다");
   }
+  // 후처리가 항목을 지운 뒤에도 "첫 번째 → 세 번째"처럼 번호가 건너뛰지 않게 번호를 이어 붙인다
+  text = renumberOrdinals(text);
+  text = ensureTerminalPunctuation(text);
 
   // 질문이 없으면 소제목도 "질문에 대한 답"이 아니다(상대 연도 치환 뒤에 바꿔 "올해"가 그대로 남는다)
   if (!opts?.question?.trim() && opts?.jobId === "answer_futureLetters") {

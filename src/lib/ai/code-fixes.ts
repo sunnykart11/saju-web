@@ -92,6 +92,9 @@ export const PAST_TENSE_MARK = /[았었였했겼왔갔렸랐졌쳤났됐웠봤�
 export const RECO_TENSE =
   /(?:봐|둬|줘|세요|하자|해라|마라|말고|추천|좋은 때)\s*[.!?]?\s*$|(?:해|써|가|와)\s*(?:봐|둬|줘)|하는 달이야|들어와[.!]|생겨[.!]|열려[.!]|질 거야|될 거야|올 거야|할 거야|조심해야|미루|오니까|다시 와|돌아와|찾아와|찾아올|붙고|붙어|붙을|열릴|들어올|커질|생길|트여|트일|이어질|풀릴|올라가/;
 
+/** 마지막 절의 미래·가능 끝맺음 */
+const FUTURE_TAIL = /(?:수\s*있(?:어|을|겠)|[을를]\s*거야|넘길|넘어갈|지나갈|해야\s*해|야\s*해)(?![가-힣])/;
+
 /**
  * 한 문장이 결제일 이전(지난 달) 달을 미래형·권유형으로 말하는가. 말한 지난 달(ym)을 돌려준다(없으면 null).
  * - 연도 없는 "2월"은 main 연도의 달로 본다(explicitOnly면 연도가 적힌 달만 본다)
@@ -110,7 +113,11 @@ export function pastMonthFutureHit(sentence: string, pastYms: ReadonlySet<string
     if (pastYms.has(ym)) hit = hit ?? ym;
   }
   if (!hit) return null;
-  if (PAST_TENSE_MARK.test(sentence) && !RECO_TENSE.test(sentence)) return null;
+  if (PAST_TENSE_MARK.test(sentence) && !RECO_TENSE.test(sentence)) {
+    // 앞쪽에 과거형이 있어도("…겪었기 때문에 2월과 3월을 담담하게 넘길 수 있어") 문장의 마지막 절이 미래·가능형이면 지난 달을 미래형으로 쓴 것이다
+    const tail = (sentence.split(/[,，]/).pop() ?? sentence).replace(/[.!?\s]+$/, "").slice(-14);
+    if (PAST_TENSE_MARK.test(tail) || !FUTURE_TAIL.test(tail)) return null;
+  }
   return hit;
 }
 
@@ -148,7 +155,8 @@ export function stripPastMonthFutureSentences(markdown: string, pastYms: readonl
 }
 
 /** 태아 성별을 꺼내는 낱말(첫마디·편지에서는 성별을 아예 꺼내지 않는다) */
-export const GENDER_WORDS = /아들|(?<![가-힣])딸(?![기깃])|성별|(?:남자|여자)\s*아이|공주|왕자/;
+// ("빨아들여·받아들여·알아들어"의 "아들"은 성별 낱말이 아니다)
+export const GENDER_WORDS = /(?<![받빨알걷들])아들|(?<![가-힣])딸(?![기깃])|성별|(?:남자|여자)\s*아이|공주|왕자/;
 
 /**
  * 성별 질문 정책(첫마디·편지): 성별을 꺼내는 문장은 코드가 지운다("딸일지 아들일지 … 말해 줄 수 있는 영역이 아니야" 같은 회피 포함).
@@ -348,6 +356,8 @@ export type CountFixFacts = {
   stemByEl: Record<string, number>;
   daewoonCount: number;
   allies?: { outer: number; inner: number };
+  /** 받쳐 주는 기운(인성)의 겉·속 개수 */
+  support?: { outer: number; inner: number };
   child?: { outer: number; inner: number };
   /** 지정하면 연도 없는 "N월까지(는)"에서 이 목록에 없는 달을 "그 전까지(는)"로 바꾼다(그 장들에 배정된 달만 남긴다) */
   deadlineOkMonths?: readonly number[];
@@ -380,6 +390,13 @@ export function fixCountClaims(markdown: string, facts: CountFixFacts, jobId?: s
   const al = facts.allies;
   if (al && al.outer === 0 && al.inner > 0) {
     t = t.replace(/((?:나와\s*같은\s*(?:기운|힘)|내\s*편)[^.!?\n]{0,20}?)(?:하나도|전혀|아예)\s*없/g, "$1겉에는 없");
+  }
+  // 받쳐 주는 기운이 "땅속에 네 개나"처럼 속 개수를 말하면 코드가 센 속 개수로 바로잡는다(AI가 쓴 숫자는 믿지 않는다)
+  const sp = facts.support;
+  if (sp && sp.inner > 0 && sp.inner <= 8) {
+    t = t.replace(/((?:받쳐\s*주는|도움·배움|도움)\s*기운[^.!?\n]{0,14}?(?:땅\s*속|속)(?:에는|에도|에)\s*)(한|두|세|네|다섯|여섯|일곱|여덟|\d+)(\s*개)/g, (m, pre: string, n: string, unit: string) =>
+      N(n) === sp.inner ? m : `${pre}${CNT_WORD[sp.inner]}${unit}`,
+    );
   }
   // 자녀 기운이 타고난 자리에 있는데 "이 자리 밖에 있다"고 쓴 문장은 있는 자리로 바로잡는다
   const ch = facts.child;
