@@ -6,7 +6,7 @@
  */
 import { META_RULE_LEAK } from "../ai/forbidden-phrases";
 import { assembleTocSections } from "../ai/section-split";
-import { getSectionJob, sectionStorageKey } from "../ai/sections";
+import { getSectionJob, SECTION_JOBS, sectionStorageKey } from "../ai/sections";
 import type { ChartFacts } from "../saju/compute";
 import type { RegenTrigger } from "../store";
 import { checkDepth, type DepthFinding } from "./audit-depth";
@@ -100,4 +100,34 @@ export function auditSectionJob(chart: ChartFacts, jobId: string, markdown: stri
     .filter((f) => f.sev === "F" && REGEN_TRIGGER_CODES.has(f.code) && mine.has(f.section))
     .map((f) => ({ code: f.code, section: f.section, line: f.line, snippet: f.snippet, ...(f.note ? { note: f.note } : {}) }));
   return { findings, triggers };
+}
+
+/**
+ * 표면(기록만, 출시·발송을 막지 않음)으로 보는 코드: 배정 밖 연도·달 언급.
+ * 사실과 다르면(간지·날짜·나이 오류 등) 다른 코드가 따로 잡으므로 여전히 치명이다.
+ */
+export const SURFACE_CODES: ReadonlySet<string> = new Set(["배정 밖 연도 평가", "배정 밖 달", "배정 밖 미래 연도", "달 언급 불허 장", "편지 달 언급 초과", "같은 미래 연도 4개 장 이상"]);
+
+export type WholeAudit = { fatal: DepthFinding[]; surface: DepthFinding[] };
+
+/** 마지막 관문용 전체 감사: 모든 장을 한꺼번에 본다(장 사이 검사 포함). AI 없음 */
+export function auditWholeReport(chart: ChartFacts, mdByJobId: Record<string, string>, core?: { questionTiming?: string }): WholeAudit {
+  const stored: Record<string, string> = {};
+  for (const [jobId, md] of Object.entries(mdByJobId)) {
+    const job = getSectionJob(jobId);
+    if (job) stored[sectionStorageKey(job)] = md;
+  }
+  const sections = assembleTocSections(stored, chart.yearRoles.main, chart.maritalStatus === "married");
+  const findings = [...checkDepth(chart, sections, { core }), ...metaLeakFindings(sections), ...vagueAgeFindings(sections)].filter((f) => f.sev === "F");
+  return { fatal: findings.filter((f) => !SURFACE_CODES.has(f.code)), surface: findings.filter((f) => SURFACE_CODES.has(f.code)) };
+}
+
+/** 치명 항목이 걸린 작업(jobId) 목록. 'all' 같은 장 밖 항목은 제외 */
+export function jobIdsOfFindings(findings: readonly DepthFinding[]): string[] {
+  const ids = new Set<string>();
+  for (const f of findings) {
+    const job = SECTION_JOBS.find((j) => j.sectionIds.includes(f.section));
+    if (job) ids.add(job.jobId);
+  }
+  return [...ids];
 }

@@ -18,7 +18,8 @@ export function reportSentTtlSeconds(nodeEnv = process.env.NODE_ENV): number {
 /** watchdog: 생성 후 이 시간이 지난 미완 주문만 재처리 */
 export const WATCHDOG_AGE_MS = 10 * 60 * 1000;
 
-export type OrderStatus = "paid" | "generating" | "sent" | "failed";
+/** held: 마지막 관문에서 치명이 남았거나 MANUAL_APPROVAL=true라 발송을 멈춘 주문(운영자가 확인 뒤 scripts/release-held.ts로 발송) */
+export type OrderStatus = "paid" | "generating" | "sent" | "failed" | "held";
 
 export type OrderRecord = {
   orderId: string;
@@ -32,6 +33,8 @@ export type OrderRecord = {
   sentAt?: string;
   paymentKey?: string;
   failReason?: string;
+  /** held 사유(항목 코드·장·건수만. 고객 정보 없음) */
+  heldReason?: string;
   /** watchdog가 이 주문을 재발행한 시각 */
   watchdogAt?: string;
 };
@@ -226,7 +229,7 @@ export async function getOrder(orderId: string): Promise<OrderRecord | null> {
 
 export async function updateOrderStatus(
   orderId: string,
-  patch: Partial<Pick<OrderRecord, "status" | "sentAt" | "failReason" | "watchdogAt">>,
+  patch: Partial<Pick<OrderRecord, "status" | "sentAt" | "failReason" | "heldReason" | "watchdogAt">>,
 ): Promise<OrderRecord | null> {
   const order = await getOrder(orderId);
   if (!order) return null;

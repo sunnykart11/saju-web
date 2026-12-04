@@ -59,7 +59,9 @@ export function findFactViolations(chart: ChartFacts, secs: Record<string, strin
         // 1) 연도×분야
         const years = [...sent.matchAll(REPORT_YEAR_RE)].map((m) => Number(m[1]));
         const uniq = [...new Set(years)];
-        if (!skipYearField && uniq.length === 1 && uniq[0] <= maxYear && uniq[0] >= chart.yearRoles.review) {
+        // 문장에 구체적인 달(N월)이 있으면 해의 판정과 달의 판정이 다른 것이라 상반이 아니다("조심할 해 안의 좋은 달")
+        const hasMonth = /(?<![0-9])\d{1,2}\s*월/.test(sent);
+        if (!skipYearField && !hasMonth && uniq.length === 1 && uniq[0] <= maxYear && uniq[0] >= chart.yearRoles.review) {
           // 쉼표로 이어진 절마다 따로 본다("일 쪽은 열리고, 돈 쪽은 조심하는 해"처럼 분야별로 방향이 다른 문장)
           for (const clause of sent.split(/[,，]\s*|(?<=(?:지만|는데|으나|면서|이며|하며|하고|열리고|고|며|만))\s+/)) {
             const fields = (Object.keys(FIELD_WORDS) as FieldId[]).filter((f) => FIELD_WORDS[f].test(clause));

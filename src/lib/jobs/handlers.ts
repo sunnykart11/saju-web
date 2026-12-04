@@ -9,6 +9,7 @@ import {
 } from "../ai/sections";
 import { REVIEW_COST_ALERT_USD, reviewReportBeforeSend } from "../ai/consistency";
 import { deliverReportMail } from "../mail/send";
+import { runReleaseGate } from "./release-gate";
 import { enqueueAllSections, enqueueRegen, enqueueSend } from "../queue";
 import { applySafetyNet, buildRegenNotes, dedupeTriggers, opsAlertLine, pickBetter } from "../report/regen";
 import { auditSectionJob } from "../report/section-audit";
@@ -489,8 +490,8 @@ export async function handleSend(
   const startedAt = new Date().toISOString();
   console.log("job send start", orderId, "publishedAt", publishedAt ?? "", "startedAt", startedAt);
   const order = await getOrder(orderId);
-  if (order?.status === "sent") {
-    console.log("job send skip (idempotent)", orderId);
+  if (order?.status === "sent" || order?.status === "held") {
+    console.log("job send skip (idempotent)", orderId, order.status);
     return { ok: true, skipped: true };
   }
 
@@ -514,6 +515,13 @@ export async function handleSend(
   }
   // 모든 장이 끝나고 재생성까지 정리된 뒤, 발송 직전에 리포트 전체 일관성을 한 번 검수한다(실패해도 발송)
   await runConsistencyStep(orderId, (await getReport(orderId, ALL_SECTION_KEYS)) ?? report);
+
+  // 마지막 관문: 전체 감사 1번 → 치명이 남은 장만 1번 더 고쳐 쓰기 → 그래도 남거나 MANUAL_APPROVAL=true면 held(발송 안 함, 운영자 메일)
+  const gate = await runReleaseGate(orderId, (a) => jobDeps.repair(a));
+  if (gate.held) {
+    console.log("job send held", orderId);
+    return { ok: true, skipped: true };
+  }
 
   // 메일 발송(같은 주문은 Resend 멱등 키로 한 번만). 실패하면 던져서 QStash가 재시도하고, 발송 완료 표시는 그 뒤에만 한다
   await deliverReportMail(orderId);

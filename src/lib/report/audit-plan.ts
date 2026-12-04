@@ -438,7 +438,7 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
             if (c && num(c[1]) !== cf.daewoonCount) add("F", "개수 사실 불일치", ch, l.no, sent, `대운 구간은 목록에 ${cf.daewoonCount}개인데 ${c[1]}개라 씀`);
           }
           if (/(?:나와\s*같은\s*(?:기운|힘|편)|내\s*편|같은\s*편)/.test(sent)) {
-            if (allyTotal > 0 && /하나도\s*없|전혀\s*없|아예\s*없|어디에도\s*없|사실상\s*없/.test(sent)) add("F", "개수 사실 불일치", ch, l.no, sent, `나와 같은 기운은 겉 ${cf.allies.outer}개·속 ${cf.allies.inner}개가 있는데 "하나도 없다"고 씀`);
+            if (allyTotal > 0 && /하나도\s*없|전혀\s*없|아예\s*없|어디에도\s*없|사실상\s*없/.test(sent) && !(/겉|하늘\s*글자/.test(sent) && /속에/.test(sent))) add("F", "개수 사실 불일치", ch, l.no, sent, `나와 같은 기운은 겉 ${cf.allies.outer}개·속 ${cf.allies.inner}개가 있는데 "하나도 없다"고 씀`);
             if (allyTotal === 0 && /속에\s*(?:만\s*)?(?:숨어|있)|숨어\s*있/.test(sent)) add("F", "개수 사실 불일치", ch, l.no, sent, "나와 같은 기운은 겉·속 모두 없는데 속에 숨어 있다고 씀");
           }
           if (cf.child.outer + cf.child.inner > 0 && /자녀[^.!?]{0,24}(?:기운|신호)[^.!?]{0,14}(?:자리\s*밖|따로\s*없|없어)/.test(sent)) add("F", "개수 사실 불일치", ch, l.no, sent, `자녀 기운은 ${cf.child.sentence}`);
@@ -591,7 +591,7 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
   // ---- 몸의 온도 어김: 태어난 달이 더운 쪽이면 "몸이 차가워진다", 찬 쪽이면 "열이 쌓인다"고 건강·개운법이 말하면 치명(두 장이 정반대로 말하던 문제)
   {
     const t = bodyTemperature(chart);
-    const COLD = /(?:몸이|속이|몸은)\s*(?:차가워|차갑|냉해|식어)|차가워지고\s*붓/;
+    const COLD = /(?:몸이|속이|몸은)\s*(?:차가워|차갑|냉해)|차가워지고\s*붓/;
     const HOT = /(?:몸에|속에)\s*열이\s*(?:쌓|많|올라|차)|열기가\s*(?:가득|눌러|세)|몸이\s*(?:뜨거워|달아올라)/;
     for (const ch of ["health", "gaewoon"] as const) {
       const md = secs[ch];

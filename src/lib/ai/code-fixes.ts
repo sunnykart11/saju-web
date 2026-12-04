@@ -490,6 +490,11 @@ export function neutralizeSpouseTerms(text: string): string {
             ? seg
             : seg
                 .replace(new RegExp(`(?<![가-힣])(?:남편|아내)(?:분)?(${JOSA_ALT})?(?![가-힣])`, "g"), (_m, p: string | undefined) => `배우자${p ? adjustParticle("배우자", p) : ""}`)
+                // "아내든·남편이나·아내랑·남편도"처럼 조사 뒤에 어미가 더 붙는 말도 놓치지 않는다
+                .replace(/(?<![가-힣])(?:남편|아내)(?:분)?(?:이든|든)(?![가-힣])/g, "배우자든")
+                .replace(/(?<![가-힣])(?:남편|아내)(?:분)?(?:이나|나)(?![가-힣])/g, "배우자나")
+                .replace(/(?<![가-힣])(?:남편|아내)(?:분)?(?:이랑|랑)(?![가-힣])/g, "배우자랑")
+                .replace(/(?<![가-힣])(?:남편|아내)(?:분)?(?=(?:도|만|의|에게|한테|처럼|보다|께서|께)(?![가-힣]))/g, "배우자")
                 // 처가·처갓집(아내 쪽 집안)도 성별을 가리키는 말이라 중립어로
                 .replace(new RegExp(`(?<![가-힣])처(?:가|갓)집?(${JOSA_ALT})?(?![가-힣])`, "g"), (_m, p: string | undefined) => `배우자 쪽 가족${p ? adjustParticle("가족", p) : ""}`),
         )
@@ -689,4 +694,29 @@ export function fixLetterSameYear(text: string, mainYear: number): string {
         .join("");
     })
     .join("\n");
+}
+
+/**
+ * 프롬프트 전용 낱말이 본문에 새면 고객용 말로 바꾼다(내부 용어 노출 차단). 「」 인용 안은 건드리지 않는다.
+ * 목록: 결제일→결제 시점, 시간표→일정, 사실표→기준, 배정표→구성, 용신 표·오행 뜻 표→기준
+ */
+export const PROMPT_TERM_REPLACEMENTS: [RegExp, string][] = [
+  [/결제일/g, "결제 시점"],
+  [/시간표/g, "일정"],
+  [/사실표/g, "기준"],
+  [/배정표/g, "구성"],
+  [/(?:용신|오행\s*뜻)\s*표/g, "기준"],
+];
+
+const NL = String.fromCharCode(10);
+export function replacePromptTerms(text: string): string {
+  return text
+    .split(NL)
+    .map((line) =>
+      line
+        .split(/([「"“][^」"”]*[」"”])/)
+        .map((seg, i) => (i % 2 === 1 ? seg : PROMPT_TERM_REPLACEMENTS.reduce((t, [re, to]) => t.replace(new RegExp(re.source + "(" + JOSA_ALT + ")?", "g"), (_m, p?: string) => to + (p ? adjustParticle(to, p) : "")), seg)))
+        .join(""),
+    )
+    .join(NL);
 }

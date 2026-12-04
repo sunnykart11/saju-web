@@ -54,9 +54,9 @@ export function timelineLines(chart: ChartFacts, withMonths = true): string[] {
     `- 결제 연도 ${t.payYear}년(복기 해 ${chart.yearRoles.review}년), 신년 ${main}년. "올해·작년·내년" 대신 숫자 연도로 쓴다.`,
     ...(withMonths
       ? [
-          `- 결제일: ${t.payDate}.`,
+          `- 결제 시점: ${t.payDate}.`,
           `- 이미 지난 달: ${pastText}. 지난 달은 과거형(~였을 거야)으로만 말하고 추천·권유·미래형은 쓰지 않는다.`,
-          `- 결제일이 든 달: ${ymLabel(t.currentMonth)}. 현재형 한 문장과 남은 날의 가벼운 할 일만 쓴다.`,
+          `- 결제 시점이 든 달: ${ymLabel(t.currentMonth)}. 현재형 한 문장과 남은 날의 가벼운 할 일만 쓴다.`,
         ]
       : []),
   ];

@@ -13,7 +13,7 @@ import type { DepthFinding } from "./audit-depth";
 import { auditSectionJob } from "./section-audit";
 import { swapReversedSupport } from "./fact-violations";
 import { fixRelativeYears, timelineLines } from "./timeline";
-import { stripPastMonthFutureSentences } from "../ai/code-fixes";
+import { replacePromptTerms, stripPastMonthFutureSentences } from "../ai/code-fixes";
 import { pastOnlyYmsOf } from "../saju/month-scores";
 import { sectionMarker } from "../ai/section-markers";
 
@@ -185,7 +185,7 @@ export function finalizeSentenceFixes(chart: ChartFacts, markdown: string): stri
   const mk = sectionMarker("futureLetters");
   const at = md.indexOf(mk);
   md = at >= 0 ? fixRelativeYears(md.slice(0, at), "answer", chart) + fixRelativeYears(md.slice(at), "futureLetters", chart) : fixRelativeYears(md, "other", chart);
-  return md;
+  return replacePromptTerms(md);
 }
 
 /** 지난 달 코드 대체 문장("N년 M월은 이미 지나간 달이라…") */

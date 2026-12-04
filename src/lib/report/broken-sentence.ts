@@ -35,7 +35,8 @@ export function findBrokenSentences(markdown: string): BrokenSentence[] {
     }
     for (const p of parts) {
       if (!/[.!?]$/.test(p)) continue;
-      if (DANGLING_END.test(p)) out.push({ line: i + 1, sentence: p, kind: "연결 어미로 끝남" });
+      // 따옴표 대사 뒤 "…" 하고.는 대사를 이끄는 말투라 끊긴 문장으로 보지 않는다
+      if (DANGLING_END.test(p) && !/["“”「」]/.test(p)) out.push({ line: i + 1, sentence: p, kind: "연결 어미로 끝남" });
       else if (AWKWARD.some((re) => re.test(p))) out.push({ line: i + 1, sentence: p, kind: "어색한 접속 조각" });
     }
   });

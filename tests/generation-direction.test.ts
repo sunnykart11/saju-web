@@ -136,3 +136,14 @@ test("코드 대체 문장은 리포트 하나에 1번만: 두 번째부터 빼�
   assert.equal(a, `앞이야. ${F1} 뒤야.`);
   assert.equal(b, "시작이야. 다음 일을 챙겨.\n\n✅ 아씨의 한마디: 서두르지 말고 한 번에 하나씩 정리해 가면 돼.");
 });
+
+test("프롬프트 전용 낱말은 고객용 말로 바뀌고, 인용 안은 그대로다", async () => {
+  const { replacePromptTerms } = await import("../src/lib/ai/code-fixes.ts");
+  assert.equal(replacePromptTerms("결제일이 든 달은 시간표와 사실표를 따라. 용신 표·배정표대로야. 「결제일은?」"), "결제 시점이 든 달은 일정과 기준을 따라. 기준·구성대로야. 「결제일은?」");
+});
+
+test("아내·남편은 어미가 더 붙어도 배우자로 바뀌고, 질문자가 직접 쓴 인용은 둔다", async () => {
+  const { neutralizeSpouseTerms } = await import("../src/lib/ai/code-fixes.ts");
+  assert.equal(neutralizeSpouseTerms("그 사람이 아내든 오래된 친구든, 남편이나 가족이, 아내랑 같이, 남편도 와."), "그 사람이 배우자든 오래된 친구든, 배우자나 가족이, 배우자랑 같이, 배우자도 와.");
+  assert.equal(neutralizeSpouseTerms("네 말 「남편이랑 싸웠어」는 그대로야."), "네 말 「남편이랑 싸웠어」는 그대로야.");
+});
