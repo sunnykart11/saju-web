@@ -503,10 +503,10 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
     for (const [ch, md] of Object.entries(secs)) {
       for (const l of proseLines(md)) {
         for (const sent of sentencesOf(l.text)) {
-          if (!sent.includes("대운")) continue;
+          if (!/대운|구간/.test(sent)) continue;
           for (const m of sent.matchAll(/(?<!\d)(20\d{2})\s*년(?:\s*(\d{1,2})\s*월)?/g)) {
             const near = sent.slice(Math.max(0, (m.index ?? 0) - 14), (m.index ?? 0) + m[0].length + 14);
-            if (!near.includes("대운")) continue;
+            if (!/대운|구간/.test(near)) continue;
             const y = Number(m[1]);
             if (!startYears.has(y)) add("F", "대운 날짜 불일치", ch, l.no, sent, y + "년은 대운 교체 연도(" + [...startYears].filter((x) => x >= review).join(", ") + ")가 아님");
             else if (m[2] && startYm.get(y) != null && startYm.get(y) !== Number(m[2])) add("F", "대운 날짜 불일치", ch, l.no, sent, y + "년 " + m[2] + "월은 대운 교체 월(" + startYm.get(y) + "월)이 아님");

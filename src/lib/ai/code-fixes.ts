@@ -98,7 +98,7 @@ export function dropConsecutiveDuplicateSentences(markdown: string): string {
 }
 
 /** 과거형 표지(았·었·했…)와 "지나간·지난". 결제일 이전 달을 말하는 문장은 이 중 하나가 있어야 한다 */
-export const PAST_TENSE_MARK = /[았었였했겼왔갔렸랐졌쳤났됐웠봤줬췄섰냈]|지나간|지난/;
+export const PAST_TENSE_MARK = /[았었였했겼왔갔렸랐렀졌쳤났됐웠봤줬췄섰냈샀켰놨]|지나간|지난/;
 /** 추천·권유·미래형 표지 */
 export const RECO_TENSE =
   /(?:봐|둬|줘|세요|하자|해라|마라|말고|추천|좋은 때)\s*[.!?]?\s*$|(?:해|써|가|와)\s*(?:봐|둬|줘)|하는 달이야|들어와[.!]|생겨[.!]|열려[.!]|질 거야|될 거야|올 거야|할 거야|조심해야|미루|오니까|다시 와|돌아와|찾아와|찾아올|붙고|붙어|붙을|열릴|들어올|커질|생길|트여|트일|이어질|풀릴|올라가/;
@@ -834,7 +834,7 @@ export function fixDaewoonStartYears(
   const starts = daewoon.map((d) => Number((d.startDate ?? String(d.startYear ?? 0)).slice(0, 4))).filter((y) => y > 0);
   if (!starts.length) return markdown;
   const valid = new Set(starts);
-  const YEAR = /(?<!\d)(19\d{2}|20\d{2})(\s*년)((?:에는|에|부터|은|는|이|가|도)?)(?=\s*(?:시작|들어|바뀌|교체|열리|구간|대운|까지|이어|넘어|맞물|접어))/g;
+  const YEAR = /(?<!\d)(19\d{2}|20\d{2})(\s*년)((?:에는|에|부터|은|는|이|가|도)?)(?=\s*(?:시작|들어|바뀌|교체|열리|열렸|열려|열린|문이|구간|대운|까지|이어|넘어|맞물|접어))/g;
   // "대운이 크게 바뀌는 건 2035년이야"처럼 대운 말이 앞에 오는 연도
   const BACK = /(대운[^.!?\d]{0,12}?(?:바뀌|교체|시작|넘어|들어|열리)[^.!?\d]{0,12}?)(?<!\d)(19\d{2}|20\d{2})(\s*년)/g;
   return markdown

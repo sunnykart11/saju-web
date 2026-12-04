@@ -18,3 +18,18 @@ describe("나이 불일치는 코드가 그 문장만 고친다", () => {
     assert.equal(fixAgeFindings(md, [{ sev: "F", code: "중복 문장", section: "x", line: 1, snippet: "그대로 둬." }]), md);
   });
 });
+
+describe("문장 수리는 이웃 문장과 같은 문장을 만들지 않는다(10번 사례)", () => {
+  it("다시 쓴 문장이 앞 문장과 거의 같으면 적용하지 않는다", async () => {
+    const { applyRepairs } = await import("../src/lib/report/sentence-repair");
+    const a = "일에서 변동이 생긴 해에 큰 결정을 얹으면 흔들림이 두 배가 돼.";
+    const sent = "대신 2028년은 사람 쪽이 두드러지는 해라서 도움받을 일이 늘어.";
+    const md = `돈이나 결혼 같은 큰 결정은 지키는 쪽이 맞아. ${a} ${sent} 그러니까 틀을 잡아 둬.`;
+    const t = { id: 1, line: 1, code: "배정 밖 미래 연도", sentence: sent, before: a, after: "그러니까 틀을 잡아 둬.", fact: "" };
+    const same = applyRepairs(md, [t], new Map([[1, a]]));
+    assert.equal(same.applied, 0);
+    assert.equal(same.markdown, md);
+    const ok = applyRepairs(md, [t], new Map([[1, "사람 쪽에서 도움받을 일이 서서히 늘어나는 흐름이야."]]));
+    assert.equal(ok.applied, 1);
+  });
+});

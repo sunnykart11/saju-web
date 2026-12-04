@@ -58,3 +58,20 @@ describe("fixDaewoonStartYears: 9번 사례(현재 대운 2024-11-25 시작)", (
     assert.equal(fix("1985년부터 이어진 구간은 도움이 컸어."), "1984년부터 이어진 구간은 도움이 컸어.");
   });
 });
+
+describe("과거형 표지 '렀'(눌렀·달렸)은 지난 달 과거 서술로 본다", () => {
+  it("'눌렀을 거야'로 끝나는 지난 달 회고는 지난 달 미래형이 아니다", async () => {
+    const { pastMonthFutureHit } = await import("../src/lib/ai/code-fixes");
+    const past = new Set(["2026-04", "2026-05", "2026-06"]);
+    assert.equal(pastMonthFutureHit("그해 봄에는 4월 잠깐 돈 쪽이 트였지만, 곧 5월과 6월에 다시 눌렀을 거야.", past, 2026, false), null);
+    assert.equal(pastMonthFutureHit("2026년 5월에 다시 시작해 봐.", past, 2026, false), "2026-05");
+  });
+});
+
+describe("'구간'만 쓴 문장의 연도도 대운표를 따른다(8번 사례: '지금 네가 서 있는 구간은 2026년에 문이 열렸고')", () => {
+  it("1년 어긋난 '문이 열렸고' 연도를 고친다", () => {
+    const c = computeChart(input("2027-04-12T12:00:00+09:00"));
+    const out = fixDaewoonStartYears("지금 네가 서 있는 구간은 2026년에 문이 열렸고, 안에는 쇠 기운이 흘러.", c.daewoon, c.currentDaewoonIndex);
+    assert.equal(out, "지금 네가 서 있는 구간은 2027년에 문이 열렸고, 안에는 쇠 기운이 흘러.");
+  });
+});

@@ -23,6 +23,9 @@ const opt = (name: string, def = ""): string => {
   return i >= 0 && argv[i + 1] ? argv[i + 1] : def;
 };
 const CONFIRM = argv.includes("--confirm");
+// 생성 뒤 라이브 경로와 같은 후처리(문장 수리 Haiku + 코드 대체)를 거친 본문을 감사한다. --post-only는 이미 생성된 번들에만 적용(Sonnet 재생성 없음)
+const POST_ONLY = argv.includes("--post-only");
+process.env.MOCK_AI = "";
 const BUDGET = Number(opt("--budget", "4"));
 const FALLBACK_PER_JOB = 0.15;
 
@@ -81,8 +84,11 @@ async function main() {
     }
     rows.push({ e, orderId, est });
   }
-  const total = rows.reduce((s, r) => s + Object.values(r.est).reduce((a, b) => a + b, 0), 0);
+  const total = POST_ONLY ? 0.01 * calls0(rows.length) : rows.reduce((s, r) => s + Object.values(r.est).reduce((a, b) => a + b, 0), 0);
   const calls = rows.reduce((s, r) => s + r.e.jobs.length, 0);
+  function calls0(n: number) {
+    return n * 2;
+  }
   console.log(`[partial] 계획: ${rows.length}건 · 장 ${calls}개 · Sonnet 호출 ${calls}회(재시도 없음, 문장 수리 Haiku는 이 도구에서 부르지 않음)`);
   for (const r of rows) console.log(`  - ${r.e.no}번 ${r.orderId.slice(0, 8)}: ${r.e.jobs.map((j) => `${j} ≈$${r.est[j].toFixed(3)}`).join(", ")}`);
   console.log(`[partial] 예상 합계 ≈ $${total.toFixed(2)} (여유 ×1.5 = $${(total * 1.5).toFixed(2)}), 예산 $${BUDGET.toFixed(2)}`);
@@ -107,13 +113,30 @@ async function main() {
       continue;
     }
     const file = path.join(dir, `${r.orderId.slice(0, 8)}.json`);
-    const g = spawnSync("npx", ["tsx", "scripts/gen-sections.ts", r.orderId.slice(0, 8), r.e.jobs.join(","), String(Math.min(per, left).toFixed(2)), path.relative(ROOT, file)], { cwd: ROOT, encoding: "utf8", shell: true });
+    const spentBefore = spent;
+    const g = POST_ONLY ? { status: 0, stdout: "saved total=$0", stderr: "" } : spawnSync("npx", ["tsx", "scripts/gen-sections.ts", r.orderId.slice(0, 8), r.e.jobs.join(","), String(Math.min(per, left).toFixed(2)), path.relative(ROOT, file)], { cwd: ROOT, encoding: "utf8", shell: true });
     const cost = Number(/total=\$?([0-9.]+)/.exec(`${g.stdout}`.split("\n").filter((l) => l.startsWith("saved")).pop() ?? "")?.[1] ?? 0);
     spent += cost;
     if (g.status !== 0 || !fs.existsSync(file)) {
       out.push(`| ${r.e.no} | ${r.orderId.slice(0, 8)} | ${r.e.jobs.join(", ")} | $${cost.toFixed(2)} | 생성 실패: ${(g.stderr || g.stdout).trim().split("\n").pop()} | 미판정 |`);
       console.error(`[partial] ${r.e.no}번 실패: ${(g.stderr || g.stdout).trim().split("\n").pop()}`);
       break;
+    }
+    // 라이브 경로와 같은 순서: 문장 수리(Haiku) → 코드 대체(finalizeSentenceFixes). generateSection 자체는 이 단계를 하지 않는다
+    {
+      const { jobDeps } = await import("../src/lib/jobs/handlers");
+      const { finalizeSentenceFixes } = await import("../src/lib/report/sentence-repair");
+      // 생성 직후 원본(후처리 전)은 .gen.json으로 한 번만 남기고, 후처리는 항상 그 원본에서 시작한다
+      const genCopy = file.replace(/\.json$/, ".gen.json");
+      if (!fs.existsSync(genCopy)) fs.copyFileSync(file, genCopy);
+      const bundle = JSON.parse(fs.readFileSync(genCopy, "utf8")) as { chart: never; core: { questionTiming?: string }; jobs: Record<string, { markdown: string; jobId: string }> };
+      for (const [id, job] of Object.entries(bundle.jobs)) {
+        const rep = await jobDeps.repair({ chart: bundle.chart, jobId: id, markdown: job.markdown, core: bundle.core });
+        const { estimateUsd: est } = await import("../src/lib/ai/pricing");
+        for (const c of rep.calls) spent += est({ model: "claude-haiku-5-5", inputTokens: c.inputTokens ?? 0, outputTokens: c.outputTokens ?? 0, cacheCreationInputTokens: c.cacheCreationInputTokens ?? 0, cacheReadInputTokens: c.cacheReadInputTokens ?? 0 });
+        job.markdown = finalizeSentenceFixes(bundle.chart, rep.markdown, id, bundle.core);
+      }
+      fs.writeFileSync(file, JSON.stringify(bundle), "utf8");
     }
     const a = spawnSync("npx", ["tsx", "scripts/audit.ts", `bundle:${path.relative(ROOT, file).replace(/\\/g, "/")}`], { cwd: ROOT, encoding: "utf8", shell: true });
     const af = /→ (docs\/audit\/\S+\.md)/.exec(`${a.stdout}${a.stderr}`)?.[1];
@@ -124,8 +147,9 @@ async function main() {
         if (c) codes.push(`${c[1]} ${c[2]}`);
       }
     }
-    out.push(`| ${r.e.no} | ${r.orderId.slice(0, 8)} | ${r.e.jobs.join(", ")} | $${cost.toFixed(2)} | ${codes.join(", ") || "0건"} (${af ?? "감사 파일 없음"}) | 미판정 |`);
-    console.log(`[partial] ${r.e.no}번 완료 $${cost.toFixed(2)} 누계 $${spent.toFixed(2)}`);
+    const rowCost = spent - spentBefore;
+    out.push(`| ${r.e.no} | ${r.orderId.slice(0, 8)} | ${r.e.jobs.join(", ")} | $${rowCost.toFixed(2)} | ${codes.join(", ") || "0건"} (${af ?? "감사 파일 없음"}) | 미판정 |`);
+    console.log(`[partial] ${r.e.no}번 완료 $${rowCost.toFixed(2)} 누계 $${spent.toFixed(2)}`);
   }
   out.push("", `실측 합계 $${spent.toFixed(2)} (예산 $${BUDGET.toFixed(2)}). 본문 번들: docs/compare/partial/<주문앞자리>.json (이름 마스킹 전 — 커밋하지 않는다).`);
   const file = path.join(ROOT, "docs", "compare", `partial-${stamp()}.md`);

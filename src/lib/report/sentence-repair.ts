@@ -5,6 +5,7 @@
  * - AI 호출은 rewriter(주입)가 한다: 테스트·replay에서는 부르지 않는다.
  */
 import { sentRe } from "../ai/sentence-src";
+import { sentenceSimilarity } from "../ai/postprocess";
 import { META_RULE_LEAK } from "../ai/forbidden-phrases";
 import type { ChartFacts } from "../saju/compute";
 import { findBrokenSentences } from "./broken-sentence";
@@ -15,7 +16,7 @@ import { swapReversedSupport } from "./fact-violations";
 import { softenLifeStage } from "./life-stage-violations";
 import { fixAgeFindings } from "./finding-fixes";
 import { fixRelativeYears, timelineLines } from "./timeline";
-import { replacePromptTerms, stripPastMonthFutureSentences } from "../ai/code-fixes";
+import { fixDaewoonStartYears, replacePromptTerms, stripPastMonthFutureSentences } from "../ai/code-fixes";
 import { pastOnlyYmsOf } from "../saju/month-scores";
 import { sectionMarker } from "../ai/section-markers";
 
@@ -142,6 +143,10 @@ export function applyRepairs(markdown: string, targets: readonly RepairTarget[],
   for (const t of targets) {
     const next = fixes.get(t.id);
     if (!next || !acceptableRewrite(t.sentence, next)) continue;
+    // 다시 쓴 문장이 같은 줄의 다른 문장(앞뒤 포함)과 거의 같으면 중복만 만든다: 버리고 원래 문장을 둔다(정보량을 줄이지 않는다)
+    const lineText = lines[t.line - 1] ?? "";
+    const others = [t.before, t.after, ...(lineText.match(SENT) ?? []).map((p) => p.trim())].filter((o) => o && o !== t.sentence.trim());
+    if (others.some((o) => sentenceSimilarity(next, o) >= 0.8)) continue;
     const li = t.line - 1;
     if (lines[li]?.includes(t.sentence)) {
       lines[li] = lines[li].replace(t.sentence, next);
@@ -193,6 +198,8 @@ export function finalizeSentenceFixes(chart: ChartFacts, markdown: string, jobId
   const at = md.indexOf(mk);
   md = at >= 0 ? fixRelativeYears(md.slice(0, at), "answer", chart) + fixRelativeYears(md.slice(at), "futureLetters", chart) : fixRelativeYears(md, "other", chart);
   md = replacePromptTerms(md);
+  // 문장 수리(Haiku)가 쓴 문장에도 대운 시작·끝 연도는 대운표가 정한다
+  md = fixDaewoonStartYears(md, chart.daewoon, chart.currentDaewoonIndex);
   // 코드가 정답을 아는 감사 항목(나이)은 그 문장만 코드가 고친다
   if (jobId) md = fixAgeFindings(md, auditSectionJob(chart, jobId, md, core).findings);
   return md;
