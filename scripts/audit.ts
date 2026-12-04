@@ -583,6 +583,9 @@ function checkFacts(L: Loaded, secs: Record<string, string>) {
       // 문장 단위 월 태그 검사는 lib(report/audit-month-tags.ts)로 옮겨 checkDepth가 맡는다(실제 생성 경로와 같은 코드)
     }
     if (sid === "threeYears") {
+      // 결제일 이전 달은 "**N년 1월~3월 · 지나온 달**" 한 단락으로 묶이므로 그 범위의 달은 제목이 한 번씩 있는 것으로 센다
+      const grouped = new RegExp("\\*\\*\\d{4}년\\s*(\\d{1,2})월~(\\d{1,2})월\\s*·\\s*지나온 달").exec(md);
+      if (grouped) for (let m = Number(grouped[1]); m <= Number(grouped[2]); m++) seenBullets.push(m);
       const miss = Array.from({ length: 12 }, (_, i) => i + 1).filter((m) => seenBullets.filter((x) => x === m).length !== 1);
       if (miss.length) add("F", "월 태그≠본문", sid, 0, `신년 열두 달 제목이 정확히 한 번씩이 아님: ${miss.join(",")}월`);
     }
