@@ -10,7 +10,7 @@ import { SECTION_JOBS, sectionStorageKey } from "../ai/sections";
 import { deliverReportMail, sendViaResend } from "../mail/send";
 import { auditWholeReport, jobIdsOfFindings } from "../report/section-audit";
 import { finalizeSentenceFixes } from "../report/sentence-repair";
-import { getOrder, getReport, markSent, replaceReportSection, updateOrderStatus } from "../store";
+import { getOrder, getReport, listOrderIds, markSent, replaceReportSection, updateOrderStatus } from "../store";
 import type { ChartFacts } from "../saju/compute";
 import type { DepthFinding } from "../report/audit-depth";
 
@@ -87,7 +87,7 @@ export async function runReleaseGate(orderId: string, repair: GateRepair): Promi
 
 async function hold(orderId: string, result: GateResult): Promise<GateResult> {
   const reason = result.manual ? "manual approval" : result.fatal.map((f) => `${f.code}@${f.section}:${f.line}`).join(", ").slice(0, 400);
-  await updateOrderStatus(orderId, { status: "held", heldReason: reason });
+  await updateOrderStatus(orderId, { status: "held", heldReason: reason, heldAt: new Date().toISOString() });
   await notifyOps(orderId, result);
   return result;
 }
@@ -100,4 +100,50 @@ export async function releaseHeldOrder(orderId: string): Promise<{ ok: boolean; 
   await deliverReportMail(orderId);
   await markSent(orderId, SECTION_JOBS.map(sectionStorageKey));
   return { ok: true };
+}
+
+/** held 주문 보관·알림 시간(개인정보 처리방침의 보관 기간과 맞춘다: 24시간 안에 발송하거나 환불) */
+export const HELD_REMIND_MS = 12 * 60 * 60 * 1000;
+export const HELD_DEADLINE_MS = 24 * 60 * 60 * 1000;
+
+/** 환불 API 연결 자리(지금은 로그만). 실제 환불은 운영자가 확인 뒤 처리한다 */
+export async function requestRefund(orderId: string): Promise<void> {
+  console.error("REFUND_HOOK not connected", orderId);
+}
+
+async function opsMail(orderId: string, subject: string, lines: string[], key: string): Promise<void> {
+  const to = process.env.OPS_EMAIL;
+  const text = lines.join(String.fromCharCode(10));
+  if (!to || !process.env.RESEND_API_KEY || !process.env.MAIL_FROM) {
+    console.error(`OPS_ALERT ${key} ${orderId} (OPS_EMAIL/메일 환경 없음)`);
+    return;
+  }
+  try {
+    await sendViaResend({ to, subject, html: `<pre>${text}</pre>`, text, attachments: [], idempotencyKey: `${key}:${orderId}` });
+  } catch (e) {
+    console.error("OPS_ALERT mail failed", key, orderId, e instanceof Error ? e.message.slice(0, 80) : "unknown");
+  }
+}
+
+/** held 주문 점검: 12시간 지나면 운영자 재알림, 24시간 지나면 환불 필요 표시 + 알림(주문번호만, 고객 정보 없음). 이미 한 것은 다시 하지 않는다 */
+export async function runHeldChecks(nowMs = Date.now()): Promise<{ held: number; reminded: number; refundNeeded: number }> {
+  const out = { held: 0, reminded: 0, refundNeeded: 0 };
+  for (const orderId of await listOrderIds()) {
+    const order = await getOrder(orderId);
+    if (!order || order.status !== "held") continue;
+    out.held++;
+    const since = nowMs - Date.parse(order.heldAt ?? order.createdAt);
+    if (!Number.isFinite(since)) continue;
+    if (since >= HELD_DEADLINE_MS && !order.refundNeededAt) {
+      await updateOrderStatus(orderId, { refundNeededAt: new Date(nowMs).toISOString() });
+      await opsMail(orderId, `[환불 필요] 주문 ${orderId}`, [`주문 ${orderId}가 24시간 안에 발송되지 않았습니다. 환불이 필요합니다.`, `확인 후 발송하려면: npx tsx scripts/release-held.ts ${orderId}`], "refund");
+      await requestRefund(orderId);
+      out.refundNeeded++;
+    } else if (since >= HELD_REMIND_MS && !order.heldReminderAt && !order.refundNeededAt) {
+      await updateOrderStatus(orderId, { heldReminderAt: new Date(nowMs).toISOString() });
+      await opsMail(orderId, `[보류 12시간] 주문 ${orderId}`, [`주문 ${orderId}가 12시간째 보류 중입니다. 24시간이 지나면 환불 필요로 표시됩니다.`, `확인 후 발송: npx tsx scripts/release-held.ts ${orderId}`], "heldremind");
+      out.reminded++;
+    }
+  }
+  return out;
 }

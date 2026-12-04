@@ -245,9 +245,13 @@ export function loveKindOf(question: string | null | undefined, concern: string 
   return maritalStatus === "married" ? "married" : "single";
 }
 
+/** 이혼·사별·선택 안 함의 연애 장 달 표식 */
+const OPEN_BOND_PHRASE = "마음 나눌 관계를 가까이하기";
+
 /** 연애 장이 짚는 달의 표식 말(미혼·연애 중·기혼) */
 export function lovePhraseOf(chart: { question: string | null; concern: string; maritalStatus: string }): string {
   const k = loveKindOf(chart.question, chart.concern, chart.maritalStatus);
+  if (k === "single" && chart.maritalStatus !== "single") return OPEN_BOND_PHRASE; // 이혼·사별·선택 안 함은 새 만남을 전제하지 않는다
   return k === "partner" ? "둘 사이를 솔직하게 짚어 보기" : k === "broke" ? "마음을 정리하고 다음을 준비하기" : k === "married" ? "부부 사이를 가까이하기" : "인연을 만나기";
 }
 
@@ -275,6 +279,7 @@ export function questionPhraseOf(question: string | null | undefined, concern: s
   if (s === "job_confirmed" || s === "already_changed") return "새 일터에서 자리 잡을 준비를 하기";
   const type = classifyQuestion(question, concern);
   if (type === "love" && maritalStatus === "married") return "부부 사이를 솔직하게 나누기";
+  if (type === "love" && maritalStatus !== "single") return OPEN_BOND_PHRASE;
   return QUESTION_PHRASE[type] ?? "큰 결정을 내리기";
 }
 
@@ -296,6 +301,7 @@ const PHRASE_IMP: Record<string, string> = {
   "새 일터에서 자리 잡을 준비를 하기": "새 일터에서 자리 잡을 준비를 해 봐",
   "부부 사이를 솔직하게 나누기": "부부 사이를 솔직하게 나눠 봐",
   "부부 사이를 가까이하기": "부부 사이를 가까이해 봐",
+  "마음 나눌 관계를 가까이하기": "마음 나눌 관계를 가까이해 봐",
   "가정 이야기를 나누기": "가정 이야기를 나눠 봐",
 };
 /** 표식 문구("…하기")의 활용형: 조건형(…려면)과 권유형(…해 봐) */

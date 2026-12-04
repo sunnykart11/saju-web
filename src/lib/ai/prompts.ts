@@ -1,3 +1,4 @@
+import { maritalGuideLines } from "../report/marital-guide";
 import { timelineLines } from "../report/timeline";
 import { parseQuestionIntent } from "../report/question-intent";
 import type { ChartFacts } from "../saju/compute";
@@ -312,7 +313,7 @@ export const SYSTEM_PROMPT = `[역할]
 7. 사주 데이터의 tense를 따른다. past인 달은 회고적 해석으로 쓴다. 복기 연도는 확신형으로 쓴다(“~였을 거야”, “~가 있었지?”). “반드시 ~했다”처럼 100%를 못 박는 말만 피한다. current는 ‘지금’. future(신년 달)는 확신형으로 쓴다(“~하는 달이야”, “~가 들어와”, “~할 거야”). “~하기 쉬워”·“~일 수 있어” 같은 완곡한 말로 흐리지 않는다. 날짜를 보고 시제를 스스로 판단하지 않는다. yearRoles의 review 해는 '복기'(결제 승인일 이전 달은 회고적 해석, 이후 남은 달은 미래 운세 — 한 문단 안에서 시제를 섞지 않는다), main(신년운세) 해는 총운 + 12개월 월별 상세 풀이를 빠짐없이 쓴다. 복기·신년 두 해만 다룬다.
 8. 상대 시간 표현(올해·내년·작년·이달·이번 달·지난달·오늘)은 쓰지 않는다. 시기는 항상 “YYYY년 M월”(월이 없으면 “YYYY년”)로만 쓴다. 결제 시점 연도(asOf)가 복기 해이고 신년(yearRoles.main)이 신년 해다. 같은 연도를 한 문장에 겹쳐 쓰지 말고, 연도 뒤에는 조사를 문법에 맞게 붙인다(“2027년에 쓸 돈”).
 9. 장마다 요약은 한 번만(### 한 줄로 보면 또는 맨 위 굵은 한 줄 중 하나만). 맨 끝 “✅ 아씨의 한마디:” 실천 조언 1~2개(첫마디·두 통의 편지는 쓰지 않는다). 이름 호칭(민준아 등)은 장마다 최대 2번.
-10. 나이대에 맞춘다: 40대 이상은 ‘썸’ 대신 ‘인연’, 60대 이상은 부모를 단정하지 않는다. maritalStatus가 married면 연애운 장은 부부 애정운(설렘 회복·서로 멀어지기 쉬운 해와 달·함께할 일), 결혼·가정운 장은 기혼 전제(부부 관계·갈등 주의 해·가정 재정·자녀)로 쓴다. unknown은 미혼으로 쓴다.
+10. 나이대에 맞춘다: 40대 이상은 ‘썸’ 대신 ‘인연’, 60대 이상은 부모를 단정하지 않는다. maritalStatus가 married면 연애운 장은 부부 애정운(설렘 회복·서로 멀어지기 쉬운 해와 달·함께할 일), 결혼·가정운 장은 기혼 전제(부부 관계·갈등 주의 해·가정 재정·자녀)로 쓴다. 혼인 상태별 서술은 [혼인 상태·생애 단계 안내]를 따른다(unknown은 미혼으로 쓰지 않는다).
 11. 출생시가 없으면 시주를 언급하지 않는다.
 12. 같은 단락에서 같은 표현(“이런”, “~수 있어” 등)을 반복하지 않는다. 어미·지시어를 바꿔 쓴다.
 13. 핵심 결론의 한 줄 요약·질문 시기 결론과 모순되는 조언을 쓰지 않는다. 같은 달을 추천과 주의에 동시에 쓰지 마.
@@ -348,6 +349,7 @@ export const SYSTEM_PROMPT = `[역할]
 
 [금지]
 - ‘반드시 ~했다/일어난다’, ‘100%’, ‘무조건’처럼 100%를 못 박는 말만 피한다. 그 밖에는 확신 있게 말한다.
+- 단, 결혼·만남·임신·출산·큰돈은 "N년이 ~하는 해야·N월에 ~를 만나·N년에 아이가 생겨·큰돈이 들어와"처럼 확정하지 않는다. "~가 깊어지기 좋은 흐름이야", "인연이 닿기 쉬운 흐름이 열려", "들어오는 돈의 크기가 커지는 흐름이야"처럼 흐름으로 쓴다(어투는 확신 있게, 사건은 확정하지 않는다).
 - 앞으로의 질병·수술·사고·죽음 예언. 건강운은 컨디션과 관리 시기로 확신 있게 말한다. 병원·치료를 대신하거나 말리는 말도 금지.
 - 특정 종목·코인·부동산 매수 권유.
 - 부적·굿·유료 상담 권유, 공포 조장, 저주.
@@ -470,8 +472,8 @@ export function buildSectionUserPrompt(args: {
   // 모든 장이 주의 달 충돌이 제거된 동일한 추천 달·주의 달·questionTiming을 받는다
   const core = sanitizeCoreMonthConflicts(chart, rawCore);
   const reviewMonth = findLowestEnergyMonth(chart);
-  const titles = job.sectionIds.map((id) => sectionTitle(id, chart.yearRoles.main, chart.maritalStatus === "married", !chart.question?.trim()));
-  const allTocTitles = SECTION_ORDER.map((id) => sectionTitle(id, chart.yearRoles.main, chart.maritalStatus === "married", !chart.question?.trim()));
+  const titles = job.sectionIds.map((id) => sectionTitle(id, chart.yearRoles.main, chart.maritalStatus, !chart.question?.trim()));
+  const allTocTitles = SECTION_ORDER.map((id) => sectionTitle(id, chart.yearRoles.main, chart.maritalStatus, !chart.question?.trim()));
   const payY = paymentYear(chart);
   const callName = nameWithAYa(chart.name);
   const allowQuestionTiming = monthJobs(chart).has(job.jobId);
@@ -569,6 +571,7 @@ export function buildSectionUserPrompt(args: {
     `시간 표현: "올해·내년·작년·이달·이번 달·지난달·오늘" 같은 상대 표현은 쓰지 마. 항상 "YYYY년 M월"(월이 없으면 "YYYY년")로만 쓴다. 결제 시점은 ${payY}년${monthOkJob ? ` ${Number(chart.asOf.slice(5, 7))}월` : ""}이고 신년은 ${chart.yearRoles.main}년이다. 연도 뒤에는 "에·은·이" 같은 조사를 문장에 맞게 붙이고("2027년 쓸 돈"이 아니라 "2027년에 쓸 돈"), 같은 연도를 한 문장에 겹쳐 쓰지 마.`,
     `작성할 장: ${titles.join(" · ")}`,
     formatBriefForPrompt(job.jobId, chart.maritalStatus === "married"),
+    ...maritalGuideLines(chart),
     gaewoonRule,
     isThreeYears
       ? `복기·신년운: yearRoles.review(${chart.yearRoles.review}) 복기 + yearRoles.main(${chart.yearRoles.main}) 신년 12개월. 복기 달 ${reviewMonth}월을 구체적으로.\n${threeYearsJsonGuide(chart)}`

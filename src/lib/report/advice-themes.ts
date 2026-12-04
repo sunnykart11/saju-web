@@ -140,3 +140,49 @@ export function adviceThemeCounts(secs: Record<string, string>): Record<string, 
   }
   return byTheme;
 }
+
+/**
+ * 핵심 조언 5개의 주 설명 장(조언마다 1개). 다른 장은 그 조언이 자기 분야에 어떤 결과로 나타나는지 한두 문장으로 잇기만 한다.
+ * 판정은 키워드 횟수가 아니라 '같은 조언을 다시 설명하는 문단'(한 문단에서 그 조언 문장이 2개 이상)인지 본다.
+ */
+export const CORE_ADVICE: { id: string; label: string; owner: ChapterId; re: RegExp }[] = [
+  { id: "show", label: "재주를 밖으로 내놓기", owner: "career", re: /재주[^.\n]{0,14}(밖|내놓|드러)|결과물[^.\n]{0,10}(내놓|보여)|포트폴리오|밖에\s*꺼내/ },
+  { id: "share", label: "혼자 짊어지지 않기", owner: "myeongsik", re: /혼자\s*(다\s*)?(짊어|지지|안지|떠안|끌어안)|(책임|부담|짐)[^.\n]{0,12}(나눠|나누|분담)/ },
+  { id: "distance", label: "혼자 있는 시간 지키기", owner: "people", re: /혼자\s*있는\s*시간|거리\s*조절|혼자만의\s*시간/ },
+  { id: "frame", label: "확장 말고 기반 다지기", owner: "daewoon", re: /확장[^.\n]{0,14}(말고|보다|대신)|기반[^.\n]{0,10}(다지|먼저|단단)|틀\s*(하나|을)\s*(만들|잡|세)/ },
+  { id: "feel", label: "서운함은 바로 말하기", owner: "love", re: /서운(한|함|하다)[^.\n]{0,24}(말|꺼내)|(말로|한\s*문장)[^.\n]{0,16}서운/ },
+];
+
+/** 프롬프트용: 이 장이 주인인 핵심 조언은 풀어 쓰고, 나머지는 결과만 잇는다 */
+export function coreAdviceBlockForPrompt(chapters: ChapterId[]): string[] {
+  const lines: string[] = [];
+  for (const ch of chapters) {
+    if (!ADVICE_CHAPTERS.has(ch)) continue;
+    const mine = CORE_ADVICE.filter((a) => a.owner === ch).map((a) => a.label);
+    const others = CORE_ADVICE.filter((a) => a.owner !== ch).map((a) => a.label);
+    lines.push("", `[핵심 조언 주인 — ${ch}]`);
+    if (mine.length) lines.push(`- 이 장이 길게 풀어 설명하는 핵심 조언: ${mine.join(" / ")}`);
+    lines.push(`- 다음 조언은 다른 장이 설명한다. 이 장에서는 설명을 되풀이하지 말고, 이 분야에 어떤 결과로 나타나는지 한두 문장으로 잇기만 한다: ${others.join(" · ")}`);
+    lines.push("- 조언 이름은 소제목·문장에 그대로 쓰지 않는다.");
+  }
+  return lines;
+}
+
+export type ReExplain = { chapter: string; advice: string; paragraph: string };
+
+/** 감사: 주인이 아닌 장에서 같은 핵심 조언을 문단 단위로 다시 설명한 곳(한 문단에 그 조언 문장이 2개 이상) */
+export function findCoreAdviceReExplains(secs: Record<string, string>): ReExplain[] {
+  const out: ReExplain[] = [];
+  for (const [ch, md] of Object.entries(secs)) {
+    if (!md?.trim() || !ADVICE_CHAPTERS.has(ch as ChapterId)) continue;
+    const paras = md.split(/\n{2,}/).map((p) => p.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n")).filter((p) => p.trim());
+    for (const a of CORE_ADVICE) {
+      if (a.owner === ch) continue;
+      for (const p of paras) {
+        const hits = p.split(/(?<=[.!?。])\s+/).filter((x) => a.re.test(x)).length;
+        if (hits >= 2) out.push({ chapter: ch, advice: a.label, paragraph: p.trim().slice(0, 80) });
+      }
+    }
+  }
+  return out;
+}

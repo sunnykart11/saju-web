@@ -37,6 +37,11 @@ export const REGEN_TRIGGER_CODES: ReadonlySet<string> = new Set([
   "분야 장 연도 톤 표현", // 분야 장이 그해 전체 톤을 말함
   "질문 달 상반 평가", // 질문 달을 다른 장이 조심으로 평가
   "질문 지어내기", // 질문 없음인데 질문을 지어 인용
+  "질문 없음 첫 문장", // 질문 없음인데 첫 문장이 고른 고민 분야임을 밝히지 않음
+  "혼인 상태 서사 불일치", // 입력한 혼인 상태와 어긋나는 서사(기혼에 결혼 전, 미상에 상태 단정, 사별에 들뜬 말)
+  "생애 단계 부적합", // 입력 밖 생애 사건(양가 인사·신혼·부모님 모시기)을 확정된 미래로
+  "자녀 단정", // 자녀 유무를 입력 없이 단정
+  "확정 예측", // 결혼·만남·임신·출산·큰돈을 "N년이 ~하는 해야"로 못 박음
   "공통 사실표 어김", // 힘·돈 감각·내 편·표현력·책임을 전체 판정과 반대로 말함
   "개수 사실 불일치", // 하늘 글자·구간·내 편·자녀 기운 위치가 사실표와 다름
   "오행 분포 어김", // 적은 오행을 넘친다고, 많은 오행을 모자란다고 말함
@@ -93,7 +98,7 @@ function vagueAgeFindings(sections: Record<string, string>): DepthFinding[] {
 export function auditSectionJob(chart: ChartFacts, jobId: string, markdown: string, core?: { questionTiming?: string }): SectionAudit {
   const job = getSectionJob(jobId);
   if (!job) return { findings: [], triggers: [] };
-  const sections = assembleTocSections({ [sectionStorageKey(job)]: markdown }, chart.yearRoles.main, chart.maritalStatus === "married");
+  const sections = assembleTocSections({ [sectionStorageKey(job)]: markdown }, chart.yearRoles.main, chart.maritalStatus);
   const mine = new Set<string>(job.sectionIds);
   const findings = [...checkDepth(chart, sections, { partial: true, core }), ...metaLeakFindings(sections), ...vagueAgeFindings(sections)].filter((f) => mine.has(f.section) || f.section === "all");
   const triggers = findings
@@ -117,7 +122,7 @@ export function auditWholeReport(chart: ChartFacts, mdByJobId: Record<string, st
     const job = getSectionJob(jobId);
     if (job) stored[sectionStorageKey(job)] = md;
   }
-  const sections = assembleTocSections(stored, chart.yearRoles.main, chart.maritalStatus === "married");
+  const sections = assembleTocSections(stored, chart.yearRoles.main, chart.maritalStatus);
   const findings = [...checkDepth(chart, sections, { core }), ...metaLeakFindings(sections), ...vagueAgeFindings(sections)].filter((f) => f.sev === "F");
   return { fatal: findings.filter((f) => !SURFACE_CODES.has(f.code)), surface: findings.filter((f) => SURFACE_CODES.has(f.code)) };
 }

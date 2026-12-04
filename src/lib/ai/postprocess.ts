@@ -1,7 +1,7 @@
 import { sentRe } from "./sentence-src";
 import { YEAR_TONE_PHRASE_RE } from "../report/year-tone";
 import { parseQuestionIntent } from "../report/question-intent";
-import { type AgeYearMap, type CountFixFacts, type YearClause, ensureYearClauses, fixCountClaims, fixLetterSameYear, fixMissingSentenceSpace, plainMoneyWordForThreeYears, stripChipQuotes, replaceMaterialWord, replaceScoreIdioms, stripProcessLeaks, neutralizeGenderedKin, neutralizeSpouseTerms, replacePromptTerms, stripBeyondDaewoonList, stripMarriedNewPeople, fixNowMonth, stripSuperlativeOnPlainMonths, convertDecadeAgesToYears, dropAdjacentSimilarSentences, fixBrokenYearLead, genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
+import { fixYearAgePairs, ensureNoQuestionOpener, type AgeYearMap, type CountFixFacts, type YearClause, ensureYearClauses, fixCountClaims, fixLetterSameYear, fixMissingSentenceSpace, plainMoneyWordForThreeYears, stripChipQuotes, replaceMaterialWord, replaceScoreIdioms, stripProcessLeaks, neutralizeGenderedKin, neutralizeSpouseTerms, replacePromptTerms, stripBeyondDaewoonList, stripMarriedNewPeople, fixNowMonth, stripSuperlativeOnPlainMonths, convertDecadeAgesToYears, dropAdjacentSimilarSentences, fixBrokenYearLead, genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
 import {
   findBodyJargon,
   D_DAY_LEAK,
@@ -1093,12 +1093,14 @@ export function postprocessSection(
   }
   // 질문이 없으면 질문 장에서 질문을 지어 따옴표로 인용하지 않는다(코드가 문장째 지운다)
   if (!opts?.question?.trim() && opts?.jobId === "answer_futureLetters") {
-    text = mapJobSegments(text, ["answer", "futureLetters"], (id, seg) => (id === "answer" ? stripInventedQuestionQuotes(seg) : seg));
+    text = mapJobSegments(text, ["answer", "futureLetters"], (id, seg) => (id === "answer" ? ensureNoQuestionOpener(stripInventedQuestionQuotes(seg), opts?.concern ?? "") : seg));
   }
   text = dropConsecutiveDuplicateSentences(text);
   text = dropAdjacentSimilarSentences(text);
   // 대운 장 본문의 "N살 무렵"은 코드가 연도로 바꾼다(재생성으로도 안 사라지던 나이)
   if (opts?.jobId === "daewoon" && opts.asOf) text = convertDecadeAgesToYears(convertDaewoonAgesToYears(text, age, opts.asOf, opts.ageYears), age, opts.asOf, opts.ageYears);
+  // 연도·나이 쌍은 코드가 정한다(모든 장): "2022년, 57살 무렵" → 연도 − 출생 연도
+  if (opts?.ageYears && opts.mainYear) text = fixYearAgePairs(text, opts.ageYears.birthYear, opts.mainYear - 1, opts.mainYear);
   text = fixRedundantEndings(text);
   // 일간과 다른 오행을 "같은 쇠 기운"이라 부르지 않는다
   text = fixSameElementWord(text, opts?.dayElementWord);

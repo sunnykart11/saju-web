@@ -12,6 +12,7 @@ import { coreTraitLines } from "./core-traits";
 import type { DepthFinding } from "./audit-depth";
 import { auditSectionJob } from "./section-audit";
 import { swapReversedSupport } from "./fact-violations";
+import { softenLifeStage } from "./life-stage-violations";
 import { fixRelativeYears, timelineLines } from "./timeline";
 import { replacePromptTerms, stripPastMonthFutureSentences } from "../ai/code-fixes";
 import { pastOnlyYmsOf } from "../saju/month-scores";
@@ -35,6 +36,10 @@ export const REPAIR_CODES: ReadonlySet<string> = new Set([
   "배정 밖 달",
   "달 평가 불일치",
   "월 태그≠본문",
+  "혼인 상태 서사 불일치",
+  "생애 단계 부적합",
+  "자녀 단정",
+  "확정 예측",
 ]);
 
 export const MAX_REPAIR_PER_SECTION = 8;
@@ -181,7 +186,7 @@ export async function repairSectionSentences(args: {
  * 라이브 생성은 문장 수리 뒤, replay·mock은 후처리 직후에 부른다.
  */
 export function finalizeSentenceFixes(chart: ChartFacts, markdown: string): string {
-  let md = swapReversedSupport(stripPastMonthFutureSentences(markdown, pastOnlyYmsOf(chart), chart.yearRoles.main, chart.yearRoles.review));
+  let md = softenLifeStage(chart, swapReversedSupport(stripPastMonthFutureSentences(markdown, pastOnlyYmsOf(chart), chart.yearRoles.main, chart.yearRoles.review)));
   const mk = sectionMarker("futureLetters");
   const at = md.indexOf(mk);
   md = at >= 0 ? fixRelativeYears(md.slice(0, at), "answer", chart) + fixRelativeYears(md.slice(at), "futureLetters", chart) : fixRelativeYears(md, "other", chart);

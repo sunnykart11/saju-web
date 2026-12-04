@@ -35,6 +35,10 @@ export type OrderRecord = {
   failReason?: string;
   /** held 사유(항목 코드·장·건수만. 고객 정보 없음) */
   heldReason?: string;
+  /** held가 된 시각 / 12시간 재알림을 보낸 시각 / 환불 필요로 표시한 시각(새 Redis 키 없이 주문 기록에 둔다) */
+  heldAt?: string;
+  heldReminderAt?: string;
+  refundNeededAt?: string;
   /** watchdog가 이 주문을 재발행한 시각 */
   watchdogAt?: string;
 };
@@ -229,7 +233,7 @@ export async function getOrder(orderId: string): Promise<OrderRecord | null> {
 
 export async function updateOrderStatus(
   orderId: string,
-  patch: Partial<Pick<OrderRecord, "status" | "sentAt" | "failReason" | "heldReason" | "watchdogAt">>,
+  patch: Partial<Pick<OrderRecord, "status" | "sentAt" | "failReason" | "heldReason" | "heldAt" | "heldReminderAt" | "refundNeededAt" | "watchdogAt">>,
 ): Promise<OrderRecord | null> {
   const order = await getOrder(orderId);
   if (!order) return null;

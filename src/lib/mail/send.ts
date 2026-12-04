@@ -73,7 +73,7 @@ export async function composeOrderMail(orderId: string): Promise<(SendMailArgs &
   const name = job?.input.name ?? "고객";
   const stored: Record<string, string | undefined> = {};
   for (const k of keys) stored[k] = report.sections[k]?.markdown;
-  const married = report.chart.maritalStatus === "married";
+  const married = report.chart.maritalStatus;
   const sections = assembleTocSections(stored, report.chart.yearRoles.main, married);
 
   // 달력 파일은 메일 첨부와 리포트 화면·첨부 HTML의 "캘린더에 추가" 버튼이 같은 것을 쓴다(초대장이 아닌 일반 첨부)

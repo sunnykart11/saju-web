@@ -26,7 +26,7 @@ type Case = {
   gender: "M" | "F";
   birth: string;
   time: string | null;
-  maritalStatus: "single" | "married" | "unknown";
+  maritalStatus: "single" | "married" | "divorced" | "widowed" | "unknown";
   concern: string;
   question: string | null;
   asOf: string | null;
@@ -355,7 +355,7 @@ async function writeReport(rows: Row[], spent: number): Promise<string> {
   L.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
   for (const r of rows) {
     const c = r.c;
-    const summary = `${c.gender === "M" ? "남" : "여"}·${{ single: "미혼", married: "기혼", unknown: "선택 안 함" }[c.maritalStatus]}·${c.concern}·질문 ${c.question ? "있음" : "없음"}`;
+    const summary = `${c.gender === "M" ? "남" : "여"}·${{ single: "미혼", married: "기혼", divorced: "이혼", widowed: "사별", unknown: "선택 안 함" }[c.maritalStatus]}·${c.concern}·질문 ${c.question ? "있음" : "없음"}`;
     const regen = r.regen.length ? r.regen.map((g) => `${g.job}: ${g.triggers} → ${g.state === "done" ? "성공" : "실패(안전망)"}${g.remaining !== "-" ? `[남음 ${g.remaining}]` : ""}`).join("<br>") : "없음";
     const okAll = r.auto.length > 0 && r.auto.every((a) => a.ok);
     const auto = r.auto.length ? (okAll ? "전부 통과" : r.auto.filter((a) => !a.ok).map((a) => `✗ ${a.name}`).join("<br>")) : "-";

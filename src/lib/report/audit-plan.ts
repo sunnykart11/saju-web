@@ -11,7 +11,7 @@ import type { ChartFacts } from "../saju/compute";
 import { sectionTitle } from "../saju/preview";
 import { buildTimingPlan, FUTURE_CHAPTER_CAP, FUTURE_MIN_MENTIONS } from "./timing-plan";
 import { daewoonGrades } from "./daewoon-grade";
-import { adviceTextOf, adviceThemePlan, adviceThemeCounts, SPEAK_FAMILY, SPEAK_FAMILY_MAX_CHAPTERS, THEME_ALIASES, THEMES, THEME_FATAL_AT, THEME_NOTE_AT } from "./advice-themes";
+import { findCoreAdviceReExplains, adviceTextOf, adviceThemePlan, adviceThemeCounts, SPEAK_FAMILY, SPEAK_FAMILY_MAX_CHAPTERS, THEME_ALIASES, THEMES, THEME_FATAL_AT, THEME_NOTE_AT } from "./advice-themes";
 import { elementMeaning, elementMeaningViolations, TRAITS, traitSentenceCount } from "./trait-owners";
 import { isPregnantQuestion } from "./question-intent";
 import { foreignAdviceFields, MEDICAL_BAN, typeOfChart } from "./question-rules";
@@ -292,6 +292,9 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
       if (found.size < 3) add("F", "대운 장 연도 흐름 부족", "daewoon", 0, `${[...found].join(", ") || "없음"}`, `대운 장은 ${plan.daewoonYears.join("·")}년 중 3개 이상 연도 흐름을 말해야 함`);
     }
   }
+
+  // ---- 핵심 조언 재설명 문단(주인 장이 아닌 곳, 기록만)
+  if (!partial) for (const r of findCoreAdviceReExplains(secs)) add("N", "핵심 조언 재설명(참고)", r.chapter, 0, r.paragraph, `${r.advice}: 주인 장이 아닌 장에서 같은 조언을 문단으로 다시 설명함`);
 
   // ---- 조언 주제 반복
   if (!partial) {

@@ -57,6 +57,8 @@ function jobCostUsd(t: TimingRow): number | null {
 export type ReportPollResponse = {
   orderId: string;
   status: string;
+  /** 발송 전(마지막 관문·수동 승인 중)에는 본문이 비어 온다 */
+  withheld?: boolean;
   reportStatus: string;
   yearRoles: { review: number; main: number };
   completedJobs: number;
@@ -336,6 +338,7 @@ export function ReportView({
     data?.tocTotal != null &&
     data.tocTotal > 0 &&
     (data.tocReadyCount ?? 0) >= data.tocTotal;
+  const held = data?.status === "held";
   const done =
     data?.status === "sent" ||
     data?.reportStatus === "sent" ||
@@ -343,6 +346,7 @@ export function ReportView({
       data!.totalJobs > 0 &&
       data!.completedJobs >= data!.totalJobs &&
       (data?.tocTotal == null || tocAllReady) &&
+      !data?.withheld &&
       !failed);
   const late = !terminal && elapsedSec >= 600;
   const product = getProduct("lifetime");
@@ -356,7 +360,9 @@ export function ReportView({
           <p className="text-sm font-medium">
             {failed
               ? "리포트 생성을 끝내지 못했어. 문의가 필요하면 주문 번호를 알려줘."
-              : done
+              : held
+                ? "꼼꼼히 확인하는 중이야. 늦어도 24시간 안에 메일로 보내 줄게."
+                : done
                 ? "완성됐어"
                 : late
                   ? "조금 늦어지고 있어. 완성되면 바로 메일로 보낼게."
@@ -381,7 +387,7 @@ export function ReportView({
 
       {error && <p className="px-4 py-2 text-sm text-red-300">{error}</p>}
 
-      {!done && !failed && !late && (
+      {!done && !failed && !late && !held && (
         <div className="flex flex-col items-center px-4 pt-5 pb-2 text-center" data-writing-video>
           <HyeanVideo
             name="writing"

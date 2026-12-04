@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { runWatchdog } from "@/lib/jobs/watchdog";
+import { runHeldChecks } from "@/lib/jobs/release-gate";
 
 export const maxDuration = 60;
 
@@ -15,8 +16,9 @@ async function handler(request: Request) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   const result = await runWatchdog();
-  console.log("watchdog done", result);
-  return NextResponse.json(result);
+  const held = await runHeldChecks();
+  console.log("watchdog done", result, "held", held);
+  return NextResponse.json({ ...result, held });
 }
 
 export const GET = handler;

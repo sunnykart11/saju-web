@@ -74,7 +74,7 @@ function titleFallbackSplit(
   job: SectionJob,
   markdown: string,
   mainYear: number,
-  married = false,
+  married: boolean | string = false,
 ): Record<string, string> {
   const out: Record<string, string> = {};
   for (const id of job.sectionIds) out[id] = "";
@@ -104,7 +104,7 @@ export function splitJobMarkdown(
   job: SectionJob,
   markdown: string,
   mainYear = 2027,
-  married = false,
+  married: boolean | string = false,
 ): Record<string, string> {
   if (job.sectionIds.length === 1) {
     return { [job.sectionIds[0]]: sanitizeSectionMarkdown(markdown) };
@@ -346,7 +346,7 @@ export function normalizeTrailingLines(sectionId: string, markdown: string): str
 export function assembleTocSections(
   stored: Record<string, string | undefined>,
   mainYear: number,
-  married = false,
+  married: boolean | string = false,
 ): Record<string, string> {
   const sections: Record<string, string> = {};
   for (const job of SECTION_JOBS) {

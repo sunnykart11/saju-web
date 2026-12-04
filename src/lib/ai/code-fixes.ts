@@ -229,6 +229,26 @@ export function stripInventedQuestionQuotes(markdown: string): string {
     .join("\n");
 }
 
+/** 질문이 없는 질문 장의 첫 문장: 고객이 고른 고민 분야임을 분명히 한다("고민 분야로 '방향'을 골랐으니, …") */
+export const NO_QUESTION_OPENER = /고민\s*분야/;
+export function noQuestionOpener(concern: string): string {
+  return `고민 분야로 ‘${concern}’${adjustParticle(concern, "을")} 골랐으니, 그쪽에 무게를 두고 한 가지를 짚어 줄게.`;
+}
+/**
+ * 질문 장 본문의 첫 문단 첫 두 문장 안에 "고민 분야"가 없으면 맨 앞에 코드가 한 문장을 붙인다(질문 없음일 때만).
+ * 제목·소제목·근거 줄·목록·굵은 줄은 건너뛰고 첫 일반 문단 줄의 앞에 붙인다.
+ */
+export function ensureNoQuestionOpener(markdown: string, concern: string): string {
+  if (!concern.trim()) return markdown;
+  const lines = markdown.split("\n");
+  const at = lines.findIndex((l) => l.trim() && !/^\s*(?:#|<<<|📜|✅|-\s|\*\*|\d+\.\s)/.test(l));
+  if (at < 0) return markdown;
+  const firstTwo = (lines[at].match(/[^.!?。]+[.!?。]*\s*/g) ?? [lines[at]]).slice(0, 2).join("");
+  if (NO_QUESTION_OPENER.test(firstTwo)) return markdown;
+  lines[at] = `${noQuestionOpener(concern)} ${lines[at].trimStart()}`;
+  return lines.join("\n");
+}
+
 /** "네가 2026년, 삶의 판이…"처럼 나이→연도 치환 뒤 남는 어순 깨짐(어느 장이든) */
 export const BROKEN_YEAR_LEAD = /네가\s*(20\d{2})년\s*[,，]/;
 export function fixBrokenYearLead(text: string): string {
@@ -282,32 +302,46 @@ function stemsOf(sentence: string): Set<string> {
  * 예: "밤늦은 카페인은 줄이고, 잠자리는 너무 덥지 않게 맞춰." 바로 뒤의 "밤에는 카페인을 피하고 잠자리를 시원하게 맞춰서…"
  */
 export function dropAdjacentSimilarSentences(markdown: string): string {
-  return markdown
-    .split("\n")
-    .map((line) => {
-      if (!line.trim() || /^\s*(?:#|📜|✅|<<<|-\s|\*\*)/.test(line)) return line;
-      const parts = line.match(/[^.!?。]+[.!?。]*\s*/g);
-      if (!parts || parts.length < 2) return line;
-      const kept: string[] = [];
-      let prev: Set<string> | null = null;
-      let prevYear = "";
-      for (const p of parts) {
-        const cur = stemsOf(p);
-        // 서로 다른 연도를 말하는 문장(연도별 흐름 나열)은 틀이 비슷해도 다른 내용이다
-        const year = /(20\d{2})\s*년/.exec(p)?.[1] ?? "";
-        const differentYears = !!year && !!prevYear && year !== prevYear;
-        if (prev && !differentYears && cur.size >= 5 && prev.size >= 5) {
-          let shared = 0;
-          for (const s of cur) if (prev.has(s)) shared++;
-          if (shared >= 3 && shared / Math.min(cur.size, prev.size) >= 0.5) continue;
-        }
-        kept.push(p);
-        prev = cur;
-        prevYear = year;
+  // 같은 문단 안뿐 아니라 이어지는 문단(빈 줄을 건너) 사이에서도 앞 문장과 거의 같은 문장은 뒤쪽을 합친다(소제목·근거 줄·표식에서 끊는다)
+  let prev: Set<string> | null = null;
+  let prevYear = "";
+  const out = markdown.split("\n").map((line) => {
+    if (/^\s*(?:#|📜|✅|<<<)/.test(line)) {
+      prev = null;
+      prevYear = "";
+      return line;
+    }
+    // 굵은 줄(달·소제목 머리)은 새 블록의 시작이라 앞 블록과 비교하지 않는다
+    if (/^\s*\*\*/.test(line)) {
+      prev = null;
+      prevYear = "";
+      return line;
+    }
+    if (!line.trim() || /^\s*-\s/.test(line)) return line;
+    const parts = line.match(/[^.!?。]+[.!?。]*\s*/g);
+    if (!parts) return line;
+    const kept: string[] = [];
+    for (const p of parts) {
+      const cur = stemsOf(p);
+      // 서로 다른 연도를 말하는 문장(연도별 흐름 나열)은 틀이 비슷해도 다른 내용이다
+      const year = /(20\d{2})\s*년/.exec(p)?.[1] ?? "";
+      const differentYears = !!year && !!prevYear && year !== prevYear;
+      if (prev && !differentYears && cur.size >= 5 && prev.size >= 5) {
+        let shared = 0;
+        for (const x of cur) if (prev.has(x)) shared++;
+        if (shared >= 3 && shared / Math.min(cur.size, prev.size) >= 0.5) continue;
       }
-      return kept.length === parts.length ? line : kept.join("").trim();
-    })
-    .join("\n");
+      kept.push(p);
+      prev = cur;
+      prevYear = year;
+    }
+    if (kept.length === 0) return "\u0000DROP";
+    return kept.length === parts.length ? line : kept.join("").trim();
+  });
+  return out
+    .filter((l) => l !== "\u0000DROP")
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n");
 }
 
 /** "8월은 돈의 흐름이 가장 트이는 달"처럼 좋은 달이 아닌 달(다지기·휴식·조심)에 최상급을 쓴 문장은 문장째 지운다 */
@@ -730,4 +764,49 @@ export function replacePromptTerms(text: string): string {
         .join(""),
     )
     .join(NL);
+}
+
+/**
+ * 연도·나이 쌍은 코드가 정한다: 문장에서 "2022년, 57살 무렵"처럼 연도와 나이를 같이 말하면 나이를 (연도 − 출생 연도)로 고친다.
+ * 연도는 나이 바로 앞 같은 문장의 마지막 연도, 없으면 앞 네 문장 안의 연도. 대운 구간 설명·"지금 N세"·1~2살 어긋남이 아닌 값은 건드리지 않는다.
+ */
+export function fixYearAgePairs(markdown: string, birthYear: number, reviewYear: number, mainYear: number): string {
+  const yearIn = (text: string, before = Infinity): number | null => {
+    let last: number | null = null;
+    for (const m of text.matchAll(/(?<!\d)(19\d{2}|20\d{2})\s*년/g)) {
+      const y = Number(m[1]);
+      if ((m.index ?? 0) < before && y >= reviewYear - 15 && y <= mainYear + 40) last = y;
+    }
+    return last;
+  };
+  return markdown
+    .split("\n")
+    .map((line) => {
+      if (/^\s*(#|-\s*\d+세부터|📜)/.test(line)) return line;
+      const sents = line.split(/(?<=[.!?])(\s+)/);
+      // 짝수 인덱스 = 문장, 홀수 = 공백
+      const plain: string[] = sents.filter((_, i) => i % 2 === 0);
+      let k = 0;
+      for (let i = 0; i < sents.length; i += 2, k++) {
+        const sent = sents[i];
+        if (/대운/.test(sent) || /구간|부터|까지|동안/.test(sent)) continue;
+        const hits = [...sent.matchAll(/(\d{1,3})(\s*(?:세|살))(?![가-힣]*\s*(?:이상|이하|미만))/g)];
+        if (!hits.length) continue;
+        let out = sent;
+        for (const m of [...hits].reverse()) {
+          const n = Number(m[1]);
+          const at = m.index ?? 0;
+          if (/(?:지금|현재)\s*$/.test(sent.slice(Math.max(0, at - 8), at))) continue;
+          let year = yearIn(sent, at);
+          for (let j = k - 1; j >= Math.max(0, k - 4) && year == null; j--) year = yearIn(plain[j]);
+          if (year == null) continue;
+          const want = year - birthYear;
+          if (n === want || Math.abs(n - want) > 2) continue;
+          out = out.slice(0, at) + String(want) + out.slice(at + m[1].length);
+        }
+        sents[i] = out;
+      }
+      return sents.join("");
+    })
+    .join("\n");
 }

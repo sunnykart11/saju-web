@@ -176,7 +176,7 @@ export async function mockSectionMarkdown(chart: ChartFacts, job: SectionJob): P
     if (id === "futureLetters") items = items.slice(-1);
     // 대운 장: 비슷한 대운 문장이 줄줄이 나오면 모의 본문이 단조로워져, 지금 대운 하나만 쓴다
     if (id === "daewoon") items = items.filter((e) => !e.key.startsWith("daeun:") || Number(e.key.slice(6)) === chart.currentDaewoonIndex);
-    const title = sectionTitle(id, chart.yearRoles.main, chart.maritalStatus === "married", !chart.question?.trim());
+    const title = sectionTitle(id, chart.yearRoles.main, chart.maritalStatus, !chart.question?.trim());
     if (job.sectionIds.length > 1) parts.push(sectionMarker(id));
     parts.push(`## ${title}`, "");
     if (id === "answer" && chart.question) parts.push(`「${chart.question}」`, "");

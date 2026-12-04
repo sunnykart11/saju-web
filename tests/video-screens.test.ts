@@ -76,3 +76,15 @@ describe("혜안아씨 영상", () => {
     assert.ok(!read("src/components/report/ReportDocument.tsx").includes("data-folded"));
   });
 });
+
+describe("D13·D14 held 주문 고객 화면", () => {
+  it("held·발송 전에는 API가 본문을 비우고(withheld), 화면은 확인 중 안내만 보인다", async () => {
+    const fsm = await import("node:fs");
+    const route = fsm.readFileSync("src/app/api/report/[orderId]/route.ts", "utf8");
+    assert.match(route, /const withheld = order\.status === "held" \|\| \(!isDev && order\.status !== "sent"\)/);
+    assert.match(route, /sections: withheld \? \{\} : sections/);
+    const view = fsm.readFileSync("src/components/ReportView.tsx", "utf8");
+    assert.match(view, /꼼꼼히 확인하는 중이야\. 늦어도 24시간 안에 메일로 보내 줄게\./);
+    assert.match(view, /!data\?\.withheld/);
+  });
+});

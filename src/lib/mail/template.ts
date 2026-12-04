@@ -108,7 +108,7 @@ export function buildReportHtmlAttachment(args: {
   const title = product
     ? formatProductTitle(product.title, years)
     : `혜안아씨의 ${years.main} 신년운세 · 평생사주 총운`;
-  const married = args.chart.maritalStatus === "married";
+  const married = args.chart.maritalStatus;
   const noQuestion = !args.chart.question?.trim();
   const toc = SECTION_ORDER.map((id) => ({
     id,

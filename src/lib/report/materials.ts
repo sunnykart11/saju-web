@@ -13,7 +13,7 @@ import { classifyQuestion, type QuestionType } from "./question-type";
 import { agePhraseOf, futureYearLine, heavyMonthText, letterHopeLine, monthLife, yearFlowLine, yearLifeText } from "./life-language";
 import { buildTimingPlan, daewoonStartLabel } from "./timing-plan";
 import { daewoonGrades } from "./daewoon-grade";
-import { adviceBlockForPrompt } from "./advice-themes";
+import { adviceBlockForPrompt, coreAdviceBlockForPrompt } from "./advice-themes";
 import { answerEvidence, QUESTION_RULES, questionRuleLines, typeOfChart } from "./question-rules";
 import { hasQuestion } from "./topic-policy";
 import { elementMeaningBlock, traitBlockForPrompt } from "./trait-owners";
@@ -342,7 +342,12 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
         lines.push(`- 서로 멀어져 조심할 해: ${yl(m.cautionYears)}`);
       } else {
         if (m.meetYears.length) lines.push(`- 결혼 준비 행동(양가 인사·상견례·살림 합치기·이사·날짜 잡기·혼수)은 만나는 해(${Math.min(...m.meetYears)}년)보다 이른 해·달에는 쓰지 않는다. 그 전의 달은 결혼관·생활 기준을 정리해 두는 달로만 쓴다.`);
-        lines.push(`- 결혼 상대를 만나는 해: ${yl(m.meetYears)} → 결혼으로 이어지는 해: ${yl(m.marryYears)} (만나는 해를 한 번 짚고 이어지는 해까지 한 흐름으로 말한다)`);
+        if (chart.maritalStatus === "single") {
+          lines.push(`- 만남의 흐름이 열리는 해: ${yl(m.meetYears)} → 관계가 깊어질 수 있는 흐름의 해: ${yl(m.marryYears)} (만나는 해를 한 번 짚고 이어지는 해까지 한 흐름으로 말한다. "결혼한다·만난다"로 확정하지 않고 흐름으로 쓴다)`);
+        } else {
+          const gentle = chart.maritalStatus === "widowed" ? "마음이 준비된다면" : "원한다면";
+          lines.push(`- 새 동반자와의 관계가 깊어질 수 있는 흐름의 해(${gentle}): ${yl(m.marryYears)} (혼인 상태가 ${chart.maritalStatus === "unknown" ? "입력되지 않았으니 '배우자가 있다면·혼자라면'으로 조건부" : "이혼·사별이라 첫 결혼·양가 인사·신혼 살림을 전제하지 않고"} 쓴다. 만남·재혼을 확정하지 않고 흐름으로 쓴다)`);
+        }
       }
       const childWord = married ? "자녀와의 관계" : "자녀 인연";
       const firstMeetY = !married && m.meetYears.length ? Math.min(...m.meetYears) : null;
@@ -351,13 +356,13 @@ export function timingBlockForPrompt(chart: ChartFacts, chapters: ChapterId[]): 
         earlyChild
           ? `- ${childWord}의 해(${yl(m.childYears)})가 만나는 해(${firstMeetY}년)보다 이르다 → 이 해는 "아이에 대한 생각이 구체해지는 해" 정도로만 쓴다(아이가 온다·가족이 는다·준비한다고 확신하지 않는다)`
           : m.childYears.length
-          ? `- ${childWord}${adjustParticle(childWord, "이")} 선명해지는 해: ${yl(m.childYears)} (이 해를 확신 있게 짚는다)`
+          ? `- ${childWord}${adjustParticle(childWord, "이")} 선명해지는 해: ${yl(m.childYears)} (이 해는 ${married ? "자녀가 있다면 그 관계가 선명해지는 해" : "아이 인연이 닿는다면 그 흐름이 선명해지는 해"}처럼 조건으로 짚는다. 자녀가 있다·생긴다고 확정하지 않는다)`
           : `- ${childWord}${childWord.endsWith("계") ? "는" : "은"} 이 장에서는 자녀 항목의 해를 말하지 않는다(자녀와의 관계 스타일을 2~3문장으로).`,
       );
     }
     if (ch === "love") {
       const m = plan.marriage;
-      lines.push(married ? `- 부부 사이가 특히 가까워지는 해: ${yl(plan.chapters.love.futureYears)}` : `- 인연이 들어오는 해: ${yl(m.meetYears)}`);
+      lines.push(married ? `- 부부 사이가 특히 가까워지는 해: ${yl(plan.chapters.love.futureYears)}` : `- ${chart.maritalStatus === "single" ? "인연이 닿기 쉬운 흐름이 열리는 해" : "마음을 나눌 관계가 가까워지는 흐름의 해"}: ${yl(m.meetYears)} (확정하지 않고 흐름으로 쓴다)`);
     }
   }
   return lines;
@@ -431,6 +436,7 @@ export function formatMaterialsForPrompt(chart: ChartFacts, jobId: string): stri
   }
   lines.push(...timingBlockForPrompt(chart, JOB_CHAPTERS[jobId] ?? []));
   lines.push(...adviceBlockForPrompt(JOB_CHAPTERS[jobId] ?? []));
+  lines.push(...coreAdviceBlockForPrompt(JOB_CHAPTERS[jobId] ?? []));
   lines.push(...traitBlockForPrompt(chart, JOB_CHAPTERS[jobId] ?? []));
   lines.push(...elementMeaningBlock(chart));
   if ((JOB_CHAPTERS[jobId] ?? []).includes("gaewoon")) lines.push(...healthHintForGaewoon(chart));

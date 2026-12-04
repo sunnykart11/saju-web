@@ -7,6 +7,7 @@
  */
 import type { ChartFacts } from "../saju/compute";
 import { fieldLabel, type FieldId } from "../saju/analysis/fields";
+import { findLifeStageViolations } from "./life-stage-violations";
 import { countFactsOf } from "./core-traits";
 import { fieldPolarityOf, yearSummaryLine } from "./year-tone";
 
@@ -130,6 +131,7 @@ export function findFactViolations(chart: ChartFacts, secs: Record<string, strin
       }
     });
   }
+  out.push(...findLifeStageViolations(chart, secs));
   return out;
 }
 

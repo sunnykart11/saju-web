@@ -2,8 +2,8 @@ import type { ComputeInput } from "./saju/compute";
 
 const GENDERS = new Set(["M", "F"]);
 const CALENDARS = new Set(["solar", "lunar"]);
-/** 결혼 여부: 미혼(single)·기혼(married)·선택 안 함(unknown, 미혼 경로로 처리). 옛 값 dating은 미혼으로 받는다 */
-const MARITAL = new Set(["single", "dating", "married", "unknown"]);
+/** 혼인 상태: 미혼·기혼·이혼·사별·선택 안 함(unknown은 끝까지 미상으로 다룬다). 옛 값 dating은 미혼으로 받는다 */
+const MARITAL = new Set(["single", "dating", "married", "divorced", "widowed", "unknown"]);
 
 function isInt(n: unknown): n is number {
   return typeof n === "number" && Number.isInteger(n);

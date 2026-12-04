@@ -72,6 +72,16 @@ function fieldItems(total: number): OutlineItem[] {
   ]);
 }
 
+/** 재물운 — 버는 방식 · 돈이 되는 해와 달(이유) · 기회의 종류 · 새는 길(순서 고정). 생활 조언은 지금 할 일 한 줄 */
+const MONEY_ITEMS: OutlineItem[] = scaled(2150, [
+  ["한 줄로 보면", 0],
+  ["돈을 버는 방식", 0.15],
+  ["돈이 되는 해와 달", 0.27],
+  ["기회가 오는 모습", 0.2],
+  ["돈이 새는 길", 0.26],
+  ["지금 할 일", 0.12],
+]);
+
 /** 첫마디는 소제목 없이 이어지는 글 하나(heading 빈 문자열). 1,800자 안팎 */
 const INTRO_ITEMS: OutlineItem[] = [{ heading: "", minChars: 1550, maxChars: 1950 }];
 
@@ -189,7 +199,7 @@ export const SECTION_OUTLINES: Record<string, SectionOutline> = {
   myeongsik: outlineFrom("myeongsik", MYEONGSIK_ITEMS),
   daewoon: outlineFrom("daewoon", DAEWOON_ITEMS),
   threeYears: outlineFrom("threeYears", THREE_YEARS_ITEMS),
-  money: outlineFrom("money", fieldItems(2150), undefined, 100),
+  money: outlineFrom("money", MONEY_ITEMS, undefined, 100),
   career: outlineFrom("career", fieldItems(2350), undefined, 100),
   love: outlineFrom("love", LOVE_ITEMS, undefined, 100),
   marriage: outlineFrom("marriage", MARRIAGE_ITEMS, undefined, 100),
@@ -212,7 +222,7 @@ export function outlineFor(jobId: string, married: boolean, chart?: ChartFacts):
 
 /** 질문 분야 장의 시기 소제목은 그 장 본래 주제로 바꾼다(질문 시기는 질문 장이 맡는다). 조심 시기가 없으면 '멀어지는 해' 소제목도 바꾼다 */
 const QUESTION_FIELD_HEADING: Record<string, Record<string, string>> = {
-  money: { "움직이는 시기": "돈이 모이는 구조와 관리" },
+  money: { "돈이 되는 해와 달": "돈이 모이는 구조와 관리" },
   career: { "움직이는 시기": "나에게 맞는 일터와 역할" },
   health: { "움직이는 시기": "몸을 돌보는 생활 리듬" },
   people_gaewoon: { "시기와 할 일": "사람 사이의 거리와 균형" },
@@ -230,6 +240,21 @@ export function adaptOutline(base: SectionOutline, jobId: string, chart: ChartFa
     const loveCaution = Object.values(plan.chapters.love.futureNotes ?? {}).includes("caution");
     if (jobId === "love" && !loveCaution) map["서로 멀어지는 해와 달"] = "가까워지는 때";
     if (jobId === "marriage" && plan.marriage.cautionYears.length === 0) map["갈등 주의 해"] = "부부 사이를 단단하게 하는 방법";
+  }
+  // 이혼·사별·선택 안 함: 첫 결혼·만남 전제 소제목을 새 동반자·조건부 말로(미상은 어느 상태도 가정하지 않는다)
+  const st = chart.maritalStatus;
+  if (st === "divorced" || st === "widowed" || st === "unknown") {
+    if (jobId === "marriage") {
+      map["배우자의 모습"] = "함께할 사람의 모습";
+      map["결혼 상대를 만나는 해"] = st === "unknown" ? "관계가 깊어지는 해" : "새 동반자와 가까워질 수 있는 해";
+      map["결혼으로 이어지는 해"] = "함께하는 생활을 생각해 볼 해";
+      map["결혼 후 생활"] = "함께하는 생활의 방식";
+    }
+    if (jobId === "love" && st === "divorced") map["만나는 방식"] = "새 인연을 만나는 방식";
+    if (jobId === "love" && st === "widowed") {
+      map["만나는 방식"] = "마음을 나누는 방식";
+      map["인연이 들어오는 시기"] = "마음 기댈 곳이 생기는 시기";
+    }
   }
   // 50세 이상 미혼의 결혼 장은 자녀 소제목을 "아이와의 인연"으로(자녀를 낳는 이야기로 읽히지 않게)
   if (chart.maritalStatus !== "married" && chart.age >= 50 && jobId === "marriage") map["자녀"] = "아이와의 인연";

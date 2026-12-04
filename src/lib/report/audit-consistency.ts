@@ -207,14 +207,26 @@ export function checkConsistency(chart: ChartFacts, secs: Record<string, string>
   if (!chart.question?.trim() && chart.concern) {
     const c = chart.concern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const QUOTED = new RegExp(`["'“‘「]\\s*${c}\\s*[.,]?\\s*["'”’」]`);
+    /** "고민 분야로 '방향'을 골랐으니"처럼 고른 선택 항목임을 밝힌 문장은 인용이 아니다(질문 장 첫 문장) */
+    const CHIP_CHOSEN = /고민\s*분야[^.!?]{0,20}(?:골랐|고른|선택)/;
     const ONE_WORD = /(?:질문이\s*아니라|남긴\s*건|남긴\s*것은)[^.!?]{0,14}(?:한\s*단어|한\s*글자|한마디)|한\s*단어(?:였|를|만|로)/;
     for (const [ch, md] of Object.entries(secs)) {
       md.split("\n").forEach((line, i) => {
         if (!line.trim() || /^\s*(?:#|<<<)/.test(line)) return;
         for (const sent of sentencesOf(line)) {
-          if (QUOTED.test(sent) || ONE_WORD.test(sent)) add("F", "고민 칩 인용", ch, i + 1, sent, `질문이 없는데 고민 칩 값("${chart.concern}")을 고객이 남긴 말처럼 인용함`);
+          if ((QUOTED.test(sent) && !CHIP_CHOSEN.test(sent)) || ONE_WORD.test(sent)) add("F", "고민 칩 인용", ch, i + 1, sent, `질문이 없는데 고민 칩 값("${chart.concern}")을 고객이 남긴 말처럼 인용함`);
         }
       });
+    }
+  }
+
+  // ---- 질문 없음: 질문 장 첫 문단 첫 두 문장 안에 "고민 분야"(입력한 선택 항목)임을 밝혀야 한다
+  if (!chart.question?.trim() && secs.answer && chart.concern) {
+    const ls = secs.answer.split("\n");
+    const at = ls.findIndex((l) => l.trim() && !/^\s*(?:#|<<<|📜|✅|-\s|\*\*|\d+\.\s)/.test(l));
+    if (at >= 0) {
+      const firstTwo = sentencesOf(ls[at]).slice(0, 2).join(" ");
+      if (!/고민\s*분야/.test(firstTwo)) add("F", "질문 없음 첫 문장", "answer", at + 1, firstTwo.slice(0, 120), `질문이 없으니 첫 두 문장 안에 "고민 분야로 ‘${chart.concern}’을 골랐으니"처럼 입력한 고민 분야임을 밝혀야 함`);
     }
   }
 

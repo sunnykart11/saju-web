@@ -2,6 +2,7 @@
  * 질문 분류별 규칙: 어떤 점수로 시기를 고르고, 어떤 재료를 쓰고, 무엇을 금지하는가.
  * 분류가 '기타'(direction·move)일 때 돈 질문 시기를 쓰지 않는다. 순수 함수(AI 호출 없음).
  */
+import { adjustParticle } from "../ko-particle";
 import { analysisOf } from "../saju/analysis/chart-analysis";
 import type { ChartFacts } from "../saju/compute";
 import { classifyQuestion, type QuestionType } from "./question-type";
@@ -231,6 +232,7 @@ export function questionRuleLines(chart: ChartFacts): string[] {
       "",
       "[질문 없음 — 이 장의 주제]",
       `- 고객은 질문을 남기지 않았다. 고민 칩 값('${chart.concern}')은 고객이 쓴 말이 아니라 고른 선택 항목이다. 따옴표로 인용하거나 \"네가 남긴 건 한 단어\", \"질문이 아니라 한 단어\" 같은 문장을 쓰지 않는다.`,
+      `- 이 장의 첫 문장은 입력한 고민 분야임을 분명히 쓴다: "고민 분야로 ‘${chart.concern}’${adjustParticle(chart.concern, "을")} 골랐으니, …"처럼 시작한다(고객이 한 말이 아니라 고른 항목이라는 뜻이 드러나게). 이 한 문장 말고는 고민 분야 값을 따옴표로 인용하지 않는다.`,
       "- 질문이 없으니 '앞으로의 큰 방향'을 주제로 자연스럽게 쓴다: 타고난 결이 가장 잘 쓰이는 길, 지금 흐름에서 힘을 실을 것, 조심할 것. 고민 칩 값은 어느 쪽에 무게를 둘지 정하는 힌트로만 쓴다.",
     ];
   }

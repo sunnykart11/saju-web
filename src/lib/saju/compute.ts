@@ -1,3 +1,4 @@
+import type { MaritalStatus } from "./marital.ts";
 import { Lunar, Solar } from "lunar-javascript";
 import { getReportYears } from "../years.ts";
 import { buildGaewoon, type GaewoonFacts, type UsefulElementReason } from "./gaewoon.ts";
@@ -49,7 +50,7 @@ export type ChartFacts = {
   yearRoles: { review: number; main: number };
   concern: string;
   question: string | null;
-  maritalStatus: "single" | "married" | "unknown";
+  maritalStatus: MaritalStatus;
 };
 
 export type ComputeInput = {
@@ -64,7 +65,7 @@ export type ComputeInput = {
   minute: number | null;
   concern: string;
   question: string | null;
-  maritalStatus: "single" | "married" | "unknown";
+  maritalStatus: MaritalStatus;
   /** 결제 승인 시각. 없으면 이 시각으로 세운·월운 시제를 정한다. */
   asOf: string;
 };

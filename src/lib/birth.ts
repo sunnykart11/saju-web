@@ -1,3 +1,4 @@
+import type { MaritalStatus } from "@/lib/saju/marital";
 export const CONCERNS = ["돈", "일", "사랑", "건강", "가족", "방향"] as const;
 export type Concern = (typeof CONCERNS)[number];
 
@@ -14,7 +15,7 @@ export type BirthFormValues = {
   /** 0~59. timeUnknown이면 무시 */
   minute: number;
   timeUnknown: boolean;
-  maritalStatus: "single" | "married" | "unknown";
+  maritalStatus: MaritalStatus;
   concern: Concern;
   question: string;
   agreeAge: boolean;

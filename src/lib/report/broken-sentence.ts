@@ -45,55 +45,136 @@ export function findBrokenSentences(markdown: string): BrokenSentence[] {
 
 /* ------------------------------------------------------------------ 번호 목록 */
 
-const ORD = ["첫", "두", "세", "네", "다섯", "여섯", "일곱", "여덟"];
-const ORD_START = new RegExp(`^(${ORD.join("|")})(\\s*번째)`);
+/**
+ * 번호 체계는 하나다(2026-12-04): "첫 번째·두 번째", "첫째·둘째·셋째", "하나는·또 하나는"을 같은 목록의 번호로 본다.
+ * 한 소제목 안에서 번호가 1부터 이어지지 않으면(건너뜀·중복·셋째로 시작) 코드가 차례로 다시 매긴다.
+ * 번호 없이 "먼저·가장 먼저·너의 가장 큰 함정은"으로 시작한 첫 항목은 1번으로 센다("먼저 …, 둘째는 …, 셋째는 …"은 정상).
+ */
+const ORD_A = ["첫", "두", "세", "네", "다섯", "여섯", "일곱", "여덟"]; // 첫 번째 · 두 번째 …
+const ORD_B = ["첫째", "둘째", "셋째", "넷째", "다섯째", "여섯째", "일곱째", "여덟째"]; // 첫째 · 둘째 …
+type Fam = "A" | "B" | "C" | "D"; // D: 번호 없는 순서말("그다음으로·다음으로") — 번호로 세되 고치지는 않는다
+type OrdItem = { line: number; start: number; len: number; fam: Fam; n: number | null; plusOne: boolean };
 
-/** 한 소제목 안에서 줄머리 서수("첫 번째·두 번째…")를 모아 빠진 번호가 있으면 [빠진 번호] 목록을 돌려준다 */
-function ordinalBlocks(lines: string[]): { idx: number[]; nums: number[] }[] {
-  const blocks: { idx: number[]; nums: number[] }[] = [];
-  let cur: { idx: number[]; nums: number[] } = { idx: [], nums: [] };
+const LEAD_IN = /^(?:(?:너의|네)\s+)?(?:먼저|가장\s*먼저|우선|처음(?:으로|에는)?|무엇보다|가장\s*(?:큰|중요한)|제일\s*(?:먼저|큰))/;
+const MARK_RE = new RegExp(
+  String.raw`(?<![가-힣])(?:(${ORD_A.join("|")})\s*번째|(${ORD_B.join("|")})(?![가-힣]*[와과랑])|(또\s*)?하나(?=는|은)|(그\s*다음(?:으로)?|다음으로)(?=[\s,]))`,
+  "g",
+);
+
+/** 줄 안에서 문장 머리(줄 처음·"네 "·문장 끝 뒤)에 오는 번호 표지를 찾는다 */
+function markersOf(line: string, lineNo: number): OrdItem[] {
+  const out: OrdItem[] = [];
+  MARK_RE.lastIndex = 0;
+  for (const m of line.matchAll(MARK_RE)) {
+    const at = m.index ?? 0;
+    const before = line.slice(0, at);
+    const atLineStart = /^\s*(?:(?:[-*]|\d+[.)])\s+)?(?:(?:네|너의)\s+)?$/.test(before);
+    const afterSentence = /[.!?。]\s+(?:(?:네|너의)\s+)?$/.test(before);
+    if (!atLineStart && !afterSentence) continue;
+    const rest = line.slice(at + m[0].length);
+    const fam: Fam = m[1] ? "A" : m[2] ? "B" : m[4] ? "D" : "C";
+    // 문장 머리의 "두 번째로 알맞은 달"처럼 순서 표현이 아닌 말은 건드리지 않는다: 줄 처음이 아니면 "는/은/,/:"가 따라올 때만 번호로 본다
+    if (fam === "D") {
+      out.push({ line: lineNo, start: at, len: m[0].length, fam, n: null, plusOne: true });
+      continue;
+    }
+    if (!atLineStart && !/^(?:는|은|\s*[,:])/.test(rest)) continue;
+    if (atLineStart && fam !== "A" && !/^(?:는|은|\s*[,:])/.test(rest)) continue;
+    // "두 번째로 알맞은 달"·"첫 번째 달을 놓쳤다면"은 순위·순서를 말하는 문장이지 목록 번호가 아니다
+    if (fam === "A" && /^(?:로|\s*(?:달|해|때|기회|순위))/.test(rest)) continue;
+    const n = fam === "A" ? ORD_A.indexOf(m[1]) + 1 : fam === "B" ? ORD_B.indexOf(m[2]) + 1 : m[3] ? null : 1;
+    out.push({ line: lineNo, start: at, len: m[0].length, fam, n, plusOne: fam === "C" && Boolean(m[3]) });
+  }
+  return out;
+}
+
+type OrdBlock = { items: OrdItem[]; nums: number[]; lead: boolean; fams: Set<Fam> };
+
+/** 소제목마다 번호 표지를 모은다. "또 하나는"은 앞 번호 + 1, 번호 없는 도입("먼저 …")은 1번 */
+function ordinalBlocks(lines: string[]): OrdBlock[] {
+  const blocks: OrdBlock[] = [];
+  let cur: OrdBlock = { items: [], nums: [], lead: false, fams: new Set() };
+  let firstBodyLine = true;
   const flush = () => {
-    if (cur.idx.length) blocks.push(cur);
-    cur = { idx: [], nums: [] };
+    if (cur.items.length) blocks.push(cur);
+    cur = { items: [], nums: [], lead: false, fams: new Set() };
+    firstBodyLine = true;
   };
   lines.forEach((line, i) => {
-    if (/^\s*#{1,6}\s/.test(line)) flush();
-    const m = ORD_START.exec(line.trim());
-    if (m) {
-      cur.idx.push(i);
-      cur.nums.push(ORD.indexOf(m[1]) + 1);
+    if (/^\s*#{1,6}\s/.test(line)) {
+      flush();
+      return;
+    }
+    const t = line.trim();
+    if (!t || /^(?:📜|✅|<<<)/.test(t)) return;
+    const ms = markersOf(line, i);
+    if (!ms.length && !cur.items.length && LEAD_IN.test(t)) cur.lead = true;
+    if (!ms.length && !cur.items.length && !LEAD_IN.test(t) && firstBodyLine) firstBodyLine = false;
+    for (const m of ms) {
+      const prev = cur.nums.length ? cur.nums[cur.nums.length - 1] : cur.lead ? 1 : 0;
+      const n = m.n ?? (m.fam === "D" && prev === 0 ? 2 : prev + 1);
+      cur.items.push(m);
+      cur.nums.push(n);
+      cur.fams.add(m.fam);
     }
   });
   flush();
   return blocks;
 }
 
+/** 번호가 정상인가: 도입이 있으면 2부터, 없으면 1부터 한 칸씩. 번호가 하나뿐이면 첫 번호(1)여야 하고, 한 체계로 쓰여야 한다 */
+function blockOk(b: OrdBlock): boolean {
+  const start = b.lead || b.items[0]?.fam === "D" ? (b.items[0]?.fam === "D" ? 2 : 2) : 1;
+  if (b.fams.size > 1 && [...b.fams].some((f) => f !== "C")) {
+    if (b.fams.has("A") && b.fams.has("B")) return false;
+  }
+  return b.nums.every((n, k) => n === start + k);
+}
+
 export type OrdinalGap = { line: number; found: string };
 
-/** 번호가 1부터 이어지지 않는 목록을 찾는다(감사용) */
+/** 번호가 1부터 이어지지 않거나 체계가 섞인 목록을 찾는다(감사용) */
 export function findOrdinalGaps(markdown: string): OrdinalGap[] {
   const lines = markdown.split("\n");
   const out: OrdinalGap[] = [];
   for (const b of ordinalBlocks(lines)) {
-    if (b.nums.length < 2) continue;
-    const seq = b.nums.every((n, k) => n === k + 1);
-    if (!seq) out.push({ line: b.idx[0] + 1, found: b.nums.map((n) => `${ORD[n - 1]} 번째`).join(" → ") });
+    if (blockOk(b)) continue;
+    out.push({ line: b.items[0].line + 1, found: b.nums.map((n, k) => `${ORD_B[n - 1] ?? n}${b.items[k].fam === "C" ? "(하나는)" : ""}`).join(" → ") });
   }
   return out;
 }
 
-/** 번호가 건너뛴 목록은 1부터 차례로 다시 붙인다("첫 번째 → 세 번째 → 네 번째" → "첫 번째 → 두 번째 → 세 번째") */
+const markText = (fam: Fam, k: number, orig: string): string => {
+  if (fam === "A") return `${ORD_A[k]} 번째`;
+  if (fam === "B") return ORD_B[k];
+  return k === 0 ? "하나" : /^또/.test(orig) ? orig : "또 하나";
+};
+
+/**
+ * 번호가 건너뛰거나 겹치거나 섞인 목록은 1부터(번호 없는 도입이 있으면 2부터) 차례로, 첫 번호의 체계 하나로 다시 붙인다.
+ * 순서가 거꾸로인 목록은 건드리지 않는다.
+ */
 export function renumberOrdinals(markdown: string): string {
   const lines = markdown.split("\n");
+  const edits: { line: number; start: number; len: number; text: string }[] = [];
   for (const b of ordinalBlocks(lines)) {
-    if (b.nums.length < 2 || b.nums.every((n, k) => n === k + 1)) continue;
-    if (b.nums.some((n, k) => k > 0 && n <= b.nums[k - 1])) continue; // 순서가 뒤섞인 목록은 건드리지 않는다
-    b.idx.forEach((li, k) => {
-      const word = ORD[k];
-      if (!word) return;
-      lines[li] = lines[li].replace(ORD_START, `${word}$2`);
+    if (blockOk(b)) continue;
+    if (b.items.some((x) => x.fam === "D")) continue; // 번호 없는 순서말("그다음으로")이 낀 목록은 고치지 않는다(감사만)
+    if (b.nums.some((n, k) => k > 0 && n < b.nums[k - 1])) continue;
+    const baseFam: Fam = b.items.find((x) => x.fam !== "C")?.fam ?? "C";
+    const offset = b.lead ? 1 : 0;
+    b.items.forEach((it, k) => {
+      const idx = k + offset;
+      if (idx >= ORD_A.length) return;
+      const fam: Fam = it.fam === "C" && baseFam === "C" ? "C" : baseFam === "C" ? it.fam : baseFam;
+      // 한 문장 안 조사 호응: "하나는" 계열은 그대로 두고 번호 계열만 바꾼다
+      const orig = lines[it.line].slice(it.start, it.start + it.len);
+      const text = fam === "C" ? markText("C", idx, orig) : markText(fam, idx, orig);
+      if (text !== orig) edits.push({ line: it.line, start: it.start, len: it.len, text });
     });
   }
+  edits.sort((a, b) => (a.line - b.line) || (b.start - a.start));
+  for (const e of edits) lines[e.line] = lines[e.line].slice(0, e.start) + e.text + lines[e.line].slice(e.start + e.len);
   return lines.join("\n");
 }
 

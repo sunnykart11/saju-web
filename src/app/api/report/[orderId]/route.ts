@@ -208,7 +208,7 @@ export async function GET(request: Request, ctx: RouteCtx) {
       storedMd[sectionStorageKey(job)] = sec?.regen?.state === "pending" ? undefined : sec?.markdown;
     }
   }
-  const married = report?.chart?.maritalStatus === "married";
+  const married = report?.chart?.maritalStatus ?? "unknown";
   const sections = assembleTocSections(storedMd, years.main, married);
   const missingDisplay = findMissingDisplaySections(storedMd, sections);
 
@@ -222,9 +222,12 @@ export async function GET(request: Request, ctx: RouteCtx) {
   const crossSectionRepeats = isDev ? inspectCrossSectionRepeats(sections) : undefined;
   const reportMonthConflicts = isDev ? inspectReportMonthConflicts(sections) : undefined;
 
+  // 발송(sent) 전에는 본문을 고객 화면으로 내보내지 않는다: 마지막 관문·수동 승인(held) 중에는 본문·핵심 해석·달력을 비운다(개발 화면은 held가 아니면 그대로)
+  const withheld = order.status === "held" || (!isDev && order.status !== "sent");
   return NextResponse.json({
     orderId,
     status: order.status,
+    withheld,
     reportStatus: report?.status ?? "pending",
     yearRoles: years,
     completedJobs: report?.completedJobs ?? 0,
@@ -234,10 +237,10 @@ export async function GET(request: Request, ctx: RouteCtx) {
     missingDisplay,
     sectionsPublishedAt: report?.sectionsPublishedAt ?? null,
     calendar:
-      order.status === "sent" && report?.chart && report.core
+      order.status === "sent" && !withheld && report?.chart && report.core
         ? buildOrderIcs({ orderId, chart: report.chart, core: report.core, asOfYmd: report.chart.asOf.slice(0, 10) })
         : null,
-    core: report?.core ?? null,
+    core: withheld ? null : (report?.core ?? null),
     chart: report?.chart
       ? {
           pillars: report.chart.pillars,
@@ -248,7 +251,7 @@ export async function GET(request: Request, ctx: RouteCtx) {
           birthTimeKnown: report.chart.birthTimeKnown,
         }
       : null,
-    sections,
+    sections: withheld ? {} : sections,
     toc,
     timings,
     ...(isDev ? { crossSectionRepeats, reportMonthConflicts } : {}),

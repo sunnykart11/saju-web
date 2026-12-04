@@ -279,6 +279,8 @@ export function BirthForm({ product, character, productTitle, initial, onSubmit,
               [
                 ["single", "미혼"],
                 ["married", "기혼"],
+                ["divorced", "이혼"],
+                ["widowed", "사별"],
                 ["unknown", "선택 안 함"],
               ] as const
             ).map(([code, label]) => (
