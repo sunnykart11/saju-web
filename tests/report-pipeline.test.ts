@@ -235,7 +235,7 @@ describe("prompts 미리보기 문장 · 복기 달 · 한국어 자료명", () 
     assert.match(sectionPrompt, /구체적인 달·날짜를 쓰지 않는다/);
     assert.match(sectionPrompt, /대운의 오행·시점은 사주 데이터 daewoon의 라벨만 따르고 추측하지 마/);
     assert.match(sectionPrompt, /현재 대운 = 2017년에 시작한 대운\(2017년~2027년\)/);
-    assert.match(sectionPrompt, /현재 나이 36세/);
+    assert.match(sectionPrompt, /지금 만 36세/);
     assert.match(sectionPrompt, /"N세 대운"이라 쓰지 마/);
     // 공유 자료가 앞, 장별 브리프가 뒤
     assert.ok(sectionPrompt.indexOf("사주 데이터:") < sectionPrompt.indexOf("[이 장 브리프"));

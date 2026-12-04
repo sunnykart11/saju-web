@@ -1,7 +1,7 @@
 import { sentRe } from "./sentence-src";
 import { YEAR_TONE_PHRASE_RE } from "../report/year-tone";
 import { parseQuestionIntent } from "../report/question-intent";
-import { type CountFixFacts, type YearClause, ensureYearClauses, fixCountClaims, fixLetterSameYear, fixMissingSentenceSpace, plainMoneyWordForThreeYears, stripChipQuotes, replaceMaterialWord, replaceScoreIdioms, stripProcessLeaks, neutralizeGenderedKin, neutralizeSpouseTerms, replacePromptTerms, stripBeyondDaewoonList, stripMarriedNewPeople, fixNowMonth, stripSuperlativeOnPlainMonths, convertDecadeAgesToYears, dropAdjacentSimilarSentences, fixBrokenYearLead, genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
+import { type AgeYearMap, type CountFixFacts, type YearClause, ensureYearClauses, fixCountClaims, fixLetterSameYear, fixMissingSentenceSpace, plainMoneyWordForThreeYears, stripChipQuotes, replaceMaterialWord, replaceScoreIdioms, stripProcessLeaks, neutralizeGenderedKin, neutralizeSpouseTerms, replacePromptTerms, stripBeyondDaewoonList, stripMarriedNewPeople, fixNowMonth, stripSuperlativeOnPlainMonths, convertDecadeAgesToYears, dropAdjacentSimilarSentences, fixBrokenYearLead, genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
 import {
   findBodyJargon,
   D_DAY_LEAK,
@@ -970,6 +970,8 @@ export function postprocessSection(
     jobId?: string;
     name?: string;
     asOf?: string;
+    /** 나이→연도 변환 기준(출생 연도·대운 시작 나이의 해). 없으면 결제일 기준으로 어림한다 */
+    ageYears?: AgeYearMap;
     /** 결제일 이전(지난·진행 중) 달 — 열두 달 블록에서 이 달은 지난 달로 짧게 쓴다 */
     pastYms?: readonly string[];
     /** true면 지난 달 문장을 그 자리에서 바꾸지 않고 둔다(Haiku가 먼저 고쳐 쓰고, 남으면 코드 대체 문장 — jobs/handlers) */
@@ -1096,7 +1098,7 @@ export function postprocessSection(
   text = dropConsecutiveDuplicateSentences(text);
   text = dropAdjacentSimilarSentences(text);
   // 대운 장 본문의 "N살 무렵"은 코드가 연도로 바꾼다(재생성으로도 안 사라지던 나이)
-  if (opts?.jobId === "daewoon" && opts.asOf) text = convertDecadeAgesToYears(convertDaewoonAgesToYears(text, age, opts.asOf), age, opts.asOf);
+  if (opts?.jobId === "daewoon" && opts.asOf) text = convertDecadeAgesToYears(convertDaewoonAgesToYears(text, age, opts.asOf, opts.ageYears), age, opts.asOf, opts.ageYears);
   text = fixRedundantEndings(text);
   // 일간과 다른 오행을 "같은 쇠 기운"이라 부르지 않는다
   text = fixSameElementWord(text, opts?.dayElementWord);

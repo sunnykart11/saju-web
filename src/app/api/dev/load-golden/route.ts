@@ -1,3 +1,4 @@
+import { ageYearMapOf } from "@/lib/saju/age";
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -97,6 +98,7 @@ export async function POST() {
         jobId: sectionJob.jobId,
         name: chart.name,
         asOf: chart.asOf,
+        ageYears: ageYearMapOf(chart),
         mainYear: chart.yearRoles.main,
         daewoon: chart.daewoon,
         currentDaewoonIndex: chart.currentDaewoonIndex,

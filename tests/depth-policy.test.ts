@@ -146,7 +146,7 @@ describe("④ 과거 연도 나이", () => {
       const mats = SECTION_JOBS.filter((j) => j.jobId !== "daewoon").flatMap((j) => materialsForJob(chart, j.jobId)).flatMap((m) => m.items).filter((x) => x.key === e.key);
       assert.ok(mats.length > 0);
       for (const m of mats) {
-        assert.ok(m.plain.includes(`${y}년, ${age}살 무렵에`), m.plain);
+        assert.ok(m.plain.includes(`${y}년, ${age}세가 되는 해에`), m.plain);
         assert.ok(!m.plain.includes("그해 만"), "괄호 재료 형식을 쓰지 않는다");
       }
     }

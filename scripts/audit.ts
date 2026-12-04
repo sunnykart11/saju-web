@@ -6,6 +6,7 @@
  *
  * 결과: docs/audit/<id>.md
  */
+import { chartBirthYear } from "../src/lib/saju/age";
 import fs from "node:fs";
 import type { ElementKo } from "../src/lib/saju/gaewoon";
 import path from "node:path";
@@ -498,7 +499,7 @@ function checkFacts(L: Loaded, secs: Record<string, string>) {
     }
     for (const i of inspectDaewoonLabelAgeMismatches(md, dw)) add("F", "대운 나이·오행", sid, i.line, i.match, "N세 대운/구간의 N이 시작 나이가 아님");
     if (sid === "daewoon") {
-      for (const i of inspectDaewoonAgeMismatches(md, dw, chart.age, analysisOf(chart).pastScan.map((x) => x.age).filter((x): x is number => x != null), Number(chart.asOf.slice(0, 4)))) add("F", "대운 나이·오행", sid, i.line, i.match, "대운 장의 나이가 시작 나이·현재 나이가 아님");
+      for (const i of inspectDaewoonAgeMismatches(md, dw, chart.age, analysisOf(chart).pastScan.map((x) => x.age).filter((x): x is number => x != null), chartBirthYear(chart))) add("F", "대운 나이·오행", sid, i.line, i.match, "대운 장의 나이가 시작 나이·현재 나이가 아님");
     }
     for (const ln of lines) {
       if (ln.isHeading) continue;

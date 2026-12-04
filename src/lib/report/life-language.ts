@@ -669,10 +669,10 @@ export function heavyMonthText(chart: ChartFacts, ym: string): string {
 
 /* ---------------------------------------------------------------- 나이·미래 연도 */
 
-/** 그해의 만 나이를 "25살 무렵"처럼 숫자로 된 완성 표현으로 */
+/** 그해의 나이(그 해 생일이 지난 뒤의 만 나이)를 "25세가 되는 해"처럼 숫자로 된 완성 표현으로 */
 export function agePhraseOf(chart: ChartFacts, year: number): string {
   const age = ageInYear(chart, year);
-  return `${age}살 무렵`;
+  return `${age}세가 되는 해`;
 }
 
 /** 분야 장이 짚는 미래 연도 문장(해마다 다른 변형: 같은 장에 두 해가 나와도 문장이 겹치지 않는다) */

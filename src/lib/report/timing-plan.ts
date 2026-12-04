@@ -10,6 +10,7 @@
  *   리포트 전체 6회 이상 · 세 해 모두 한 번 이상.
  * 규칙 문서: docs/PLAN-rewrite.md 9-3.
  */
+import { ageTurningInYear } from "../saju/age";
 import { analysisOf } from "../saju/analysis/chart-analysis";
 import type { ChapterId } from "../saju/analysis";
 import { FIELD_W, fieldLabel, type FieldId, type YearFieldRow } from "../saju/analysis/fields";
@@ -85,10 +86,9 @@ export type TimingPlan = {
 const ALL_CHAPTERS: ChapterId[] = ["intro", "myeongsik", "daewoon", "threeYears", "money", "career", "love", "marriage", "health", "people", "gaewoon", "answer", "futureLetters"];
 
 
-/** 본문의 연도별 나이는 이 함수 하나에서만 가져온다(대운 시작 해도 같은 식. 대운 목록 코드 블록의 시작 나이만 따로 둔다) */
+/** 본문의 연도별 나이는 이 함수 하나에서만 가져온다: 그 해 생일이 지난 뒤의 만 나이(연도 − 출생 연도). 규칙은 saju/age.ts */
 export function ageInYear(chart: ChartFacts, year: number): number {
-  const asOfYear = Number(chart.asOf.slice(0, 4));
-  return year - asOfYear + chart.age;
+  return ageTurningInYear(chart, year);
 }
 
 /** 대운이 시작되는 해면 "2033년 6월"처럼 연월(나이 없이), 아니면 null */

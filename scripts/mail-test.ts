@@ -6,6 +6,7 @@
  * .env.local의 RESEND_API_KEY·MAIL_FROM(·APP_BASE_URL)을 읽는다(값은 출력하지 않는다).
  * 이메일 주소는 어디에도 저장·기록하지 않는다(주문은 임시 키, 1시간 뒤 만료).
  */
+import { ageYearMapOf } from "../src/lib/saju/age";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -46,7 +47,7 @@ async function main() {
     const md = golden.jobs[job.jobId]?.markdown as string | undefined;
     if (!md) continue;
     const processed = postprocessSection(md, chart.age, {
-      jobId: job.jobId, name: chart.name, asOf: chart.asOf, mainYear: chart.yearRoles.main, daewoon: chart.daewoon,
+      jobId: job.jobId, name: chart.name, asOf: chart.asOf, ageYears: ageYearMapOf(chart), mainYear: chart.yearRoles.main, daewoon: chart.daewoon,
       currentDaewoonIndex: chart.currentDaewoonIndex, gaewoon: chart.gaewoon, cautionYms: core.cautionYms,
       questionTiming: core.questionTiming, allowedSectionIds: job.sectionIds,
     });

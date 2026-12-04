@@ -2,6 +2,7 @@
  * 해석 엔진 진입점. 원국 8글자(지장간 포함)와 운이 원국과 맺는 관계를 계산한다. AI 호출 0회.
  */
 import { analyzeGyeok, analyzeStrength, buildPositions } from "./core";
+import { chartBirthYear } from "../age";
 import { daeunAtYear, daeunSentences, effectOf, makeContext, pastYearEvidence, relCtxOf, scanPastYears } from "./luck";
 import { annotateRels, baseItems, findRelations, relationEvidence } from "./relations";
 import { findSinsal, sinsalEvidence } from "./sinsal";
@@ -24,7 +25,6 @@ export const DAEUN_USED = 8;
 /** ChartFacts → 엔진 입력 */
 export function inputFromChart(chart: ChartFacts): AnalysisInput {
   const p = chart.pillars;
-  const asOfYear = Number(chart.asOf.slice(0, 4));
   return {
     gender: chart.gender,
     pillars: {
@@ -35,7 +35,7 @@ export function inputFromChart(chart: ChartFacts): AnalysisInput {
     },
     reviewYear: chart.yearRoles.review,
     mainYear: chart.yearRoles.main,
-    birthYear: asOfYear - chart.age,
+    birthYear: chartBirthYear(chart),
     daewoon: chart.daewoon.map((d) => ({
       stem: d.stem,
       branch: d.branch,

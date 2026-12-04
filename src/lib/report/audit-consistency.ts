@@ -2,6 +2,7 @@
  * 본문 정합 감사: 연도-나이 쌍, 연·월 간지, 달의 좋고 나쁨, '가장 좋은 달' 표현, 명식 근거 줄. 순수 함수(AI 호출 없음).
  */
 import { BROKEN_YEAR_LEAD, GENDER_WORDS, inventedQuestionQuote, pastMonthFutureHit } from "../ai/code-fixes";
+import { chartBirthYear } from "../saju/age";
 import type { ChartFacts } from "../saju/compute";
 import { analysisOf } from "../saju/analysis/chart-analysis";
 import { monthGanzhi, yearGanzhi } from "../saju/analysis/tables";
@@ -33,8 +34,7 @@ const sentencesOf = (text: string): string[] => text.split(/(?<=[.!?。])\s+/).m
 
 export function checkConsistency(chart: ChartFacts, secs: Record<string, string>, add: Add, plan: TimingPlan, partial: boolean): void {
   const a = analysisOf(chart);
-  const asOfYear = Number(chart.asOf.slice(0, 4));
-  const expectedOffset = asOfYear - chart.age;
+  const expectedOffset = chartBirthYear(chart);
   const main = chart.yearRoles.main;
 
   // ---- 연도-나이 쌍(나이 차 = 연도 차). 대운 문장·목록 줄은 제외

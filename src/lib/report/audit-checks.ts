@@ -243,10 +243,10 @@ export function isDaewoonRangeEnd(text: string, idx: number, n: number, startAge
 }
 
 /** 본문의 "YYYY년 … N세" 쌍이 코드 나이(연도 차)와 맞는지: 대운 장의 연도별 나이 줄은 대운 나이가 아니다 */
-function isYearAgePair(text: string, idx: number, n: number, asOfYear?: number, currentAge?: number): boolean {
-  if (asOfYear == null || currentAge == null) return false;
+function isYearAgePair(text: string, idx: number, n: number, birthYear?: number): boolean {
+  if (birthYear == null) return false;
   const m = /(20\d{2})\s*년[^0-9]{0,8}$/.exec(text.slice(Math.max(0, idx - 14), idx));
-  return !!m && n === Number(m[1]) - asOfYear + currentAge;
+  return !!m && n === Number(m[1]) - birthYear;
 }
 
 export function inspectDaewoonAgeMismatches(
@@ -255,8 +255,8 @@ export function inspectDaewoonAgeMismatches(
   currentAge?: number,
   /** 과거 연도 근거에 코드가 붙인 그해 만 나이(대운 장에서도 쓸 수 있다) */
   extraAges: readonly number[] = [],
-  /** 결제 연도(연도별 나이 쌍 "2028년, 63세"를 코드 값과 대조한다) */
-  asOfYear?: number,
+  /** 출생 연도(연도별 나이 쌍 "2028년, 63세"를 연도 − 출생 연도와 대조한다. saju/age.ts) */
+  birthYear?: number,
 ): StyleIssue[] {
   const startSet = new Set(daewoon.filter((d) => typeof d.startAge === "number").map((d) => d.startAge as number));
   const allowedAges = new Set<number>(extraAges);
@@ -278,7 +278,7 @@ export function inspectDaewoonAgeMismatches(
     let m: RegExpExecArray | null;
     while ((m = ageRe.exec(line)) !== null) {
       const age = Number(m[1]);
-      if (!allowedAges.has(age) && !isDaewoonRangeEnd(line, m.index ?? 0, age, startSet) && !isYearAgePair(line, m.index ?? 0, age, asOfYear, currentAge)) {
+      if (!allowedAges.has(age) && !isDaewoonRangeEnd(line, m.index ?? 0, age, startSet) && !isYearAgePair(line, m.index ?? 0, age, birthYear)) {
         issues.push({ kind: "daewoon_age_mismatch", match: m[0], line: i + 1 });
       }
     }

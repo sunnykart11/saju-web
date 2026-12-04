@@ -17,6 +17,8 @@ export type ChartFacts = {
   name: string;
   gender: "M" | "F";
   age: number;
+  /** 출생 연도(양력). 연도별 나이 = 연도 − birthYear (saju/age.ts) */
+  birthYear: number;
   birthTimeKnown: boolean;
   asOf: string;
   pillars: { year: Pillar; month: Pillar; day: Pillar; hour: Pillar | null };
@@ -380,8 +382,8 @@ export function computeChart(input: ComputeInput): ChartFacts {
   const daewoon = daYunList.slice(1, 11).map((d, i) => {
     const gz = d.getGanZhi();
     return {
-      // 나이 기준은 하나: 결제일 기준 만 나이 + (그 해 − 결제 연도). 본문 "N살 무렵"(ageInYear)과 대운 목록이 같은 값을 쓴다.
-      startAge: startWalls[i].year - asOfWall.year + manAge(recorded as WallTime, asOfWall),
+      // 대운 시작 나이 = 시작 날짜 기준 정확한 만 나이(saju/age.ts)
+      startAge: manAge(recorded as WallTime, startWalls[i]),
       // 만세력식 대운수(반올림). 외부 대조 검증용으로만 보관한다
       classicStartAge: offsetYears + i * 10,
       startYear: recorded.year + offsetYears + i * 10,
@@ -443,6 +445,7 @@ export function computeChart(input: ComputeInput): ChartFacts {
     name: input.name,
     gender: input.gender,
     age: manAge(recorded, asOfWall),
+    birthYear: recorded.year,
     birthTimeKnown: timeKnown,
     asOf: formatSeoul(asOfDate),
     pillars: { year: yearPillar, month: monthPillar, day: dayPillar, hour: hourPillar },

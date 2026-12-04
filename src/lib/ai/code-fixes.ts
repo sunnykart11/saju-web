@@ -7,17 +7,28 @@
  */
 import { adjustParticle } from "../ko-particle";
 
+/**
+ * 나이 → 연도 변환 기준(saju/age.ts). birthYear가 있으면 연도 = 출생 연도 + N(그 해 생일 뒤 만 나이),
+ * 대운 시작 나이(N)는 시작 날짜의 해(startYears)를 그대로 쓴다. 없으면(옛 호출) 결제일 기준 나이로 어림한다.
+ */
+export type AgeYearMap = { birthYear: number; startYears?: Record<number, number> };
+
+function yearOfAgeFn(asOfYear: number, age: number, ages?: AgeYearMap): (n: number) => number {
+  if (!ages) return (n) => asOfYear + (n - age);
+  return (n) => ages.startYears?.[n] ?? ages.birthYear + n;
+}
+
 const DAEWOON_LIST_LINE = /^\s*-\s*\d+세부터\s*·/;
 
 /**
  * 대운 장 본문의 "N살 무렵·N세부터"는 코드가 연도로 바꾼다(대운 한눈에 목록 줄은 그대로).
- * 연도 = 결제 연도 + (N − 결제일 기준 나이). 목록·본문 나이는 모두 같은 기준(ageInYear)이다.
+ * 연도 = 출생 연도 + N(대운 시작 나이는 시작 날짜의 해). 기준은 saju/age.ts 하나다.
  */
-export function convertDaewoonAgesToYears(markdown: string, age: number, asOfIso: string): string {
+export function convertDaewoonAgesToYears(markdown: string, age: number, asOfIso: string, ages?: AgeYearMap): string {
   const at = new Date(asOfIso);
   if (Number.isNaN(at.getTime())) return markdown;
   const asOfYear = Number(at.toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }).slice(0, 4));
-  const yearOf = (n: number) => asOfYear + (n - age);
+  const yearOf = yearOfAgeFn(asOfYear, age, ages);
   const AGE = /(?<![0-9])(\d{1,2})\s*(?:살|세)(?!\s*(?:이상|미만))/g;
   // 문장 틀째 바꾼다: "네가 N살 무렵," → "YYYY년 무렵,"(조사·어순이 깨진 "네가 YYYY년,"을 만들지 않는다)
   markdown = markdown.replace(/네가\s*(\d{1,2})\s*(?:살|세)\s*(?:무렵|쯤|즈음)?\s*[,，]/g, (m, n: string) => {
@@ -326,11 +337,11 @@ const WORD_AGE: Record<string, number> = { 스물: 20, 서른: 30, 마흔: 40, �
  * 대운 장의 10년 단위 나이 표현("20대 후반", "서른 후반까지")은 코드가 연도로 바꾼다(말로 어림한 나이를 없앤다).
  * 초반=앞 4년, 중반=가운데, 후반=뒤 4년, 없으면 10년 전체.
  */
-export function convertDecadeAgesToYears(markdown: string, age: number, asOfIso: string): string {
+export function convertDecadeAgesToYears(markdown: string, age: number, asOfIso: string, ages?: AgeYearMap): string {
   const at = new Date(asOfIso);
   if (Number.isNaN(at.getTime())) return markdown;
   const asOfYear = Number(at.toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }).slice(0, 4));
-  const yearOf = (n: number) => asOfYear + (n - age);
+  const yearOf = yearOfAgeFn(asOfYear, age, ages);
   const span = (base: number, part?: string): [number, number] => {
     if (part === "초") return [base, base + 3];
     if (part === "중") return [base + 3, base + 6];

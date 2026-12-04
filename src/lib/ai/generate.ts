@@ -1,3 +1,4 @@
+import { ageYearMapOf } from "../saju/age";
 import { ensureSectionHeadings } from "./code-fixes";
 import { countFactsOf } from "../report/core-traits";
 import { deadlineOkMonthsOf } from "../report/month-policy";
@@ -678,6 +679,7 @@ export async function generateSection(args: {
     jobId: args.job.jobId,
     name: args.chart.name,
     asOf: args.chart.asOf,
+    ageYears: ageYearMapOf(args.chart),
     pastYms: pastOnlyYmsOf(args.chart),
     plainYms: plainYmsOf(args.chart),
     countFacts: { ...countFactsOf(args.chart), deadlineOkMonths: deadlineOkMonthsOf(args.chart, args.job.jobId) },
@@ -827,6 +829,7 @@ export async function reprocessStoredSection(args: {
     jobId: args.job.jobId,
     name: args.chart.name,
     asOf: args.chart.asOf,
+    ageYears: ageYearMapOf(args.chart),
     pastYms: pastOnlyYmsOf(args.chart),
     plainYms: plainYmsOf(args.chart),
     countFacts: { ...countFactsOf(args.chart), deadlineOkMonths: deadlineOkMonthsOf(args.chart, args.job.jobId) },

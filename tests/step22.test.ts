@@ -71,12 +71,15 @@ describe("22차 코드가 바로 고치는 것들", () => {
     assert.ok(!/살 무렵/.test(pp.markdown));
   });
 
-  it("2-2 대운 목록 나이는 본문 연도 나이(ageInYear)와 같은 기준이다", () => {
+  it("2-2 대운 목록 나이는 시작 날짜 기준 만 나이이고 연도별 나이(ageInYear)와 한 해 안쪽으로 맞는다", () => {
     for (const input of SAMPLES) {
       const chart = computeChart(input);
       for (const d of chart.daewoon.slice(0, 8)) {
+        // 새 규칙: 대운 시작 나이 = 시작 날짜 기준 정확한 만 나이, 연도별 나이 = 연도 − 출생 연도(생일 지난 뒤).
+        // 그래서 시작 해의 연도별 나이는 시작 나이와 같거나(생일이 시작일보다 앞) 1 크다.
         const y = Number(d.startDate!.slice(0, 4));
-        assert.equal(d.startAge, ageInYear(chart, y));
+        const diff = ageInYear(chart, y) - d.startAge;
+        assert.ok(diff === 0 || diff === 1, `${d.startDate} ${d.startAge} ${ageInYear(chart, y)}`);
       }
       const block = buildDaewoonListBlock(chart);
       for (const d of chart.daewoon.slice(0, 8)) assert.ok(block.includes(`${d.startAge}세부터`));
