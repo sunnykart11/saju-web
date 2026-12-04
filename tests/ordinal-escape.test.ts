@@ -29,6 +29,23 @@ describe("번호 중복이 정리를 빠져나가던 사례", () => {
     assert.ok(out.includes("둘째는 기준"));
     assert.ok(out.includes("셋째는 가계부"));
   });
+  it("8번 돈이 새는 길(실제 사례): 돈이 새는 첫 번째 길은 → 첫 번째는 → 두 번째는", () => {
+    const md = ["### 돈이 새는 길", "돈이 새는 첫 번째 길은 \"내가 해 줄 수 있으니까\" 하고 값을 받지 않고 내놓는 거야.", "", "첫 번째는 감당 못 할 크기로 벌려 놓는 일이야.", "", "두 번째는 기록 없이 흘려보내는 돈이야."].join("\n");
+    assert.equal(findOrdinalGaps(md).length, 1);
+    const out = renumberOrdinals(md);
+    assert.equal(findOrdinalGaps(out).length, 0);
+    assert.ok(out.includes("돈이 새는 첫 번째 길은"));
+    assert.ok(out.includes("두 번째는 감당"));
+    assert.ok(out.includes("세 번째는 기록"));
+  });
+  it("8번 약점과 주의(실제 사례): 번호 없이 시작한 첫 약점 뒤의 첫 번째 약점은 → 두 번째 약점은", () => {
+    const md = ["### 약점과 주의", "약점부터 분명히 말할게. 자기 방식만 고수한다는 거야.", "", "첫 번째 약점은 책임을 혼자 떠안는 방식이야.", "", "주의할 점은 하나로 모여."].join("\n");
+    assert.equal(findOrdinalGaps(md).length, 1);
+    const out = renumberOrdinals(md);
+    assert.equal(findOrdinalGaps(out).length, 0);
+    assert.ok(out.includes("두 번째 약점은 책임을"));
+    assert.ok(!out.includes("첫 번째 약점은"));
+  });
   it("순위 말('두 번째로 알맞은 달')은 여전히 번호가 아니다", () => {
     const md = "### 달\n두 번째로 알맞은 달은 3월이야. 첫 번째 달을 놓쳤다면 이 달에 해.";
     assert.equal(findOrdinalGaps(md).length, 0);

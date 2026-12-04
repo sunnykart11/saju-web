@@ -734,6 +734,19 @@ export function stripChipQuotes(markdown: string, concern: string): string {
     .join("\n");
 }
 
+/**
+ * 편지에서 지나간 어려움을 말하는 "{신년 연도}에 흔들렸던·힘들었던"의 연도가 신년 연도와 같으면 복기 연도(신년 − 1)로 바꾼다(2026-12-04: 8번 편지 L443).
+ * 신년은 아직 지나지 않은 해라 "그해에 흔들렸던"은 직전 해의 일이다.
+ */
+const LETTER_HARDSHIP = "흔들렸던|힘들었던|힘들었|어려웠던|막막했던|외로웠던|지쳤던|허전했던|불안했던|괴로웠던|버거웠던|흔들렸|막막했";
+export function fixLetterPastHardship(text: string, mainYear: number, payYear = 0): string {
+  if (!mainYear) return text;
+  // 편지에는 결제 연도보다 이른 연도를 숫자로 쓰지 않는다(감사 '편지 연도'). 복기 연도가 그보다 이르면 "작년"으로 쓴다(편지 시점 12월 31일 기준)
+  const prev = mainYear - 1 >= payYear ? `${mainYear - 1}년` : "작년";
+  const re = new RegExp(`${mainYear}년(에는|에도|에|의|은|는)?(\\s*(?:그|내|네)?\\s*[가-힣]{0,6}\\s*)?(${LETTER_HARDSHIP})`, "g");
+  return text.replace(re, (_m, p?: string, mid?: string, adj?: string) => `${prev}${p ?? ""}${mid ?? ""}${adj}`);
+}
+
 /** 편지는 그해 12월 31일에 쓴 글이라, 같은 문장에서 그해를 연도로 말하면서 "올해·이번 해"도 쓰면 "올해"로만 쓴다 */
 export function fixLetterSameYear(text: string, mainYear: number): string {
   return text

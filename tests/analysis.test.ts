@@ -236,7 +236,10 @@ describe("과거 연도 스캔 순위", () => {
   it("최소 4점 이상만 뽑고 최대 4개, 첫 해에만 첫마디 배정", () => {
     assert.ok(a.pastYears.length <= 4);
     assert.ok(a.pastYears.length >= 2);
-    for (const e of a.pastYears) assert.match(e.plain, /무렵.*컸을 거야|무렵.*있었을 거야|무렵.*생겼을 거야/);
+    for (const e of a.pastYears) {
+      assert.match(e.plain, /무렵.*있었다면, 그건 그해 흐름이/);
+      assert.ok(!/몸을 돌봐|건강|아팠|앓/.test(e.plain), e.plain);
+    }
     assert.ok(a.pastYears[0].chapters.includes("intro"));
     for (const e of a.pastYears.slice(1)) assert.ok(!e.chapters.includes("intro"));
   });

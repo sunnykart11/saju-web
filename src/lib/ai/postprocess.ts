@@ -1,7 +1,7 @@
 import { sentRe } from "./sentence-src";
 import { YEAR_TONE_PHRASE_RE } from "../report/year-tone";
 import { parseQuestionIntent } from "../report/question-intent";
-import { fixDaewoonStartYears, fixYearAgePairs, ensureNoQuestionOpener, type AgeYearMap, type CountFixFacts, type YearClause, ensureYearClauses, fixCountClaims, fixLetterSameYear, fixMissingSentenceSpace, plainMoneyWordForThreeYears, stripChipQuotes, replaceMaterialWord, replaceScoreIdioms, stripProcessLeaks, neutralizeGenderedKin, neutralizeSpouseTerms, replacePromptTerms, stripBeyondDaewoonList, stripMarriedNewPeople, fixNowMonth, stripSuperlativeOnPlainMonths, convertDecadeAgesToYears, dropAdjacentSimilarSentences, fixBrokenYearLead, genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
+import { fixDaewoonStartYears, fixYearAgePairs, ensureNoQuestionOpener, type AgeYearMap, type CountFixFacts, type YearClause, ensureYearClauses, fixCountClaims, fixLetterSameYear, fixLetterPastHardship, fixMissingSentenceSpace, plainMoneyWordForThreeYears, stripChipQuotes, replaceMaterialWord, replaceScoreIdioms, stripProcessLeaks, neutralizeGenderedKin, neutralizeSpouseTerms, replacePromptTerms, stripBeyondDaewoonList, stripMarriedNewPeople, fixNowMonth, stripSuperlativeOnPlainMonths, convertDecadeAgesToYears, dropAdjacentSimilarSentences, fixBrokenYearLead, genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
 import {
   findBodyJargon,
   D_DAY_LEAK,
@@ -1154,7 +1154,7 @@ export function postprocessSection(
     text = mapJobSegments(text, sectionIds, (id, seg) =>
       id === "futureLetters"
         ? // 편지에는 후회 시나리오를 쓰지 않는다: "후회했을·후회할"은 "아쉬웠을·아쉬울"로
-          fixLetterSameYear(fixLetterEarlyYears(fixBrokenYearParticles(seg), asOf), opts?.mainYear ?? 0).replace(/후회했을/g, "아쉬웠을").replace(/후회했겠/g, "아쉬웠겠").replace(/후회할/g, "아쉬울")
+          fixLetterPastHardship(fixLetterSameYear(fixLetterEarlyYears(fixBrokenYearParticles(seg), asOf), opts?.mainYear ?? 0), opts?.mainYear ?? 0, Number(asOf.slice(0, 4))).replace(/후회했을/g, "아쉬웠을").replace(/후회했겠/g, "아쉬웠겠").replace(/후회할/g, "아쉬울")
         : replaceRelativeYears(seg, asOf),
     );
   } else {

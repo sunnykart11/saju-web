@@ -55,7 +55,7 @@ const ORD_B = ["첫째", "둘째", "셋째", "넷째", "다섯째", "여섯째",
 type Fam = "A" | "B" | "C" | "D"; // D: 번호 없는 순서말("그다음으로·다음으로") — 번호로 세되 고치지는 않는다
 type OrdItem = { line: number; start: number; len: number; fam: Fam; n: number | null; plusOne: boolean };
 
-const LEAD_IN = /^(?:(?:너의|네)\s+)?(?:먼저|가장\s*먼저|우선|처음(?:으로|에는)?|무엇보다|가장\s*(?:큰|중요한)|제일\s*(?:먼저|큰))/;
+const LEAD_IN = /^(?:(?:너의|네)\s+)?(?:(?:약점|단점|아쉬운\s*점|걸림돌)부터\s*(?:분명히\s*)?(?:말할게|짚을게|볼게|짚어 볼게)|먼저|가장\s*먼저|우선|처음(?:으로|에는)?|무엇보다|가장\s*(?:큰|중요한)|제일\s*(?:먼저|큰))/;
 const MARK_RE = new RegExp(
   String.raw`(?<![가-힣])(?:(${ORD_A.join("|")})\s*번째|(${ORD_B.join("|")})(?![가-힣]*[와과랑])|(또\s*)?하나(?=는|은)|(그\s*다음(?:으로)?|다음으로)(?=[\s,]))`,
   "g",
@@ -67,10 +67,13 @@ function markersOf(line: string, lineNo: number): OrdItem[] {
   MARK_RE.lastIndex = 0;
   for (const m of line.matchAll(MARK_RE)) {
     const at = m.index ?? 0;
+    const fam0: Fam = m[1] ? "A" : m[2] ? "B" : m[4] ? "D" : "C";
     const before = line.slice(0, at);
     const atLineStart = /^\s*(?:(?:[-*]|\d+[.)])\s+)?(?:(?:네|너의)\s+)?$/.test(before);
     const afterSentence = /[.!?。]\s+(?:(?:네|너의)\s+)?$/.test(before);
-    if (!atLineStart && !afterSentence) continue;
+    // 문장 첫머리의 짧은 앞말 뒤 번호("돈이 새는 첫 번째 길은"): 줄의 첫 문장 안에서 "표지 + 짧은 명사 + 은/는"이면 목록 번호다(2026-12-04)
+    const headMid = fam0 !== "C" && before.length <= 16 && !/[.!?。]/.test(before) && /^\s+[가-힣]{1,5}(?:은|는)(?![가-힣])/.test(line.slice(at + m[0].length));
+    if (!atLineStart && !afterSentence && !headMid) continue;
     const rest = line.slice(at + m[0].length);
     const fam: Fam = m[1] ? "A" : m[2] ? "B" : m[4] ? "D" : "C";
     // 문장 머리의 "두 번째로 알맞은 달"처럼 순서 표현이 아닌 말은 건드리지 않는다: 줄 처음이 아니면 "는/은/,/:"가 따라올 때만 번호로 본다

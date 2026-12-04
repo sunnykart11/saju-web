@@ -303,19 +303,20 @@ const ADULT_AGE = 22;
 
 const LABEL_ORDER: PastYearLabel[] = ["이동·생활", "일", "돈", "몸", "관계"];
 
+/** 지난 해 회고는 사건을 단정하지 않고 "그런 일이 있었다면" 조건으로만 쓴다(2026-12-04). 몸·건강 과거 사건은 만들지 않는다. */
 const CLAUSE_ADULT: Record<PastYearLabel, string> = {
-  "이동·생활": "생활 터전이 바뀌거나 자리를 옮기는 변화가 컸을 거야",
-  일: "일·직장 환경이 크게 흔들리거나 바뀌는 변화가 있었을 거야",
-  돈: "돈이 크게 들고 나는 변화가 있었을 거야",
-  몸: "몸을 돌봐야 할 일이 생겼을 거야",
-  관계: "가까운 사람과의 관계 모양이 달라지는 변화가 있었을 거야",
+  "이동·생활": "생활 터전이 바뀌거나 자리를 옮긴 일",
+  일: "일·직장 환경이 크게 흔들리거나 바뀐 일",
+  돈: "돈이 크게 들고 난 일",
+  몸: "삶의 흐름이 한 번 바뀐 일",
+  관계: "가까운 사람과의 관계 모양이 달라진 일",
 };
 const CLAUSE_YOUNG: Record<PastYearLabel, string> = {
-  "이동·생활": "이사나 전학처럼 생활 터전이 바뀌는 변화가 컸을 거야",
-  일: "학업이나 진로의 방향이 흔들리거나 바뀌는 변화가 있었을 거야",
-  돈: "집안 형편이 크게 달라지는 변화가 있었을 거야",
-  몸: "몸을 돌봐야 할 일이 생겼을 거야",
-  관계: "가족이나 친구 관계의 모양이 달라지는 변화가 있었을 거야",
+  "이동·생활": "이사나 전학처럼 생활 터전이 바뀐 일",
+  일: "학업이나 진로의 방향이 흔들리거나 바뀐 일",
+  돈: "집안 형편이 크게 달라진 일",
+  몸: "삶의 흐름이 한 번 바뀐 일",
+  관계: "가족이나 친구 관계의 모양이 달라진 일",
 };
 
 export function pastClause(label: PastYearLabel, age: number | null): string {
@@ -458,11 +459,11 @@ const LABEL_CHAPTER: Record<PastYearLabel, ChapterId> = {
 export function pastYearEvidence(scan: PastYearScore[]): Evidence[] {
   const picked = scan.filter((s) => s.score >= MIN_SCORE).slice(0, MAX_PICK);
   return picked.map((s, i) => {
-    const [l1, l2] = s.labels;
+    const [l1, l2] = s.labels.filter((l) => l !== "몸");
     const label = l1 ?? "이동·생활";
     let chapter = LABEL_CHAPTER[label];
     if (label === "관계" && s.signals.some((x) => x.code.startsWith("도화") || x.code.startsWith("합:") || x.code === "충:day")) chapter = "love";
-    const text = `${s.year}년 무렵 ${pastClause(label, s.age)}.${l2 ? ` 같은 시기에 ${pastClause(l2, s.age)}.` : ""}`;
+    const text = `${s.year}년 무렵 ${pastClause(label, s.age)}${l2 ? `이나 ${pastClause(l2, s.age)}` : ""}이 있었다면, 그건 그해 흐름이 그런 해였기 때문이야.`;
     const chapters: ChapterId[] = i === 0 ? ["intro", chapter] : [chapter];
     return {
       key: `past:${s.year}`,

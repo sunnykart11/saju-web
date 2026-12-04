@@ -149,7 +149,8 @@ function mockPlanSentences(chart: ChartFacts, id: ChapterId): string[] {
     if (plan.married) out.push(`서로 멀어져 조심할 해는 ${yl(m.cautionYears) || "뚜렷하지 않아"}.`);
     else out.push(`결혼 상대를 만나는 해는 ${yl(m.meetYears)}, 결혼으로 이어지는 해는 ${yl(m.marryYears)}이야.`);
     const cw = plan.married ? "자녀와의 관계" : "자녀 인연";
-    out.push(m.childYears.length ? `${cw}가 들어오는 해는 ${yl(m.childYears)}이야.` : `${cw}은 이 장에서 해를 따로 짚지 않아.`);
+    if (chart.age >= 55) out.push("자녀나 손주, 아랫세대와의 관계는 이 장에서 해를 따로 짚지 않아.");
+    else out.push(m.childYears.length ? `${cw}가 들어오는 해는 ${yl(m.childYears)}이야.` : `${cw}은 이 장에서 해를 따로 짚지 않아.`);
   }
   if (id === "daewoon") for (const y of plan.daewoonYears) out.push(yearFlowLine(chart, y, false) + ".");
   return out.filter(Boolean);

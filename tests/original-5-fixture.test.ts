@@ -23,8 +23,8 @@ describe("원본 5번 fixture: 사람이 찾은 문제를 지금 코드가 잡�
       for (const m of out.matchAll(/(20\d{2})년[(,]?\s*(\d{2})살 무렵/g)) assert.equal(Number(m[2]), Number(m[1]) - 1964, `${f}: ${m[0]}`);
     }
   });
-  it("번호 건너뜀: 원본 최종 본문(after.md)의 섞인 번호 표지를 감사가 3곳 잡는다", () => {
-    assert.ok(findOrdinalGaps(read("after.md")).length >= 3);
+  it("번호 건너뜀: 원본 최종 본문(after.md)의 섞인 번호 표지를 감사가 2곳 이상 잡는다(\"약점부터 짚을게. … 둘째는\"은 번호 없는 첫 항목 뒤의 정상 목록이라 더는 세지 않는다)", () => {
+    assert.ok(findOrdinalGaps(read("after.md")).length >= 2);
   });
   it("질문 없음 첫 문장: 원본 질문 장에는 고른 고민 분야가 없고, 코드가 고쳐 붙인다", () => {
     const fixed = ensureNoQuestionOpener(read("answer_futureLetters.md"), "방향");
