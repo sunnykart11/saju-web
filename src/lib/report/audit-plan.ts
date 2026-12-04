@@ -385,7 +385,8 @@ function checkExtra(chart: ChartFacts, secs: Record<string, string>, add: Add, p
         for (const sent of sentencesOf(l.text)) {
           if (MERGE.test(sent)) continue;
           // 배우자(상대)의 돈·성향을 말한 문장은 이 사람의 사실표와 상관없다
-          if (/배우자|남편|아내|상대방|그\s*사람의/.test(sent)) continue;
+          // (자녀·"그 아이"의 성향도 마찬가지, "알아내·찾아내" 속 '아내'는 배우자가 아니다)
+          if (/배우자|남편|(?<![가-힣])아내|상대방|그\s*사람의|자녀(?:가|는|의|\s*쪽)|(?:그|네)\s*아이(?:는|가|의)/.test(sent)) continue;
           for (const ru of rules) {
             if (!ru.when) continue;
             const hit = ru.re.exec(sent);

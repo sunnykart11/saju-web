@@ -163,3 +163,13 @@ describe("열두 달 다듬기(모의 호출)", () => {
     assert.equal(r.updated, undefined);
   });
 });
+
+describe("열두 달 다듬기는 정보량을 줄이지 않는다(9번 사례: 두 문장이 한 문장으로 합쳐짐)", () => {
+  it("코드 문장이 2문장 이상이면 한 문장으로 합친 결과는 거절", () => {
+    const row = { ym: "2027-06", label: "조심할 달", dir: "조심", past: false, current: false, text: "일터에서 나눠야 할 몫이 자꾸 마음에 걸려. 하던 일을 차분히 이어 가면서 한 가지만 더 다져 봐.", marker: "", markerP: "", markerRank: null } as never;
+    const merged = polishLooksSafe(row, "일터에서 나눠야 할 몫이 자꾸 신경 쓰이는 달이니, 하던 일은 차분히 이어 가면서 한 가지만 더 단단히 다져 봐.");
+    assert.equal(merged.ok, false);
+    assert.match(merged.why ?? "", /문장 수/);
+    assert.equal(polishLooksSafe(row, "일터에서 나눠야 할 몫이 자꾸 신경 쓰여. 하던 일은 차분히 이어 가면서 한 가지만 더 단단히 다져 봐.").ok, true);
+  });
+});

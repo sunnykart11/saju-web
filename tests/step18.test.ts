@@ -184,9 +184,23 @@ describe("18차 재생성 작업 흐름(MemoryRedis·MOCK)", () => {
     await handleRegen(orderId, "money");
     const rep = await getReport(orderId, ALL_KEYS);
     assert.equal(rep?.sections.money.regen?.state, "gaveup");
-    assert.equal(rep?.sections.money.regen?.safetyNet, true);
+    // 같은 오류 코드가 그대로 남았다: 성공(done)이 아니고, 삭제형 안전망 없이 마지막 관문으로 넘긴다
+    assert.equal(rep?.sections.money.regen?.repeated, true);
+    assert.equal(rep?.sections.money.regen?.safetyNet, false);
     assert.equal(rep?.sections.money.regen?.remaining?.length, 1);
     assert.ok(published.some((p) => p.url.endsWith("/api/jobs/send")));
+  });
+
+  it("재생성 뒤 다른 오류가 남으면 안전망을 쓰고, 어느 쪽도 done으로 기록하지 않는다", async () => {
+    await setup();
+    for (const j of SECTION_JOBS.filter((x) => x.jobId !== "money")) await setReportSection(orderId, sectionStorageKey(j), base(j.jobId), SECTION_JOB_COUNT, ALL_KEYS);
+    await setReportSection(orderId, "money", { ...base("money"), regen: { state: "pending", triggers: trig(1), requestedAt: new Date().toISOString() } }, SECTION_JOB_COUNT, ALL_KEYS);
+    jobDeps.audit = () => ({ findings: [], triggers: [{ code: "다른 오류", section: "money", line: 1, snippet: "다른 문장" }] });
+    await handleRegen(orderId, "money");
+    const rep = await getReport(orderId, ALL_KEYS);
+    assert.equal(rep?.sections.money.regen?.state, "gaveup");
+    assert.equal(rep?.sections.money.regen?.repeated, undefined);
+    assert.equal(rep?.sections.money.regen?.safetyNet, true);
   });
 
   it("주문당 재생성 4장 상한: 5번째는 예약이 안 되고 안전망 + 알림", async () => {

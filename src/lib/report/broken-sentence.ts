@@ -110,7 +110,9 @@ function ordinalBlocks(lines: string[]): OrdBlock[] {
     const ms = markersOf(line, i);
     if (!ms.length && !cur.items.length && LEAD_IN.test(t)) cur.lead = true;
     if (!ms.length && !cur.items.length && !LEAD_IN.test(t) && firstBodyLine) firstBodyLine = false;
-    for (const m of ms) {
+    for (const [mi, m] of ms.entries()) {
+      // "그다음으로 … 두 부류야. 하나는 …"처럼 뒤에 "하나는"이 따라오는 "그다음으로"는 목록 번호가 아니라 이어 주는 말이다
+      if (m.fam === "D" && ms.slice(mi + 1).some((x) => x.fam === "C" && !x.plusOne)) continue;
       const prev = cur.nums.length ? cur.nums[cur.nums.length - 1] : cur.lead ? 1 : 0;
       const n = m.n ?? (m.fam === "D" && prev === 0 ? 2 : prev + 1);
       cur.items.push(m);

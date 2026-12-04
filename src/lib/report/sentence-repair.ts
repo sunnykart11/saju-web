@@ -13,6 +13,7 @@ import type { DepthFinding } from "./audit-depth";
 import { auditSectionJob } from "./section-audit";
 import { swapReversedSupport } from "./fact-violations";
 import { softenLifeStage } from "./life-stage-violations";
+import { fixAgeFindings } from "./finding-fixes";
 import { fixRelativeYears, timelineLines } from "./timeline";
 import { replacePromptTerms, stripPastMonthFutureSentences } from "../ai/code-fixes";
 import { pastOnlyYmsOf } from "../saju/month-scores";
@@ -152,7 +153,8 @@ export function applyRepairs(markdown: string, targets: readonly RepairTarget[],
 
 const countRepairable = (findings: readonly DepthFinding[]) => findings.filter((f) => f.sev === "F" && REPAIR_CODES.has(f.code)).length;
 
-export type RepairResult = { markdown: string; targets: number; applied: number; reverted: boolean };
+/** remaining: 수리 뒤에도 남은 수리 대상 건수(0일 때만 해결로 본다) */
+export type RepairResult = { markdown: string; targets: number; applied: number; reverted: boolean; remaining: number };
 
 /**
  * 한 작업(장)의 문장 수리. rewriter가 Haiku를 부른다(테스트에서는 가짜). 호출은 대상이 있을 때 1회뿐.
@@ -167,16 +169,16 @@ export async function repairSectionSentences(args: {
 }): Promise<RepairResult> {
   const before = auditSectionJob(args.chart, args.jobId, args.markdown, args.core);
   const targets = buildRepairTargets(args.chart, args.markdown, before.findings);
-  if (!targets.length) return { markdown: args.markdown, targets: 0, applied: 0, reverted: false };
+  if (!targets.length) return { markdown: args.markdown, targets: 0, applied: 0, reverted: false, remaining: 0 };
   const text = await args.rewriter(REPAIR_SYSTEM, buildRepairPrompt(targets));
   const fixes = parseRepairResponse(text, targets.map((t) => t.id));
   const { markdown, applied } = applyRepairs(args.markdown, targets, fixes);
-  if (!applied) return { markdown: args.markdown, targets: targets.length, applied: 0, reverted: false };
+  if (!applied) return { markdown: args.markdown, targets: targets.length, applied: 0, reverted: false, remaining: countRepairable(before.findings) };
   const after = auditSectionJob(args.chart, args.jobId, markdown, args.core);
   if (countRepairable(after.findings) >= countRepairable(before.findings) || after.triggers.length > before.triggers.length) {
-    return { markdown: args.markdown, targets: targets.length, applied, reverted: true };
+    return { markdown: args.markdown, targets: targets.length, applied, reverted: true, remaining: countRepairable(before.findings) };
   }
-  return { markdown, targets: targets.length, applied, reverted: false };
+  return { markdown, targets: targets.length, applied, reverted: false, remaining: countRepairable(after.findings) };
 }
 
 /**
@@ -185,12 +187,15 @@ export async function repairSectionSentences(args: {
  * - 시간표와 어긋난 "작년인 2027년" 같은 상대 표현 -> 연도만 남김
  * 라이브 생성은 문장 수리 뒤, replay·mock은 후처리 직후에 부른다.
  */
-export function finalizeSentenceFixes(chart: ChartFacts, markdown: string): string {
+export function finalizeSentenceFixes(chart: ChartFacts, markdown: string, jobId?: string, core?: { questionTiming?: string }): string {
   let md = softenLifeStage(chart, swapReversedSupport(stripPastMonthFutureSentences(markdown, pastOnlyYmsOf(chart), chart.yearRoles.main, chart.yearRoles.review)));
   const mk = sectionMarker("futureLetters");
   const at = md.indexOf(mk);
   md = at >= 0 ? fixRelativeYears(md.slice(0, at), "answer", chart) + fixRelativeYears(md.slice(at), "futureLetters", chart) : fixRelativeYears(md, "other", chart);
-  return replacePromptTerms(md);
+  md = replacePromptTerms(md);
+  // 코드가 정답을 아는 감사 항목(나이)은 그 문장만 코드가 고친다
+  if (jobId) md = fixAgeFindings(md, auditSectionJob(chart, jobId, md, core).findings);
+  return md;
 }
 
 /** 지난 달 코드 대체 문장("N년 M월은 이미 지나간 달이라…") */

@@ -72,6 +72,9 @@ export function polishLooksSafe(m: MonthLife, text: string): { ok: boolean; why?
   } else if (/알맞은\s*달|눈여겨|제격|가장\s*좋/.test(t) && !/알맞은\s*달|눈여겨|제격|가장\s*좋/.test(m.text)) {
     return { ok: false, why: "표식이 없는 달에 표식 말" };
   }
+  // 정보량 보존: 두 문장을 한 문장으로 합쳐 줄이지 않는다(코드 문장의 문장 수, 최대 3, 최소 2 이상이어야 한다)
+  const count = (x: string): number => x.split(/(?<=[.!?])\s+/).filter(Boolean).length;
+  if (count(t) < Math.max(2, Math.min(count(m.text), 3))) return { ok: false, why: "문장 수가 코드 문장보다 줄어듦" };
   const ratio = t.length / Math.max(1, m.text.length);
   if (ratio < 0.6 || ratio > 2.4) return { ok: false, why: `길이 ${ratio.toFixed(2)}배` };
   if (/\d{4}\s*년|\d{1,2}\s*월|\d\s*점|★/.test(t)) return { ok: false, why: "다른 달·연도·점수 언급" };

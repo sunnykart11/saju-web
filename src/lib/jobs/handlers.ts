@@ -75,7 +75,7 @@ async function repairSentencesStep(args: {
         return res.text;
       },
     });
-    console.log("job sentence repair", args.jobId, "targets", r.targets, "applied", r.applied, r.reverted ? "reverted" : "");
+    console.log("job sentence repair", args.jobId, "targets", r.targets, "applied", r.applied, "remaining", r.remaining, r.reverted ? "reverted" : "");
     return { markdown: r.markdown, calls };
   } catch (err) {
     console.warn("job sentence repair failed", args.jobId, err instanceof Error ? err.message : String(err));
@@ -255,7 +255,7 @@ export async function handleSection(
     const repaired = await jobDeps.repair({ chart: report.chart, jobId, markdown, core: report.core });
     if (repaired.calls.length) await appendUsageLedger(orderId, jobId, progress.attempts, repaired.calls);
     // Haiku가 고쳐 쓴 뒤에도 남은 지난 달·상대 연도 문장만 코드가 대신 쓴다(삭제 없음)
-    let finalMarkdown = finalizeSentenceFixes(report.chart, repaired.markdown);
+    let finalMarkdown = finalizeSentenceFixes(report.chart, repaired.markdown, jobId, report.core);
     let regen: SectionRegen | undefined;
     const triggers = dedupeTriggers(jobDeps.audit(report.chart, jobId, finalMarkdown, report.core).triggers);
     if (triggers.length > 0) {
@@ -384,7 +384,7 @@ export async function handleRegen(orderId: string, jobId: string): Promise<{ ok:
   }
   // 재생성 호출은 phase "regen"으로 원장에 남긴다(비용·하루 호출 집계에 포함)
   await appendUsageLedger(orderId, jobId, sec.attempts, gen.calls.map((c) => ({ ...c, phase: "regen" as const })));
-  gen = { ...gen, markdown: finalizeSentenceFixes(report.chart, gen.markdown) };
+  gen = { ...gen, markdown: finalizeSentenceFixes(report.chart, gen.markdown, jobId, report.core) };
 
   const second = dedupeTriggers(jobDeps.audit(report.chart, jobId, gen.markdown, report.core).triggers);
   const pick = pickBetter(sec.regen.triggers.length, second.length);
@@ -410,11 +410,15 @@ export async function handleRegen(orderId: string, jobId: string): Promise<{ ok:
   const finishedAt = new Date().toISOString();
   let regen: SectionRegen;
   if (remaining.length > 0) {
-    // 재생성 뒤에도 남았다: 삭제형을 마지막 안전망으로만 쓰고 운영자에게 알린다
-    markdown = applySafetyNet(markdown, report.chart, jobId, report.core.questionTiming);
-    patch.markdown = markdown;
-    regen = { ...sec.regen, state: "gaveup", remaining, finishedAt, safetyNet: true };
-    console.error(opsAlertLine(orderId, jobId, remaining, "remaining after regen"));
+    // 재생성 뒤에도 남았다. 같은 오류 코드가 그대로면(repeated) 더 쓰지 않고 마지막 관문(held)으로 넘긴다: 삭제형 안전망도 쓰지 않는다(정보량을 줄이지 않는다).
+    // 다른 오류가 남았으면 삭제형을 마지막 안전망으로만 쓰고 운영자에게 알린다. 어느 쪽도 성공(done)으로 기록하지 않는다.
+    const repeated = remaining.every((r) => sec.regen!.triggers.some((t) => t.code === r.code));
+    if (!repeated) {
+      markdown = applySafetyNet(markdown, report.chart, jobId, report.core.questionTiming);
+      patch.markdown = markdown;
+    }
+    regen = { ...sec.regen, state: "gaveup", remaining, finishedAt, safetyNet: !repeated, ...(repeated ? { repeated: true } : {}) };
+    console.error(opsAlertLine(orderId, jobId, remaining, repeated ? "same error repeated after regen — handed to release gate" : "remaining after regen"));
   } else {
     regen = { ...sec.regen, state: "done", remaining: [], finishedAt };
   }

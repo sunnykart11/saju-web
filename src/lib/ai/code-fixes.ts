@@ -208,9 +208,16 @@ export function genderPointerSentence(question: string | null | undefined): stri
 
 /** 질문 없음 정책: 고객이 쓰지 않은 질문을 따옴표로 지어 인용한 것("지금부터 내 힘을 어디에 실어야 하나") */
 export const INVENTED_QUESTION_QUOTE = /[「"“‘']([^」"”’'\n]{6,60})[」"”’']/g;
+/** 고객이 물었다·말했다고 쓰는 표현(질문 지어내기), 또는 인용문만 있는 문장 */
+const ASK_ATTRIB = /질문|물어|묻|궁금|네가\s*(?:말|적|남)|라고\s*(?:했|적|물|말)|라는\s*(?:질문|고민|말)|고민(?:이|을|했)/;
+/** 제3자의 말 장면("나중에 '…누구였지?' 하고 찾게 되는 사람")은 고객 질문이 아니다 */
+const THIRD_PARTY_SPEECH = /[」"”’']\s*(?:하고|라고|며|면서)\s*(?:찾|부르|말하|묻|되묻|수군|이야기|떠올|생각)/;
 export function inventedQuestionQuote(sentence: string): string | null {
   for (const m of sentence.matchAll(INVENTED_QUESTION_QUOTE)) {
-    if (/[?？]|(?:할까|하나|될까|일까|을까|어디|무엇|어떻게|언제|어떤)/.test(m[1])) return m[0];
+    if (!/[?？]|(?:할까|하나|될까|일까|을까|어디|무엇|어떻게|언제|어떤)/.test(m[1])) continue;
+    const rest = sentence.replace(m[0], "").trim();
+    if (THIRD_PARTY_SPEECH.test(sentence) && !ASK_ATTRIB.test(rest)) continue;
+    if (ASK_ATTRIB.test(rest) || rest.replace(/[\s.!?,]/g, "").length <= 14) return m[0];
   }
   return null;
 }
@@ -807,6 +814,62 @@ export function fixYearAgePairs(markdown: string, birthYear: number, reviewYear:
         sents[i] = out;
       }
       return sents.join("");
+    })
+    .join("\n");
+}
+
+/**
+ * 대운 시작·끝 연도는 대운표(시작 날짜)가 정한다. "N년에 시작한 대운"·"N년 구간"·"N년까지"의 N이 대운표 시작 연도가 아니면:
+ *  1) 대운표 시작 연도와 1년 차이(옛 계산·반올림 어긋남)면 그 시작 연도로 바꾼다.
+ *  2) 더 멀면 문장 속 "지금/다음/지난"으로 어느 대운인지 하나로 정해질 때만 그 대운의 시작 연도로 바꾼다.
+ *  3) 정해지지 않으면 연도 표현을 뺀다.
+ * 이미 대운표 시작 연도인 값은 건드리지 않는다. 대운·구간이 없는 문장도 건드리지 않는다.
+ */
+const DROP_MARK = String.fromCharCode(0xe000);
+export function fixDaewoonStartYears(
+  markdown: string,
+  daewoon: readonly { startYear?: number; startDate?: string }[],
+  currentIndex: number,
+): string {
+  const starts = daewoon.map((d) => Number((d.startDate ?? String(d.startYear ?? 0)).slice(0, 4))).filter((y) => y > 0);
+  if (!starts.length) return markdown;
+  const valid = new Set(starts);
+  const YEAR = /(?<!\d)(19\d{2}|20\d{2})(\s*년)((?:에는|에|부터|은|는|이|가|도)?)(?=\s*(?:시작|들어|바뀌|교체|열리|구간|대운|까지|이어|넘어|맞물|접어))/g;
+  // "대운이 크게 바뀌는 건 2035년이야"처럼 대운 말이 앞에 오는 연도
+  const BACK = /(대운[^.!?\d]{0,12}?(?:바뀌|교체|시작|넘어|들어|열리)[^.!?\d]{0,12}?)(?<!\d)(19\d{2}|20\d{2})(\s*년)/g;
+  return markdown
+    .split("\n")
+    .map((line) => {
+      if (/^\s*(#|📜|<<<|<!--)/.test(line)) return line;
+      return line
+        .split(/(?<=[.!?])(\s+)/)
+        .map((sent) => {
+          if (!/대운|구간/.test(sent)) return sent;
+          const back = sent.replace(BACK, (all, pre: string, y: string, nyeon: string) => {
+            const year = Number(y);
+            if (valid.has(year)) return all;
+            const near = starts.filter((s) => Math.abs(s - year) <= 1);
+            return near.length === 1 ? `${pre}${near[0]}${nyeon}` : all;
+          });
+          return back.replace(YEAR, (all, y: string, nyeon: string, josa: string, offset: number) => {
+            const year = Number(y);
+            if (valid.has(year)) return all;
+            const near = starts.filter((s) => Math.abs(s - year) <= 1);
+            if (near.length === 1) return `${near[0]}${nyeon}${josa}`;
+            const head = sent.slice(0, offset);
+            let target = -1;
+            if (/지금|현재|이번|지나(?:는|고)/.test(head) && currentIndex >= 0) target = currentIndex;
+            else if (/다음|앞으로|다가오는|곧/.test(head) && currentIndex >= 0) target = currentIndex + 1;
+            else if (/지난|이전|앞선|예전/.test(head) && currentIndex > 0) target = currentIndex - 1;
+            const to = target >= 0 ? starts[target] : undefined;
+            if (to != null) return `${to}${nyeon}${josa}`;
+            return DROP_MARK;
+          });
+        })
+        .join("")
+        .replace(new RegExp(`${DROP_MARK}(?:에는|에|부터)?\\s*시작(?:해|한|하는|된|되는)?\\s*`, "g"), "")
+        .replace(new RegExp(`${DROP_MARK}(?:에는|에|부터)?\\s*`, "g"), "")
+        .replace(/  +/g, " ");
     })
     .join("\n");
 }

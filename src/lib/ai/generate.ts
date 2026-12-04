@@ -853,7 +853,7 @@ export async function reprocessStoredSection(args: {
   const processed = postprocessSection(headed, args.chart.age, styleOpts);
   if (args.job.jobId === "myeongsik") processed.markdown = replaceMyeongsikEvidence(mergeEvidenceLines(processed.markdown), args.chart);
   if (args.job.jobId === "answer_futureLetters") processed.markdown = replaceAnswerEvidence(processed.markdown, args.chart);
-  processed.markdown = finalizeSentenceFixes(args.chart, processed.markdown);
+  processed.markdown = finalizeSentenceFixes(args.chart, processed.markdown, args.job.jobId);
   let finalMarkdown = processed.markdown;
   let styleIssues = processed.styleIssues;
   let styleRewrites: StyleRewrite[] = [];

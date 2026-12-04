@@ -1,7 +1,7 @@
 import { sentRe } from "./sentence-src";
 import { YEAR_TONE_PHRASE_RE } from "../report/year-tone";
 import { parseQuestionIntent } from "../report/question-intent";
-import { fixYearAgePairs, ensureNoQuestionOpener, type AgeYearMap, type CountFixFacts, type YearClause, ensureYearClauses, fixCountClaims, fixLetterSameYear, fixMissingSentenceSpace, plainMoneyWordForThreeYears, stripChipQuotes, replaceMaterialWord, replaceScoreIdioms, stripProcessLeaks, neutralizeGenderedKin, neutralizeSpouseTerms, replacePromptTerms, stripBeyondDaewoonList, stripMarriedNewPeople, fixNowMonth, stripSuperlativeOnPlainMonths, convertDecadeAgesToYears, dropAdjacentSimilarSentences, fixBrokenYearLead, genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
+import { fixDaewoonStartYears, fixYearAgePairs, ensureNoQuestionOpener, type AgeYearMap, type CountFixFacts, type YearClause, ensureYearClauses, fixCountClaims, fixLetterSameYear, fixMissingSentenceSpace, plainMoneyWordForThreeYears, stripChipQuotes, replaceMaterialWord, replaceScoreIdioms, stripProcessLeaks, neutralizeGenderedKin, neutralizeSpouseTerms, replacePromptTerms, stripBeyondDaewoonList, stripMarriedNewPeople, fixNowMonth, stripSuperlativeOnPlainMonths, convertDecadeAgesToYears, dropAdjacentSimilarSentences, fixBrokenYearLead, genderPointerSentence, stripInventedQuestionQuotes, stripGenderSentences, stripPastMonthFutureSentences, convertDaewoonAgesToYears, dropConsecutiveDuplicateSentences, fixDoubleParens, fixNeoGa, fixSpouseSelfCorrection } from "./code-fixes";
 import {
   findBodyJargon,
   D_DAY_LEAK,
@@ -1099,6 +1099,8 @@ export function postprocessSection(
   text = dropAdjacentSimilarSentences(text);
   // 대운 장 본문의 "N살 무렵"은 코드가 연도로 바꾼다(재생성으로도 안 사라지던 나이)
   if (opts?.jobId === "daewoon" && opts.asOf) text = convertDecadeAgesToYears(convertDaewoonAgesToYears(text, age, opts.asOf, opts.ageYears), age, opts.asOf, opts.ageYears);
+  // 대운 시작·끝 연도는 대운표(시작 날짜)가 정한다(모든 장)
+  if (opts?.daewoon?.length) text = fixDaewoonStartYears(text, opts.daewoon as readonly { startDate?: string; startYear?: number }[], opts.currentDaewoonIndex ?? -1);
   // 연도·나이 쌍은 코드가 정한다(모든 장): "2022년, 57살 무렵" → 연도 − 출생 연도
   if (opts?.ageYears && opts.mainYear) text = fixYearAgePairs(text, opts.ageYears.birthYear, opts.mainYear - 1, opts.mainYear);
   text = fixRedundantEndings(text);

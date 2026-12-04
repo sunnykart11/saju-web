@@ -69,7 +69,7 @@ export async function runReleaseGate(orderId: string, repair: GateRepair): Promi
       const sec = report.sections[key];
       if (!sec) continue;
       const fixed = await repair({ chart, jobId, markdown: sec.markdown, core });
-      const md = finalizeSentenceFixes(chart, fixed.markdown);
+      const md = finalizeSentenceFixes(chart, fixed.markdown, jobId, core);
       if (md !== sec.markdown) {
         await replaceReportSection(orderId, key, { ...sec, markdown: md, charCount: md.length });
         repairedJobs.push(jobId);

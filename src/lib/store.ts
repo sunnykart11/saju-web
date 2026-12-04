@@ -96,6 +96,8 @@ export type SectionRegen = {
   requestedAt: string;
   finishedAt?: string;
   safetyNet?: boolean;
+  /** 재생성 뒤에도 같은 오류 코드가 그대로 남았다(성공으로 보지 않고, AI 재시도를 멈춰 마지막 관문으로 넘긴다) */
+  repeated?: boolean;
 };
 
 /** 주문당 재생성 장 수 상한 */

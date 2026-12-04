@@ -57,7 +57,8 @@ type Row = {
   c: Case;
   orderId: string | null;
   token: string | null;
-  state: "done" | "failed" | "timeout" | "skipped" | "budget";
+  /** done: 발송(sent)까지 끝남 · held: 장 생성은 끝났고 마지막 관문이 발송을 보류함(생성 완료로 본다) · timeout: 아직 생성 중 */
+  state: "done" | "held" | "failed" | "timeout" | "skipped" | "budget";
   note: string;
   usd: number;
   sec: number | null;
@@ -159,9 +160,25 @@ async function main() {
     const t0 = Date.now();
     const row = empty;
     try {
-      const res = await fetch(`${BASE}/api/dev/start`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(toBody(c)), signal: AbortSignal.timeout(30000) });
-      if (!res.ok) throw new Error(`start ${res.status}`);
-      const j = (await res.json()) as { orderId: string; viewToken: string };
+      // 서버 준비를 확인하고, 연결이 끊긴 경우(fetch failed)에만 1회 다시 시도한다(주문이 만들어졌다면 응답이 오므로 중복 주문은 생기지 않는다)
+      let j: { orderId: string; viewToken: string } | null = null;
+      let lastErr: unknown = null;
+      for (let attempt = 0; attempt < 2 && !j; attempt++) {
+        if (attempt > 0) await sleep(3000);
+        if (!(await serverUp())) {
+          lastErr = new Error("서버 준비 안 됨");
+          continue;
+        }
+        try {
+          const res = await fetch(`${BASE}/api/dev/start`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(toBody(c)), signal: AbortSignal.timeout(30000) });
+          if (!res.ok) throw new Error(`start ${res.status}`);
+          j = (await res.json()) as { orderId: string; viewToken: string };
+        } catch (e) {
+          lastErr = e;
+          if (e instanceof Error && /^start d+/.test(e.message)) break; // 서버가 응답한 오류는 다시 시도하지 않는다
+        }
+      }
+      if (!j) throw lastErr instanceof Error ? lastErr : new Error("주문 시작 실패");
       row.orderId = j.orderId;
       row.token = j.viewToken;
     } catch (e) {
@@ -174,12 +191,12 @@ async function main() {
       rows.push(row);
       continue;
     }
-    // 폴링: order.status가 sent(재생성 포함 모두 끝남)가 될 때까지
+    // 폴링: 장 생성·재생성이 끝나 order.status가 sent(발송) 또는 held(마지막 관문 보류)가 될 때까지. held는 시간 초과가 아니라 생성 완료다
     let last = "";
     for (;;) {
       if (Date.now() - t0 > TIMEOUT_MS) {
         row.state = "timeout";
-        row.note = `${TIMEOUT_MS / 1000}초 안에 끝나지 않음(마지막 상태 ${last})`;
+        row.note = `${TIMEOUT_MS / 1000}초 안에 생성이 끝나지 않음(마지막 상태 ${last}). 주문은 다시 만들지 않는다 — 끝난 뒤 --collect로 이 주문을 모은다`;
         break;
       }
       await sleep(POLL_MS);
@@ -194,6 +211,11 @@ async function main() {
         last = `${j.status}/${j.reportStatus} ${j.completedJobs}/${j.totalJobs}`;
         if (j.status === "sent") {
           row.state = "done";
+          break;
+        }
+        if (j.status === "held") {
+          row.state = "held";
+          row.note = `장 ${j.completedJobs}/${j.totalJobs} 생성 완료, 마지막 관문이 발송을 보류함(held) — 저장된 본문으로 판정`;
           break;
         }
         if (j.status === "failed" || j.reportStatus === "failed") {
@@ -349,19 +371,19 @@ async function writeReport(rows: Row[], spent: number): Promise<string> {
   const file = path.join(ROOT, "docs", "compare", `batch-${day}.md`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const L: string[] = [];
-  L.push(`# 일괄 테스트 ${day}`, "", `- 실측 비용 합계 $${spent.toFixed(2)}, 케이스 ${rows.length}건. 이 파일은 커밋하지 않는다(docs/compare/*).`, "- 자동 점검은 보조일 뿐이다. **출시 기준 판정은 주문마다 하위 에이전트가 본문 전체를 읽고(tests/batch/judge-checklist.md) 내린 결과를 합쳐 아래 '판정 근거'에 적는다.**", "");
+  L.push(`# 일괄 테스트 ${day}`, "", `- 실측 비용 합계 $${spent.toFixed(2)}, 케이스 ${rows.length}건. 이 파일은 커밋하지 않는다(docs/compare/*).`, "- 자동 감사·자동 점검은 기계 결과이며 합격이 아니다(별도 칸). **출시 기준 판정은 주문마다 하위 에이전트가 본문 전체를 읽고(tests/batch/judge-checklist.md) 내린 결과를 합쳐 아래 '판정 근거'에 적는다.**", "");
   L.push("## 종합표", "");
-  L.push("| # | 입력 요약 | 8글자 | 시간 | 질문 분류·상황·대상 | 결제일 | 조후 | 치명/참고 | 재생성(장·사유·결과) | 안전망 | 비용·시간 | 자동 점검 | 출시 기준 판정 |");
+  L.push("| # | 입력 요약 | 8글자 | 시간 | 질문 분류·상황·대상 | 결제일 | 조후 | 자동 감사 치명/참고(기계) | 재생성(장·사유·결과) | 안전망 | 비용·시간 | 자동 점검(기계) | 사람 읽기 판정 |");
   L.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
   for (const r of rows) {
     const c = r.c;
     const summary = `${c.gender === "M" ? "남" : "여"}·${{ single: "미혼", married: "기혼", divorced: "이혼", widowed: "사별", unknown: "선택 안 함" }[c.maritalStatus]}·${c.concern}·질문 ${c.question ? "있음" : "없음"}`;
-    const regen = r.regen.length ? r.regen.map((g) => `${g.job}: ${g.triggers} → ${g.state === "done" ? "성공" : "실패(안전망)"}${g.remaining !== "-" ? `[남음 ${g.remaining}]` : ""}`).join("<br>") : "없음";
+    const regen = r.regen.length ? r.regen.map((g) => `${g.job}: ${g.triggers} → ${g.state === "done" && g.remaining === "-" ? "성공" : "실패(마지막 관문으로)"}${g.remaining !== "-" ? `[남음 ${g.remaining}]` : ""}`).join("<br>") : "없음";
     const okAll = r.auto.length > 0 && r.auto.every((a) => a.ok);
     const auto = r.auto.length ? (okAll ? "전부 통과" : r.auto.filter((a) => !a.ok).map((a) => `✗ ${a.name}`).join("<br>")) : "-";
-    const state = r.state === "done" ? "" : `${r.state}: ${r.note}`;
+    const state = r.state === "done" ? "" : `${r.state}: ${r.note}`; // held는 생성 완료(판정 대상), timeout만 미완료
     L.push(
-      `| ${c.no} | ${summary} | ${r.eight || "-"} | ${r.timeKnown === null ? "-" : r.timeKnown ? "있음" : "모름"} | ${r.qType || "-"} · ${r.situation} · ${r.target} | ${c.asOf ?? "서버 기본"} (${r.years || "-"}) | ${r.johu || "-"} | ${r.audit.fatal}/${r.audit.note} | ${regen} | ${r.safetyNet}장 | $${r.usd.toFixed(2)} · ${r.sec ?? "-"}초 | ${auto} ${state} | (본문 확인 후 기입) |`,
+      `| ${c.no} | ${summary} | ${r.eight || "-"} | ${r.timeKnown === null ? "-" : r.timeKnown ? "있음" : "모름"} | ${r.qType || "-"} · ${r.situation} · ${r.target} | ${c.asOf ?? "서버 기본"} (${r.years || "-"}) | ${r.johu || "-"} | ${r.audit.fatal}/${r.audit.note} | ${regen} | ${r.safetyNet}장 | $${r.usd.toFixed(2)} · ${r.sec ?? "-"}초 | ${auto} ${state} | 미판정(본문을 읽기 전에는 합격으로 표시하지 않는다) |`,
     );
   }
   L.push("", "## 주문별 판정 근거", "");

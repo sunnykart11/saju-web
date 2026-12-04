@@ -50,7 +50,7 @@ async function main() {
           return res.text;
         },
       });
-      bundle.jobs[key] = { ...job, markdown: finalizeSentenceFixes(bundle.chart, r.markdown) };
+      bundle.jobs[key] = { ...job, markdown: finalizeSentenceFixes(bundle.chart, r.markdown, job.jobId, bundle.core) };
       inTok += tin;
       outTok += tout;
       if (r.targets) out.push(`| ${prefix} | ${job.jobId} | ${r.targets} | ${r.applied} | ${r.reverted ? "예" : "-"} | ${tin} | ${tout} |`);
