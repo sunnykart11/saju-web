@@ -56,9 +56,15 @@ async function main() {
       SECTION_JOB_COUNT, keys,
     );
   }
-  // 임시 주문은 1시간 뒤 사라진다
+  // 실제 흐름과 같이 장 발행 표시(core 작업이 하는 일)까지 해 둔다. 발송 뒤 sent 처리는 아래에서 한다
+  await store.markSectionsPublished(orderId, now);
   const redis = store.getRedis();
-  for (const k of [`order:${orderId}`, `job:${orderId}`, `report:${orderId}`]) await redis.expire(k, TTL);
+  // 임시 주문은 1시간 뒤 사라진다
+  const expireAll = async () => {
+    for (const k of await redis.keys(`report:${orderId}*`)) await redis.expire(k, TTL);
+    for (const k of [`order:${orderId}`, `job:${orderId}`]) await redis.expire(k, TTL);
+  };
+  await expireAll();
 
   const mail = await composeOrderMail(orderId);
   if ("skipReason" in mail && mail.skipReason) throw new Error(`구성 실패: ${mail.skipReason}`);
@@ -71,8 +77,18 @@ async function main() {
     console.log("\n--confirm 없이 실행해서 보내지 않았어.");
     return;
   }
+  // 보내기 전에 메일의 리포트 링크가 이 PC에서 200인지 확인한다(링크·토큰은 출력하지 않는다)
+  const link = /https?:\/\/[^\s"<]+\/report\/[^\s"<]+/.exec(m.text)?.[0];
+  if (link) {
+    const res = await fetch(link).catch(() => null);
+    console.log(`리포트 링크 확인: ${res ? res.status : "연결 실패"}`);
+    if (!res || res.status !== 200) throw new Error("리포트 링크가 200이 아니라서 보내지 않았어");
+  }
   const { id } = await sendViaResend(m as never);
-  console.log(`\n발송 완료 (Resend id ${id ?? "?"}). 1통만 보냈어.`);
+  // 운영 send 작업과 같은 순서: 메일 발송 → 발송 완료 처리(order·report 상태 sent)
+  await store.markSent(orderId, keys);
+  await expireAll();
+  console.log(`\n발송 완료 (Resend id ${id ?? "?"}). 1통만 보냈어. 주문은 sent 상태로 저장(1시간 뒤 삭제).`);
 }
 
 main().catch((e) => {

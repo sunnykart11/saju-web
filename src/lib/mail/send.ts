@@ -3,10 +3,10 @@
  * 키는 환경변수(RESEND_API_KEY, MAIL_FROM)에서만 읽는다. 로그에 이름·이메일·본문을 남기지 않는다.
  */
 import { assembleTocSections } from "../ai/section-split";
-import { SECTION_JOBS, sectionStorageKey } from "../ai/sections";
+import { SECTION_JOB_COUNT, SECTION_JOBS, sectionStorageKey } from "../ai/sections";
 import { SECTION_ORDER, sectionTitle } from "../saju/preview";
 import { getJob, getOrder, getReport } from "../store";
-import { buildIcs, icsFileName, pickIcsMonths } from "./ics";
+import { buildOrderIcs } from "./ics";
 import { buildMailSummaryHtml, buildMailSummaryBody, buildReportHtmlAttachment, mailSubject, reportAttachmentName } from "./template";
 
 export type MailAttachment = { filename: string; content: string; contentType?: string };
@@ -64,13 +64,17 @@ export async function composeOrderMail(orderId: string): Promise<(SendMailArgs &
   const report = await getReport(orderId, keys);
   const job = await getJob(orderId);
   if (!report?.chart || !report.core) return { skipReason: "report incomplete" };
+  // 완성(모든 장 저장·발행) 전에는 메일을 만들지 않는다 — 고객 화면이 "쓰는 중"인 채로 링크가 가지 않게
+  if (report.completedJobs < SECTION_JOB_COUNT || !report.sectionsPublishedAt) return { skipReason: "report not complete" };
   const name = job?.input.name ?? "고객";
   const stored: Record<string, string | undefined> = {};
   for (const k of keys) stored[k] = report.sections[k]?.markdown;
   const married = report.chart.maritalStatus === "married";
   const sections = assembleTocSections(stored, report.chart.yearRoles.main, married);
 
-  const html = buildReportHtmlAttachment({ name, chart: report.chart, core: report.core, sections, productId: order.productId });
+  // 달력 파일은 메일 첨부와 리포트 화면·첨부 HTML의 "캘린더에 추가" 버튼이 같은 것을 쓴다(초대장이 아닌 일반 첨부)
+  const calendar = buildOrderIcs({ orderId, chart: report.chart, core: report.core, asOfYmd: report.chart.asOf.slice(0, 10) });
+  const html = buildReportHtmlAttachment({ name, chart: report.chart, core: report.core, sections, productId: order.productId, calendar: calendar ?? undefined });
   const tocTitles = SECTION_ORDER.filter((id) => sections[id]?.trim()).map((id) =>
     sectionTitle(id, report.chart!.yearRoles.main, married, !report.chart!.question?.trim()),
   );
@@ -78,13 +82,11 @@ export async function composeOrderMail(orderId: string): Promise<(SendMailArgs &
   const base = (process.env.APP_BASE_URL ?? "").trim().replace(/\/+$/, "");
   const viewUrl = /^https?:\/\//.test(base) ? `${base}/report/${orderId}?t=${encodeURIComponent(order.viewToken)}` : undefined;
   const summary = { name, chart: report.chart, core: report.core, introMarkdown: sections.intro, productId: order.productId, tocTitles, viewUrl };
-  const asOfYmd = (job?.input.asOf ?? report.chart.asOf).slice(0, 10);
-  const ics = buildIcs({ mainYear: report.chart.yearRoles.main, months: pickIcsMonths(report.chart, report.core, asOfYmd) });
   const attachments: MailAttachment[] = [
     { filename: reportAttachmentName(name, report.chart.yearRoles.main), content: Buffer.from(html, "utf8").toString("base64") },
   ];
-  if (ics.includes("BEGIN:VEVENT")) {
-    attachments.push({ filename: icsFileName(report.chart.yearRoles.main), content: Buffer.from(ics, "utf8").toString("base64") });
+  if (calendar) {
+    attachments.push({ filename: calendar.fileName, content: Buffer.from(calendar.ics, "utf8").toString("base64") });
   }
   return {
     to: order.email,
@@ -103,6 +105,8 @@ export async function composeOrderMail(orderId: string): Promise<(SendMailArgs &
 export async function deliverReportMail(orderId: string, fetchImpl?: typeof fetch): Promise<boolean> {
   const mail = await composeOrderMail(orderId);
   if ("skipReason" in mail && mail.skipReason) {
+    // 완성 전·리포트 없음은 건너뛰지 않고 던진다(QStash 재시도). 보낼 곳이 없는 개발 주문만 건너뛴다
+    if (!mail.skipReason.startsWith("no deliverable email")) throw new Error(`mail not ready (${mail.skipReason})`);
     console.log("job send mail skip", orderId, mail.skipReason);
     return false;
   }

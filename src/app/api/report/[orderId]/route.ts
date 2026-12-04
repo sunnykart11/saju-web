@@ -12,6 +12,7 @@ import {
 import { SECTION_JOB_COUNT, SECTION_JOBS, sectionStorageKey } from "@/lib/ai/sections";
 import { HAIKU_MODEL, SONNET_MODEL } from "@/lib/ai/types";
 import { SECTION_ORDER, sectionTitle } from "@/lib/saju/preview";
+import { buildOrderIcs } from "@/lib/mail/ics";
 import { getOrder, getReport } from "@/lib/store";
 
 type RouteCtx = { params: Promise<{ orderId: string }> };
@@ -232,6 +233,10 @@ export async function GET(request: Request, ctx: RouteCtx) {
     tocTotal: SECTION_ORDER.length,
     missingDisplay,
     sectionsPublishedAt: report?.sectionsPublishedAt ?? null,
+    calendar:
+      order.status === "sent" && report?.chart && report.core
+        ? buildOrderIcs({ orderId, chart: report.chart, core: report.core, asOfYmd: report.chart.asOf.slice(0, 10) })
+        : null,
     core: report?.core ?? null,
     chart: report?.chart
       ? {

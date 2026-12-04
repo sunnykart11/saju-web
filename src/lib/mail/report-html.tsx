@@ -3,7 +3,7 @@
  * (스타일·동작 스크립트까지 인라인이라 폰 브라우저로 첨부를 열어도 화면과 같다)
  */
 import { renderStatic } from "./static-markup";
-import { ReportDocument, type DocChart } from "@/components/report/ReportDocument";
+import { CalendarAdd, ReportDocument, type DocChart } from "@/components/report/ReportDocument";
 import { installReportDocBehavior } from "@/components/report/report-doc-behavior";
 
 function escapeHtml(raw: string): string {
@@ -21,6 +21,8 @@ export function renderReportHtmlDocument(args: {
   sections: Record<string, string>;
   /** 처음부터 펼쳐 둘 장(기본: 첫 장) */
   openIds?: string[];
+  /** 운세 달력(.ics) — 있으면 "캘린더에 추가" 버튼을 넣는다 */
+  calendar?: { fileName: string; ics: string };
 }): string {
   const body = renderStatic(
     <ReportDocument
@@ -35,6 +37,7 @@ export function renderReportHtmlDocument(args: {
       footer={
         <>
           <p>이 파일을 지우면 다시 볼 수 없어. 보관함에 넣어 두렴.</p>
+          {args.calendar ? <CalendarAdd fileName={args.calendar.fileName} ics={args.calendar.ics} /> : null}
           <button type="button" className="rd-btn" data-rd-print>
             PDF로 저장
           </button>

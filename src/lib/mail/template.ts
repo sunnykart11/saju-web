@@ -100,6 +100,8 @@ export function buildReportHtmlAttachment(args: {
   productId?: string;
   /** 처음부터 펼쳐 둘 장(기본: 첫 장) */
   openIds?: string[];
+  /** 운세 달력(.ics) — 첨부 HTML의 "캘린더에 추가" 버튼용 */
+  calendar?: { fileName: string; ics: string };
 }): string {
   const product = getProduct(args.productId ?? "lifetime");
   const years = args.chart.yearRoles;
@@ -123,6 +125,7 @@ export function buildReportHtmlAttachment(args: {
     toc,
     sections: args.sections,
     openIds: args.openIds,
+    calendar: args.calendar,
   });
 }
 

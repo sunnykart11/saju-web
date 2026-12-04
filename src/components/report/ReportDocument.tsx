@@ -226,6 +226,20 @@ function Stars12({ months, mainYear }: { months: { ym: string; score: number }[]
   );
 }
 
+/** 운세 달력(.ics) 내려받기 버튼 — 화면·메일 첨부 HTML 둘 다 같은 링크(데이터 주소)라 스크립트 없이 동작한다 */
+export function CalendarAdd({ fileName, ics }: { fileName: string; ics: string }) {
+  return (
+    <div className="rd-cal">
+      <a className="rd-btn" data-rd-cal href={`data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}`} download={fileName}>
+        캘린더에 추가
+      </a>
+      <p className="rd-cal-note">
+        안드로이드: 구글 캘린더 앱은 파일을 바로 못 열어요. 삼성 캘린더로 열거나, PC의 구글 캘린더에서 가져오기를 해 주세요.
+      </p>
+    </div>
+  );
+}
+
 export function ReportDocument(p: DocProps) {
   const open = new Set(p.openIds ?? p.toc.filter((t) => t.ready).slice(0, 1).map((t) => t.id));
   const p4 = p.chart?.pillars;

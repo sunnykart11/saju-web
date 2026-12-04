@@ -100,6 +100,7 @@ export const REPORT_DOC_CSS = `
 .rd-wait-body{padding:14px 16px}
 .rd-sk{height:11px;border-radius:6px;background:rgba(255,255,255,.1);margin:9px 0}
 .rd-foot-area{padding:18px;text-align:center;font-size:12.5px;color:var(--mute);border-top:1px solid var(--line)}
-.rd-btn{display:inline-block;margin-top:8px;border:1px solid rgba(201,163,91,.55);background:none;color:var(--gold);border-radius:99px;padding:8px 20px;font-size:14px;cursor:pointer;font-family:inherit}
+.rd-cal{margin-bottom:6px}.rd-cal-note{margin:6px auto 12px;max-width:300px;font-size:11.5px;line-height:1.6;color:var(--mute)}
+.rd-btn{text-decoration:none;display:inline-block;margin-top:8px;border:1px solid rgba(201,163,91,.55);background:none;color:var(--gold);border-radius:99px;padding:8px 20px;font-size:14px;cursor:pointer;font-family:inherit}
 @media print{.rd{max-width:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}.rd-toc-btns,.rd-btn{display:none}.rd-month,.rd-letter,.rd-pick{break-inside:avoid}}
 `;

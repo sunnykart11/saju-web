@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { estimateUsd } from "@/lib/ai/pricing";
 import { formatProductTitle, getProduct } from "@/config/products";
-import { ReportDocument } from "@/components/report/ReportDocument";
+import { CalendarAdd, ReportDocument } from "@/components/report/ReportDocument";
 import { installReportDocBehavior } from "@/components/report/report-doc-behavior";
 import {
   createReportPoller,
@@ -63,6 +63,8 @@ export type ReportPollResponse = {
   tocTotal?: number;
   missingDisplay?: string[];
   sectionsPublishedAt: string | null;
+  /** 운세 달력(.ics) — 발송이 끝난 주문에만 */
+  calendar?: { fileName: string; ics: string } | null;
   core: {
     oneLine: string;
     keywords: string[];
@@ -640,6 +642,7 @@ export function ReportView({
             done && !failed ? (
               <>
                 <p>이 화면은 메일로도 보냈어. 메일을 지우면 다시 볼 수 없으니 보관함에 넣어 둬.</p>
+                {data.calendar ? <CalendarAdd fileName={data.calendar.fileName} ics={data.calendar.ics} /> : null}
                 <button type="button" className="rd-btn" data-rd-print>
                   PDF로 저장
                 </button>
