@@ -193,7 +193,7 @@ function LetterCards({ id, md }: { id: string; md: string }) {
   );
 }
 
-function ChapterBody({ id, title, md, letterTop }: { id: string; title: string; md: string; letterTop?: ReactNode }) {
+export function ChapterBody({ id, title, md, letterTop }: { id: string; title: string; md: string; letterTop?: ReactNode }) {
   if (id === "futureLetters" && letterTop) {
     // 영상이 끝나면 화면 쪽이 접힘 표시를 풀어 카드가 펼쳐진다. 표시가 없으면(메일 첨부·인쇄) 처음부터 펼쳐진 채다
     return (

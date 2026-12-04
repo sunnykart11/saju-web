@@ -116,7 +116,7 @@ export function Landing({ product, character, productTitle, mainYear, onStart }:
           <button
             type="button"
             onClick={onStart}
-            className="w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F] transition active:scale-[0.99]"
+            className="w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F] pressable"
             style={{ background: theme.accent }}
           >
             {product.landing.cta}

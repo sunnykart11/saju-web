@@ -13,7 +13,7 @@ import {
   canLeaveAnalyzing,
   nextAnalyzingLineIndex,
 } from "@/lib/analyzing";
-import { HyeanAvatar } from "./HyeanAvatar";
+import { HyeanVideo } from "./HyeanVideo";
 
 type Props = {
   product: Product;
@@ -44,13 +44,23 @@ export function AnalyzingView({
   return (
     <div
       className="flex min-h-dvh flex-col items-center justify-center px-5 text-center"
-      style={{ color: "#F5F0E8" }}
+      style={{ color: "#F5F0E8", background: "#1b1229" }}
       data-analyzing-phase={phase}
     >
       <p className="absolute top-5 left-0 right-0 text-[11px] tracking-wide text-white/55">
         {productTitle}
       </p>
-      <HyeanAvatar pose="focus" size={160} alt={characterName} />
+      <div className="fade-up relative">
+        <HyeanVideo
+          name="writing"
+          mode="loop"
+          background="#1b1229"
+          feather
+          alt={characterName}
+          className="h-auto w-[170px]"
+          style={{ aspectRatio: "3 / 4" }}
+        />
+      </div>
       {phase === "error" ? (
         <>
           <p
@@ -71,7 +81,8 @@ export function AnalyzingView({
         </>
       ) : (
         <p
-          className="mt-8 min-h-[3rem] font-serif text-[18px] leading-relaxed"
+          key={line}
+          className="screen-enter mt-6 min-h-[3rem] font-serif text-[18px] leading-relaxed"
           style={{ color: accent }}
           aria-live="polite"
         >
