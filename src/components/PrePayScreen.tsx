@@ -57,27 +57,6 @@ function LockIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
   );
 }
 
-/** 이 장에서 잠긴 것의 이름은 읽히고, 내용 자리는 흐린 막대로만 보인다 */
-function LockedRow({ items, accent }: { items: string[]; accent: string }) {
-  return (
-    <div className="mt-3 rounded-xl bg-black/25 px-3 py-2.5">
-      <div className="flex flex-wrap gap-1.5">
-        {items.map((t) => (
-          <span key={t} className="inline-flex items-center gap-1 rounded-full px-2 py-[3px] text-[11.5px] text-white/75" style={{ background: "rgba(255,255,255,.08)" }}>
-            <LockIcon className="h-3 w-3" />
-            {t}
-          </span>
-        ))}
-      </div>
-      <div className="mt-2 space-y-1.5 select-none" aria-hidden>
-        <div className="h-2 w-[92%] rounded-full blur-[3px]" style={{ background: accent, opacity: 0.45 }} />
-        <div className="h-2 w-[70%] rounded-full blur-[3px]" style={{ background: accent, opacity: 0.3 }} />
-      </div>
-      <p className="mt-2 text-[11px] text-white/45">결제하면 열려요</p>
-    </div>
-  );
-}
-
 export function PrePayScreen({ product, character, productTitle, preview, hash, requestBody, noQuestion = false, married = false, onBack, onDevPay }: Props) {
   const { theme } = product;
   const { prepay } = preview;
@@ -238,11 +217,6 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
               </div>
               <div className="mt-2 rounded-2xl rounded-tl-sm px-4 py-3" style={{ background: "rgba(255,255,255,.035)" }}>
                 <p className="flex items-center gap-1.5 text-[12px] text-white/75"><LockIcon /> 첫마디의 이어지는 이야기는 결제하면 열려요</p>
-                <div className="mt-2 space-y-1.5 select-none" aria-hidden>
-                  <div className="h-2.5 w-[95%] rounded-full blur-[4px]" style={{ background: accent, opacity: 0.4 }} />
-                  <div className="h-2.5 w-[78%] rounded-full blur-[4px]" style={{ background: accent, opacity: 0.3 }} />
-                  <div className="h-2.5 w-[55%] rounded-full blur-[4px]" style={{ background: accent, opacity: 0.2 }} />
-                </div>
               </div>
             </div>
           </div>
@@ -261,7 +235,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
       {/* f. 13개 장 */}
       <section className="mt-10 px-5" ref={chaptersRef}>
         <h2 className="font-serif text-[16px] font-semibold">풀이 {prepay.chapters.length}개 장</h2>
-        <p className="mt-1 text-[12px] text-white/55">장마다 네 명식에서 나온 사실 한두 줄은 열어 뒀어. 결론과 조언은 결제 뒤에 열려.</p>
+        <p className="mt-1 text-[12px] text-white/55">결제하면 이 13개 장을 모두 받아.</p>
         <ol className="mt-3 space-y-2.5" data-testid="chapters">
           {prepay.chapters.map((c, i) => (
             <li key={c.id} className="rounded-2xl px-4 py-4" style={{ background: cardBg }}>
@@ -270,14 +244,6 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
                 <h3 className="font-serif text-[15px] leading-snug font-semibold">{sectionTitle(c.id, years.main, married, noQuestion)}</h3>
               </div>
               <p className="mt-1.5 pl-[30px] text-[12.5px] leading-relaxed text-white/60">{c.what}</p>
-              {c.open.length ? (
-                <div className="mt-2.5 pl-[30px]">
-                  {c.open.map((t) => (
-                    <p key={t} className="text-[13.5px] leading-relaxed text-white/90">· {t}</p>
-                  ))}
-                </div>
-              ) : null}
-              <div className="pl-[30px]"><LockedRow items={c.locked} accent={accent} /></div>
             </li>
           ))}
         </ol>
@@ -286,7 +252,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
       {/* g. 열두 달 표 */}
       <section className="mt-10 px-5">
         <h2 className="font-serif text-[16px] font-semibold">{years.main}년 열두 달 운세 표</h2>
-        <p className="mt-1 text-[12px] text-white/55">달 이름과 별점은 보여 줄게. 그 달에 무엇을 하면 좋은지는 잠겨 있어.</p>
+        <p className="mt-1 text-[12px] text-white/55">달 이름과 별점은 보여 줄게. 달마다 한 줄 조언은 결제하면 열려.</p>
         <div className="mt-3 overflow-hidden rounded-2xl" style={{ background: cardBg }} data-testid="months">
           {prepay.months.map((m) => {
             const chip = MONTH_CHIP[m.label];
@@ -297,7 +263,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
                 <span className="w-[62px] shrink-0 tracking-tight" style={{ color: accent }} aria-label={m.star ? `별 ${m.star}개` : undefined}>
                   {m.star ? "★".repeat(m.star) + "☆".repeat(5 - m.star) : ""}
                 </span>
-                <span className="flex flex-1 items-center justify-end gap-1.5 text-white/45"><LockIcon className="h-3 w-3" /><span className="select-none blur-[4px]" aria-hidden>이 달의 한 줄 조언</span></span>
+                <span className="flex flex-1 items-center justify-end gap-1 text-[11px] text-white/45"><LockIcon className="h-3 w-3" />조언</span>
               </div>
             );
           })}
@@ -311,7 +277,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
           <p className="text-center text-[11px] tracking-[0.1em]" style={{ color: "#8a6f3b" }}>{years.main}년 12월 31일의 나에게서</p>
           <p className="mt-3 font-serif text-[14.5px] leading-[1.9]">
             여기까지 오느라 고생 많았어.
-            <span className="select-none blur-[4px]" aria-hidden> 돌아보니 그해에 네가 해낸 일들이 하나씩 떠올라서 이 편지를 써.</span>
+            <span className="block text-[12.5px]" style={{ color: "#8a6f3b" }}>이어지는 편지는 결제하면 열려.</span>
           </p>
         </div>
       </section>

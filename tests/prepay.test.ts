@@ -15,7 +15,7 @@ const cases: ComputeInput[] = [
   { ...base, year: 1962, hour: null, minute: null, maritalStatus: "unknown", concern: "건강" },
   { ...base, year: 2001, month: 11, day: 20, concern: "사랑" },
 ];
-const BANNED = /반드시|100%|무조건|사망|죽|수술|암에|아들|딸|남편|아내/;
+const BANNED = /반드시|100%|무조건|사망|죽|수술|암에|(?<!알)아들|딸|남편|아내/;
 
 describe("결제 직전 화면 데이터", () => {
   for (const [i, c] of cases.entries()) {
@@ -37,9 +37,9 @@ describe("결제 직전 화면 데이터", () => {
       // 결혼·자녀는 미혼 화면에서 확정 표현으로 나오지 않는다
       if (chart.maritalStatus !== "married") for (const ch of p.chapters) for (const t of ch.open) assert.doesNotMatch(t, /자녀/);
     });
-    it(`첫마디 4~5문장·다리·mode (${i})`, () => {
+    it(`첫마디 9~10문장·다리·mode (${i})`, () => {
       const f = buildFirstWords(chart);
-      assert.ok(f.sentences.length >= 4 && f.sentences.length <= 5, `${f.sentences.length}문장`);
+      assert.ok(f.sentences.length >= 9 && f.sentences.length <= 10, `${f.sentences.length}문장`);
       assert.equal(f.mode, "code");
       assert.equal(f.hook, p.hook);
       assert.match(f.bridge, /^근데 진짜 이야기는 여기서부터야\. 네 2027년에는/);
