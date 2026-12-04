@@ -61,6 +61,7 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 개발·운영 보조 키�
 | `lock:{용도}:{id}` | 중복 실행 방지 잠금 (예약, 아직 사용 안 함) | 짧게(분 단위) | 보조 키 규칙 |
 | `lock:regen:{orderId}` | 장 재생성 횟수 카운터(INCR, 주문당 4장 상한) | 72시간 | `store.ts` (재생성) |
 | `lock:send:{orderId}` | send 작업 중복 발행 방지(SET NX) | 1시간 | `store.ts` (재생성) |
+| `metric:{YYYY-MM-DD}` | 전환 카운터(해시, 필드 `{이벤트}:{mode}`, HINCRBY). 개인정보 없음 | 400일 | `metrics.ts` (전환 측정) |
 
 ## 작업 방식
 

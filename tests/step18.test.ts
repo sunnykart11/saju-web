@@ -251,8 +251,8 @@ describe("18차 개발용 결제일(asOf) 입력", () => {
       (process.env as Record<string, string>).NODE_ENV = prevEnv ?? "test";
     }
   });
-  it("입력칸은 개발 빌드에서만 보인다(Checkout은 onDevPay가 있을 때만, ProductFlow는 production이 아닐 때만 넘긴다)", () => {
-    const co = fs.readFileSync(path.join(here, "..", "src/components/Checkout.tsx"), "utf8");
+  it("입력칸은 개발 빌드에서만 보인다(결제 직전 화면은 onDevPay가 있을 때만, ProductFlow는 production이 아닐 때만 넘긴다)", () => {
+    const co = fs.readFileSync(path.join(here, "..", "src/components/PrePayScreen.tsx"), "utf8");
     const pf = fs.readFileSync(path.join(here, "..", "src/components/ProductFlow.tsx"), "utf8");
     assert.match(co, /\{onDevPay && process\.env\.NODE_ENV !== "production" \? \(\s*<label[^>]*data-dev-only="asof"/);
     assert.match(pf, /onDevPay=\{process\.env\.NODE_ENV !== "production" \? handleDevPay : undefined\}/);

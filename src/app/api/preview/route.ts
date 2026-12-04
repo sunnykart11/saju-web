@@ -3,6 +3,7 @@ import { parseBirthInput } from "@/lib/birth-input";
 import { computeChart } from "@/lib/saju/compute";
 import { getIljuProfile } from "@/lib/saju/ilju";
 import { buildPreview } from "@/lib/saju/preview";
+import { buildPrePay } from "@/lib/saju/pre-pay";
 import { resolveAsOf } from "@/lib/dev-asof";
 
 export async function POST(request: Request) {
@@ -22,7 +23,7 @@ export async function POST(request: Request) {
     const chart = computeChart(input);
     const ilju = getIljuProfile(chart.ilju);
     const preview = buildPreview(chart, ilju);
-    return NextResponse.json(preview);
+    return NextResponse.json({ ...preview, prepay: buildPrePay(chart) });
   } catch (err) {
     // 이름·생년월일·질문 등 PII는 로그에 남기지 않는다. 원인만 남긴다.
     const cause = err instanceof Error ? err.message : "unknown";

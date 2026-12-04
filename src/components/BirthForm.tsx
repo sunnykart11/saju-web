@@ -377,6 +377,10 @@ export function BirthForm({ product, character, productTitle, initial, onSubmit,
         >
           아씨, 내 팔자 좀 봐줘
         </button>
+        <p className="text-center text-[11.5px] leading-relaxed text-white/50" data-testid="ai-notice">
+          미리보기 작성을 위해 입력하신 정보가 AI 서비스(미국)로 전송될 수 있어요.{" "}
+          <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">자세히 보기</a>
+        </p>
       </form>
     </div>
   );

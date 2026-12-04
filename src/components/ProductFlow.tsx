@@ -2,23 +2,32 @@
 
 import { useEffect, useState } from "react";
 import { getCharacter } from "@/config/characters";
-import { formatProductTitle, getProduct, type ProductId } from "@/config/products";
+import {
+  formatProductTitle,
+  getProduct,
+  type ProductId,
+} from "@/config/products";
 import {
   INPUT_STORAGE_KEY,
-  PREVIEW_STORAGE_KEY,
   toPreviewPayload,
   type BirthFormValues,
 } from "@/lib/birth";
-import type { PreviewResult } from "@/lib/saju/preview";
+import {
+  inputHash,
+  loadLastPrepay,
+  loadPrepay,
+  savePrepay,
+  trackOnce,
+  type PreviewResponse,
+} from "@/lib/prepay-cache";
 import type { ReportYears } from "@/lib/years";
 import { AnalyzingLoader } from "./AnalyzingLoader";
 import { BirthForm } from "./BirthForm";
-import { Checkout } from "./Checkout";
 import { Landing } from "./Landing";
-import { Preview } from "./Preview";
+import { PrePayScreen } from "./PrePayScreen";
 import { ReportView } from "./ReportView";
 
-type Step = "landing" | "form" | "analyzing" | "preview" | "checkout" | "report";
+type Step = "landing" | "form" | "analyzing" | "prepay" | "report";
 
 type Props = {
   productId: ProductId;
@@ -31,7 +40,7 @@ function scrollToTop() {
   document.body.scrollTop = 0;
 }
 
-function isPreviewResult(data: unknown): data is PreviewResult {
+function isPreviewResult(data: unknown): data is PreviewResponse {
   if (!data || typeof data !== "object") return false;
   const d = data as Record<string, unknown>;
   return (
@@ -43,7 +52,9 @@ function isPreviewResult(data: unknown): data is PreviewResult {
     d.locks != null &&
     typeof d.locks === "object" &&
     d.payment != null &&
-    typeof d.payment === "object"
+    typeof d.payment === "object" &&
+    d.prepay != null &&
+    typeof (d.prepay as Record<string, unknown>).hook === "string"
   );
 }
 
@@ -55,13 +66,44 @@ export function ProductFlow({ productId, years }: Props) {
   const [step, setStep] = useState<Step>("landing");
   const [formValues, setFormValues] = useState<BirthFormValues | null>(null);
   const [previewBody, setPreviewBody] = useState<unknown>(null);
-  const [preview, setPreview] = useState<PreviewResult | null>(null);
+  const [preview, setPreview] = useState<PreviewResponse | null>(null);
+  const [hash, setHash] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [devOrder, setDevOrder] = useState<{ orderId: string; viewToken: string } | null>(null);
+  const [devOrder, setDevOrder] = useState<{
+    orderId: string;
+    viewToken: string;
+  } | null>(null);
 
   useEffect(() => {
     scrollToTop();
   }, [step]);
+
+  // 새로고침: 결제 직전 화면까지 갔던 입력이면 같은 해시의 저장본으로 그 화면을 복원한다(다시 요청하지 않는다)
+  useEffect(() => {
+    let alive = true;
+    queueMicrotask(() => {
+      if (!alive) return;
+      try {
+        const last = loadLastPrepay();
+        const raw = sessionStorage.getItem(INPUT_STORAGE_KEY);
+        if (!last?.onPrepay || !raw) return;
+        const values = JSON.parse(raw) as BirthFormValues;
+        const body = toPreviewPayload(values, new Date());
+        const h = inputHash(body);
+        if (h !== last.hash) return;
+        setFormValues(values);
+        setPreviewBody(body);
+        setHash(h);
+        setPreview(last.preview);
+        setStep("prepay");
+      } catch {
+        /* ignore: 복원 실패는 처음 화면으로 */
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   if (!product || !product.enabled || !character) {
     return (
@@ -86,6 +128,16 @@ export function ProductFlow({ productId, years }: Props) {
     setFormValues(values);
     setPreviewBody(body);
     setError(null);
+    // 같은 입력값이면 저장된 미리보기를 그대로 쓴다. 입력값이 바뀌면(해시가 다르면) 새로 받는다
+    const h = inputHash(body);
+    setHash(h);
+    const cached = loadPrepay(h);
+    if (cached) {
+      setPreview(cached.preview);
+      savePrepay({ hash: h, onPrepay: true });
+      setStep("prepay");
+      return;
+    }
     setStep("analyzing");
   }
 
@@ -105,6 +157,12 @@ export function ProductFlow({ productId, years }: Props) {
       if (!res.ok) throw new Error("start failed");
       const data = (await res.json()) as { orderId: string; viewToken: string };
       setDevOrder({ orderId: data.orderId, viewToken: data.viewToken });
+      // 개발 모드에서는 이 시작이 결제 완료를 대신한다. 실제 결제에서는 결제 확정 서버 처리에서 같은 이벤트를 기록한다
+      trackOnce(
+        hash,
+        "pay_complete",
+        loadPrepay(hash)?.firstWords?.mode ?? "code",
+      );
       setStep("report");
     } catch {
       setError("리포트 생성을 시작하지 못했어.");
@@ -117,18 +175,21 @@ export function ProductFlow({ productId, years }: Props) {
       setStep("form");
       return;
     }
-    try {
-      sessionStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(data));
-    } catch {
-      /* ignore */
-    }
+    savePrepay({ hash, preview: data, at: Date.now(), onPrepay: true });
     setPreview(data);
-    setStep("preview");
+    setStep("prepay");
   }
 
   return (
-    <div className="flex min-h-dvh justify-center" style={{ background: "#1a1228" }}>
-      <div key={step} className="screen-enter relative w-full max-w-[375px] min-h-dvh shadow-2xl" style={shellStyle}>
+    <div
+      className="flex min-h-dvh justify-center"
+      style={{ background: "#1a1228" }}
+    >
+      <div
+        key={step}
+        className="screen-enter relative w-full max-w-[375px] min-h-dvh shadow-2xl"
+        style={shellStyle}
+      >
         {step === "landing" && (
           <Landing
             product={product}
@@ -150,7 +211,10 @@ export function ProductFlow({ productId, years }: Props) {
               onBack={() => setStep("landing")}
             />
             {error ? (
-              <p className="px-5 pb-6 text-center text-[13px] text-red-300" role="alert">
+              <p
+                className="px-5 pb-6 text-center text-[13px] text-red-300"
+                role="alert"
+              >
                 {error}
               </p>
             ) : null}
@@ -167,24 +231,18 @@ export function ProductFlow({ productId, years }: Props) {
           />
         ) : null}
 
-        {step === "preview" && preview ? (
-          <Preview
+        {step === "prepay" && preview ? (
+          <PrePayScreen
             product={product}
             character={character}
             productTitle={productTitle}
             preview={preview}
-            onContinue={() => setStep("checkout")}
-          />
-        ) : null}
-
-        {step === "checkout" && preview ? (
-          <Checkout
-            product={product}
-            character={character}
-            productTitle={productTitle}
-            preview={preview}
-            onBack={() => setStep("preview")}
-            name={formValues?.name}
+            hash={hash}
+            requestBody={previewBody}
+            onBack={() => {
+              savePrepay({ hash, onPrepay: false });
+              setStep("form");
+            }}
             married={formValues?.maritalStatus === "married"}
             noQuestion={!formValues?.question?.trim()}
             onDevPay={process.env.NODE_ENV !== "production" ? handleDevPay : undefined}
@@ -192,7 +250,10 @@ export function ProductFlow({ productId, years }: Props) {
         ) : null}
 
         {step === "report" && devOrder ? (
-          <ReportView orderId={devOrder.orderId} viewToken={devOrder.viewToken} />
+          <ReportView
+            orderId={devOrder.orderId}
+            viewToken={devOrder.viewToken}
+          />
         ) : null}
       </div>
     </div>
