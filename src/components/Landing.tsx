@@ -4,6 +4,7 @@ import type { Character } from "@/config/characters";
 import type { Product } from "@/config/products";
 import { BlurredMonthCalendar } from "./BlurredMonthCalendar";
 import { HyeanVideo } from "./HyeanVideo";
+import { TypewriterBlock } from "./TypewriterBlock";
 
 const EMPATHY = [
   "열심히 사는데 왜 제자리 같을까",
@@ -79,26 +80,14 @@ export function Landing({ product, character, productTitle, mainYear, onStart }:
       <section className="mt-12 px-5">
         <h2 className="font-serif text-[17px] font-semibold">무엇을 알려주나</h2>
         <BlurredMonthCalendar year={mainYear} accent={theme.accent} mainColor={theme.main} />
-        <div className="mt-3 space-y-4 text-center text-[14px] leading-relaxed text-white/75">
-          <p>
-            지나온 {mainYear - 1}년,
-            <br />유난히 힘들었던 때,
-            <br />꽤나 일이 잘 풀리던 때가 있었지?
-            <br />그 시기가 네 사주에도 나타나는지 먼저 짚어볼게.
-          </p>
-          <p>
-            {mainYear}년엔
-            <br />돈이 움직이는 달,
-            <br />일의 기회가 열리는 때,
-            <br />인연의 기회가 열리는 때,
-            <br />조심해야 할 시기까지
-          </p>
-          <p>
-            평생의 큰 흐름부터
-            <br />열두 달의 운세까지
-            <br />하나씩 펼쳐 보여줄게
-          </p>
-        </div>
+        <TypewriterBlock
+          className="mt-3 space-y-4 text-center text-[14px] leading-relaxed text-white/75"
+          paragraphs={[
+            [`지나온 ${mainYear - 1}년,`, "유난히 힘들었던 때,", "꽤나 일이 잘 풀리던 때가 있었지?", "그 시기가 네 사주에도 나타나는지 먼저 짚어볼게."],
+            [`${mainYear}년엔`, "돈이 움직이는 달,", "일의 기회가 열리는 때,", "인연의 기회가 열리는 때,", "조심해야 할 시기까지"],
+            ["평생의 큰 흐름부터", "열두 달의 운세까지", "하나씩 펼쳐 보여줄게"],
+          ]}
+        />
       </section>
 
       <section className="mt-12 px-5">
