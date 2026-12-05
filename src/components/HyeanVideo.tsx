@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { KeyedWhiteVideo } from "./KeyedWhiteVideo";
 
 export type HyeanVideoName = "greet" | "writing" | "letter" | "hanbok";
 
@@ -21,6 +22,8 @@ type Props = {
   onEnded?: () => void;
   /** 값이 바뀌면 처음부터 다시 재생(다시 보기) */
   replayKey?: number;
+  /** 흰 바탕 영상의 바탕을 투명하게 해 화면 배경색 위에 올린다(mp4 한 개만 쓴다) */
+  keyOutWhite?: boolean;
 };
 
 function subscribeReduced(onChange: () => void) {
@@ -35,7 +38,7 @@ const getReduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").m
  * 자동 재생이 막히거나(저전력 모드 등) 움직임 줄이기를 켠 사람에게는 첫 장면 그림만 보여 준다.
  * 영상은 이 컴포넌트가 화면에 있을 때만 받는다(화면별 지연 로딩).
  */
-export function HyeanVideo({ name, mode, background, alt, feather, className, style, onEnded, replayKey = 0 }: Props) {
+export function HyeanVideo({ name, mode, background, alt, feather, className, style, onEnded, replayKey = 0, keyOutWhite }: Props) {
   const ref = useRef<HTMLVideoElement>(null);
   const endedRef = useRef(onEnded);
   // 재생이 막힌 때의 replayKey. 다시 보기(replayKey 변경)를 누르면 다시 시도한다
@@ -89,6 +92,7 @@ export function HyeanVideo({ name, mode, background, alt, feather, className, st
     };
   }, [mode, reduced, replayKey, still]);
 
+  if (keyOutWhite) return <KeyedWhiteVideo src={`/videos/${name}.mp4`} alt={alt} className={className} style={style} onEnded={onEnded} />;
   const poster = `/videos/${name}-poster.jpg`;
   const mask: React.CSSProperties = feather
     ? {

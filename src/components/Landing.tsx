@@ -31,10 +31,11 @@ export function Landing({ product, character, productTitle, mainYear, onStart }:
         <HyeanVideo
           name="hanbok"
           mode="once"
-          background="#ffffff"
+          background={product.theme.main}
+          keyOutWhite
           alt={character.name}
-          className="h-auto w-full rounded-2xl"
-          style={{ aspectRatio: "4 / 3" }}
+          className="h-auto w-full"
+          style={{ aspectRatio: "4 / 3", maskImage: "linear-gradient(to bottom, #000 86%, transparent)", WebkitMaskImage: "linear-gradient(to bottom, #000 86%, transparent)" }}
         />
         <h1 className="whitespace-pre-line mt-6 font-serif text-[22px] leading-snug font-semibold tracking-tight">
           {product.landing.hook}
