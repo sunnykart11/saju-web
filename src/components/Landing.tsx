@@ -12,25 +12,6 @@ const EMPATHY = [
   "돈은 왜 안 모일까",
 ] as const;
 
-const FAQS = [
-  {
-    q: "태어난 시간 몰라도 돼?",
-    a: "괜찮아. 시주를 빼고 삼주로 풀어줄게. 다만 자녀운·말년운은 출생시를 알면 더 정확해져.",
-  },
-  {
-    q: "언제 받아?",
-    a: "보통 3분 안에 화면과 메일로 와. 늦어지면 완성되는 즉시 메일로 보내줄게.",
-  },
-  {
-    q: "내 정보 저장돼?",
-    a: "발송이 끝나면 입력한 사주 정보는 바로 지워. 리포트는 메일 링크가 열려 있는 30일 동안만 보관하고, 그 뒤엔 자동으로 삭제돼.",
-  },
-  {
-    q: "환불은?",
-    a: "AI 리포트 생성이 시작되면 디지털 콘텐츠 특성상 청약철회가 제한돼. 다만 미발송 오류는 전액 환불해.",
-  },
-] as const;
-
 type Props = {
   product: Product;
   character: Character;
@@ -48,13 +29,12 @@ export function Landing({ product, character, productTitle, mainYear, onStart }:
 
       <section className="flex flex-1 flex-col items-center px-5 pt-6 text-center">
         <HyeanVideo
-          name="greet"
+          name="hanbok"
           mode="once"
-          background={product.theme.main}
-          feather
+          background="#ffffff"
           alt={character.name}
-          className="h-auto w-[230px]"
-          style={{ aspectRatio: "3 / 4" }}
+          className="h-auto w-full rounded-2xl"
+          style={{ aspectRatio: "4 / 3" }}
         />
         <h1 className="whitespace-pre-line mt-6 font-serif text-[22px] leading-snug font-semibold tracking-tight">
           {product.landing.hook}
@@ -89,30 +69,6 @@ export function Landing({ product, character, productTitle, mainYear, onStart }:
           ]}
         />
       </section>
-
-      <section className="mt-12 px-5">
-        <h2 className="font-serif text-[17px] font-semibold">자주 묻는 질문</h2>
-        <ul className="mt-3 divide-y divide-white/10">
-          {FAQS.map((item) => (
-            <li key={item.q}>
-              <details className="group py-3">
-                <summary className="cursor-pointer list-none text-[14px] font-medium marker:content-none">
-                  <span className="flex items-center justify-between gap-3">
-                    {item.q}
-                    <span className="text-white/40 transition group-open:rotate-45">+</span>
-                  </span>
-                </summary>
-                <p className="mt-2 text-[13px] leading-relaxed text-white/65">{item.a}</p>
-              </details>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <footer className="mt-10 px-5 pb-6 text-center text-[11px] leading-relaxed text-white/40">
-        {character.name}는 가상 캐릭터예요.
-        <br />본 서비스는 명리학에 기반한 참고용 콘텐츠입니다.
-      </footer>
 
       <div
         className="fixed inset-x-0 bottom-0 z-20 flex justify-center"

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-export type HyeanVideoName = "greet" | "writing" | "letter";
+export type HyeanVideoName = "greet" | "writing" | "letter" | "hanbok";
 
 /** once: 자동 재생 1회 후 마지막 장면에서 멈춤 · loop: 반복 · viewport: 화면에 들어오면 1회 */
 export type HyeanVideoMode = "once" | "loop" | "viewport";

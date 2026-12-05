@@ -51,7 +51,7 @@ export const PRODUCTS = {
       "futureLetters",
     ],
     landing: {
-      hook: "이 급변하는 시대에, 어떻게 살아야 할지 막막하지?",
+      hook: "이 급변하는 시대에,\n어떻게 살아야 할지 막막하지?",
       sub: "걱정 마. 네 팔자에 다 적혀 있어. 내가 하나씩 알려줄게.",
       cta: "내 신년운세 보기",
     },

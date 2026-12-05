@@ -10,6 +10,7 @@ import type { FirstWords } from "@/lib/saju/first-words";
 import { devAsOfLocalToIso } from "@/lib/dev-asof";
 import { fetchFirstWords, loadPrepay, trackOnce, type PreviewResponse } from "@/lib/prepay-cache";
 import { A4Gallery } from "./A4Gallery";
+import { Faq } from "./Faq";
 import { TeaserText } from "./TeaserText";
 import { HyeanVideo } from "./HyeanVideo";
 import { PROFILE_IMAGE } from "@/config/profile";
@@ -343,6 +344,8 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
           내 {years.main}년 전체 풀이 받기 · {won(product.price)}원
         </button>
       </div>
+
+      <Faq />
     </div>
   );
 }
