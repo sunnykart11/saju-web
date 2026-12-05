@@ -26,7 +26,7 @@ const FAQS = [
   },
   {
     q: "환불은?",
-    a: "AI 리포트 생성이 시작되면 디지털 콘텐츠 특성상 청약철회가 제한돼. 다만 미발송·오류는 전액 환불해.",
+    a: "AI 리포트 생성이 시작되면 디지털 콘텐츠 특성상 청약철회가 제한돼. 다만 미발송 오류는 전액 환불해.",
   },
 ] as const;
 
@@ -55,7 +55,7 @@ export function Landing({ product, character, productTitle, mainYear, onStart }:
           className="h-auto w-[230px]"
           style={{ aspectRatio: "3 / 4" }}
         />
-        <h1 className="mt-6 font-serif text-[22px] leading-snug font-semibold tracking-tight">
+        <h1 className="whitespace-pre-line mt-6 font-serif text-[22px] leading-snug font-semibold tracking-tight">
           {product.landing.hook}
         </h1>
         <p className="mt-3 text-[14px] leading-relaxed text-white/75">{product.landing.sub}</p>
@@ -79,9 +79,26 @@ export function Landing({ product, character, productTitle, mainYear, onStart }:
       <section className="mt-12 px-5">
         <h2 className="font-serif text-[17px] font-semibold">무엇을 알려주나</h2>
         <BlurredMonthCalendar year={mainYear} accent={theme.accent} mainColor={theme.main} />
-        <p className="mt-3 text-[14px] leading-relaxed text-white/75">
-          {mainYear}년 몇 월에 기회가 오는지까지. 올해 맞혔는지부터 확인해봐.
-        </p>
+        <div className="mt-3 space-y-4 text-center text-[14px] leading-relaxed text-white/75">
+          <p>
+            지나온 {mainYear - 1}년,
+            <br />유난히 힘들었던 때,
+            <br />꽤나 일이 잘 풀리던 때가 있었지?
+            <br />그 시기가 네 사주에도 나타나는지 먼저 짚어볼게.
+          </p>
+          <p>
+            {mainYear}년엔
+            <br />돈이 움직이는 달,
+            <br />일의 기회가 열리는 때,
+            <br />인연의 기회가 열리는 때,
+            <br />조심해야 할 시기까지
+          </p>
+          <p>
+            평생의 큰 흐름부터
+            <br />열두 달의 운세까지
+            <br />하나씩 펼쳐 보여줄게
+          </p>
+        </div>
       </section>
 
       <section className="mt-12 px-5">
