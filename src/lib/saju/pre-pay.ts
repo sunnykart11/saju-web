@@ -4,6 +4,7 @@
  *  - 오행 분포·열두 달 표(달 이름·별점만, 본문 없음)·장별 카드(노출 1~2개 + 잠금 목록)
  * 노출 문장·잠금 범위는 `config/chapter-guide.ts`가 정한다. 이름·생일·질문 원문은 이 값에 들어가지 않는다.
  */
+import { bankEntryOf, previewMode } from "./first-words-bank";
 import { chapterWhat, type ChapterCardData } from "../../config/chapter-guide";
 import { MONTH_TEASERS, pickTeaser, type AgeBand, type Marital, type TeaserCtx } from "../../config/chapter-teasers";
 import { coreTraitsOf, elementDistribution, type CoreTraits } from "../report/core-traits";
@@ -123,7 +124,7 @@ export function buildPrePay(chart: ChartFacts, seed = "0"): PrePay {
     if (what && tz) chapters.push({ id, what, teaser: tz.text });
   }
   return {
-    hook: hookOf(coreTraitsOf(chart)),
+    hook: (previewMode() === "bank" ? bankEntryOf(chart)?.hook : undefined) ?? hookOf(coreTraitsOf(chart)),
     elements: elementDistribution(chart),
     elementLine: elementLineOf(chart),
     months: monthRows(chart),

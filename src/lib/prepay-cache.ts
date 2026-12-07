@@ -92,7 +92,7 @@ export function clearPrepay(): void {
 }
 
 /** 전환 측정 이벤트를 보낸다(같은 해시에서 같은 이벤트는 한 번만). 개인정보는 보내지 않는다 */
-export function trackOnce(hash: string, event: "preview_view" | "chapters_scroll" | "pay_click" | "pay_complete", mode: "code" | "ai"): void {
+export function trackOnce(hash: string, event: "preview_view" | "chapters_scroll" | "pay_click" | "pay_complete", mode: "bank" | "code"): void {
   const cur = loadPrepay(hash);
   const tag = `${event}:${mode}`;
   // pay_click은 누를 때마다 센다(재시도 포함). 나머지는 한 번만

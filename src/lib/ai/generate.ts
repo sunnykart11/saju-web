@@ -671,7 +671,8 @@ export async function generateSection(args: {
 
   // 대운 목록·개운 목록은 코드가 장 맨 앞에 붙인다(AI 출력과 분리, 후처리 전에 넣어 rawBody에 포함)
   markdown = ensureSectionHeadings(markdown, args.job.sectionIds, (id) => sectionTitle(id, args.chart.yearRoles.main, args.chart.maritalStatus, !args.chart.question?.trim()));
-  markdown = injectFactBlocks(args.job.jobId, markdown, args.chart);
+  // 첫마디 장의 앞부분(화면에 보인 글)은 후처리 전에 넣으면 문장이 지워질 수 있어 후처리 뒤에 넣는다
+  if (args.job.jobId !== "intro_letter") markdown = injectFactBlocks(args.job.jobId, markdown, args.chart);
   const cautionYms = sanitizedCore.cautionYms;
 
   const styleOpts = {
@@ -701,6 +702,7 @@ export async function generateSection(args: {
   const processed = postprocessSection(markdown, args.chart.age, styleOpts);
   if (args.job.jobId === "myeongsik") processed.markdown = replaceMyeongsikEvidence(mergeEvidenceLines(processed.markdown), args.chart);
   if (args.job.jobId === "answer_futureLetters") processed.markdown = replaceAnswerEvidence(processed.markdown, args.chart);
+  if (args.job.jobId === "intro_letter") processed.markdown = injectFactBlocks(args.job.jobId, processed.markdown, args.chart);
   const rawBody = processed.markdown;
   let finalMarkdown = processed.markdown;
   let styleIssues = processed.styleIssues;

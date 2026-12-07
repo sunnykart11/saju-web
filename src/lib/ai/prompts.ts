@@ -1,3 +1,4 @@
+import { introPrefixOf } from "../saju/first-words-bank";
 import { maritalGuideLines } from "../report/marital-guide";
 import { timelineLines } from "../report/timeline";
 import { parseQuestionIntent } from "../report/question-intent";
@@ -537,7 +538,14 @@ export function buildSectionUserPrompt(args: {
       "대운은 '2017년에 시작한 대운'처럼 시작 연도로만 부른다. 'N세 대운'·'N세 구간'은 쓰지 마. 대운의 오행·시점은 사주 데이터 daewoon의 라벨만 따르고 추측하지 마.",
     );
   }
-  if (job.jobId === "intro_letter") {
+  if (job.jobId === "intro_letter" && introPrefixOf(chart)) {
+    extra.push(INTRO_FUTURE_RULE);
+    extra.push(
+      `[이어 쓰기] 이 장의 맨 앞에는 결제 전 화면에서 이미 보여 준 아래 글이 코드로 그대로 붙는다. 너는 그 글 바로 다음부터만 쓴다. 아래 글의 문장·성향 묘사·표현을 되풀이하거나 요약하지 말고, 마지막 문장("… 말이야…")이 열어 둔 이야기를 이어서 고객이 고른 고민 주제에 대한 신년 흐름 이야기로 들어간다. 소제목 없는 글 하나로 쓰고, 구체적인 달·날짜와 질문 시기는 쓰지 마. 마지막 문장은 다음 장인 '사주명식풀이'로 넘기는 말로 끝내고 거기서 끝낸다.
+[이미 보여 준 글]
+${introPrefixOf(chart)}`,
+    );
+  } else if (job.jobId === "intro_letter") {
     extra.push(INTRO_FUTURE_RULE);
     extra.push(
       "첫마디 장 하나만 쓴다. 장 끝에 별도의 맺음 장을 더 만들지 마. 첫마디는 근거 재료의 가장 강한 근거 3개와 과거 연도 1개로 첫인상(겉과 속)을 말하고, 고객의 고민 주제를 한 번 짚는 소제목 없는 글 하나다. 구체적인 달·날짜와 질문 시기는 쓰지 마. 마지막 문장은 다음 장인 '사주명식풀이'로 넘기는 말로 끝내고 거기서 끝낸다.",

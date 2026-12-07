@@ -282,7 +282,7 @@ export function ReportDocument(p: DocProps) {
               ).map(([label, pl]) => (
                 <div className="rd-pillar" key={label}>
                   <small>{label}</small>
-                  <b className="rd-serif">{pl ? `${pl.stem}${pl.branch}` : "—"}</b>
+                  <b className="rd-serif">{pl ? `${pl.stem}${pl.branch}` : "모름"}</b>
                 </div>
               ))}
             </div>

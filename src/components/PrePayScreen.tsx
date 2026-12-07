@@ -83,7 +83,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
     };
   }, [first, hash, requestBody]);
 
-  const mode: "code" | "ai" = first?.mode ?? "code";
+  const mode: "bank" | "code" = first?.mode ?? "bank";
   const settled = first != null || firstFailed;
 
   // ----- 전환 측정: 미리보기 표시 · 장 목록까지 스크롤
@@ -130,10 +130,11 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
 
   const pillars = preview.chart.pillars;
   const cols: { label: string; p: (typeof pillars)["year"] | null; me?: boolean }[] = [
-    { label: "연주", p: pillars.year },
-    { label: "월주", p: pillars.month },
-    { label: "일주", p: pillars.day, me: true },
+    // 명식 표는 왼쪽부터 시주 · 일주 · 월주 · 연주(리포트 화면·A4와 같은 순서). 시간 모름이면 시주 칸에 "모름"
     { label: "시주", p: pillars.hour },
+    { label: "일주", p: pillars.day, me: true },
+    { label: "월주", p: pillars.month },
+    { label: "연주", p: pillars.year },
   ];
   const maxEl = Math.max(1, ...prepay.elements.map((e) => e.n));
   const cardBg = "rgba(255,255,255,0.05)";
@@ -162,7 +163,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
       <section className="relative z-10 -mt-4 px-5">
         <h2 className="font-serif text-[16px] font-semibold">네 사주팔자 명식</h2>
         <p className="mt-1 text-[12px] text-white/55">
-          <span style={{ color: accent }}>{preview.chart.ilju}일주</span>가 너 자신이야. 가운데 일주 위쪽 글자가 중심이고.
+          <span style={{ color: accent }}>{preview.chart.ilju}일주</span>가 너 자신이야. 일주 위쪽 글자가 중심이고.
         </p>
         <div className="mt-3 grid grid-cols-4 gap-2" data-testid="pillars">
           {cols.map(({ label, p, me }) => (

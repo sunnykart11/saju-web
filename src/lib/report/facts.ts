@@ -3,6 +3,7 @@
  * 대운 목록, 개운 목록, 열두 달 제목·별점·근거 줄, 두 해 요약, 질문 시기 결론.
  * 화면·메일·인쇄가 모두 <pre> 텍스트라 마크다운 표 대신 줄 목록으로 만든다.
  */
+import { introPrefixOf } from "../saju/first-words-bank";
 import { daewoonGrades } from "./daewoon-grade";
 import { EVIDENCE_TEN_GOD_MAP } from "../ai/postprocess";
 import type { CoreInsight } from "../ai/types";
@@ -127,6 +128,11 @@ export function injectFactBlocks(jobId: string, md: string, chart: ChartFacts): 
   }
   if (jobId === "people_gaewoon") {
     return injectAfterHeading(md, "gaewoon", main, buildGaewoonListBlock(chart), GAEWOON_BLOCK_TITLE);
+  }
+  if (jobId === "intro_letter") {
+    // 결제 전 화면에서 보여 준 첫마디(본문+노란 다리 문장)를 한 글자도 바꾸지 않고 첫마디 장 맨 앞에 둔다. 이어 쓰기는 AI가 한다
+    const prefix = introPrefixOf(chart);
+    if (prefix && !md.includes(prefix)) return injectAfterHeading(md, "intro", main, prefix, "__intro_prefix__");
   }
   return md;
 }

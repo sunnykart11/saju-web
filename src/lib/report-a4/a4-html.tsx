@@ -40,7 +40,7 @@ function A4Document(p: A4Args) {
               ).map(([label, pl]) => (
                 <div className="pillar" key={label}>
                   <small>{label}</small>
-                  <b className="a4-serif">{pl ? `${pl.stem}${pl.branch}` : "—"}</b>
+                  <b className="a4-serif">{pl ? `${pl.stem}${pl.branch}` : "모름"}</b>
                 </div>
               ))}
             </div>

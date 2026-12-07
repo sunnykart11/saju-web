@@ -1,6 +1,6 @@
 /**
- * 혜안아씨의 첫마디 미리보기(임시 구현, mode "code"). 공통 사실표 문장으로 4~5문장 + 다리(bridge) 한 문장을 만든다.
- * 나중에 AI 생성(mode "ai")으로 바꿔도 응답 형식 { hook, sentences, bridge, mode }은 그대로 둔다.
+ * 혜안아씨의 첫마디 미리보기. 기본은 문장 은행(mode "bank": 일주+힘으로 미리 만든 글 + 코드가 만든 다리), 비상용은 사실표 문장(mode "code").
+ * 응답 형식 { hook, sentences, bridge, mode }은 그대로.
  * 확정 표현("반드시·100%")과 질병·사고·죽음 예언을 쓰지 않는다. 성별·결혼 상대를 단정하지 않는다.
  */
 import { CONCERN_OPENERS } from "./preview";
@@ -9,14 +9,24 @@ import { yearDirectionsOf } from "../report/year-tone";
 import { fieldLabel } from "./analysis/fields";
 import { elementLineOf, hookOf } from "./pre-pay";
 import { getIljuProfile } from "./ilju";
+import { bankEntryOf, bridgeOf, previewMode } from "./first-words-bank";
 import type { ChartFacts } from "./compute";
 import type { Concern } from "../birth";
 
-export type FirstWords = { hook: string; sentences: string[]; bridge: string; mode: "code" | "ai" };
+export type FirstWords = { hook: string; sentences: string[]; bridge: string; mode: "bank" | "code" };
 
 const END = (s: string) => (/[.!?…]$/.test(s) ? s : `${s}.`);
 
 export function buildFirstWords(chart: ChartFacts): FirstWords {
+  if (previewMode() === "bank") {
+    const e = bankEntryOf(chart);
+    if (e) return { hook: e.hook, sentences: e.body, bridge: bridgeOf(chart), mode: "bank" };
+  }
+  return buildCodeFirstWords(chart);
+}
+
+/** 비상용(PREVIEW_MODE=code 또는 은행에 항목 없음): 공통 사실표 문장 */
+function buildCodeFirstWords(chart: ChartFacts): FirstWords {
   const t = coreTraitsOf(chart);
   const main = chart.yearRoles.main;
   const married = chart.maritalStatus === "married";

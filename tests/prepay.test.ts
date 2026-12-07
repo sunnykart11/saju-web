@@ -12,6 +12,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { isMetricEvent, isMetricMode, metricKey } from "../src/lib/metrics.ts";
 
+// 이 파일은 비상용 코드 방식(사실표 문장)의 첫마디를 시험한다. 은행 방식은 first-words-bank.test.ts
+process.env.PREVIEW_MODE = "code";
+
 const base: ComputeInput = { name: "가명", gender: "F", calendar: "solar", year: 1990, month: 5, day: 5, hour: 10, minute: 0, concern: "돈", question: null, maritalStatus: "single", asOf: "2026-12-04T03:00:00.000Z" };
 const cases: ComputeInput[] = [
   base,
