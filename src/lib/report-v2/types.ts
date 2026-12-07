@@ -10,10 +10,11 @@ export type ReportCore = {
   months: { ym: string; score: number; tag: MonthLabel }[];
 };
 
-/** 일반 장: 한 줄 요약 + 고정 소제목들 + (근거) + 아씨의 한마디 */
+/** 장: 한 줄 요약 + 고정 소제목들 + 근거 + 아씨의 한마디(장에 따라 빈 문자열) */
 export type ChapterContent = {
   oneLine?: string;
-  sections: Record<string, string[]>;
+  /** 소제목 순서대로(스키마 설명이 코드의 소제목 순서를 알려 준다) */
+  sections: { heading: string; paragraphs: string[] }[];
   evidence?: string;
   advice?: string;
 };
@@ -24,11 +25,8 @@ export type ReportContent = {
   keywords: string[];
   intro: { paragraphs: string[] };
   myeongsik: ChapterContent;
-  daewoon: ChapterContent & { labels: { index: number; label: string }[] };
-  threeYears: ChapterContent & {
-    months: { month: number; tag: MonthLabel; stars: number; body: string }[];
-    twoYears: { year: number; label: string; stars: number }[];
-  };
+  daewoon: ChapterContent;
+  threeYears: ChapterContent;
   money: ChapterContent;
   career: ChapterContent;
   love: ChapterContent;
@@ -36,6 +34,14 @@ export type ReportContent = {
   health: ChapterContent;
   people: ChapterContent;
   gaewoon: ChapterContent;
-  answer: ChapterContent & { opening: string };
+  answer: ChapterContent;
+  /** 대운표 번호(1부터)마다 짧은 이름 */
+  daewoonLabels: { index: number; label: string }[];
+  /** 신년 열두 달 */
+  months: { month: number; tag: MonthLabel; stars: number; body: string }[];
+  /** 두 해 한눈에(복기·신년) */
+  twoYears: { year: number; label: string; stars: number }[];
+  /** 질문 장 첫머리 */
+  answerOpening: string;
   futureLetter: { paragraphs: string[] };
 };

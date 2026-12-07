@@ -28,10 +28,14 @@ function paragraphs(list: string[] | undefined): string[] {
 function chapterBody(spec: ChapterSpec, ch: ChapterContent, insertBefore?: Record<string, string[]>): string[] {
   const out: string[] = [];
   if (spec.oneLine && flat(ch.oneLine)) out.push("### 한 줄로 보면", flat(ch.oneLine));
-  for (const h of spec.headings) {
+  // 소제목 수가 코드 구조와 같으면 코드의 소제목을 쓰고(혼인 상태별 제목 유지), 다르면 받은 소제목을 그대로 쓴다
+  const got = ch.sections ?? [];
+  const same = got.length === spec.headings.length;
+  got.forEach((sec, i) => {
+    const h = same ? spec.headings[i] : flat(sec.heading) || spec.headings[i] || "";
     if (insertBefore?.[h]) out.push(...insertBefore[h]);
-    out.push(`### ${h}`, ...paragraphs(ch.sections?.[h]));
-  }
+    out.push(`### ${h}`, ...paragraphs(sec.paragraphs));
+  });
   if (spec.evidence && flat(ch.evidence)) out.push(`📜 근거: ${flat(ch.evidence)}`);
   if (spec.advice && flat(ch.advice)) out.push(`✅ 아씨의 한마디: ${flat(ch.advice)}`);
   return out;
@@ -66,11 +70,11 @@ export function renderSections(chart: ChartFacts, c: ReportContent): Record<stri
     const ch = c[spec.key] as ChapterContent;
     if (!ch) continue;
     if (spec.key === "daewoon") {
-      out.daewoon = join([title("daewoon"), ...daewoonTable(chart, c.daewoon.labels ?? []), ...chapterBody(spec, ch)]);
+      out.daewoon = join([title("daewoon"), ...daewoonTable(chart, c.daewoonLabels ?? []), ...chapterBody(spec, ch)]);
     } else if (spec.key === "threeYears") {
-      const months = [...(c.threeYears.months ?? [])].sort((a, b) => a.month - b.month);
+      const months = [...(c.months ?? [])].sort((a, b) => a.month - b.month);
       const monthBlock = months.map((m) => `**${main}년 ${m.month}월 · ${m.tag} · ${stars(m.stars)}**\n${flat(m.body)}`);
-      const years = (c.threeYears.twoYears ?? []).map((y) => `- ${y.year}년 · ${flat(y.label).replace(/\s*·\s*/g, " · ")} · ${stars(y.stars)}`);
+      const years = (c.twoYears ?? []).map((y) => `- ${y.year}년 · ${flat(y.label).replace(/\s*·\s*/g, " · ")} · ${stars(y.stars)}`);
       out.threeYears = join([
         title("threeYears"),
         ...chapterBody(spec, ch, {
@@ -81,7 +85,7 @@ export function renderSections(chart: ChartFacts, c: ReportContent): Record<stri
       out.gaewoon = join([title("gaewoon"), ...gaewoonTable(chart), ...chapterBody(spec, ch)]);
     } else if (spec.key === "answer") {
       const q = chart.question?.trim();
-      out.answer = join([title("answer"), q ? `「${flat(q)}」` : "", flat(c.answer.opening), ...chapterBody(spec, ch)]);
+      out.answer = join([title("answer"), q ? `「${flat(q)}」` : "", flat(c.answerOpening), ...chapterBody(spec, ch)]);
     } else {
       out[spec.key] = join([title(spec.key), ...chapterBody(spec, ch)]);
     }
@@ -96,7 +100,7 @@ export function coreOf(chart: ChartFacts, c: ReportContent): ReportCore {
   return {
     oneLine: flat(c.oneLine),
     keywords: (c.keywords ?? []).map(flat).filter(Boolean).slice(0, 3),
-    months: [...(c.threeYears?.months ?? [])]
+    months: [...(c.months ?? [])]
       .sort((a, b) => a.month - b.month)
       .map((m) => ({ ym: `${main}-${String(m.month).padStart(2, "0")}`, score: Math.max(1, Math.min(5, Math.round(m.stars || 1))), tag: m.tag })),
   };

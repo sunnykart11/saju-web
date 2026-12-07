@@ -42,7 +42,7 @@ html,body{margin:0;background:#fff}
 .a4 .rd-dw li.rd-now .rd-age{background:var(--gold);color:#fff}
 .a4 .rd-pick{background:var(--card2)}
 .a4 .rd-quote{background:var(--card2)}
-.a4 .rd-h3,.a4 .rd-label,.a4 .rd-month,.a4 .rd-pick,.a4 .rd-quote,.a4 .rd-one,.a4 .rd-dw li,.a4 .rd-letter,.a4 .rd-years li{break-inside:avoid}
+.a4 .rd-h3,.a4 .rd-label,.a4 .rd-month,.a4 .rd-pick,.a4 .rd-quote,.a4 .rd-one,.a4 .rd-dw li,.a4 .rd-years li{break-inside:avoid}
 .a4 .rd-h3{break-after:avoid}
 .a4 .rd-letter{box-shadow:none;border:1px solid rgba(138,107,43,.4);border-top:4px solid var(--gold)}
 .a4 .rd-fold{display:block!important;opacity:1!important}

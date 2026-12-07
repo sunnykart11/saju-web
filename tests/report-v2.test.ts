@@ -54,11 +54,11 @@ describe("프롬프트·스키마", () => {
     assert.ok(SYSTEM_PROMPT.length < 600, `system ${SYSTEM_PROMPT.length}자`);
     assert.ok(buildUserPrompt(chart).includes(introPrefixOf(chart)));
   });
-  it("스키마의 장·소제목은 화면 구조(outline)와 같다(혼인 상태별)", () => {
+  it("스키마는 장마다 소제목 순서(화면 구조)를 설명으로 알려 준다(혼인 상태별)", () => {
     for (const c of [base, widow, asked]) {
       const chart = computeChart(c);
-      const s = buildReportSchema(chart) as { properties: Record<string, { properties?: { sections?: { properties: Record<string, unknown> } } }> };
-      for (const spec of chapterSpecs(chart)) assert.deepEqual(Object.keys(s.properties[spec.key].properties!.sections!.properties), spec.headings, spec.key);
+      const s = buildReportSchema(chart) as { properties: Record<string, { description: string }> };
+      for (const spec of chapterSpecs(chart)) for (const h of spec.headings) assert.ok(s.properties[spec.key].description.includes(`'${h}'`), `${spec.key} ${h}`);
     }
     const w = chapterSpecs(computeChart(widow));
     assert.ok(w.find((x) => x.key === "love")!.headings.includes("마음 기댈 곳이 생기는 시기"));
@@ -122,10 +122,18 @@ describe("AI 1회 호출과 1회 재호출", () => {
     const stream: StreamFn = async () => res("not json");
     await assert.rejects(generateReport(chart, { stream }), (e: unknown) => e instanceof GenerationFailedError && e.usageCalls.length === 2);
   });
+  it("소제목 수가 다르면 받은 소제목을 그대로 쓰고, 같으면 코드 소제목을 쓴다", () => {
+    const c = mockReportContent(chart);
+    c.money.sections = [{ heading: "AI가 붙인 제목", paragraphs: ["문단"] }];
+    assert.match(renderSections(chart, c).money, /### AI가 붙인 제목/);
+    const d = mockReportContent(chart);
+    d.money.sections = d.money.sections.map((x) => ({ ...x, heading: "다른 이름" }));
+    assert.doesNotMatch(renderSections(chart, d).money, /다른 이름/);
+  });
   it("열두 달이 다 오지 않으면 형식 실패로 본다", async () => {
     const bad = mockReportContent(chart);
-    bad.threeYears.months = bad.threeYears.months.slice(0, 11);
-    assert.ok(validateContent(chart, bad).includes("threeYears.months(12)"));
+    bad.months = bad.months.slice(0, 11);
+    assert.ok(validateContent(chart, bad).includes("months(12)"));
   });
   it("진행률: 받은 글에 나타난 장 키 수", () => {
     assert.equal(progressOf('{"oneLine":"a","intro":{"paragraphs":[]},"myeongsik":{'), 2);
