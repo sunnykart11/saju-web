@@ -29,7 +29,7 @@ export function buildSharedContext(chart: ChartFacts, today: Date = new Date()):
   ].join("\n");
 }
 
-export const SKELETON_INSTRUCTION = "위 표로 이 사람 리포트의 뼈대를 JSON 스키마에 맞춰 써라. 장 본문은 쓰지 않는다.";
+export const SKELETON_INSTRUCTION = "위 표로 이 사람 리포트의 뼈대를 JSON 스키마에 맞춰 써라. 장 본문은 쓰지 않는다. 고민 달 목록의 달은 분야별 달과 답변 장에서 다룬다.";
 
 /** 본문 호출 지시: 이 부분이 쓰는 장, 다른 부분이 맡는 장, 뼈대를 따르라는 줄 */
 export function partInstruction(chart: ChartFacts, part: PartId, skeletonJson: string): string {
@@ -39,7 +39,7 @@ export function partInstruction(chart: ChartFacts, part: PartId, skeletonJson: s
     skeletonJson,
     "",
     `이 부분이 쓰는 장: ${partChapters(chart, part).join(", ")}. JSON 스키마에 맞춰 써라.`,
-    `다른 부분이 맡는 장: ${others.join(", ")}`,
+    `다른 부분이 맡는 장: ${others.join(", ")}. 개운 색·방향·숫자·계절은 개운법 장만 쓴다.`,
     "뼈대의 성향·장별 메시지·달 평가·답 해·달을 그대로 따른다.",
   ].join("\n");
 }

@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 import { computeChart, type ComputeInput } from "../src/lib/saju/compute.ts";
 import { buildPrePay, elementLineOf } from "../src/lib/saju/pre-pay.ts";
 import { bankEntryOf } from "../src/lib/saju/first-words-bank.ts";
+import { sectionOrderOf } from "../src/lib/report-v2/outline.ts";
+import { hookCards } from "../src/lib/saju/hook-cards.ts";
 import { inputHash } from "../src/lib/prepay-cache.ts";
 import { CHAPTER_TEASERS, eligibleTeasers, slotCount, type TeaserCtx, type Marital } from "../src/config/chapter-teasers.ts";
 import { TeaserText } from "../src/components/TeaserText.tsx";
@@ -20,14 +22,16 @@ const cases: ComputeInput[] = [
 
 describe("결제 직전 화면 데이터", () => {
   for (const [i, c] of cases.entries()) {
-    it(`후킹(은행 한 줄)·오행·열두 달(달만, 잠금)·13개 장 (${i})`, () => {
+    it(`후킹(은행 한 줄)·오행·열두 달(달만, 잠금)·장 카드·후킹 카드 (${i})`, () => {
       const chart = computeChart(c);
       const p = buildPrePay(chart);
       assert.equal(p.hook, bankEntryOf(chart).hook);
       assert.equal(p.elements.reduce((n, e) => n + e.n, 0), chart.birthTimeKnown ? 8 : 6);
       assert.equal(p.elementLine, elementLineOf(chart));
       assert.deepEqual(p.months, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
-      assert.equal(p.chapters.length, 13);
+      assert.equal(p.chapters.length, sectionOrderOf(chart).length, "기혼은 연애 장이 합쳐져 12장");
+      assert.deepEqual(p.hookCards, hookCards(chart));
+      assert.ok(p.hookCards.every((t) => !/\d{1,2}월/.test(t) || /\d{4}년 \d{1,2}월 \d{1,2}일/.test(t)), "고민 달은 [월]로만");
     });
   }
   it("오행 줄: 가장 많은 오행과 없는 오행을 엔진 개수로 말한다", () => {

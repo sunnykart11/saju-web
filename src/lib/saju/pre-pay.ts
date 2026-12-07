@@ -10,7 +10,8 @@ import { bankEntryOf } from "./first-words-bank";
 import { chapterWhat, type ChapterCardData } from "../../config/chapter-guide";
 import { pickTeaser, type AgeBand, type Marital, type TeaserCtx } from "../../config/chapter-teasers";
 import type { ChartFacts } from "./compute";
-import { SECTION_ORDER } from "../report-v2/outline";
+import { sectionOrderOf } from "../report-v2/outline";
+import { hookCards } from "./hook-cards";
 
 export type PrePay = {
   /** 후킹 한 줄 */
@@ -20,6 +21,8 @@ export type PrePay = {
   elementLine: string;
   /** 신년 열두 달(1~12). 전부 잠금 */
   months: number[];
+  /** 다리 문장 아래 후킹 카드(엔진 사실, 달은 [월] 가림 자리) */
+  hookCards: string[];
   chapters: ChapterCardData[];
 };
 
@@ -75,7 +78,7 @@ function teaserCtxOf(chart: ChartFacts): TeaserCtx {
 export function buildPrePay(chart: ChartFacts, seed = "0"): PrePay {
   const ctx = teaserCtxOf(chart);
   const chapters: ChapterCardData[] = [];
-  for (const id of SECTION_ORDER) {
+  for (const id of sectionOrderOf(chart)) {
     const what = chapterWhat(id, ctx.hasQuestion);
     const tz = pickTeaser(id, ctx, seed);
     if (what && tz) chapters.push({ id, what, teaser: tz.text });
@@ -85,6 +88,7 @@ export function buildPrePay(chart: ChartFacts, seed = "0"): PrePay {
     elements: elementDistribution(chart),
     elementLine: elementLineOf(chart),
     months: Array.from({ length: 12 }, (_, i) => i + 1),
+    hookCards: hookCards(chart),
     chapters,
   };
 }

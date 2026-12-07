@@ -17,7 +17,7 @@ import { PROFILE_IMAGE } from "@/config/profile";
 
 const REFUND_NOTICE =
   "AI 리포트 생성이 시작되면 디지털 콘텐츠 특성상 청약철회가 제한되며, 미발송·오류는 전액 환불됩니다.";
-const EXTRA_LINE = "보통 10분 안에 완성돼(늦어지면 완성 즉시 메일로 보내줄게). 화면과 메일 둘 다로 받아.";
+const EXTRA_LINE = "보통 3분 안에 완성돼(늦어지면 완성 즉시 메일로 보내줄게). 화면과 메일 둘 다로 받아.";
 
 /** 오행 색(어두운 바탕에서 잘 보이는 값). 한글 한 글자(목·화·토·금·수)로 찾는다 */
 const EL_COLOR: Record<string, string> = { 목: "#7BC99A", 화: "#EE7B6E", 토: "#DDB964", 금: "#D5DAE4", 수: "#6FA8EA" };
@@ -215,6 +215,11 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
                 ))}
                 <p className="mt-3 font-semibold" style={{ color: accent }}>{first.bridge}</p>
               </div>
+              {(prepay.hookCards ?? []).map((t, i) => (
+                <div key={i} className="mt-2 rounded-2xl rounded-tl-sm px-4 py-3 text-[13.5px] leading-[1.7]" style={{ background: cardBg }} data-testid="hook-card">
+                  <TeaserText text={t} accent={accent} />
+                </div>
+              ))}
               <div className="mt-2 rounded-2xl rounded-tl-sm px-4 py-3" style={{ background: "rgba(255,255,255,.035)" }}>
                 <p className="flex items-center gap-1.5 text-[12px] text-white/75"><LockIcon /> 첫마디의 이어지는 이야기는 결제하면 열려요</p>
               </div>
@@ -235,7 +240,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
       {/* f. 13개 장 */}
       <section className="mt-10 px-5" ref={chaptersRef}>
         <h2 className="font-serif text-[16px] font-semibold">풀이 {prepay.chapters.length}개 장</h2>
-        <p className="mt-1 text-[12px] text-white/55">결제하면 이 13개 장을 모두 받아.</p>
+        <p className="mt-1 text-[12px] text-white/55">결제하면 이 {prepay.chapters.length}개 장을 모두 받아.</p>
         <ol className="mt-3 space-y-2.5" data-testid="chapters">
           {prepay.chapters.map((c, i) => (
             <li key={c.id} className="rounded-2xl px-4 py-4" style={{ background: cardBg }}>

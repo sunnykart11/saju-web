@@ -42,7 +42,7 @@ export function inputHash(body: unknown): string {
 function shapeOk(c: PrepayCache): boolean {
   const ch = c.preview?.prepay?.chapters;
   const months = c.preview?.prepay?.months;
-  return Array.isArray(ch) && ch.length > 0 && ch.every((x) => typeof x?.teaser === "string") && Array.isArray(months) && months.every((m) => typeof m === "number");
+  return Array.isArray(ch) && ch.length > 0 && ch.every((x) => typeof x?.teaser === "string") && Array.isArray(months) && months.every((m) => typeof m === "number") && Array.isArray(c.preview?.prepay?.hookCards);
 }
 
 export function loadPrepay(hash: string, now = Date.now()): PrepayCache | null {

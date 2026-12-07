@@ -23,8 +23,8 @@ export type StreamResult = {
 
 type StreamArgs = {
   system: string;
-  /** 모든 호출이 같은 공통 앞부분(명식표 등). 있으면 캐시 지점(cache_control)을 건다 */
-  cachedPrefix?: string;
+  /** 모든 호출이 같은 공통 앞부분(명식표 등). 캐시 지점은 두지 않는다(호출마다 출력 스키마가 달라 캐시가 읽히지 않았다) */
+  context?: string;
   user: string;
   schema: Record<string, unknown>;
   maxTokens?: number;
@@ -52,7 +52,7 @@ export async function streamReport(args: StreamArgs): Promise<StreamResult> {
       {
         role: "user",
         content: [
-          ...(args.cachedPrefix ? [{ type: "text", text: args.cachedPrefix, cache_control: { type: "ephemeral" } }] : []),
+          ...(args.context ? [{ type: "text", text: args.context }] : []),
           { type: "text", text: args.user },
         ],
       },

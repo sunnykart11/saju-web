@@ -19,7 +19,7 @@ import { tenGodOf } from "../src/lib/saju/analysis/tables.ts";
 import { gongmangOf, naeumOf, twelveStageOf } from "../src/lib/saju/analysis/extras.ts";
 import { parseSection } from "../src/lib/delivery/parse-section.ts";
 import { introPrefixOf } from "../src/lib/saju/first-words-bank.ts";
-import { SECTION_ORDER } from "../src/lib/report-v2/outline.ts";
+import { SECTION_ORDER, sectionOrderOf } from "../src/lib/report-v2/outline.ts";
 import { setQstashForTest } from "../src/lib/queue.ts";
 import { createViewToken, getOrder, getReport, initReport, saveJob, saveOrder, setRedisForTest, type OrderRecord } from "../src/lib/store.ts";
 import { handleGenerate, handleSend } from "../src/lib/jobs/handlers.ts";
@@ -108,7 +108,8 @@ describe("프롬프트·스키마", () => {
     assert.match(t, /이 부분이 쓰는 장: 복기·신년운, 재물운, 직업·성취운/);
     assert.match(t, /다른 부분이 맡는 장: .*사주명식풀이.*편지/);
     assert.match(t, /뼈대의 성향·장별 메시지·달 평가·답 해·달을 그대로 따른다/);
-    assert.ok(SKELETON_INSTRUCTION.length < 80);
+    assert.ok(SKELETON_INSTRUCTION.includes("고민 달 목록의 달은 분야별 달과 답변 장에서 다룬다"));
+    assert.match(t, /다른 부분이 맡는 장: .*\. 개운 색·방향·숫자·계절은 개운법 장만 쓴다\./);
   });
   it("본문 스키마는 장마다 소제목 순서(화면 구조)를 설명으로 알려 준다(혼인 상태별)", () => {
     for (const c of [base, widow, asked]) {
@@ -138,12 +139,12 @@ describe("프롬프트·스키마", () => {
 
 describe("화면 양식에 끼워 넣기", () => {
   for (const c of [base, widow, asked]) {
-    it(`장 13개가 화면 블록으로 읽힌다 (${c.maritalStatus})`, () => {
+    it(`장이 화면 블록으로 읽힌다 (${c.maritalStatus})`, () => {
       const chart = computeChart(c);
       for (const p of ["A", "B", "C"] as const) assert.deepEqual(validatePart(chart, p, mockPart(chart, p)), []);
       const content = mockReportContent(chart);
       const s = renderSections(chart, content);
-      assert.deepEqual(Object.keys(s), [...SECTION_ORDER]);
+      assert.deepEqual(Object.keys(s), sectionOrderOf(chart));
       assert.deepEqual(SECTION_ORDER.slice(0, 3), ["intro", "answer", "myeongsik"]);
       assert.ok(s.intro.trim().endsWith("말이야…"), "첫마디는 다리 문장으로 끝난다(AI 이어쓰기 없음)");
       const ty = parseSection(s.threeYears).parts[0].blocks;
@@ -167,11 +168,11 @@ describe("뼈대 1회 + 본문 3개 동시 호출", () => {
   const which = (user: string) => (user === SKELETON_INSTRUCTION ? "skeleton" : /이 부분이 쓰는 장: [^\n]*사주명식풀이/.test(user) ? "A" : /이 부분이 쓰는 장: 복기/.test(user) ? "B" : "C");
   const good = (name: string) => JSON.stringify(name === "skeleton" ? mockSkeleton(chart) : mockPart(chart, name as "A" | "B" | "C"));
   beforeEach(() => delete process.env.MOCK_AI);
-  it("정상이면 호출 4개(뼈대 → A·B·C), 모두 같은 공통 앞부분을 캐시로 넘기고 원장에 소요 시간을 남긴다", async () => {
+  it("정상이면 호출 4개(뼈대 → A·B·C), 모두 같은 공통 앞부분을 넘기고 원장에 소요 시간을 남긴다", async () => {
     const seen: { name: string; prefix?: string }[] = [];
     const stream: StreamFn = async (a) => {
       const name = which(a.user);
-      seen.push({ name, prefix: a.cachedPrefix });
+      seen.push({ name, prefix: a.context });
       return res(good(name));
     };
     const steps: number[] = [];
@@ -242,7 +243,7 @@ describe("MOCK 전체 흐름: 결제 → 작성 중(첫마디 즉시) → 리포
   }
   const call = async (order: OrderRecord) => (await GET(new Request(`http://x/api/report/${order.orderId}?t=${order.viewToken}`), { params: Promise.resolve({ orderId: order.orderId }) })).json();
 
-  it("작성 중에도 첫마디가 오고, 생성이 끝나면 13장이 열리고 send 뒤 sent", async () => {
+  it("작성 중에도 첫마디가 오고, 생성이 끝나면 모든 장이 열리고 send 뒤 sent", async () => {
     const order = await seed("o-1", base);
     const before = await call(order);
     assert.equal(before.status, "paid");
@@ -254,7 +255,8 @@ describe("MOCK 전체 흐름: 결제 → 작성 중(첫마디 즉시) → 리포
     assert.ok(published.some((u) => u.endsWith("/api/jobs/send")));
     const mid = await call(order);
     assert.equal(mid.completedJobs, mid.totalJobs);
-    assert.equal(mid.tocReadyCount, 13, "dev에서는 생성이 끝나면 바로 보인다");
+    assert.equal(mid.tocReadyCount, 12, "dev에서는 생성이 끝나면 바로 보인다(기혼은 12장)");
+    assert.equal(mid.tocTotal, 12);
 
     await handleSend("o-1");
     assert.equal((await getOrder("o-1"))?.status, "sent");

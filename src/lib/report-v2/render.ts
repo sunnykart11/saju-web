@@ -27,14 +27,19 @@ function paragraphs(list: string[] | undefined): string[] {
 function chapterBody(spec: ChapterSpec, ch: ChapterContent, insertBefore?: Record<string, string[]>): string[] {
   const out: string[] = [];
   if (spec.oneLine && flat(ch.oneLine)) out.push("### 한 줄로 보면", flat(ch.oneLine));
-  // 소제목 수가 코드 구조와 같으면 코드의 소제목을 쓰고(혼인 상태별 제목 유지), 다르면 받은 소제목을 그대로 쓴다
   const got = ch.sections ?? [];
-  const same = got.length === spec.headings.length;
-  got.forEach((sec, i) => {
-    const h = same ? spec.headings[i] : flat(sec.heading) || spec.headings[i] || "";
-    if (insertBefore?.[h]) out.push(...insertBefore[h]);
-    out.push(`### ${h}`, ...paragraphs(sec.paragraphs));
-  });
+  if (!spec.headings.length) {
+    // 소제목이 없는 장(질문 없는 답변 장)은 문단만 잇는다
+    out.push(...got.flatMap((sec) => paragraphs(sec.paragraphs)));
+  } else {
+    // 소제목 수가 코드 구조와 같으면 코드의 소제목을 쓰고(혼인 상태별 제목 유지), 다르면 받은 소제목을 그대로 쓴다
+    const same = got.length === spec.headings.length;
+    got.forEach((sec, i) => {
+      const h = same ? spec.headings[i] : flat(sec.heading) || spec.headings[i] || "";
+      if (insertBefore?.[h]) out.push(...insertBefore[h]);
+      out.push(`### ${h}`, ...paragraphs(sec.paragraphs));
+    });
+  }
   if (spec.evidence && flat(ch.evidence)) out.push(`📜 근거: ${flat(ch.evidence)}`);
   if (spec.advice && flat(ch.advice)) out.push(`✅ 아씨의 한마디: ${flat(ch.advice)}`);
   return out;

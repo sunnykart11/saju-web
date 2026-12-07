@@ -32,7 +32,7 @@ export function mockPart(chart: ChartFacts, part: PartId): PartA | PartB | PartC
   const main = chart.yearRoles.main;
   const chapter = (key: string, headings: string[]): ChapterContent => ({
     oneLine: `[MOCK] ${key} 장의 결론 한 문장이야.`,
-    sections: headings.map((h) => ({ heading: h, paragraphs: [`[MOCK] ${h}에 대한 풀이 문단이야. 표의 값만 써서 이 장에서만 하는 이야기를 해.`, `[MOCK] ${h}의 두 번째 문단이야.`] })),
+    sections: (headings.length ? headings : [""]).map((h) => ({ heading: h, paragraphs: [`[MOCK] ${h || key}에 대한 풀이 문단이야. 표의 값만 써서 이 장에서만 하는 이야기를 해.`, `[MOCK] ${h || key}의 두 번째 문단이야.`] })),
     evidence: `[MOCK] ${chart.pillars.day.stem}${chart.pillars.day.branch} 일주와 월령 ${chart.pillars.month.branch}`,
     advice: `[MOCK] ${key} 장의 한마디야.`,
   });

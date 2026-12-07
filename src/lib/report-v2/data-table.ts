@@ -8,6 +8,7 @@ import { ageTurningInYear } from "../saju/age";
 import { analysisOf, ganjiKo, type ChartAnalysis, type LuckEffect, type Rel } from "../saju/analysis";
 import { gongmangOf, naeumOf, twelveSinsalOf, twelveStageOf } from "../saju/analysis/extras";
 import type { ChartFacts } from "../saju/compute";
+import { hookFactLines } from "../saju/hook-cards";
 
 const PALACE_KO: Record<string, string> = { year: "연주", month: "월주", day: "일주", hour: "시주", daeun: "대운", seun: "세운", wolun: "월운" };
 const EL_KO: Record<string, string> = { 목: "목(木)", 화: "화(火)", 토: "토(土)", 금: "금(金)", 수: "수(水)" };
@@ -134,5 +135,8 @@ export function buildDataTable(chart: ChartFacts, today: Date = new Date()): str
   const g = chart.gaewoon;
   lines.push("", "[개운] (용신 기준)");
   lines.push(`- 색: ${g.colors.join("·")} / 방향: ${g.directions.join("·")} / 숫자: ${g.numbers.join("·")} / 계절: ${g.season}`);
+
+  lines.push("", "[결제 전 화면에 보인 사실] (고객이 결제 전에 본 카드의 실제 값)");
+  lines.push(...hookFactLines(chart));
   return lines.join("\n");
 }

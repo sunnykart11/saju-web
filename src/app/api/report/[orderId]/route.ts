@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { estimateUsd } from "@/lib/report-v2/pricing";
 import { renderSections } from "@/lib/report-v2/render";
 import { PROGRESS_TOTAL } from "@/lib/report-v2/generate";
-import { SECTION_ORDER, sectionTitle } from "@/lib/report-v2/outline";
+import { sectionOrderOf, sectionTitle } from "@/lib/report-v2/outline";
 import { buildFirstWords } from "@/lib/saju/first-words";
 import { buildOrderIcs } from "@/lib/mail/ics";
 import { getOrder, getReport } from "@/lib/store";
@@ -33,7 +33,8 @@ export async function GET(request: Request, ctx: RouteCtx) {
 
   const sections = chart && report?.content ? renderSections(chart, report.content) : {};
   const noQuestion = !chart?.question?.trim();
-  const toc = SECTION_ORDER.map((id) => ({ id, title: sectionTitle(id, years.main, chart?.maritalStatus ?? "unknown", noQuestion), ready: Boolean(sections[id]?.trim()) }));
+  const sectionIds = chart ? sectionOrderOf(chart) : [];
+  const toc = sectionIds.map((id) => ({ id, title: sectionTitle(id, years.main, chart?.maritalStatus ?? "unknown", noQuestion), ready: Boolean(sections[id]?.trim()) }));
   const total = PROGRESS_TOTAL;
   const done = report?.content ? total : Math.min(report?.progress.done ?? 0, total);
 
@@ -48,7 +49,7 @@ export async function GET(request: Request, ctx: RouteCtx) {
     completedJobs: done,
     totalJobs: total,
     tocReadyCount: withheld ? 0 : toc.filter((t) => t.ready).length,
-    tocTotal: SECTION_ORDER.length,
+    tocTotal: sectionIds.length,
     firstWords: chart ? buildFirstWords(chart) : null,
     calendar: order.status === "sent" && chart && report?.core ? buildOrderIcs({ orderId, chart, core: report.core, asOfYmd: chart.asOf.slice(0, 10) }) : null,
     core: withheld ? null : (report?.core ?? null),

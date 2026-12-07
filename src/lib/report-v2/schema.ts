@@ -30,7 +30,10 @@ const CHAPTER_DEF = obj({
 function chapterGuide(spec: ChapterSpec): string {
   const each = Math.round(spec.chars / (spec.headings.length + 1) / 10) * 10;
   const extra = [spec.oneLine ? "oneLine은 '한 줄로 보면' 결론 한 문장" : "oneLine은 빈 문자열", spec.evidence ? "evidence는 근거 한 줄(표의 글자·간지·관계)" : "evidence는 빈 문자열"].join(", ");
-  return `${spec.guide} 장 전체 약 ${spec.chars}자. sections는 소제목 ${spec.headings.length}개를 이 순서 그대로(${spec.headings.map((h) => `'${h}'`).join(" → ")}), 소제목마다 약 ${each}자. ${extra}.`;
+  const sections = spec.headings.length
+    ? `sections는 소제목 ${spec.headings.length}개를 이 순서 그대로(${spec.headings.map((h) => `'${h}'`).join(" → ")}), 소제목마다 약 ${each}자`
+    : "sections는 소제목 없이 문단 묶음 하나(heading은 빈 문자열)";
+  return `${spec.guide} 장 전체 약 ${spec.chars}자. ${sections}. ${extra}.`;
 }
 
 /** 1단계 뼈대: 작은 JSON */
