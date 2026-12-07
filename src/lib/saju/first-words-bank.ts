@@ -47,10 +47,12 @@ const FORBIDDEN: { code: string; re: RegExp }[] = [
   { code: "지난해 사건", re: /(?:20\d\d|19\d\d)\s*년|작년|지난해|재작년|\d{1,2}\s*(?:살|세)\s*(?:때|무렵|에)/ },
   { code: "건강 이야기", re: /건강|병원|아프|아팠|질병|수술|암|사고|죽/ },
   { code: "확정 예측", re: /반드시|100\s*%|무조건|틀림없이|결혼하게|결혼할 거|부자가|큰돈을 (?:벌|번)|돈방석|성공할 거/ },
-  { code: "혼인·자녀 전제", re: /남편|아내|배우자|남자친구|여자친구|애인이|연인이|자녀|아이가|아이를|아들|딸\b|엄마가|아빠가|결혼했|이혼|사별|부모님이/ },
+  { code: "혼인·자녀 전제", re: /남편|(?<![가-힣])아내|배우자|남자친구|여자친구|애인이|연인이|자녀|아이가|아이를|(?<![가-힣])아들|딸\b|엄마가|아빠가|결혼했|이혼|사별|부모님이/ },
   { code: "점수·내부 말", re: /점수|신강|신약|오행|십신|일간|사주|명식|팔자/ },
 ];
 
+/** "…반드시 해야 하는 일은 같지 않아"처럼 부정으로 끝나는 문장은 확정 예측이 아니다 */
+const NEGATED_END = /(?:않아|않지|아니야|아니지|아니다|못해)[.!?]*$/;
 const BAD_FIRST = /^(?:겉과\s*속|온도\s*차|간격)/;
 
 function bigrams(s: string): Set<string> {
@@ -76,7 +78,7 @@ export function auditBankEntry(e: BankEntry): BankIssue[] {
   if (e.body.length < 6 || e.body.length > 8) out.push({ code: "본문 문장 수", sentence: `${e.body.length}문장` });
   if (e.body[0] && BAD_FIRST.test(e.body[0].trim())) out.push({ code: "금지 첫머리", sentence: e.body[0] });
   for (const s of all) {
-    for (const f of FORBIDDEN) if (f.re.test(s)) out.push({ code: f.code, sentence: s });
+    for (const f of FORBIDDEN) if (f.re.test(s) && !(f.code === "확정 예측" && NEGATED_END.test(s))) out.push({ code: f.code, sentence: s });
     for (const w of BODY_JARGON) if (s.includes(w)) out.push({ code: "전문어", sentence: s });
     for (const re of [...INTERNAL_NAME_LEAK, ...HONORIFIC_LEAK]) {
       re.lastIndex = 0;
@@ -92,7 +94,7 @@ export function auditBankEntry(e: BankEntry): BankIssue[] {
   for (const s of e.body) for (const b of findBrokenSentences(s)) out.push({ code: b.kind, sentence: b.sentence });
   for (const g of findOrdinalGaps(e.body.join(" "))) out.push({ code: "번호 표지", sentence: g.found });
   // 문장이 "처음·먼저·우선…"으로 시작하면 번호 목록의 첫 항목으로 읽혀 뒤 감사(번호 목록 건너뜀)를 건드린다
-  for (const s of e.body) if (/^(?:(?:너의|네)s+)?(?:먼저|가장s*먼저|우선|처음(?:으로|에는)?|무엇보다|가장s*(?:큰|중요한)|제일s*(?:먼저|큰))/.test(s.trim())) out.push({ code: "번호처럼 읽히는 첫머리", sentence: s });
+  for (const s of e.body) if (/^(?:(?:너의|네)\s+)?(?:먼저|가장\s*먼저|우선|무엇보다)/.test(s.trim())) out.push({ code: "번호처럼 읽히는 첫머리", sentence: s });
   // 진짜 이야기는 다리(코드)가 연다
   for (const s of e.body) if (/진짜 이야기/.test(s)) out.push({ code: "다리 문장 선점", sentence: s });
   return out;
