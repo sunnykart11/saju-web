@@ -1,25 +1,27 @@
 /**
  * 첫마디 문장 은행(src/config/first-words-bank.json) 생성 — 한 번만 돌리는 도구. 방문자 화면에서는 AI를 부르지 않는다.
- * 60 일주 × (타고난 힘 센 편·약한 편) = 120개. 일주마다 Sonnet 1회(두 가지 힘을 한꺼번에), 감사에 걸린 항목만 다시 만든다.
+ * 60 일주 = 60개(2026-12-07: 신강·신약으로 나누지 않는다). 일주마다 Sonnet 1회, 감사에 걸린 항목만 다시 만든다.
+ * 앞에 붙는 고정 멘트("우선 너의 타고난 기질부터 짚어보자.")는 코드가 붙이므로 쓰지 않는다.
  *
  *   npx tsx scripts/build-first-words-bank.ts                      계획·예상 비용만 출력(AI 0회)
- *   npx tsx scripts/build-first-words-bank.ts --confirm --budget 3 [--only 갑자,을축] [--out 파일]
+ *   npx tsx scripts/build-first-words-bank.ts --confirm --budget 1.2 [--only 갑자,을축] [--out 파일] [--ref 참고 파일]
  *   npx tsx scripts/build-first-words-bank.ts --audit               저장된 은행을 감사만(AI 0회)
  *
+ * --ref: 예전 120개 파일(일주 → {strong, weak}). 있으면 두 글의 공통 핵심을 재료로 준다.
  * 키는 .env.local에서 읽기만 하고 출력하지 않는다. 사람 정보는 쓰지 않는다(일주 성향 자료만 입력).
  */
 import fs from "node:fs";
 import path from "node:path";
 import { estimateUsd } from "../src/lib/ai/pricing";
-import { auditBankEntry, type BankEntry, type BankFile, type Power } from "../src/lib/saju/first-words-bank";
+import { auditBankEntry, type BankEntry, type BankFile } from "../src/lib/saju/first-words-bank";
 import { getIljuProfile } from "../src/lib/saju/ilju";
 import { BRANCH_KO, BRANCHES, STEM_KO, STEMS, TEN_GOD_EASY, mainStemOf, tenGodOf, stemEl, EL_EASY } from "../src/lib/saju/analysis/tables";
 
 const ROOT = path.resolve(__dirname, "..");
 const MODEL = "claude-sonnet-5-5" as const;
-const EST_IN = 1500;
-const EST_OUT = 1400;
-const MAX_TOKENS = 2600;
+const EST_IN = 2200;
+const EST_OUT = 900;
+const MAX_TOKENS = 1800;
 const MAX_REGEN = 2;
 
 function loadEnv() {
@@ -45,28 +47,41 @@ function allIlju(): { ilju: string; stem: string; branch: string }[] {
   return out;
 }
 
+const STYLE_SAMPLE = `너는 말보다 행동과 태도를 더 중요하게 생각하는 사람이야. 그래서 일상에서도 약속이 지켜지고 필요한 일이 계획대로 진행될 때 마음이 편하지. 그런데 상황이 불확실하면 확인할 수 있는 것보다 확인할 수 없는 것에 더 신경을 쓰게 돼. 예를 들어 상대방에 대해 정확하게 알고 싶다는 생각이 커지면, 상대의 행동 하나하나에 지나친 의미를 부여하고 혼자 스트레스를 받아. 신뢰를 확인하는 과정이 상대를 시험하는 방식이 되면 관계가 불편해지기 마련이야.`;
+
 const SYSTEM = `너는 ‘혜안아씨’다. 한 번 본 사람의 속을 알아채는 젊은 명리가이고, 반말로 다정하지만 단호하게 말한다.
-결제 직전 화면에서 처음 만난 사람에게 보여 줄 "첫마디"를 쓴다. 읽는 사람이 "이거 내 얘기인데?" 하고 멈칫해야 한다.
+결제 직전 화면에서 처음 만난 사람에게 보여 줄 "첫마디"를 쓴다. 읽는 사람이 "이거 내 얘기인데?" 하고 마음이 움직여야 한다.
+이 글 맨 앞에는 코드가 "우선 너의 타고난 기질부터 짚어보자."를 붙인다. 그 말을 되풀이하지 말고, 첫 문장은 바로 이 사람의 기질을 말한다.
+
+[가장 중요한 것: 문장이 이어지는 한 편의 글]
+- 사실을 나열하지 않는다. 앞 문장의 끝이 다음 문장의 시작을 불러오는 하나의 흐름이다.
+- 흐름: ① 이 사람이 무엇을 중요하게 여기는지(기질) → ② 그래서 일상에서 어떨 때 마음이 편한지 → ③ "그런데" 상황이 흔들리면 어떻게 되는지 → ④ "예를 들어" 구체적인 장면 → ⑤ 그 결과 마음·관계에 생기는 일과 따뜻한 공감 한 줄.
+- 문장 사이에 "그래서·그런데·그러다·예를 들어·그럴수록" 같은 이어 주는 말을 자연스럽게 쓴다(문장마다 억지로 붙이지는 않는다).
+- 아래 예시처럼 쓴다(이 일주의 글이 아니라 문체·연결의 본보기다. 내용을 베끼지 않는다).
+"""${STYLE_SAMPLE}"""
 
 [형식]
 - hook: 한 줄(20~45자). 읽는 순간 찔리는 말. 본문과 같은 말을 되풀이하지 않는다.
-- body: 6~8문장 배열. 성격 이야기 하나가 흘러가는 한 편의 글이다.
-  흐름: ① 구체적인 행동·마음의 버릇 → ② 남들이 보는 모습과 실제로 하는 선택의 차이 → ③ 그 때문에 치르는 값·속앓이 → ④ 공감 한 줄로 끝.
-- 문장은 짧게, 일상 장면의 말로. 사람마다 다르게 읽히도록 이 일주만의 구체적인 버릇을 쓴다. 누구에게나 맞는 말은 쓰지 않는다.
-- 두 힘(센 편·약한 편)은 같은 일주라도 읽히는 모습이 달라야 한다. 센 편은 밀고 가는 쪽의 버릇, 약한 편은 눈치·기대는 쪽의 버릇이 드러나게 쓰되, "힘이 세다/약하다" 같은 말 자체는 쓰지 않는다.
+- body: 5~7문장 배열. 문장은 짧게, 일상 장면의 말로. 이 일주만의 구체적인 버릇을 쓴다. 누구에게나 맞는 말은 쓰지 않는다.
+- 강하다/약하다, 힘이 세다/약하다 같은 말은 쓰지 않는다. 밀고 가는 사람이든 기대는 사람이든 이 일주의 핵심 기질 하나로 쓴다.
+- "~수 있어·~기 쉬워" 같은 완곡한 끝맺음은 body에서 두 문장 이하로 쓴다. 나머지는 "~해·~야·~지·~하잖아"처럼 확신 있게 말한다.
 
 [금지]
 - "네 일주는 ○○일주야" 같은 일주 소개. 일주·사주·팔자·오행·십신 같은 전문어 일체.
 - "내 편" 이야기, "돈 기운이 거의 없어"·"흙 기운이 하나도 없어" 같은 기운 개수 이야기.
-- 본문 첫 문장을 "겉과 속", "온도 차", "간격"으로 시작하는 것.
-- 누구에게나 맞는 막연한 말(예: "열심히 사는데 힘들지?").
-- 지난 해·나이 시점의 사건, 건강·병·사고 이야기, 결혼·재물에 대한 단정 예언, 혼인 상태·배우자·자녀 전제(결혼했다/연인이 있다/아이가 있다 등).
+- 본문 첫 문장을 "겉과 속", "온도 차", "간격", "먼저", "우선", "무엇보다"로 시작하는 것.
+- "받아들이다·찾아내다"가 아닌 곳에서 아내·남편·아들·딸·자녀·배우자 같은 말(혼인·자녀 전제).
+- 지난 해·나이 시점의 사건, 건강·병·사고 이야기, 결혼·재물에 대한 단정 예언.
+- "반드시·무조건·100%·틀림없이".
+- 문장을 "…하고." "…해서." 처럼 연결 어미로 끝내는 것.
 - "진짜 이야기는 여기서부터" 같은 다음 이야기를 여는 문장(코드가 따로 붙인다).
 - 존댓말, 마크다운, 이모지, 따옴표 남발.
 
-[출력] 설명 없이 JSON만. {"strong":{"hook":"…","body":["…"]},"weak":{"hook":"…","body":["…"]}} (요청한 힘만 포함)`;
+[출력] 설명 없이 JSON만. {"hook":"…","body":["…"]}`;
 
-function userPrompt(g: { ilju: string; stem: string; branch: string }, powers: Power[], feedback: Partial<Record<Power, string[]>>): string {
+type Ref = Record<string, { strong?: BankEntry; weak?: BankEntry }>;
+
+function userPrompt(g: { ilju: string; stem: string; branch: string }, ref: Ref, feedback: string[]): string {
   const prof = getIljuProfile(g.ilju);
   const branchGod = tenGodOf(g.stem, mainStemOf(g.branch));
   const lines = [
@@ -79,14 +94,15 @@ function userPrompt(g: { ilju: string; stem: string; branch: string }, powers: P
     `- 약점: ${prof.weakness.join(" / ")}`,
     `- 일하는 결: ${prof.workStyle}`,
     `- 참고 한 줄들(그대로 베끼지 말고 결만 참고): ${prof.hookLines.join(" / ")}`,
-    ``,
-    `[요청] 아래 힘에 맞는 항목을 쓴다.`,
-    ...powers.map((p) => `- ${p === "strong" ? "strong = 타고난 힘이 센 편(스스로 밀고 가는 쪽)" : "weak = 타고난 힘이 약한 편(주변·사람·상황의 도움에 기대는 쪽)"}`),
   ];
-  for (const p of powers) {
-    const f = feedback[p];
-    if (f?.length) lines.push(``, `[${p} 직전 시도의 문제 — 이 문제를 고쳐서 다시 쓴다]`, ...f.map((x) => `- ${x}`));
+  const r = ref[g.ilju];
+  if (r?.strong || r?.weak) {
+    lines.push(``, `[예전에 두 갈래로 쓴 글(사람이 읽고 고친 것)] 두 글에 공통으로 흐르는 핵심 기질을 뽑아 하나의 글로 합친다. 문장을 그대로 이어 붙이지 말고, 연결되는 한 편으로 새로 쓴다.`);
+    if (r.strong) lines.push(`- 가 [한 줄] ${r.strong.hook}`, `  [본문] ${r.strong.body.join(" ")}`);
+    if (r.weak) lines.push(`- 나 [한 줄] ${r.weak.hook}`, `  [본문] ${r.weak.body.join(" ")}`);
   }
+  lines.push(``, `[요청] 이 일주의 첫마디 하나를 쓴다.`);
+  if (feedback.length) lines.push(``, `[직전 시도의 문제 — 이 문제를 고쳐서 다시 쓴다]`, ...feedback.map((x) => `- ${x}`));
   return lines.join("\n");
 }
 
@@ -105,47 +121,47 @@ async function callModel(user: string): Promise<{ text: string; usage: Usage }> 
   return { text, usage: { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheW: u.cache_creation_input_tokens ?? 0, cacheR: u.cache_read_input_tokens ?? 0 } };
 }
 
-function parseEntries(text: string): Partial<Record<Power, BankEntry>> {
+function parseEntry(text: string): BankEntry | null {
   const a = text.indexOf("{");
   const b = text.lastIndexOf("}");
-  if (a < 0 || b < a) return {};
+  if (a < 0 || b < a) return null;
   try {
-    const j = JSON.parse(text.slice(a, b + 1)) as Partial<Record<Power, { hook?: unknown; body?: unknown }>>;
-    const out: Partial<Record<Power, BankEntry>> = {};
-    for (const p of ["strong", "weak"] as Power[]) {
-      const e = j[p];
-      if (e && typeof e.hook === "string" && Array.isArray(e.body) && e.body.every((x) => typeof x === "string")) {
-        out[p] = { hook: e.hook.trim(), body: (e.body as string[]).map((x) => x.trim()).filter(Boolean) };
-      }
+    const j = JSON.parse(text.slice(a, b + 1)) as { hook?: unknown; body?: unknown };
+    if (typeof j.hook === "string" && Array.isArray(j.body) && j.body.every((x) => typeof x === "string")) {
+      return { hook: j.hook.trim(), body: (j.body as string[]).map((x) => x.trim()).filter(Boolean) };
     }
-    return out;
   } catch {
-    return {};
+    /* 형식 오류 */
   }
+  return null;
 }
 
 const costOf = (u: Usage) => estimateUsd({ model: MODEL, inputTokens: u.input, outputTokens: u.output, cacheCreationInputTokens: u.cacheW, cacheReadInputTokens: u.cacheR });
 
+const save = (outPath: string, bank: BankFile) => fs.writeFileSync(outPath, JSON.stringify(bank, null, 2) + "\n", "utf8");
+
 async function main() {
   const outPath = arg("--out") ?? path.join(ROOT, "src/config/first-words-bank.json");
+  const refPath = arg("--ref") ?? path.join(ROOT, "docs/compare/first-words-bank-120-backup.json");
   const bank: BankFile = fs.existsSync(outPath) ? JSON.parse(fs.readFileSync(outPath, "utf8")) : {};
+  const ref: Ref = fs.existsSync(refPath) ? JSON.parse(fs.readFileSync(refPath, "utf8")) : {};
   const only = arg("--only")?.split(",").map((s) => s.trim()).filter(Boolean);
   const list = allIlju().filter((g) => !only || only.includes(g.ilju));
-  const budget = Number(arg("--budget") ?? 3);
+  const budget = Number(arg("--budget") ?? 1.2);
 
   if (process.argv.includes("--audit")) {
     let bad = 0;
-    for (const [ilju, row] of Object.entries(bank)) for (const p of ["strong", "weak"] as Power[]) {
-      const e = row[p];
-      if (!e) continue;
+    for (const [ilju, e] of Object.entries(bank)) {
       const iss = auditBankEntry(e);
-      if (iss.length) { bad++; console.log(`${ilju}/${p}: ${iss.map((i) => i.code).join(", ")}`); }
+      if (iss.length) { bad++; console.log(`${ilju}: ${iss.map((i) => i.code).join(", ")}`); }
     }
-    console.log(`감사 완료: 항목 ${Object.values(bank).reduce((n, r) => n + Object.keys(r).length, 0)}개, 문제 있는 항목 ${bad}개`);
+    console.log(`감사 완료: 항목 ${Object.keys(bank).length}개, 문제 있는 항목 ${bad}개`);
     return;
   }
 
-  const todo = list.filter((g) => !bank[g.ilju]?.strong || !bank[g.ilju]?.weak);
+  // 옛 구조(strong/weak)가 남아 있으면 새로 만들어야 하는 항목으로 본다
+  const isNew = (e: unknown): e is BankEntry => !!e && typeof (e as BankEntry).hook === "string" && Array.isArray((e as BankEntry).body);
+  const todo = list.filter((g) => !isNew(bank[g.ilju]));
   const estOne = estimateUsd({ model: MODEL, inputTokens: EST_IN, outputTokens: EST_OUT });
   const est = estOne * todo.length * 1.25; // 다시 만들기 25% 여유
   console.log(`대상 일주 ${todo.length}개 / 호출 약 ${todo.length}회(+다시 만들기) / 모델 ${MODEL} / 호출당 약 $${estOne.toFixed(4)} / 예상 총 약 $${est.toFixed(2)} (상한 $${budget})`);
@@ -157,41 +173,37 @@ async function main() {
   loadEnv();
   if (!process.env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY 없음");
 
+  // 새 구조로 옮기는 중이면 옛 항목은 자리만 비운다(참고 자료는 ref 파일에 있다)
+  for (const g of todo) delete bank[g.ilju];
+
   let spent = 0;
   let calls = 0;
   const flagged: string[] = [];
   for (const g of todo) {
-    let powers: Power[] = (["strong", "weak"] as Power[]).filter((p) => !bank[g.ilju]?.[p]);
-    const feedback: Partial<Record<Power, string[]>> = {};
-    for (let attempt = 0; attempt <= MAX_REGEN && powers.length; attempt++) {
+    let feedback: string[] = [];
+    let done = false;
+    for (let attempt = 0; attempt <= MAX_REGEN && !done; attempt++) {
       if (spent + estOne > budget) {
         console.log(`예산 도달($${spent.toFixed(3)}) — 멈춘다. 저장된 항목까지만 유지.`);
-        fs.writeFileSync(outPath, JSON.stringify(bank, null, 2) + "\n", "utf8");
         console.log(`호출 ${calls}회 / 실측 $${spent.toFixed(3)}`);
         return;
       }
-      const r = await callModel(userPrompt(g, powers, feedback));
+      const r = await callModel(userPrompt(g, ref, feedback));
       calls++;
       spent += costOf(r.usage);
-      const got = parseEntries(r.text);
-      const next: Power[] = [];
-      for (const p of powers) {
-        const e = got[p];
-        const iss = e ? auditBankEntry(e) : [{ code: "형식", sentence: "JSON 형식이 맞지 않음" }];
-        if (e && !iss.length) {
-          bank[g.ilju] = { ...(bank[g.ilju] ?? {}), [p]: e };
-          fs.writeFileSync(outPath, JSON.stringify(bank, null, 2) + "\n", "utf8"); // 항목마다 바로 저장(끊겨도 이어 하기)
-        } else {
-          feedback[p] = iss.slice(0, 6).map((i) => `${i.code}: ${i.sentence.slice(0, 60)}`);
-          console.log(`  [${g.ilju}/${p}] 감사 걸림: ${feedback[p]!.map((x) => x.slice(0, 40)).join(" | ")}`);
-          next.push(p);
-          if (attempt === MAX_REGEN) flagged.push(`${g.ilju}/${p}`);
-        }
+      const e = parseEntry(r.text);
+      const iss = e ? auditBankEntry(e) : [{ code: "형식", sentence: "JSON 형식이 맞지 않음" }];
+      if (e && !iss.length) {
+        bank[g.ilju] = e;
+        save(outPath, bank); // 항목마다 바로 저장(끊겨도 이어 하기)
+        done = true;
+      } else {
+        feedback = iss.slice(0, 6).map((i) => `${i.code}: ${i.sentence.slice(0, 60)}`);
+        console.log(`  [${g.ilju}] 감사 걸림: ${feedback.map((x) => x.slice(0, 40)).join(" | ")}`);
+        if (attempt === MAX_REGEN) flagged.push(g.ilju);
       }
-      powers = next;
     }
-    fs.writeFileSync(outPath, JSON.stringify(bank, null, 2) + "\n", "utf8");
-    console.log(`${g.ilju} 완료 (누적 호출 ${calls}회, $${spent.toFixed(3)})`);
+    console.log(`${g.ilju} ${done ? "완료" : "실패"} (누적 호출 ${calls}회, $${spent.toFixed(3)})`);
   }
   console.log(`끝: 호출 ${calls}회 / 실측 $${spent.toFixed(3)} / 감사 통과 못 한 항목 ${flagged.length}개 ${flagged.join(", ")}`);
 }

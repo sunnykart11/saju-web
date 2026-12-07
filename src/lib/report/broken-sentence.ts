@@ -93,6 +93,9 @@ function markersOf(line: string, lineNo: number): OrdItem[] {
   return out;
 }
 
+/** 첫마디 본문 맨 앞에 코드가 붙이는 고정 멘트(first-words-bank의 FIXED_LEAD가 이 값을 쓴다). "우선…"으로 시작해도 번호 목록의 도입으로 세지 않는다 */
+export const INTRO_FIXED_LEAD = "우선 너의 타고난 기질부터 짚어보자.";
+
 type OrdBlock = { items: OrdItem[]; nums: number[]; lead: boolean; fams: Set<Fam> };
 
 /** 소제목마다 번호 표지를 모은다. "또 하나는"은 앞 번호 + 1, 번호 없는 도입("먼저 …")은 1번 */
@@ -105,11 +108,13 @@ function ordinalBlocks(lines: string[]): OrdBlock[] {
     cur = { items: [], nums: [], lead: false, fams: new Set() };
     firstBodyLine = true;
   };
-  lines.forEach((line, i) => {
-    if (/^\s*#{1,6}\s/.test(line)) {
+  lines.forEach((rawLine, i) => {
+    if (/^\s*#{1,6}\s/.test(rawLine)) {
       flush();
       return;
     }
+    // 같은 길이의 공백으로 바꿔 글자 위치를 그대로 둔다(번호 고치기가 위치를 쓴다)
+    const line = rawLine.replace(INTRO_FIXED_LEAD, " ".repeat(INTRO_FIXED_LEAD.length));
     const t = line.trim();
     if (!t || /^(?:📜|✅|<<<)/.test(t)) return;
     const ms = markersOf(line, i);

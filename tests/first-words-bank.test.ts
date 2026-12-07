@@ -12,7 +12,7 @@ import { SECTION_JOBS } from "../src/lib/ai/sections.ts";
 import { injectFactBlocks } from "../src/lib/report/facts.ts";
 import { analysisOf } from "../src/lib/saju/analysis/chart-analysis.ts";
 import { computeChart } from "../src/lib/saju/compute.ts";
-import { auditBankEntry, bankEntryOf, bankSize, bridgeOf, concernPhraseOf, introPrefixOf, introRepeats, type BankEntry } from "../src/lib/saju/first-words-bank.ts";
+import { auditBankEntry, bankEntryOf, bankSize, bridgeOf, concernPhraseOf, FIXED_LEAD, introPrefixOf, introRepeats, type BankEntry } from "../src/lib/saju/first-words-bank.ts";
 import { buildFirstWords } from "../src/lib/saju/first-words.ts";
 import { getIljuProfile } from "../src/lib/saju/ilju.ts";
 import { buildPrePay } from "../src/lib/saju/pre-pay.ts";
@@ -21,13 +21,11 @@ const mk = (over: Record<string, unknown> = {}) =>
   computeChart({ name: "합성", gender: "F", calendar: "solar", year: 1993, month: 3, day: 9, hour: 14, minute: 10, concern: "돈", question: null, maritalStatus: "single", asOf: "2026-12-02T12:00:00+09:00", ...over } as never);
 
 describe("은행 데이터", () => {
-  it("60 일주 × 힘 2종 = 120개, 모두 감사 통과", () => {
-    assert.equal(bankSize(bank as never), 120);
-    for (const [ilju, row] of Object.entries(bank as Record<string, Record<string, BankEntry>>)) {
-      for (const p of ["strong", "weak"]) {
-        const iss = auditBankEntry(row[p]);
-        assert.equal(iss.length, 0, `${ilju}/${p}: ${iss.map((i) => i.code + ":" + i.sentence).join(" | ")}`);
-      }
+  it("60 일주 = 60개, 모두 감사 통과", () => {
+    assert.equal(bankSize(bank as never), 60);
+    for (const [ilju, row] of Object.entries(bank as Record<string, BankEntry>)) {
+      const iss = auditBankEntry(row);
+      assert.equal(iss.length, 0, `${ilju}: ${iss.map((i) => i.code + ":" + i.sentence).join(" | ")}`);
     }
   });
   it("감사: 일주 소개·내 편·오행 개수·금지 첫머리·다리 선점을 잡는다", () => {
@@ -58,14 +56,11 @@ describe("미리보기 첫마디", () => {
     const fw = buildFirstWords(chart);
     assert.equal(fw.mode, "bank");
     assert.equal(fw.hook, e.hook);
-    assert.deepEqual(fw.sentences, e.body);
+    assert.deepEqual(fw.sentences, [FIXED_LEAD, ...e.body]);
+    assert.equal(fw.sentences[0], "우선 너의 타고난 기질부터 짚어보자.");
     assert.equal(fw.bridge, bridgeOf(chart));
     assert.ok(!fw.sentences.some((s) => /네 일주는/.test(s)));
     assert.equal(buildPrePay(chart).hook, e.hook);
-  });
-  it("힘이 다르면 같은 일주라도 다른 항목(strong/weak)", () => {
-    const row = (bank as Record<string, Record<string, BankEntry>>)["갑자"];
-    assert.notEqual(row.strong.hook, row.weak.hook);
   });
   it("PREVIEW_MODE=code면 예전 사실표 문장(비상용)", () => {
     process.env.PREVIEW_MODE = "code";
@@ -108,7 +103,7 @@ describe("결제 후 첫마디 장", () => {
     const chart = mk();
     const e = bankEntryOf(chart)!;
     const p = prefixOf(chart);
-    assert.equal(p, `${e.body.join(" ")} ${bridgeOf(chart)}`);
+    assert.equal(p, `${FIXED_LEAD} ${e.body.join(" ")} ${bridgeOf(chart)}`);
     assert.ok(!p.includes(e.hook));
     const once = injectFactBlocks("intro_letter", "## 첫마디\n\n이어 쓰는 글이야.", chart);
     assert.ok(once.includes(p));

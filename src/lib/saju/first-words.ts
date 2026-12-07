@@ -9,7 +9,7 @@ import { yearDirectionsOf } from "../report/year-tone";
 import { fieldLabel } from "./analysis/fields";
 import { elementLineOf, hookOf } from "./pre-pay";
 import { getIljuProfile } from "./ilju";
-import { bankEntryOf, bridgeOf, previewMode } from "./first-words-bank";
+import { bankEntryOf, bridgeOf, FIXED_LEAD, previewMode } from "./first-words-bank";
 import type { ChartFacts } from "./compute";
 import type { Concern } from "../birth";
 
@@ -20,7 +20,7 @@ const END = (s: string) => (/[.!?…]$/.test(s) ? s : `${s}.`);
 export function buildFirstWords(chart: ChartFacts): FirstWords {
   if (previewMode() === "bank") {
     const e = bankEntryOf(chart);
-    if (e) return { hook: e.hook, sentences: e.body, bridge: bridgeOf(chart), mode: "bank" };
+    if (e) return { hook: e.hook, sentences: [FIXED_LEAD, ...e.body], bridge: bridgeOf(chart), mode: "bank" };
   }
   return buildCodeFirstWords(chart);
 }

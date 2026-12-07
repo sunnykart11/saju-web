@@ -1,31 +1,27 @@
 /**
- * 첫마디 문장 은행(PREVIEW_MODE=bank, 기본). 60 일주 × 타고난 힘(센 편·약한 편) = 120개를 미리 만들어 두고
- * 방문자에게는 일주+힘으로 꺼내 보여 준다(방문자당 AI 0회). 데이터는 사람이 읽고 고칠 수 있는 JSON.
+ * 첫마디 문장 은행(PREVIEW_MODE=bank, 기본). 60 일주 = 60개(강약으로 나누지 않는다, 2026-12-07)를 미리 만들어 두고
+ * 방문자에게는 일주로 꺼내 보여 준다(방문자당 AI 0회). 본문 맨 앞의 고정 멘트(FIXED_LEAD)는 코드가 붙인다. 데이터는 사람이 읽고 고칠 수 있는 JSON.
  * 다리(bridge, 노란 마지막 문장)는 코드가 신년 흐름·고민 분야로 만든다.
  */
 import bankJson from "../../config/first-words-bank.json";
 import { BODY_JARGON, HONORIFIC_LEAK, INTERNAL_NAME_LEAK } from "../ai/forbidden-phrases";
-import { findBrokenSentences, findOrdinalGaps } from "../report/broken-sentence";
-import { analysisOf } from "./analysis/chart-analysis";
+import { findBrokenSentences, findOrdinalGaps, INTRO_FIXED_LEAD } from "../report/broken-sentence";
 import { fieldLabel } from "./analysis/fields";
 import { yearDirectionsOf } from "../report/year-tone";
 import { childPremise, classifyQuestion, type QuestionType } from "../report/question-type";
 import type { ChartFacts } from "./compute";
 
-export type Power = "strong" | "weak";
 export type BankEntry = { hook: string; body: string[] };
-export type BankFile = Record<string, Partial<Record<Power, BankEntry>>>;
+export type BankFile = Record<string, BankEntry>;
+
+/** 첫마디 본문 맨 앞에 모든 사람에게 같은 말로 붙는 고정 멘트(코드가 붙이며 은행에는 없다) */
+export const FIXED_LEAD = INTRO_FIXED_LEAD;
 
 const bank = bankJson as BankFile;
 
-export function powerOf(chart: ChartFacts): Power {
-  return analysisOf(chart).strength.verdict === "신강" ? "strong" : "weak";
-}
-
-/** 일주(한글)+힘으로 은행 항목을 꺼낸다. 없으면 null(호출하는 쪽이 코드 모드로 돌아간다) */
+/** 일주(한글)로 은행 항목을 꺼낸다. 없으면 null(호출하는 쪽이 코드 모드로 돌아간다) */
 export function bankEntryOf(chart: ChartFacts): BankEntry | null {
-  const row = bank[chart.ilju];
-  return row?.[powerOf(chart)] ?? null;
+  return bank[chart.ilju] ?? null;
 }
 
 /** PREVIEW_MODE: bank(기본, 문장 은행) | code(예전 사실표 문장, 비상용). 은행에 항목이 없으면 code로 돌아간다 */
@@ -34,7 +30,7 @@ export function previewMode(): "bank" | "code" {
 }
 
 export function bankSize(file: BankFile = bank): number {
-  return Object.values(file).reduce((n, r) => n + (r.strong ? 1 : 0) + (r.weak ? 1 : 0), 0);
+  return Object.keys(file).length;
 }
 
 // ───────── 감사(생성 스크립트와 테스트가 같이 쓴다) ─────────
@@ -75,7 +71,7 @@ export function auditBankEntry(e: BankEntry): BankIssue[] {
   const out: BankIssue[] = [];
   const all = [e.hook, ...e.body];
   if (!e.hook || e.hook.length < 8 || e.hook.length > 70) out.push({ code: "한 줄 길이", sentence: e.hook });
-  if (e.body.length < 6 || e.body.length > 8) out.push({ code: "본문 문장 수", sentence: `${e.body.length}문장` });
+  if (e.body.length < 5 || e.body.length > 8) out.push({ code: "본문 문장 수", sentence: `${e.body.length}문장` });
   if (e.body[0] && BAD_FIRST.test(e.body[0].trim())) out.push({ code: "금지 첫머리", sentence: e.body[0] });
   for (const s of all) {
     for (const f of FORBIDDEN) if (f.re.test(s) && !(f.code === "확정 예측" && NEGATED_END.test(s))) out.push({ code: f.code, sentence: s });
@@ -158,7 +154,7 @@ export function bridgeOf(chart: ChartFacts): string {
 export function introPrefixOf(chart: ChartFacts): string | null {
   if (previewMode() !== "bank") return null;
   const e = bankEntryOf(chart);
-  return e ? `${e.body.join(" ")} ${bridgeOf(chart)}` : null;
+  return e ? `${FIXED_LEAD} ${e.body.join(" ")} ${bridgeOf(chart)}` : null;
 }
 
 /** 이어 쓴 글이 앞부분(화면에 보인 글)을 되풀이하는 문장: 이어 쓴 글의 문장 중 앞부분 문장과 같은 말이 60% 이상 겹치는 것 */
