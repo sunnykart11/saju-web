@@ -1,7 +1,7 @@
 /**
  * QStash 작업 두 단계: generate(AI 1회 호출로 리포트 전체) → send(메일, MANUAL_APPROVAL이면 held).
  */
-import { generateReport, GenerationFailedError, type UsageCall } from "../report-v2/generate";
+import { generateReport, GenerationFailedError, PROGRESS_TOTAL, type UsageCall } from "../report-v2/generate";
 import { coreOf } from "../report-v2/render";
 import { deliverReportMail } from "../mail/send";
 import { enqueueSend } from "../queue";
@@ -41,7 +41,7 @@ export async function handleGenerate(orderId: string): Promise<{ ok: true; skipp
       status: "done",
       content: out.content,
       core: coreOf(chart, out.content),
-      progress: { done: 13, total: 13 },
+      progress: { done: PROGRESS_TOTAL, total: PROGRESS_TOTAL },
       generation: { startedAt, completedAt, durationMs: Date.parse(completedAt) - Date.parse(startedAt), model: out.model },
     });
     console.log("job generate done", orderId, "ms", Date.parse(completedAt) - Date.parse(startedAt), "model", out.model);

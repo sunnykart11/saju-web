@@ -1,4 +1,5 @@
 import type { ComputeInput } from "./saju/compute";
+import { asksLoveStatus, JOB_LABEL, LOVE_LABEL, type JobStatus, type LoveStatus } from "./saju/marital";
 
 const GENDERS = new Set(["M", "F"]);
 const CALENDARS = new Set(["solar", "lunar"]);
@@ -27,6 +28,9 @@ export function parseBirthInput(body: unknown, resolveAsOfFn: (v: unknown) => st
       : "unknown";
 
   const children = b.children === "yes" || b.children === "no" ? b.children : "unknown";
+  // 연애 상태는 미혼·이혼·사별에서만 받는다(기혼·선택 안 함이면 값 없음)
+  const loveStatus = asksLoveStatus(maritalStatus) ? (typeof b.loveStatus === "string" && b.loveStatus in LOVE_LABEL ? (b.loveStatus as LoveStatus) : "unknown") : undefined;
+  const jobStatus = typeof b.jobStatus === "string" && b.jobStatus in JOB_LABEL ? (b.jobStatus as JobStatus) : "unknown";
 
   let hour: number | null = null;
   let minute: number | null = null;
@@ -62,6 +66,8 @@ export function parseBirthInput(body: unknown, resolveAsOfFn: (v: unknown) => st
     question,
     maritalStatus,
     children,
+    ...(loveStatus ? { loveStatus } : {}),
+    jobStatus,
     asOf,
   };
 }

@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { estimateUsd } from "@/lib/report-v2/pricing";
 import { renderSections } from "@/lib/report-v2/render";
-import { PROGRESS_KEYS } from "@/lib/report-v2/generate";
-import { SECTION_ORDER, sectionTitle } from "@/lib/saju/preview";
+import { PROGRESS_TOTAL } from "@/lib/report-v2/generate";
+import { SECTION_ORDER, sectionTitle } from "@/lib/report-v2/outline";
 import { buildFirstWords } from "@/lib/saju/first-words";
 import { buildOrderIcs } from "@/lib/mail/ics";
 import { getOrder, getReport } from "@/lib/store";
@@ -34,7 +34,7 @@ export async function GET(request: Request, ctx: RouteCtx) {
   const sections = chart && report?.content ? renderSections(chart, report.content) : {};
   const noQuestion = !chart?.question?.trim();
   const toc = SECTION_ORDER.map((id) => ({ id, title: sectionTitle(id, years.main, chart?.maritalStatus ?? "unknown", noQuestion), ready: Boolean(sections[id]?.trim()) }));
-  const total = PROGRESS_KEYS.length;
+  const total = PROGRESS_TOTAL;
   const done = report?.content ? total : Math.min(report?.progress.done ?? 0, total);
 
   // 발송(sent) 전에는 본문을 고객 화면으로 내보내지 않는다(held 중에도). 첫마디(결제 전 화면에 보인 글)는 작성 중에도 보여 준다

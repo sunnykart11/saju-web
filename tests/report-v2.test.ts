@@ -7,15 +7,19 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import type { Client } from "@upstash/qstash";
 import { computeChart, type ComputeInput } from "../src/lib/saju/compute.ts";
 import { buildDataTable } from "../src/lib/report-v2/data-table.ts";
-import { buildUserPrompt, SYSTEM_PROMPT } from "../src/lib/report-v2/prompt.ts";
-import { buildReportSchema, validateContent } from "../src/lib/report-v2/schema.ts";
+import { buildSharedContext, partInstruction, SKELETON_INSTRUCTION, SYSTEM_PROMPT } from "../src/lib/report-v2/prompt.ts";
+import { buildPartSchema, buildSkeletonSchema, validatePart } from "../src/lib/report-v2/schema.ts";
 import { chapterSpecs } from "../src/lib/report-v2/outline.ts";
 import { coreOf, renderSections } from "../src/lib/report-v2/render.ts";
-import { mockReportContent } from "../src/lib/report-v2/mock.ts";
-import { generateReport, GenerationFailedError, progressOf, type StreamFn } from "../src/lib/report-v2/generate.ts";
+import { mockPart, mockReportContent, mockSkeleton } from "../src/lib/report-v2/mock.ts";
+import { generateReport, GenerationFailedError, type StreamFn } from "../src/lib/report-v2/generate.ts";
+import { parseBirthInput } from "../src/lib/birth-input.ts";
+import { findRelations } from "../src/lib/saju/analysis/relations.ts";
+import { tenGodOf } from "../src/lib/saju/analysis/tables.ts";
+import { gongmangOf, naeumOf, twelveStageOf } from "../src/lib/saju/analysis/extras.ts";
 import { parseSection } from "../src/lib/delivery/parse-section.ts";
 import { introPrefixOf } from "../src/lib/saju/first-words-bank.ts";
-import { SECTION_ORDER } from "../src/lib/saju/preview.ts";
+import { SECTION_ORDER } from "../src/lib/report-v2/outline.ts";
 import { setQstashForTest } from "../src/lib/queue.ts";
 import { createViewToken, getOrder, getReport, initReport, saveJob, saveOrder, setRedisForTest, type OrderRecord } from "../src/lib/store.ts";
 import { handleGenerate, handleSend } from "../src/lib/jobs/handlers.ts";
@@ -25,7 +29,7 @@ import { MemoryRedis } from "./helpers/memory-redis.ts";
 
 const base: ComputeInput = { name: "가명", gender: "M", calendar: "solar", year: 1962, month: 8, day: 3, hour: 10, minute: 20, concern: "방향", question: null, maritalStatus: "married", asOf: "2027-02-10T12:00:00+09:00" };
 const widow: ComputeInput = { ...base, gender: "F", year: 1960, month: 11, day: 26, hour: 6, minute: 15, concern: "사랑", maritalStatus: "widowed", asOf: "2027-04-12T12:00:00+09:00" };
-const asked: ComputeInput = { ...base, year: 1991, month: 3, day: 9, hour: 21, minute: 10, maritalStatus: "single", question: "이직은 언제쯤 하는 게 좋을까?", concern: "일" };
+const asked: ComputeInput = { ...base, year: 1991, month: 3, day: 9, hour: 21, minute: 10, maritalStatus: "single", loveStatus: "some", jobStatus: "seeking", question: "이직은 언제쯤 하는 게 좋을까?", concern: "일" };
 
 describe("명식 데이터 표", () => {
   const chart = computeChart(base);
@@ -46,19 +50,73 @@ describe("명식 데이터 표", () => {
   it("시주·일주·월주·연주 순", () => {
     assert.match(t, /\| 항목 \| 시주 \| 일주 \| 월주 \| 연주 \|/);
   });
+  it("대운·세운·월운 십신은 글자마다, 관계는 글자쌍(일간·일지 표시)으로 적는다", () => {
+    assert.match(t, /^- 1번 \S+ · 천간 \S=\S+, 지지 \S=\S+ · /m);
+    assert.match(t, /^- \d{4}년.* · 천간 \S=\S+, 지지 \S=\S+ · /m);
+    assert.doesNotMatch(t, / · [가-힣]{2}\/[가-힣]{2} · /, "예전 '편인/정인' 표기가 없다");
+    assert.match(t, /\p{Script=Han}{2,3} [가-힣()]+(?:\([가-힣]+ 기운\))?(?:\((?:일간|일지|일간·일지)\))? \[/u);
+  });
+  it("연애·직업 상태가 [기본 정보]에 들어간다(연애 상태는 미혼·이혼·사별만)", () => {
+    const a = buildDataTable(computeChart(asked));
+    assert.match(a, /연애 상태: 썸 타는 중/);
+    assert.match(a, /직업 상태: 구직·이직 준비/);
+    assert.doesNotMatch(t, /연애 상태:/, "기혼은 연애 상태 줄이 없다");
+    assert.match(t, /직업 상태: 말하지 않을래/);
+  });
+});
+
+describe("엔진 표기 근거(단위)", () => {
+  it("戊 일간: 丙=편인, 丁=정인 / 卯午=파", () => {
+    assert.equal(tenGodOf("戊", "丙"), "편인");
+    assert.equal(tenGodOf("戊", "丁"), "정인");
+    const items = [{ slot: "a", src: "month" as const, char: "卯", type: "branch" as const }, { slot: "b", src: "day" as const, char: "午", type: "branch" as const }];
+    assert.ok(findRelations(items).some((r) => r.kind === "파"));
+  });
+  it("1994-11-03 16:30 여성: 납음·십이운성·공망", () => {
+    const c = computeChart({ name: "가명", gender: "F", calendar: "solar", year: 1994, month: 11, day: 3, hour: 16, minute: 30, concern: "돈", question: null, maritalStatus: "single", asOf: "2026-12-07T12:00:00+09:00" });
+    const p = [c.pillars.year, c.pillars.month, c.pillars.day, c.pillars.hour!];
+    assert.deepEqual(p.map((x) => naeumOf(x.stem, x.branch).ko), ["산두화", "산두화", "장류수", "석류목"]);
+    assert.deepEqual(p.map((x) => twelveStageOf(c.pillars.day.stem, x.branch)), ["쇠", "쇠", "태", "사"]);
+    assert.equal(gongmangOf(c.pillars.day.stem, c.pillars.day.branch).join(""), "午未");
+    assert.equal(gongmangOf(c.pillars.year.stem, c.pillars.year.branch).join(""), "申酉");
+  });
+});
+
+describe("입력: 연애·직업 상태", () => {
+  const raw = { name: "가명", gender: "F", calendar: "solar", year: 1990, month: 1, day: 1, hour: null, concern: "사랑", loveStatus: "dating", jobStatus: "freelance" };
+  it("연애 상태는 미혼·이혼·사별에서만 받는다", () => {
+    assert.equal(parseBirthInput({ ...raw, maritalStatus: "single" }, () => "2026-12-07T00:00:00Z")?.loveStatus, "dating");
+    assert.equal(parseBirthInput({ ...raw, maritalStatus: "married" }, () => "2026-12-07T00:00:00Z")?.loveStatus, undefined);
+    assert.equal(parseBirthInput({ ...raw, maritalStatus: "unknown" }, () => "2026-12-07T00:00:00Z")?.loveStatus, undefined);
+  });
+  it("직업 상태는 모두 받고, 모르는 값은 말하지 않을래", () => {
+    assert.equal(parseBirthInput({ ...raw, maritalStatus: "married" }, () => "2026-12-07T00:00:00Z")?.jobStatus, "freelance");
+    assert.equal(parseBirthInput({ ...raw, maritalStatus: "married", jobStatus: "x" }, () => "2026-12-07T00:00:00Z")?.jobStatus, "unknown");
+  });
 });
 
 describe("프롬프트·스키마", () => {
-  it("프롬프트는 짧고, 첫마디 앞부분(은행 본문 + 다리)을 그대로 넘긴다", () => {
+  it("SYSTEM_PROMPT는 7줄 이하, 공통 앞부분에 명식표와 첫마디(은행 본문 + 다리)를 그대로 넘긴다", () => {
     const chart = computeChart(base);
-    assert.ok(SYSTEM_PROMPT.length < 600, `system ${SYSTEM_PROMPT.length}자`);
-    assert.ok(buildUserPrompt(chart).includes(introPrefixOf(chart)));
+    assert.ok(SYSTEM_PROMPT.split("\n").length <= 7);
+    const shared = buildSharedContext(chart);
+    assert.ok(shared.includes("[명식 데이터 표]") && shared.includes(introPrefixOf(chart)));
   });
-  it("스키마는 장마다 소제목 순서(화면 구조)를 설명으로 알려 준다(혼인 상태별)", () => {
+  it("본문 지시: 맡는 장·다른 부분이 맡는 장·뼈대를 따르라는 줄만", () => {
+    const chart = computeChart(base);
+    const t = partInstruction(chart, "B", "{}");
+    assert.match(t, /이 부분이 쓰는 장: 복기·신년운, 재물운, 직업·성취운/);
+    assert.match(t, /다른 부분이 맡는 장: .*사주명식풀이.*편지/);
+    assert.match(t, /뼈대의 성향·장별 메시지·달 평가·답 해·달을 그대로 따른다/);
+    assert.ok(SKELETON_INSTRUCTION.length < 80);
+  });
+  it("본문 스키마는 장마다 소제목 순서(화면 구조)를 설명으로 알려 준다(혼인 상태별)", () => {
     for (const c of [base, widow, asked]) {
       const chart = computeChart(c);
-      const s = buildReportSchema(chart) as { properties: Record<string, { description: string }> };
-      for (const spec of chapterSpecs(chart)) for (const h of spec.headings) assert.ok(s.properties[spec.key].description.includes(`'${h}'`), `${spec.key} ${h}`);
+      for (const spec of chapterSpecs(chart)) {
+        const s = buildPartSchema(chart, spec.part) as { properties: Record<string, { description: string }> };
+        for (const h of spec.headings) assert.ok(s.properties[spec.key].description.includes(`'${h}'`), `${spec.key} ${h}`);
+      }
     }
     const w = chapterSpecs(computeChart(widow));
     assert.ok(w.find((x) => x.key === "love")!.headings.includes("마음 기댈 곳이 생기는 시기"));
@@ -72,7 +130,9 @@ describe("프롬프트·스키마", () => {
       if (o.type === "object") assert.equal(o.additionalProperties, false);
       for (const v of Object.values(o)) walk(v);
     };
-    walk(buildReportSchema(computeChart(base)));
+    const chart = computeChart(base);
+    walk(buildSkeletonSchema(chart));
+    for (const p of ["A", "B", "C"] as const) walk(buildPartSchema(chart, p));
   });
 });
 
@@ -80,10 +140,12 @@ describe("화면 양식에 끼워 넣기", () => {
   for (const c of [base, widow, asked]) {
     it(`장 13개가 화면 블록으로 읽힌다 (${c.maritalStatus})`, () => {
       const chart = computeChart(c);
+      for (const p of ["A", "B", "C"] as const) assert.deepEqual(validatePart(chart, p, mockPart(chart, p)), []);
       const content = mockReportContent(chart);
-      assert.deepEqual(validateContent(chart, content), []);
       const s = renderSections(chart, content);
       assert.deepEqual(Object.keys(s), [...SECTION_ORDER]);
+      assert.deepEqual(SECTION_ORDER.slice(0, 3), ["intro", "answer", "myeongsik"]);
+      assert.ok(s.intro.trim().endsWith("말이야…"), "첫마디는 다리 문장으로 끝난다(AI 이어쓰기 없음)");
       const ty = parseSection(s.threeYears).parts[0].blocks;
       assert.equal(ty.find((b) => b.type === "months")?.type === "months" && (ty.find((b) => b.type === "months") as { items: unknown[] }).items.length, 12);
       assert.ok(ty.some((b) => b.type === "yearRows"));
@@ -99,28 +161,49 @@ describe("화면 양식에 끼워 넣기", () => {
   }
 });
 
-describe("AI 1회 호출과 1회 재호출", () => {
+describe("뼈대 1회 + 본문 3개 동시 호출", () => {
   const chart = computeChart(base);
-  const good = JSON.stringify(mockReportContent(chart));
-  const res = (text: string, stopReason = "end_turn") => ({ text, model: "claude-sonnet-5-5", stopReason, usage: { inputTokens: 9000, outputTokens: 25000, cacheCreationInputTokens: 0, cacheReadInputTokens: 0 }, durationMs: 1 });
+  const res = (text: string, stopReason = "end_turn") => ({ text, model: "claude-sonnet-5-5", stopReason, usage: { inputTokens: 900, outputTokens: 5000, cacheCreationInputTokens: 0, cacheReadInputTokens: 9000 }, durationMs: 7 });
+  const which = (user: string) => (user === SKELETON_INSTRUCTION ? "skeleton" : /이 부분이 쓰는 장: [^\n]*사주명식풀이/.test(user) ? "A" : /이 부분이 쓰는 장: 복기/.test(user) ? "B" : "C");
+  const good = (name: string) => JSON.stringify(name === "skeleton" ? mockSkeleton(chart) : mockPart(chart, name as "A" | "B" | "C"));
   beforeEach(() => delete process.env.MOCK_AI);
-  it("JSON이 정상이면 1회로 끝난다", async () => {
-    let n = 0;
-    const stream: StreamFn = async () => (n++, res(good));
-    const out = await generateReport(chart, { stream });
-    assert.equal(n, 1);
-    assert.equal(out.calls.length, 1);
+  it("정상이면 호출 4개(뼈대 → A·B·C), 모두 같은 공통 앞부분을 캐시로 넘기고 원장에 소요 시간을 남긴다", async () => {
+    const seen: { name: string; prefix?: string }[] = [];
+    const stream: StreamFn = async (a) => {
+      const name = which(a.user);
+      seen.push({ name, prefix: a.cachedPrefix });
+      return res(good(name));
+    };
+    const steps: number[] = [];
+    const out = await generateReport(chart, { stream, onProgress: (d) => void steps.push(d) });
+    assert.equal(seen[0].name, "skeleton");
+    assert.deepEqual(seen.map((x) => x.name).sort(), ["A", "B", "C", "skeleton"]);
+    assert.ok(seen.every((x) => x.prefix && x.prefix === seen[0].prefix));
+    assert.deepEqual(out.calls.map((c) => c.phase).sort(), ["A", "B", "C", "skeleton"]);
+    assert.ok(out.calls.every((c) => c.durationMs === 7));
+    assert.deepEqual(steps, [1, 2, 3, 4]);
+    assert.equal(out.content.months.length, 12);
+    assert.equal(out.content.months[0].body, `[MOCK] ${chart.yearRoles.main}년 1월 풀이야.`);
   });
-  it("JSON이 깨지면 1회만 다시 부르고 성공하면 쓴다(호출 2건 기록)", async () => {
-    let n = 0;
-    const stream: StreamFn = async () => (n++ === 0 ? res('{"oneLine": "끊김') : res(good));
+  it("실패한 부분(B)만 1번 다시 부른다", async () => {
+    let bFails = 1;
+    const stream: StreamFn = async (a) => {
+      const name = which(a.user);
+      if (name === "B" && bFails-- > 0) return res('{"threeYears": 끊김');
+      return res(good(name));
+    };
     const out = await generateReport(chart, { stream });
-    assert.equal(n, 2);
-    assert.deepEqual(out.calls.map((c) => c.phase), ["primary", "retry"]);
+    assert.deepEqual(out.calls.map((c) => c.phase).sort(), ["A", "B", "B-retry", "C", "skeleton"]);
   });
-  it("두 번 다 깨지면 생성 실패(환불 대상), 호출 비용은 남긴다", async () => {
-    const stream: StreamFn = async () => res("not json");
-    await assert.rejects(generateReport(chart, { stream }), (e: unknown) => e instanceof GenerationFailedError && e.usageCalls.length === 2);
+  it("다시 불러도 실패하면 생성 실패(환불 대상), 다른 부분 호출까지 원장에 남긴다", async () => {
+    const stream: StreamFn = async (a) => (which(a.user) === "C" ? res("not json") : res(good(which(a.user))));
+    await assert.rejects(generateReport(chart, { stream }), (e: unknown) => e instanceof GenerationFailedError && e.usageCalls.length === 5);
+  });
+  it("열두 달이 다 오지 않으면 뼈대 형식 실패", async () => {
+    const sk = mockSkeleton(chart);
+    sk.months = sk.months.slice(0, 11);
+    const stream: StreamFn = async (a) => (which(a.user) === "skeleton" ? res(JSON.stringify(sk)) : res(good(which(a.user))));
+    await assert.rejects(generateReport(chart, { stream }), (e: unknown) => e instanceof GenerationFailedError && /months\(12\)/.test((e as Error).message));
   });
   it("소제목 수가 다르면 받은 소제목을 그대로 쓰고, 같으면 코드 소제목을 쓴다", () => {
     const c = mockReportContent(chart);
@@ -129,14 +212,6 @@ describe("AI 1회 호출과 1회 재호출", () => {
     const d = mockReportContent(chart);
     d.money.sections = d.money.sections.map((x) => ({ ...x, heading: "다른 이름" }));
     assert.doesNotMatch(renderSections(chart, d).money, /다른 이름/);
-  });
-  it("열두 달이 다 오지 않으면 형식 실패로 본다", async () => {
-    const bad = mockReportContent(chart);
-    bad.months = bad.months.slice(0, 11);
-    assert.ok(validateContent(chart, bad).includes("months(12)"));
-  });
-  it("진행률: 받은 글에 나타난 장 키 수", () => {
-    assert.equal(progressOf('{"oneLine":"a","intro":{"paragraphs":[]},"myeongsik":{'), 2);
   });
 });
 

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Character } from "@/config/characters";
 import type { Product } from "@/config/products";
 import { DELIVERABLES } from "@/config/chapter-guide";
-import { sectionTitle } from "@/lib/saju/preview";
+import { sectionTitle } from "@/lib/report-v2/outline";
 import type { MaritalStatus } from "@/lib/saju/marital";
 import type { FirstWords } from "@/lib/saju/first-words";
 import { devAsOfLocalToIso } from "@/lib/dev-asof";

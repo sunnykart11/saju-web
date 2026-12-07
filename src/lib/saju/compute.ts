@@ -1,4 +1,4 @@
-import type { ChildrenStatus, MaritalStatus } from "./marital.ts";
+import type { ChildrenStatus, JobStatus, LoveStatus, MaritalStatus } from "./marital.ts";
 import { Lunar, Solar } from "lunar-javascript";
 import { getReportYears } from "../years.ts";
 import { buildGaewoon, type GaewoonFacts, type UsefulElementReason } from "./gaewoon.ts";
@@ -50,6 +50,10 @@ export type ChartFacts = {
   maritalStatus: MaritalStatus;
   /** 자녀 유무. 없으면 말하지 않을래(unknown) */
   children?: ChildrenStatus;
+  /** 연애 상태(미혼·이혼·사별만). 없으면 묻지 않은 것 */
+  loveStatus?: LoveStatus;
+  /** 직업 상태. 없으면 말하지 않을래(unknown) */
+  jobStatus?: JobStatus;
 };
 
 export type ComputeInput = {
@@ -66,6 +70,8 @@ export type ComputeInput = {
   question: string | null;
   maritalStatus: MaritalStatus;
   children?: ChildrenStatus;
+  loveStatus?: LoveStatus;
+  jobStatus?: JobStatus;
   /** 결제 승인 시각. 없으면 이 시각으로 세운·월운 시제를 정한다. */
   asOf: string;
 };
@@ -424,6 +430,8 @@ export function computeChart(input: ComputeInput): ChartFacts {
     question: input.question,
     maritalStatus: input.maritalStatus,
     children: input.children ?? "unknown",
+    ...(input.loveStatus ? { loveStatus: input.loveStatus } : {}),
+    jobStatus: input.jobStatus ?? "unknown",
   };
 }
 

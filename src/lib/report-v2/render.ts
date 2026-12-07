@@ -4,9 +4,8 @@
  */
 import { ganjiKo, stemEl, branchEl } from "../saju/analysis";
 import { bankEntryOf, bridgeOf, FIXED_LEAD } from "../saju/first-words-bank";
-import { SECTION_ORDER, sectionTitle } from "../saju/preview";
 import type { ChartFacts } from "../saju/compute";
-import { chapterSpecs, hasQuestion, type ChapterSpec } from "./outline";
+import { chapterSpecs, hasQuestion, SECTION_ORDER, sectionTitle, type ChapterSpec } from "./outline";
 import type { ChapterContent, ReportContent, ReportCore } from "./types";
 
 const EL_WORD: Record<string, string> = { 목: "나무", 화: "불", 토: "흙", 금: "쇠", 수: "물" };
@@ -65,7 +64,8 @@ export function renderSections(chart: ChartFacts, c: ReportContent): Record<stri
   const out: Record<string, string> = {};
   const join = (parts: string[]) => parts.filter(Boolean).join("\n\n");
 
-  out.intro = join([title("intro"), `${FIXED_LEAD} ${bankEntryOf(chart).body.join(" ")}`, bridgeOf(chart), ...paragraphs(c.intro?.paragraphs)]);
+  // 첫마디 = 고정 멘트 + 은행 본문 + 다리 문장(AI 글 없음). 다리 문장 바로 다음에 답변 장이 시작된다
+  out.intro = join([title("intro"), `${FIXED_LEAD} ${bankEntryOf(chart).body.join(" ")}`, bridgeOf(chart)]);
   for (const spec of chapterSpecs(chart)) {
     const ch = c[spec.key] as ChapterContent;
     if (!ch) continue;

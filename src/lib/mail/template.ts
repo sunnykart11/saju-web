@@ -2,7 +2,7 @@ import { formatProductTitle, getProduct } from "@/config/products";
 import type { ReportCore } from "../report-v2/types";
 import type { ChartFacts } from "../saju/compute";
 import { nameWithAYa } from "../saju/name";
-import { SECTION_ORDER, sectionTitle } from "../saju/preview";
+import { SECTION_ORDER, sectionTitle } from "../report-v2/outline";
 import { renderReportHtmlDocument } from "./report-html";
 
 function formatPrice(n: number): string {

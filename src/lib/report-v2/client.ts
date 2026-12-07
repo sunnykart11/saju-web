@@ -23,6 +23,8 @@ export type StreamResult = {
 
 type StreamArgs = {
   system: string;
+  /** 모든 호출이 같은 공통 앞부분(명식표 등). 있으면 캐시 지점(cache_control)을 건다 */
+  cachedPrefix?: string;
   user: string;
   schema: Record<string, unknown>;
   maxTokens?: number;
@@ -46,7 +48,15 @@ export async function streamReport(args: StreamArgs): Promise<StreamResult> {
     output_config: { effort: "high", format: { type: "json_schema", schema: args.schema } },
     fallbacks: "default",
     system: args.system,
-    messages: [{ role: "user", content: args.user }],
+    messages: [
+      {
+        role: "user",
+        content: [
+          ...(args.cachedPrefix ? [{ type: "text", text: args.cachedPrefix, cache_control: { type: "ephemeral" } }] : []),
+          { type: "text", text: args.user },
+        ],
+      },
+    ],
   };
   const res = await (args.fetchImpl ?? fetch)("https://api.anthropic.com/v1/messages", {
     method: "POST",

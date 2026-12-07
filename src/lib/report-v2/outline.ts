@@ -1,13 +1,72 @@
 /**
- * 리포트 화면의 장·소제목 구조(코드가 정한다). JSON 스키마와 화면 변환이 같은 표를 쓴다.
- * 혼인 상태·나이·질문 유무에 따라 장 제목(saju/preview.ts의 sectionTitle)과 일부 소제목이 바뀐다.
+ * 리포트 순서표와 장·소제목 구조(코드가 정한다). 리포트 화면·결제 전 구성 보기·PDF·메일·JSON 스키마가 모두 이 표를 쓴다.
+ * 혼인 상태·나이·질문 유무에 따라 장 제목과 일부 소제목이 바뀐다.
+ * 생성은 뼈대 1회 + 본문 3개(A·B·C) 동시 호출이고, 장마다 어느 본문 호출이 맡는지(part)도 여기서 정한다.
  */
 import type { ChartFacts } from "../saju/compute";
 
-type ChapterKey = "myeongsik" | "daewoon" | "threeYears" | "money" | "career" | "love" | "marriage" | "health" | "people" | "gaewoon" | "answer";
+/** 화면 순서: 첫마디 → 답변 장 → 명식풀이 → 대운 → 복기·신년 → 재물 → 직업 → 연애 → 결혼 → 건강 → 인간관계 → 개운 → 편지 */
+export const SECTION_ORDER = [
+  "intro",
+  "answer",
+  "myeongsik",
+  "daewoon",
+  "threeYears",
+  "money",
+  "career",
+  "love",
+  "marriage",
+  "health",
+  "people",
+  "gaewoon",
+  "futureLetters",
+] as const;
+
+const SECTION_TITLES: Record<string, string> = {
+  intro: "혜안아씨의 첫마디",
+  answer: "아씨에게 물은 한 가지",
+  myeongsik: "사주명식풀이",
+  daewoon: "평생 대운 흐름",
+  threeYears: "복기·신년운",
+  money: "재물운",
+  career: "직업·성취운",
+  love: "연애운",
+  marriage: "결혼·가정운",
+  health: "건강운",
+  people: "인간관계",
+  gaewoon: "개운법",
+  futureLetters: "{main}년 12월 31일의 나에게서 온 편지",
+};
+
+/** 기혼이면 바뀌는 장 제목 */
+const SECTION_TITLES_MARRIED: Record<string, string> = { love: "부부 애정운", marriage: "부부·가정운" };
+
+/** 이혼·사별은 새 동반자 관점, 선택 안 함은 어느 상태도 가정하지 않는 중립 제목. 미혼은 기본 제목 */
+const SECTION_TITLES_BY_STATUS: Record<string, Record<string, string>> = {
+  divorced: { love: "새 인연운", marriage: "새 동반자·가정운" },
+  widowed: { love: "마음 기댈 인연운", marriage: "함께하는 삶·가정운" },
+  unknown: { love: "관계·애정운", marriage: "동반자·가정운" },
+};
+
+/** 질문이 없을 때의 답변 장 제목(질문을 한 적이 없으니 "물은"이라 하지 않는다) */
+const ANSWER_TITLE_NO_QUESTION = "아씨가 짚어 주는 {main}년의 한 가지";
+
+/** marital: boolean(기혼 여부) 또는 혼인 상태 문자열 */
+export function sectionTitle(id: string, mainYear: number, marital: boolean | string = false, noQuestion = false): string {
+  if (id === "answer" && noQuestion) return ANSWER_TITLE_NO_QUESTION.replaceAll("{main}", String(mainYear));
+  const status = marital === true ? "married" : marital === false ? "single" : marital;
+  const raw = (status === "married" ? SECTION_TITLES_MARRIED[id] : SECTION_TITLES_BY_STATUS[status]?.[id]) ?? SECTION_TITLES[id] ?? id;
+  return raw.replaceAll("{main}", String(mainYear));
+}
+
+export type ChapterKey = "answer" | "myeongsik" | "daewoon" | "threeYears" | "money" | "career" | "love" | "marriage" | "health" | "people" | "gaewoon";
+
+/** 본문 호출 셋. 편지(futureLetter)는 C가 쓴다 */
+export type PartId = "A" | "B" | "C";
 
 export type ChapterSpec = {
   key: ChapterKey;
+  part: PartId;
   /** 고정 소제목(화면에 ### 로 나온다) */
   headings: string[];
   /** "한 줄로 보면" 소제목을 맨 앞에 둔다 */
@@ -22,8 +81,8 @@ export type ChapterSpec = {
   chars: number;
 };
 
-export const INTRO_CHARS = 1000;
-export const LETTER_CHARS = 950;
+/** 편지 목표 글자 수 */
+export const LETTER_CHARS = 670;
 
 function loveHeadings(chart: ChartFacts): string[] {
   switch (chart.maritalStatus) {
@@ -53,30 +112,38 @@ export function hasQuestion(chart: Pick<ChartFacts, "question">): boolean {
   return Boolean(chart.question && chart.question.trim());
 }
 
-/** 장 순서 = 화면 순서(첫마디·편지는 별도) */
+/** 장 구조(화면 순서). 첫마디는 코드가 붙이는 글(문장 은행 + 다리)이라 AI 장이 아니고, 편지는 C가 따로 쓴다 */
 export function chapterSpecs(chart: ChartFacts): ChapterSpec[] {
   const q = hasQuestion(chart);
   return [
-    { key: "myeongsik", oneLine: true, evidence: true, advice: true, chars: 4400, headings: ["너의 중심 글자", "기운의 균형", "겉과 속", "강점", "약점과 주의", "앞으로의 과제"], guide: "타고난 기질: 일간·월령·격·오행 분포·강약·용신·십신·지장간·지지 관계·신살로 이 사람의 성향을 푼다." },
-    { key: "daewoon", oneLine: true, evidence: true, advice: true, chars: 2800, headings: ["평생 흐름 지도", "지금 지나는 구간", "지나온 전환점", "앞으로의 흐름", "네 명식만의 포인트"], guide: "10년 단위 대운 흐름. labels에는 대운표의 번호마다 짧은 이름(예: '기반을 다지는 구간')을 단다." },
-    { key: "threeYears", oneLine: true, evidence: true, advice: true, chars: 4300, headings: ["복기 한 해", "신년 한 해", "두 해 한눈에"], guide: "복기 해를 돌아보고 신년 한 해를 푼다. months에는 신년 1~12월 모두를 달 이름·별점(1~5)·본문(2~3문장)으로 쓴다. twoYears에는 복기 해와 신년 각각의 짧은 라벨과 별점." },
-    { key: "money", oneLine: true, evidence: true, advice: true, chars: 2150, headings: ["돈을 버는 방식", "돈이 되는 해와 달", "기회가 오는 모습", "돈이 새는 길", "네 명식만의 포인트"], guide: "재물운." },
-    { key: "career", oneLine: true, evidence: true, advice: true, chars: 2350, headings: ["전체 흐름", "기회와 강점", "주의할 점", "움직이는 시기", "네 명식만의 포인트"], guide: "직업·성취운." },
-    { key: "love", oneLine: true, evidence: true, advice: true, chars: 2400, headings: loveHeadings(chart), guide: "연애·애정운(혼인 상태에 맞춰)." },
-    { key: "marriage", oneLine: true, evidence: true, advice: true, chars: 2700, headings: marriageHeadings(chart), guide: "결혼·가정운(혼인 상태와 자녀 입력에 맞춰)." },
-    { key: "health", oneLine: true, evidence: true, advice: true, chars: 1950, headings: ["전체 흐름", "기회와 강점", "주의할 점", "움직이는 시기", "네 명식만의 포인트"], guide: "건강운: 컨디션과 관리 시기. 앞으로의 질병·수술·사고 예언, 병원·치료를 대신하거나 말리는 말은 쓰지 않는다." },
-    { key: "people", oneLine: true, evidence: false, advice: true, chars: 1600, headings: ["사람과 인연의 흐름", "시기와 할 일"], guide: "인간관계." },
-    { key: "gaewoon", oneLine: true, evidence: true, advice: true, chars: 1200, headings: ["색·방향·습관", "일상에서 지키는 법"], guide: "개운법: 표의 개운 색·방향·숫자·계절을 생활 습관으로 푼다." },
     {
       key: "answer",
+      part: "A",
       oneLine: false,
       evidence: true,
       advice: true,
-      chars: 1700,
+      chars: 1200,
       headings: [q ? "질문에 대한 답" : "올해 짚어 줄 한 가지"],
-      guide: q
-        ? "고객 질문에 대한 답. opening은 질문 상황을 쉬운 말로 짚는 1~2문장. 답에는 구체적인 해와 달을 낸다."
-        : "질문이 없으니 고른 고민 분야에서 신년에 짚어 줄 한 가지. opening은 고민 분야를 짚는 1~2문장.",
+      guide: q ? "고객 질문에 대한 답. 답에는 뼈대의 답 해·달을 낸다." : "질문이 없으니 고른 고민 분야에서 신년에 짚어 줄 한 가지. 뼈대의 답 해·달을 낸다.",
     },
+    { key: "myeongsik", part: "A", oneLine: true, evidence: true, advice: true, chars: 3100, headings: ["너의 중심 글자", "기운의 균형", "겉과 속", "강점", "약점과 주의", "앞으로의 과제"], guide: "타고난 기질: 일간·월령·격·오행 분포·강약·용신·십신·지장간·지지 관계·신살로 이 사람의 성향을 푼다." },
+    { key: "daewoon", part: "A", oneLine: true, evidence: true, advice: true, chars: 1960, headings: ["평생 흐름 지도", "지금 지나는 구간", "지나온 전환점", "앞으로의 흐름", "네 명식만의 포인트"], guide: "10년 단위 대운 흐름(대운 이름은 뼈대를 따른다)." },
+    { key: "threeYears", part: "B", oneLine: true, evidence: true, advice: true, chars: 3000, headings: ["복기 한 해", "신년 한 해", "두 해 한눈에"], guide: "복기 해를 돌아보고 신년 한 해를 푼다. 열두 달 본문은 monthBodies에 달마다 2~3문장(달 이름·별점은 뼈대)." },
+    { key: "money", part: "B", oneLine: true, evidence: true, advice: true, chars: 1500, headings: ["돈을 버는 방식", "돈이 되는 해와 달", "기회가 오는 모습", "돈이 새는 길", "네 명식만의 포인트"], guide: "재물운." },
+    { key: "career", part: "B", oneLine: true, evidence: true, advice: true, chars: 1650, headings: ["전체 흐름", "기회와 강점", "주의할 점", "움직이는 시기", "네 명식만의 포인트"], guide: "직업·성취운(직업 상태 입력에 맞춰)." },
+    { key: "love", part: "C", oneLine: true, evidence: true, advice: true, chars: 1680, headings: loveHeadings(chart), guide: "연애·애정운(혼인 상태·연애 상태에 맞춰)." },
+    { key: "marriage", part: "C", oneLine: true, evidence: true, advice: true, chars: 1890, headings: marriageHeadings(chart), guide: "결혼·가정운(혼인 상태와 자녀 입력에 맞춰)." },
+    { key: "health", part: "C", oneLine: true, evidence: true, advice: true, chars: 1370, headings: ["전체 흐름", "기회와 강점", "주의할 점", "움직이는 시기", "네 명식만의 포인트"], guide: "건강운: 컨디션과 관리 시기. 앞으로의 질병·수술·사고 예언, 병원·치료를 대신하거나 말리는 말은 쓰지 않는다." },
+    { key: "people", part: "C", oneLine: true, evidence: false, advice: true, chars: 1120, headings: ["사람과 인연의 흐름", "시기와 할 일"], guide: "인간관계." },
+    { key: "gaewoon", part: "C", oneLine: true, evidence: true, advice: true, chars: 840, headings: ["색·방향·습관", "일상에서 지키는 법"], guide: "개운법: 표의 개운 색·방향·숫자·계절을 생활 습관으로 푼다." },
   ];
+}
+
+/** 본문 호출별로 맡는 장 이름(부분 지시문의 "다른 부분이 맡는 장" 줄에 쓴다) */
+export function partChapters(chart: ChartFacts, part: PartId): string[] {
+  const main = chart.yearRoles.main;
+  const names = chapterSpecs(chart)
+    .filter((s) => s.part === part)
+    .map((s) => sectionTitle(s.key, main, chart.maritalStatus, !hasQuestion(chart)));
+  return part === "C" ? [...names, sectionTitle("futureLetters", main)] : names;
 }

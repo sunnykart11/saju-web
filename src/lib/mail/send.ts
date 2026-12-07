@@ -3,7 +3,7 @@
  * 키는 환경변수(RESEND_API_KEY, MAIL_FROM)에서만 읽는다. 로그에 이름·이메일·본문을 남기지 않는다.
  */
 import { renderSections } from "../report-v2/render";
-import { SECTION_ORDER, sectionTitle } from "../saju/preview";
+import { SECTION_ORDER, sectionTitle } from "../report-v2/outline";
 import { getJob, getOrder, getReport } from "../store";
 import { renderReportA4Html } from "../report-a4/a4-html";
 import { formatProductTitle, getProduct } from "@/config/products";

@@ -1,4 +1,4 @@
-import type { ChildrenStatus, MaritalStatus } from "@/lib/saju/marital";
+import { asksLoveStatus, type ChildrenStatus, type JobStatus, type LoveStatus, type MaritalStatus } from "@/lib/saju/marital";
 export const CONCERNS = ["돈", "일", "사랑", "건강", "가족", "방향"] as const;
 export type Concern = (typeof CONCERNS)[number];
 
@@ -17,6 +17,9 @@ export type BirthFormValues = {
   timeUnknown: boolean;
   maritalStatus: MaritalStatus;
   children: ChildrenStatus;
+  /** 혼인 상태가 미혼·이혼·사별일 때만 쓴다 */
+  loveStatus: LoveStatus;
+  jobStatus: JobStatus;
   concern: Concern;
   question: string;
   agreeAge: boolean;
@@ -42,6 +45,8 @@ export function toPreviewPayload(values: BirthFormValues, asOf: Date) {
     question: values.question.trim() ? values.question.trim().slice(0, 100) : null,
     maritalStatus: values.maritalStatus,
     children: values.children,
+    ...(asksLoveStatus(values.maritalStatus) ? { loveStatus: values.loveStatus } : {}),
+    jobStatus: values.jobStatus,
     asOf: asOf.toISOString(),
   };
 }

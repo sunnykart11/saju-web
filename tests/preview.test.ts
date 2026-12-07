@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { computeChart, type ComputeInput } from "../src/lib/saju/compute.ts";
-import { buildPreview, sectionTitle } from "../src/lib/saju/preview.ts";
+import { buildPreview } from "../src/lib/saju/preview.ts";
+import { sectionTitle } from "../src/lib/report-v2/outline.ts";
 
 const base: ComputeInput = { name: "테스트", gender: "F", calendar: "solar", year: 1995, month: 3, day: 15, hour: 14, minute: 30, concern: "돈", question: "지금 이직해도 될까?", maritalStatus: "single", asOf: "2026-11-18T12:00:00+09:00" };
 

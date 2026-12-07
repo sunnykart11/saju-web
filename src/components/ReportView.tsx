@@ -157,7 +157,7 @@ export function ReportView({ orderId, viewToken, showTimings = false, showDevDia
   const late = !terminal && elapsedSec >= 900;
   const product = getProduct("lifetime");
   const docTitle = data && product ? formatProductTitle(product.title, data.yearRoles) : "혜안아씨의 신년운세 · 평생사주 총운";
-  const progressPct = Math.min(100, ((data?.completedJobs ?? 0) / (data?.totalJobs || 13)) * 100);
+  const progressPct = Math.min(100, ((data?.completedJobs ?? 0) / (data?.totalJobs || 4)) * 100);
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[375px] flex-col bg-[#1A1228] text-[#F5F0E8]">
@@ -193,7 +193,7 @@ export function ReportView({ orderId, viewToken, showTimings = false, showDevDia
         <div className="flex flex-col items-center px-4 pt-5 pb-2 text-center" data-writing-video>
           <HyeanVideo name="writing" mode="loop" background="#1A1228" feather alt="리포트를 쓰는 혜안아씨" className="h-auto w-[210px]" style={{ aspectRatio: "3 / 4" }} />
           <p className="mt-2 text-[13px] text-white/80" aria-live="polite">
-            목차 {data?.completedJobs ?? 0}/{data?.totalJobs ?? 13}장 쓰는 중
+            {data?.totalJobs ?? 4}단계 중 {data?.completedJobs ?? 0}단계 끝
           </p>
         </div>
       )}

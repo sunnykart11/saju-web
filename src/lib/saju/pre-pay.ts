@@ -10,7 +10,7 @@ import { bankEntryOf } from "./first-words-bank";
 import { chapterWhat, type ChapterCardData } from "../../config/chapter-guide";
 import { pickTeaser, type AgeBand, type Marital, type TeaserCtx } from "../../config/chapter-teasers";
 import type { ChartFacts } from "./compute";
-import { SECTION_ORDER } from "./preview";
+import { SECTION_ORDER } from "../report-v2/outline";
 
 export type PrePay = {
   /** 후킹 한 줄 */

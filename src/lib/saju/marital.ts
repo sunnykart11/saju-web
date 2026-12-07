@@ -16,3 +16,22 @@ export const MARITAL_LABEL: Record<MaritalStatus, string> = {
 /** 자녀 유무(2026-12-04 사용자 결정): 있음 / 없음 / 말하지 않을래(기본). 있음일 때만 자녀를 전제로 쓴다(질문에 자녀가 나온 경우만 예외) */
 export type ChildrenStatus = "yes" | "no" | "unknown";
 export const CHILDREN_LABEL: Record<ChildrenStatus, string> = { yes: "있음", no: "없음", unknown: "말하지 않을래" };
+
+/** 연애 상태: 혼인 상태가 미혼·이혼·사별일 때만 묻는다(기혼·선택 안 함이면 값 없음) */
+export type LoveStatus = "solo" | "some" | "dating" | "unknown";
+export const LOVE_LABEL: Record<LoveStatus, string> = { solo: "솔로", some: "썸 타는 중", dating: "연애 중", unknown: "말하지 않을래" };
+/** 연애 상태 칸을 보여 주는 혼인 상태 */
+export const asksLoveStatus = (m: MaritalStatus): boolean => m === "single" || m === "divorced" || m === "widowed";
+
+/** 직업 상태 */
+export type JobStatus = "employed" | "business" | "freelance" | "seeking" | "home" | "rest" | "student" | "unknown";
+export const JOB_LABEL: Record<JobStatus, string> = {
+  employed: "직장 다님",
+  business: "사업·자영업",
+  freelance: "프리랜서",
+  seeking: "구직·이직 준비",
+  home: "살림·육아",
+  rest: "쉬는 중·은퇴",
+  student: "학생",
+  unknown: "말하지 않을래",
+};

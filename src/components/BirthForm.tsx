@@ -11,6 +11,7 @@ import {
   type Concern,
 } from "@/lib/birth";
 import { PROFILE_IMAGE } from "@/config/profile";
+import { asksLoveStatus, JOB_LABEL, LOVE_LABEL, type JobStatus, type LoveStatus } from "@/lib/saju/marital";
 
 type Props = {
   product: Product;
@@ -39,6 +40,8 @@ const defaultValues: BirthFormValues = {
   timeUnknown: false,
   maritalStatus: "unknown",
   children: "unknown",
+  loveStatus: "unknown",
+  jobStatus: "unknown",
   concern: "방향",
   question: "",
   agreeAge: false,
@@ -330,6 +333,50 @@ export function BirthForm({ product, character, productTitle, initial, onSubmit,
                 }`}
                 style={values.children === code ? { background: theme.accent } : undefined}
                 onClick={() => patch("children", code)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {asksLoveStatus(values.maritalStatus) && (
+          <div>
+            <p className={labelClass}>연애 상태 (선택)</p>
+            <div className="flex flex-wrap gap-2">
+              {(Object.entries(LOVE_LABEL) as [LoveStatus, string][]).map(([code, label]) => (
+                <button
+                  key={code}
+                  type="button"
+                  className={`${chipBase} ${
+                    values.loveStatus === code
+                      ? "border-transparent text-[#2B1E3F]"
+                      : "border-white/20 text-white/80"
+                  }`}
+                  style={values.loveStatus === code ? { background: theme.accent } : undefined}
+                  onClick={() => patch("loveStatus", code)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div>
+          <p className={labelClass}>지금 하는 일 (선택)</p>
+          <div className="flex flex-wrap gap-2">
+            {(Object.entries(JOB_LABEL) as [JobStatus, string][]).map(([code, label]) => (
+              <button
+                key={code}
+                type="button"
+                className={`${chipBase} ${
+                  values.jobStatus === code
+                    ? "border-transparent text-[#2B1E3F]"
+                    : "border-white/20 text-white/80"
+                }`}
+                style={values.jobStatus === code ? { background: theme.accent } : undefined}
+                onClick={() => patch("jobStatus", code)}
               >
                 {label}
               </button>

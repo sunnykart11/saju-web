@@ -2,6 +2,11 @@
 export const MONTH_LABELS = ["좋은 달", "다지기 달", "쉬어 가는 달", "조심할 달"] as const;
 type MonthLabel = (typeof MONTH_LABELS)[number];
 
+/** 뼈대의 달 평가(좋음/보통/조심) */
+export const MONTH_TONES = ["좋음", "보통", "조심"] as const;
+/** 뼈대의 분야별 좋은 달·조심 달 */
+export const FIELDS = ["돈", "일", "연애", "건강"] as const;
+
 /** 리포트 표지·달력·메일 요약용 핵심 값. AI 응답에서 그대로 옮긴다 */
 export type ReportCore = {
   oneLine: string;
@@ -19,29 +24,36 @@ export type ChapterContent = {
   advice?: string;
 };
 
-/** AI가 돌려주는 리포트 전체(JSON). 문장은 고치지 않고 저장한다 */
-export type ReportContent = {
+/** 1단계 뼈대(작은 JSON). 본문 세 호출이 모두 이 값을 따른다 */
+export type Skeleton = {
   oneLine: string;
   keywords: string[];
-  intro: { paragraphs: string[] };
-  myeongsik: ChapterContent;
-  daewoon: ChapterContent;
-  threeYears: ChapterContent;
-  money: ChapterContent;
-  career: ChapterContent;
-  love: ChapterContent;
-  marriage: ChapterContent;
-  health: ChapterContent;
-  people: ChapterContent;
-  gaewoon: ChapterContent;
-  answer: ChapterContent;
-  /** 대운표 번호(1부터)마다 짧은 이름 */
-  daewoonLabels: { index: number; label: string }[];
-  /** 신년 열두 달 */
-  months: { month: number; tag: MonthLabel; stars: number; body: string }[];
-  /** 두 해 한눈에(복기·신년) */
+  /** 핵심 성향 3가지(한 줄씩) */
+  traits: string[];
+  /** 장마다 핵심 메시지 한 줄 */
+  chapterMessages: { chapter: string; message: string }[];
+  months: { month: number; tag: MonthLabel; stars: number; tone: (typeof MONTH_TONES)[number] }[];
   twoYears: { year: number; label: string; stars: number }[];
-  /** 질문 장 첫머리 */
-  answerOpening: string;
-  futureLetter: { paragraphs: string[] };
+  daewoonLabels: { index: number; label: string }[];
+  fieldMonths: { field: (typeof FIELDS)[number]; good: number[]; caution: number[] }[];
+  /** 답변 장의 답(해·달) */
+  answerWhen: { year: number; months: number[]; note: string };
+};
+
+/** 본문 A: 답변 장 + 명식풀이 + 대운 */
+export type PartA = { answerOpening: string; answer: ChapterContent; myeongsik: ChapterContent; daewoon: ChapterContent };
+/** 본문 B: 복기·신년(열두 달 본문) + 재물 + 직업 */
+export type PartB = { threeYears: ChapterContent; monthBodies: { month: number; body: string }[]; money: ChapterContent; career: ChapterContent };
+/** 본문 C: 연애 + 결혼·가정 + 건강 + 인간관계 + 개운 + 편지 */
+export type PartC = { love: ChapterContent; marriage: ChapterContent; health: ChapterContent; people: ChapterContent; gaewoon: ChapterContent; futureLetter: { paragraphs: string[] } };
+
+/** 저장하는 리포트 전체(뼈대 + 본문 셋을 합친 것). 문장은 고치지 않는다 */
+export type ReportContent = Omit<PartA & PartB & PartC, "monthBodies"> & {
+  skeleton: Skeleton;
+  oneLine: string;
+  keywords: string[];
+  daewoonLabels: { index: number; label: string }[];
+  /** 신년 열두 달: 달 이름·별점은 뼈대, 본문은 B */
+  months: { month: number; tag: MonthLabel; stars: number; body: string }[];
+  twoYears: { year: number; label: string; stars: number }[];
 };
