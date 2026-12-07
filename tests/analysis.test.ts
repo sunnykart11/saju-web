@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { analyzeChart } from "../src/lib/saju/analysis/index.ts";
-import { analyzeGyeok, analyzeStrength, buildPositions } from "../src/lib/saju/analysis/core.ts";
+import { analyzeGyeok, analyzeStrength, buildPositions, JOHU, johuOf, mergeJohu, overGroups } from "../src/lib/saju/analysis/core.ts";
+import { analysisOf } from "../src/lib/saju/analysis/index.ts";
+import { computeChart, type ComputeInput } from "../src/lib/saju/compute.ts";
 import { findRelations } from "../src/lib/saju/analysis/relations.ts";
 import { findSinsal } from "../src/lib/saju/analysis/sinsal.ts";
 import type { AnalysisInput, Item } from "../src/lib/saju/analysis/types.ts";
@@ -87,10 +89,6 @@ describe("신살 기준", () => {
     const goegang = findSinsal(buildPositions(chart(["乙", "卯"], ["丁", "亥"], ["庚", "辰"], ["丙", "寅"])));
     assert.ok(goegang.some((h) => h.name === "괴강" && h.basis === "일주"));
   });
-  it("백호·공망은 계산하지 않는다", () => {
-    const names = new Set(findSinsal(buildPositions(chart(["甲", "辰"], ["丙", "寅"], ["庚", "戌"], ["戊", "子"]))).map((h) => h.name as string));
-    assert.ok(!names.has("백호") && !names.has("공망"));
-  });
 });
 
 describe("강약·격", () => {
@@ -126,69 +124,7 @@ describe("강약·격", () => {
   });
 });
 
-describe("십신 구조", () => {
-  const names = (input: AnalysisInput) => analyzeChart(input).structures.map((s) => s.key.replace("structure:", ""));
-  it("관살혼잡·식신제살·상관견관", () => {
-    // 일간 甲: 庚=편관 辛=정관 丙=식신 丁=상관
-    assert.ok(names(chart(["庚", "子"], ["辛", "酉"], ["甲", "午"], ["丙", "寅"])).includes("관살혼잡"));
-    assert.ok(names(chart(["庚", "子"], ["辛", "酉"], ["甲", "午"], ["丙", "寅"])).includes("식신제살"));
-    assert.ok(names(chart(["丁", "亥"], ["辛", "酉"], ["甲", "子"], null)).includes("상관견관"));
-  });
-  it("재다신약·비겁쟁재", () => {
-    assert.ok(names(chart(["戊", "辰"], ["己", "未"], ["甲", "戌"], ["戊", "辰"])).includes("재다신약"));
-    assert.ok(names(chart(["甲", "寅"], ["乙", "卯"], ["甲", "寅"], ["己", "巳"])).includes("비겁쟁재"));
-  });
-  it("인성 과다, 특정 십신 없음", () => {
-    const n = names(chart(["壬", "子"], ["癸", "亥"], ["甲", "子"], ["壬", "酉"]));
-    assert.ok(n.includes("인성 과다"));
-    assert.ok(n.includes("식상 없음"), "火가 어디에도 없으면 재주 기운 없음");
-    assert.ok(n.includes("재성 숨음"), "亥 속 戊만 있으면 돈 기운은 속에만 있다");
-  });
-  it("관인상생·살인상생은 책임 기운 종류로 가른다", () => {
-    // 일간 甲: 辛=정관, 癸=정인
-    assert.ok(names(chart(["癸", "亥"], ["辛", "酉"], ["甲", "子"], ["癸", "酉"])).includes("관인상생"));
-    // 庚=편관, 壬=편인
-    assert.ok(names(chart(["壬", "子"], ["庚", "申"], ["甲", "子"], ["庚", "午"])).includes("살인상생"));
-  });
-});
-
-describe("모든 근거는 고객이 읽을 수 있는 말", () => {
-  const FORBIDDEN = ["비견", "겁재", "식신", "상관", "편재", "정재", "편관", "정관", "편인", "정인", "일간", "용신", "원국", "백호", "공망", "삼형", "삼합", "육합", "반합", "방합", "재다신약", "관인상생", "살인상생", "식상생재", "관살혼잡", "비겁쟁재"];
-  const a = analyzeChart(chart(["甲", "戌"], ["甲", "戌"], ["癸", "巳"], ["庚", "申"], "F", { monthly: [{ ym: "2027-01", stem: "癸", branch: "丑" }] }));
-  it("plain에 전문 용어·한자 오행 표기가 없다", () => {
-    for (const e of Object.values(a.evidenceIndex)) {
-      for (const w of FORBIDDEN) assert.ok(!e.plain.includes(w), `${e.key}: ${w}`);
-      assert.ok(!/[木火土金水]/.test(e.plain), `${e.key}: 한자 오행`);
-    }
-  });
-  it("근거 하나를 주재료로 쓰는 장은 최대 2개", () => {
-    for (const e of Object.values(a.evidenceIndex)) assert.ok(e.chapters.length >= 1 && e.chapters.length <= 2, e.key);
-  });
-});
-
-describe("장별 배정", () => {
-  it("분야 장마다 다른 장과 겹치지 않는 근거가 3개 이상(시주 모름 포함)", () => {
-    const hourKnown = analyzeChart(chart(["甲", "戌"], ["甲", "戌"], ["癸", "巳"], ["庚", "申"]));
-    const noHour = analyzeChart(chart(["甲", "戌"], ["甲", "戌"], ["癸", "巳"], null, "M"));
-    for (const a of [hourKnown, noHour]) {
-      for (const ch of ["money", "career", "love", "marriage", "health", "people", "gaewoon", "myeongsik"] as const) {
-        const own = Object.values(a.evidenceIndex).filter((e) => e.chapters.length === 1 && e.chapters[0] === ch);
-        assert.ok(own.length >= 3, `${ch}: 단독 근거 ${own.length}개`);
-      }
-    }
-  });
-  it("연애와 결혼은 같은 근거를 주재료로 쓰지 않는다", () => {
-    const a = analyzeChart(chart(["甲", "戌"], ["甲", "戌"], ["癸", "巳"], ["庚", "申"]));
-    const love = new Set(a.chapterPlan.love);
-    for (const k of a.chapterPlan.marriage) assert.ok(!love.has(k), k);
-  });
-  it("같은 과거 연도는 최대 2개 장", () => {
-    const a = analyzeChart(chart(["甲", "戌"], ["甲", "戌"], ["癸", "巳"], ["庚", "申"]));
-    for (const e of a.pastYears) assert.ok(e.chapters.length <= 2);
-  });
-});
-
-describe("운의 작용", () => {
+describe("운의 작용(간지·십신·관계만, 점수 없음)", () => {
   const input = chart(["甲", "戌"], ["甲", "戌"], ["癸", "巳"], ["庚", "申"], "F", {
     daewoon: [
       { stem: "癸", branch: "酉", startYear: 2003 },
@@ -198,64 +134,123 @@ describe("운의 작용", () => {
     monthly: Array.from({ length: 12 }, (_, i) => ({ ym: `2027-${String(i + 1).padStart(2, "0")}`, stem: "甲", branch: "子丑寅卯辰巳午未申酉戌亥"[(i + 2) % 12] })),
   });
   const a = analyzeChart(input);
-  it("월운 점수는 3~15 안, 모든 달이 계산된다", () => {
+  it("월운은 입력한 달마다 계산된다", () => {
     assert.equal(a.wolun.length, 12);
-    for (const w of a.wolun) assert.ok(w.raw >= 3 && w.raw <= 15);
+    assert.equal(a.wolun[0].ym, "2027-01");
   });
-  it("세운은 과거 15년 + 리포트 2년", () => {
-    assert.equal(a.seun.length, 15 + 2);
-    assert.equal(a.seun[0].id, "seun:2011");
-    assert.equal(a.seun.at(-1)!.id, "seun:2027");
+  it("세운은 복기 해부터 6년", () => {
+    assert.deepEqual(a.seun.map((s) => s.year), [2026, 2027, 2028, 2029, 2030, 2031]);
   });
-  it("대운 전부에 십신·용신 등급·관계가 붙는다", () => {
+  it("대운 전부에 십신과 관계가 붙는다", () => {
     assert.equal(a.daeun.length, 3);
-    for (const d of a.daeun) assert.ok(d.stemGod && d.branchGod && typeof d.stemTier === "number");
+    for (const d of a.daeun) assert.ok(d.stemGod && d.branchGod && Array.isArray(d.relations));
   });
-  it("일지를 치는 세운은 일지 충으로 잡힌다", () => {
-    const y2019 = a.seun.find((s) => s.id === "seun:2019")!;
-    assert.ok(y2019.relations.some((r) => r.kind === "육충" && r.items.some((i) => i.slot === "dayBranch")));
-    assert.ok(y2019.palaces.includes("day"));
+  it("일지를 치는 세운(2031 辛亥 → 일지 巳)은 일지 충으로 잡힌다", () => {
+    const y = a.seun.find((s) => s.year === 2031)!;
+    assert.ok(y.relations.some((r) => r.kind === "육충" && r.items.some((i) => i.slot === "dayBranch")));
   });
 });
 
-/**
- * 과거 연도 회귀 테스트 — 8글자와 성별만 쓴다. 이름·생년월일·그해 일어난 일은 적지 않는다.
- * 확인하는 것은 연도 순위뿐이다.
- */
-describe("과거 연도 스캔 순위", () => {
-  const a = analyzeChart(chart(["甲", "戌"], ["甲", "戌"], ["癸", "巳"], ["庚", "申"], "F"));
-  it("2019·2022·2024가 상위 3위 안에 든다", () => {
-    const top3 = a.pastScan.slice(0, 3).map((s) => s.year);
-    for (const y of [2019, 2022, 2024]) assert.ok(top3.includes(y), `상위 3위: ${top3.join(",")}`);
+describe("신강 용신: 지나친 쪽에 따라", () => {
+  it("비겁 과다(군겁쟁재)면 재성을 쓰지 않는다 — 甲寅 乙卯 甲子 丙寅", () => {
+    const i = chart(["甲", "寅"], ["乙", "卯"], ["甲", "子"], ["丙", "寅"]);
+    const s = analyzeStrength(i, buildPositions(i));
+    assert.equal(s.verdict, "신강");
+    assert.notEqual(s.yongshin.element, "토");
+    assert.ok(["금", "화"].includes(s.yongshin.element));
   });
-  it("창은 복기 연도 바로 앞 15년이다", () => {
-    const years = a.pastScan.map((s) => s.year);
-    assert.equal(Math.min(...years), 2011);
-    assert.equal(Math.max(...years), 2025);
+  it("인성 과다면 재성", () => {
+    const i = chart(["戊", "戌"], ["辛", "酉"], ["癸", "酉"], ["庚", "申"]);
+    const s = analyzeStrength(i, buildPositions(i));
+    assert.equal(s.verdict, "신강");
+    assert.equal(s.yongshin.group, "재성");
   });
-  it("최소 4점 이상만 뽑고 최대 4개, 첫 해에만 첫마디 배정", () => {
-    assert.ok(a.pastYears.length <= 4);
-    assert.ok(a.pastYears.length >= 2);
-    for (const e of a.pastYears) {
-      assert.match(e.plain, /무렵.*있었다면, 그건 그해 흐름이/);
-      assert.ok(!/몸을 돌봐|건강|아팠|앓/.test(e.plain), e.plain);
+});
+
+describe("치우친 사주", () => {
+  it("전왕·종강: 丙午 丁巳 丙午 丁巳는 물이 아니라 그 기운(불)을 따른다", () => {
+    const i = chart(["丙", "午"], ["丁", "巳"], ["丙", "午"], ["丁", "巳"]);
+    const s = analyzeStrength(i, buildPositions(i));
+    assert.equal(s.yongshin.stage, "종강");
+    assert.equal(s.special, "전왕");
+    assert.equal(s.yongshin.element, "화");
+    assert.equal(s.yongshin.tier["수"], -2, "극하는 기운은 기신");
+  });
+  it("극하는 기운의 뿌리가 있으면 전왕이 아니다(조후로 간다)", () => {
+    const i = chart(["丙", "午"], ["丁", "巳"], ["丙", "申"], ["丙", "午"]);
+    assert.notEqual(analyzeStrength(i, buildPositions(i)).yongshin.stage, "종강");
+  });
+  it("종격 후보: 일간 뿌리가 없고 비겁·인성이 거의 없으면 표시한다", () => {
+    const i = chart(["庚", "午"], ["庚", "午"], ["甲", "午"], ["庚", "午"]);
+    assert.equal(analyzeStrength(i, buildPositions(i)).jonggyeokCandidate, true);
+  });
+});
+
+const mk = (p: Partial<ComputeInput> & Pick<ComputeInput, "year" | "month" | "day">): ComputeInput => ({
+  name: "테스트",
+  gender: "M",
+  calendar: "solar",
+  hour: 14,
+  minute: 0,
+  concern: "일",
+  question: null,
+  maritalStatus: "single",
+  asOf: "2026-12-02T12:00:00+09:00",
+  ...p,
+});
+const EL = ["목", "화", "토", "금", "수"] as const;
+
+describe("조후 필요도 J", () => {
+  it("기준 상수는 40%·20%·15%, 구간 경계는 0.3·0.6", () => {
+    assert.deepEqual({ ...JOHU }, { heat: 0.4, span: 0.2, otherMax: 0.15, strong: 0.6, mid: 0.3 });
+  });
+  it("여름생·물 부족·불+흙 가득(J 강) → 조후 단계, 용신 수", () => {
+    const c = computeChart(mk({ year: 1997, month: 6, day: 22, hour: 15, minute: 30 }));
+    const a = analysisOf(c);
+    const j = johuOf(a.positions, c.pillars.month.branch);
+    assert.equal(j.band, "강");
+    assert.equal(a.strength.yongshin.stage, "조후");
+    assert.equal(a.strength.yongshin.element, "수");
+  });
+  it("조후 필요도 중이면 억부 용신 그대로, 조후 용신(수)이 희신 이상", () => {
+    const c = computeChart(mk({ year: 1994, month: 5, day: 25 }));
+    const a = analysisOf(c);
+    assert.equal(johuOf(a.positions, c.pillars.month.branch).band, "중");
+    const y = a.strength.yongshin;
+    assert.equal(y.stage, "억부");
+    assert.equal(y.element, "금");
+    assert.ok(y.tier["수"] >= 1);
+  });
+  it("월지가 여름·겨울이 아니면 J=0, 억부만", () => {
+    const c = computeChart(mk({ year: 1991, month: 3, day: 9, hour: 21, minute: 10 }));
+    const j = johuOf(analysisOf(c).positions, c.pillars.month.branch);
+    assert.equal(j.band, "약");
+    assert.equal(j.J, 0);
+  });
+  it("mergeJohu: 약 구간은 그대로, 중 구간은 억부 용신 유지", () => {
+    const base = { 목: 0, 화: -1, 토: 1, 금: 2, 수: -1 } as const;
+    const weak = { season: "여름", pct: { 목: 0, 화: 0, 토: 0, 금: 0, 수: 0 }, J: 0.1, band: "약", yong: "수", tier: { 수: 2, 금: 1, 토: -1, 화: -2, 목: 0 } } as const;
+    assert.deepEqual(mergeJohu({ ...base }, { ...weak, tier: { ...weak.tier } }), { ...base });
+    const mid = mergeJohu({ ...base }, { ...weak, J: 0.4, band: "중", tier: { ...weak.tier } });
+    assert.equal(mid.금, 2);
+    assert.equal(mid.수, 1);
+    assert.equal(mid.토, 0);
+  });
+});
+
+describe("넘치는 기운은 희신 금지", () => {
+  it("과다로 잡힌 십성의 오행은 희신(+1)이 되지 않는다", () => {
+    let checked = 0;
+    for (let y = 1960; y <= 2005; y += 3) {
+      for (const [m, d, h] of [[1, 12, 8], [3, 20, 14], [6, 18, 12], [9, 5, 20], [11, 28, 3]] as const) {
+        const a = analysisOf(computeChart(mk({ year: y, month: m, day: d, hour: h, minute: 10 })));
+        const y2 = a.strength.yongshin;
+        if (y2.stage === "종강") continue;
+        assert.deepEqual(y2.hee, EL.filter((e) => y2.tier[e] === 1));
+        checked += 1;
+      }
     }
-    assert.ok(a.pastYears[0].chapters.includes("intro"));
-    for (const e of a.pastYears.slice(1)) assert.ok(!e.chapters.includes("intro"));
-  });
-  it("점수 규칙: 일지 충은 4점, 역마 글자는 2점이 가산된다", () => {
-    const s2019 = a.pastScan.find((s) => s.year === 2019)!;
-    assert.ok(s2019.signals.some((x) => x.code === "충:day" && x.points === 4));
-    const nothing = analyzeChart(chart(["甲", "子"], ["丙", "寅"], ["戊", "辰"], null)).pastScan;
-    assert.ok(nothing.every((s) => s.score >= 0));
-  });
-  it("해당 없으면 쓰지 않는다(4점 미만은 뽑지 않음)", () => {
-    for (const e of a.pastYears) {
-      const y = Number(e.key.slice(5));
-      assert.ok(a.pastScan.find((s) => s.year === y)!.score >= 4);
-    }
-  });
-  it("건강 표현은 과거 '돌봐야 할 일' 수준에서 멈춘다", () => {
-    for (const e of a.pastYears) for (const w of ["수술", "암", "질병", "사고", "입원"]) assert.ok(!e.plain.includes(w));
+    assert.ok(checked > 40);
+    void overGroups;
   });
 });

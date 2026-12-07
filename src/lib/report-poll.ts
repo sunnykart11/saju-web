@@ -36,7 +36,7 @@ export function shouldScheduleNextPoll(
   return true;
 }
 
-export type ReportPoller = {
+type ReportPoller = {
   start: () => void;
   stop: () => void;
   getPollCount: () => number;

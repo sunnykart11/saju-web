@@ -12,7 +12,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { estimateUsd } from "../src/lib/ai/pricing";
+import { estimateUsd } from "../src/lib/report-v2/pricing";
 import { auditBankEntry, type BankEntry, type BankFile } from "../src/lib/saju/first-words-bank";
 import { getIljuProfile } from "../src/lib/saju/ilju";
 import { BRANCH_KO, BRANCHES, STEM_KO, STEMS, TEN_GOD_EASY, mainStemOf, tenGodOf, stemEl, EL_EASY } from "../src/lib/saju/analysis/tables";

@@ -2,11 +2,10 @@
  * 장 마크다운 → 화면용 블록. 화면(React)과 메일 첨부(HTML)가 같은 블록을 쓴다.
  * 본문을 고치지 않는다(표시용 분류만). 알 수 없는 줄은 그대로 문단이 된다.
  */
-import { stripSectionMarkers } from "../ai/section-split";
 
-export type MonthTone = "good" | "build" | "rest" | "caution" | "other";
+type MonthTone = "good" | "build" | "rest" | "caution" | "other";
 
-export type DaewoonRow = {
+type DaewoonRow = {
   age: string;
   date: string;
   ganji: string;
@@ -15,7 +14,7 @@ export type DaewoonRow = {
   now: boolean;
 };
 
-export type YearRow = { year: string; parts: string[]; stars: string };
+type YearRow = { year: string; parts: string[]; stars: string };
 
 export type Block =
   | { type: "h3"; text: string }
@@ -38,7 +37,7 @@ export type MonthItem = {
   body: string;
 };
 
-export type ParsedSection = {
+type ParsedSection = {
   /** 본문 안의 `## ` 제목(여러 개면 편지가 여러 통) */
   parts: { heading: string | null; blocks: Block[] }[];
 };
@@ -48,7 +47,7 @@ const DAEWOON_RE = /^- (\d+세)부터 · (\d{4}년 \d{1,2}월 \d{1,2}일) · (\S
 const YEAR_ROW_RE = /^- (\d{4}년) · (.+) · (★+☆*)$/;
 const ANSWER_PICK_RE = /^(\d{4}년 \d{1,2}월)\((.+?)\) — 일어나는 일: (.+?) \/ 할 일·피할 일: (.+)$/;
 
-export function monthTone(tag: string): MonthTone {
+function monthTone(tag: string): MonthTone {
   if (tag.includes("조심") || tag.includes("주의")) return "caution";
   if (tag.includes("좋은") || tag.includes("기회")) return "good";
   if (tag.includes("쉬어") || tag.includes("휴식")) return "rest";
@@ -196,7 +195,7 @@ function parseBlocks(lines: string[]): Block[] {
 
 /** 장 마크다운을 블록으로 나눈다. `##` 제목이 여러 개면 부분(편지 한 통씩)으로 나눈다. */
 export function parseSection(markdown: string): ParsedSection {
-  const clean = stripSectionMarkers(markdown).replace(/\r\n/g, "\n");
+  const clean = markdown.replace(/\r\n/g, "\n").trim();
   const lines = clean.split("\n");
   const parts: ParsedSection["parts"] = [];
   let cur: { heading: string | null; lines: string[] } = { heading: null, lines: [] };

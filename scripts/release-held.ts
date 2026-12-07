@@ -14,7 +14,7 @@ for (const l of fs.readFileSync(path.join(__dirname, "..", ".env.local"), "utf8"
 async function main() {
   const orderId = process.argv[2];
   if (!orderId) throw new Error("사용법: npx tsx scripts/release-held.ts <주문번호>");
-  const { releaseHeldOrder } = await import("../src/lib/jobs/release-gate");
+  const { releaseHeldOrder } = await import("../src/lib/jobs/hold");
   const r = await releaseHeldOrder(orderId);
   console.log(r.ok ? `발송 완료: ${orderId}` : `발송하지 않음: ${r.reason}`);
   process.exit(r.ok ? 0 : 1);

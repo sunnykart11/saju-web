@@ -29,7 +29,7 @@ async function launchOptions(): Promise<{ executablePath: string; args: string[]
   return { executablePath: await chromium.executablePath(), args: chromium.args };
 }
 
-export type PdfResult = { pdf: Buffer; ms: number };
+type PdfResult = { pdf: Buffer; ms: number };
 
 export async function renderPdfFromHtml(html: string): Promise<PdfResult | null> {
   const t0 = Date.now();

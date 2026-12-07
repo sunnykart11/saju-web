@@ -3,9 +3,8 @@
  * 공식 필드: sourceBody (base64). 구형·변형: sourceMessage.body 도 허용.
  * @see https://upstash.com/docs/qstash/features/callbacks
  */
-export type ExtractedJobPayload = {
+type ExtractedJobPayload = {
   orderId?: string;
-  jobId?: string;
   publishedAt?: string;
   stepFromUrl?: string;
 };
@@ -24,7 +23,6 @@ function tryDecodeBase64Json(encoded: string): Record<string, unknown> | null {
 function pickPayload(obj: Record<string, unknown>): ExtractedJobPayload {
   return {
     orderId: typeof obj.orderId === "string" ? obj.orderId : undefined,
-    jobId: typeof obj.jobId === "string" ? obj.jobId : undefined,
     publishedAt: typeof obj.publishedAt === "string" ? obj.publishedAt : undefined,
   };
 }
@@ -33,7 +31,7 @@ function stepFromCallbackUrl(url: unknown): string | undefined {
   if (typeof url !== "string") return undefined;
   const parts = url.split("/").filter(Boolean);
   const last = parts[parts.length - 1];
-  if (last === "core" || last === "section" || last === "regen" || last === "send" || last === "failed") return last;
+  if (last === "generate" || last === "send" || last === "failed") return last;
   return undefined;
 }
 

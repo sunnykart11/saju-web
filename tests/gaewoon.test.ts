@@ -250,50 +250,8 @@ describe("pickUsefulElement · 조후 → 억부", () => {
     const chart = computeChart(baseInput({ year: 1997, month: 6, day: 22, hour: 15, minute: 30 }));
     assert.ok(chart.usefulElement);
     assert.ok(chart.usefulElementReason.detail.includes(chart.usefulElement));
-    assert.equal(
-      chart.usefulElementReason.customerSummary,
-      "여름(午월)에 태어났는데 물이 없어, 열을 식혀 줄 水가 필요해",
-    );
     assert.equal(chart.gaewoon.element, chart.usefulElement);
     assert.deepEqual(chart.gaewoon, buildGaewoon(chart.usefulElement));
   });
 
-  it("usefulElementReason.customerSummary는 판정 용어·숫자 없이 고객용 문장을 만든다", () => {
-    const forbidden = /점수|동점|득령|설기|신강|신약|\d/;
-    // 조후 여름(巳월, 수 0)
-    const summer = computeChart(baseInput({ year: 1997, month: 6, day: 22, hour: 15, minute: 30 }));
-    assert.equal(
-      summer.usefulElementReason.customerSummary,
-      "여름(午월)에 태어났는데 물이 없어, 열을 식혀 줄 水가 필요해",
-    );
-    assert.doesNotMatch(summer.usefulElementReason.customerSummary, forbidden);
-
-    // 조후 겨울(子월, 화 0)
-    const winter = pick({
-      pillars: [
-        { stem: "甲", branch: "子" },
-        { stem: "甲", branch: "子" },
-        { stem: "甲", branch: "申" },
-        { stem: "乙", branch: "亥" },
-      ],
-    });
-    assert.equal(
-      winter.reason.customerSummary,
-      "겨울(子월)에 태어났는데 불이 없어, 차가움을 녹여 줄 火가 필요해",
-    );
-    assert.doesNotMatch(winter.reason.customerSummary, forbidden);
-
-    // 억부 신강 (동점→득령 포함)
-    const strong = computeChart(baseInput({ year: 2001, month: 3, day: 5, hour: 0, minute: 20 }));
-    assert.equal(
-      strong.usefulElementReason.customerSummary,
-      "타고난 힘이 강한 편이라 그 힘을 덜어 줄 金이 필요해",
-    );
-    assert.doesNotMatch(strong.usefulElementReason.customerSummary, forbidden);
-
-    // 억부 신약 (새 엔진 기준 합성 명식)
-    const weak = pick({ pillars: [{ stem: "庚", branch: "申" }, { stem: "辛", branch: "酉" }, { stem: "甲", branch: "辰" }, { stem: "甲", branch: "寅" }] });
-    assert.equal(weak.reason.customerSummary, "타고난 힘이 약한 편이라 받쳐 줄 水가 필요해");
-    assert.doesNotMatch(weak.reason.customerSummary, forbidden);
-  });
 });

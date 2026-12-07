@@ -4,13 +4,13 @@
  */
 import { getRedis } from "./store";
 
-export const METRIC_EVENTS = ["preview_view", "chapters_scroll", "pay_click", "pay_complete"] as const;
-export type MetricEvent = (typeof METRIC_EVENTS)[number];
-export const METRIC_MODES = ["bank", "code", "ai"] as const;
-export type MetricMode = (typeof METRIC_MODES)[number];
+const METRIC_EVENTS = ["preview_view", "chapters_scroll", "pay_click", "pay_complete"] as const;
+type MetricEvent = (typeof METRIC_EVENTS)[number];
+const METRIC_MODES = ["bank", "code", "ai"] as const;
+type MetricMode = (typeof METRIC_MODES)[number];
 
 /** 보존: 400일 */
-export const METRIC_TTL_SECONDS = 400 * 24 * 60 * 60;
+const METRIC_TTL_SECONDS = 400 * 24 * 60 * 60;
 
 export function isMetricEvent(v: unknown): v is MetricEvent {
   return typeof v === "string" && (METRIC_EVENTS as readonly string[]).includes(v);

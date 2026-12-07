@@ -65,7 +65,7 @@ npx @upstash/qstash-cli dev
 
 ## 개발용 리포트
 
-`/dev/report`는 `NODE_ENV=production`이 아닐 때만 열린다. 결제 없이 테스트 생일로 core → section 12병렬 → send(메일 자리표시)를 돌리고, 장별 소요 시간을 화면에 보여 준다.
+`/dev/report`는 `NODE_ENV=production`이 아닐 때만 열린다. 결제 없이 테스트 생일로 generate(AI 1회, MOCK_AI=1이면 가짜 리포트) → send를 돌리고, 생성 시간·토큰·비용을 화면에 보여 준다.
 
 ## 스크립트
 

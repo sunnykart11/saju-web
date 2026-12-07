@@ -1,0 +1,127 @@
+/**
+ * 명식 데이터 표: 코드가 계산한 값만 담는다(AI는 이 값을 새로 계산하지 않는다).
+ * 사주팔자·지장간(십신)·천간/지지 십신·십이운성·납음·12신살·월령·오행·강약·용신·지지 관계·신살·공망·대운·세운·신년 월운 12개와
+ * 결제일·오늘 날짜·성별·지금 나이·혼인 상태·자녀·고민 분야·질문.
+ */
+import { CHILDREN_LABEL, MARITAL_LABEL } from "../saju/marital";
+import { ageTurningInYear } from "../saju/age";
+import { analysisOf, ganjiKo, type ChartAnalysis, type LuckEffect, type Rel } from "../saju/analysis";
+import { gongmangOf, naeumOf, twelveSinsalOf, twelveStageOf } from "../saju/analysis/extras";
+import type { ChartFacts } from "../saju/compute";
+
+const PALACE_KO: Record<string, string> = { year: "연주", month: "월주", day: "일주", hour: "시주", daeun: "대운", seun: "세운", wolun: "월운" };
+const EL_KO: Record<string, string> = { 목: "목(木)", 화: "화(火)", 토: "토(土)", 금: "금(金)", 수: "수(水)" };
+
+function relLine(r: Rel): string {
+  const where = r.items.map((i) => `${PALACE_KO[i.src] ?? i.src}${i.type === "stem" ? "천간" : "지지"} ${i.char}`).join(" · ");
+  return `${r.kind}${r.element ? `(${r.element})` : ""}: ${where}`;
+}
+
+function luckRels(e: LuckEffect): string {
+  const rels = e.relations.map(relLine);
+  const ss = e.sinsal.map((s) => `${s.name}(${s.basis} 기준)`);
+  return [...rels, ...(ss.length ? [`신살 글자: ${ss.join(", ")}`] : [])].join(" / ") || "원국과 새로 맺는 합충 없음";
+}
+
+function ymd(iso: string): string {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  return `${y}년 ${m}월 ${d}일`;
+}
+
+export function buildDataTable(chart: ChartFacts, today: Date = new Date()): string {
+  const a: ChartAnalysis = analysisOf(chart);
+  const p = chart.pillars;
+  const cols = [
+    { name: "시주", pil: p.hour },
+    { name: "일주", pil: p.day },
+    { name: "월주", pil: p.month },
+    { name: "연주", pil: p.year },
+  ];
+  const dayStem = p.day.stem;
+  const pos = (slot: string) => a.positions.find((x) => x.slot === slot);
+  const palaceOf: Record<string, string> = { 시주: "hour", 일주: "day", 월주: "month", 연주: "year" };
+  const row = (label: string, f: (c: (typeof cols)[number]) => string) => `| ${label} | ${cols.map((c) => (c.pil ? f(c) : "모름")).join(" | ")} |`;
+  const todayKst = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(today);
+  const st = a.strength;
+  const y = st.yongshin;
+  const tierName: Record<number, string> = { 2: "용신", 1: "희신", 0: "한신", [-1]: "구신", [-2]: "기신" };
+  const gm = gongmangOf(p.day.stem, p.day.branch);
+  const gmYear = gongmangOf(p.year.stem, p.year.branch);
+  const branchesIn = cols.filter((c) => c.pil && gm.includes(c.pil.branch)).map((c) => c.name);
+  const cur = chart.currentDaewoonIndex;
+  const married = chart.maritalStatus;
+
+  const lines: string[] = [];
+  lines.push("[기본 정보]");
+  lines.push(`- 결제일: ${ymd(chart.asOf)} (이 날짜가 '지금'이다. 결제일 이전 달은 이미 지나간 달)`);
+  lines.push(`- 오늘 날짜(작성일): ${ymd(todayKst)}`);
+  lines.push(`- 성별: ${chart.gender === "M" ? "남성" : "여성"}`);
+  lines.push(`- 지금 나이: 만 ${chart.age}세 (출생 연도 ${chart.birthYear}년, 연도별 나이는 '그 해 − 출생 연도'로 아래 표에 적었다)`);
+  lines.push(`- 태어난 시간: ${chart.birthTimeKnown ? "앎" : "모름(시주 없음, 여섯 글자로 본다)"}`);
+  lines.push(`- 혼인 상태: ${MARITAL_LABEL[married]}`);
+  lines.push(`- 자녀: ${CHILDREN_LABEL[chart.children ?? "unknown"]}`);
+  lines.push(`- 고민 분야: ${chart.concern}`);
+  lines.push(`- 질문: ${chart.question?.trim() ? `「${chart.question.trim()}」` : "없음"}`);
+  lines.push(`- 복기 해: ${chart.yearRoles.review}년 / 신년: ${chart.yearRoles.main}년`);
+
+  lines.push("", "[사주팔자] (시주·일주·월주·연주 순)");
+  lines.push(`| 항목 | ${cols.map((c) => c.name).join(" | ")} |`, `|---|${cols.map(() => "---").join("|")}|`);
+  lines.push(row("천간", (c) => `${c.pil!.stem}(${c.pil!.stemKo})`));
+  lines.push(row("지지", (c) => `${c.pil!.branch}(${c.pil!.branchKo})`));
+  lines.push(row("오행", (c) => `${c.pil!.element[0]}·${c.pil!.element[1]}`));
+  lines.push(row("천간 십신", (c) => (c.name === "일주" ? "일간(나)" : (pos(`${palaceOf[c.name]}Stem`)?.tenGod ?? ""))));
+  lines.push(row("지지 십신", (c) => pos(`${palaceOf[c.name]}Branch`)?.tenGod ?? ""));
+  lines.push(row("지장간(십신)", (c) => (pos(`${palaceOf[c.name]}Branch`)?.hidden ?? []).map((h) => `${h.stem}${h.role}(${h.tenGod})`).join(" ")));
+  lines.push(row("십이운성", (c) => twelveStageOf(dayStem, c.pil!.branch)));
+  lines.push(row("납음", (c) => { const n = naeumOf(c.pil!.stem, c.pil!.branch); return `${n.hanja}(${n.ko})`; }));
+  lines.push(row("12신살(연지 기준)", (c) => twelveSinsalOf(p.year.branch, c.pil!.branch)));
+  lines.push(row("12신살(일지 기준)", (c) => twelveSinsalOf(p.day.branch, c.pil!.branch)));
+
+  lines.push("", "[월령]");
+  lines.push(`- 월지 ${p.month.branch}(${p.month.branchKo}), 격: ${a.gyeok.name}(월지 지장간 ${a.gyeok.basis.stem} ${a.gyeok.basis.role}, ${a.gyeok.basis.tenGod}${a.gyeok.basis.revealed ? ", 천간에 투출" : ""}), 득령 ${st.deukryeong ? "함" : "못 함"}`);
+
+  const ec = chart.elementCount;
+  lines.push("", "[오행 분포] (천간·지지 글자 수)");
+  lines.push(`- 목 ${ec.wood} · 화 ${ec.fire} · 토 ${ec.earth} · 금 ${ec.metal} · 수 ${ec.water}${chart.missingElements.length ? ` / 없는 오행: ${chart.missingElements.join("·")}` : ""}`);
+
+  lines.push("", "[강약과 용신]");
+  lines.push(`- 강약: ${st.verdict} (득령 ${st.deukryeong ? "○" : "×"} · 득지 ${st.deukji ? "○" : "×"} · 득세 ${st.deukse ? "○" : "×"}, ${st.points}/4${st.borderline ? ", 경계에 가까움" : ""}${st.special ? `, ${st.special}` : ""})`);
+  lines.push(`- 용신: ${EL_KO[y.element]} (${y.stage} 용신${y.group ? `, ${y.group}` : ""}) / 희신: ${y.hee.map((e) => EL_KO[e]).join("·") || "없음"} / 기신: ${y.gi.map((e) => EL_KO[e]).join("·") || "없음"}`);
+  lines.push(`- 오행별 등급: ${(["목", "화", "토", "금", "수"] as const).map((e) => `${e} ${tierName[y.tier[e]]}`).join(", ")}`);
+  lines.push(`- 판정 근거: ${y.note}`);
+
+  lines.push("", "[원국 안의 관계] (합·충·형·파·해)");
+  lines.push(...(a.relations.length ? a.relations.map((r) => `- ${relLine(r)}`) : ["- 없음"]));
+
+  lines.push("", "[신살] (계산된 것만)");
+  lines.push(...(a.sinsal.length ? a.sinsal.map((s) => `- ${s.name}: ${s.basis} 기준 ${s.target}, 자리 ${s.where.map((w) => PALACE_KO[w]).join("·")}`) : ["- 없음"]));
+
+  lines.push("", "[공망]");
+  lines.push(`- 일주 기준: ${gm.join("")}${branchesIn.length ? ` (원국 ${branchesIn.join("·")} 지지가 공망)` : " (원국 지지에는 없음)"} / 연주 기준: ${gmYear.join("")}`);
+
+  lines.push("", "[대운] (번호 · 간지 · 십신(천간/지지) · 시작 날짜 · 나이 구간 · 원국과의 관계)");
+  for (const d of a.daeun) {
+    const src = chart.daewoon[d.index];
+    const now = d.index === cur ? " ◀ 지금" : d.index < cur ? " (지난 대운)" : "";
+    lines.push(`- ${d.index + 1}번 ${d.stem}${d.branch}(${ganjiKo(d.stem, d.branch)}) · ${d.stemGod}/${d.branchGod} · ${src.startDate ? ymd(src.startDate) : `${src.startYear}년`} 시작 · 만 ${src.startAge}~${src.startAge + 9}세${now} · ${luckRels(d)}`);
+  }
+  lines.push(`- 다음 대운이 바뀌는 날: ${ymd(chart.nextDaewoonDate)}`);
+
+  lines.push("", "[세운] (해 · 간지 · 십신 · 그 해 나이 · 원국·그 해 대운과의 관계)");
+  for (const s of a.seun) {
+    const role = s.year === chart.yearRoles.review ? " (복기 해)" : s.year === chart.yearRoles.main ? " (신년)" : "";
+    lines.push(`- ${s.year}년${role} ${s.stem}${s.branch}(${ganjiKo(s.stem, s.branch)}) · ${s.stemGod}/${s.branchGod} · ${ageTurningInYear(chart, s.year)}세가 되는 해 · ${luckRels(s)}`);
+  }
+
+  lines.push("", `[신년 ${chart.yearRoles.main}년 월운 12개] (달 · 절입일 · 간지 · 십신 · 시제 · 관계)`);
+  const tenseKo = { past: "지난 달(돌아보는 말로만)", current: "결제일이 든 달", future: "앞으로" } as const;
+  for (const w of a.wolun.filter((x) => x.ym.startsWith(`${chart.yearRoles.main}-`))) {
+    const m = chart.monthly.find((x) => x.ym === w.ym)!;
+    lines.push(`- ${w.ym.slice(0, 4)}년 ${Number(w.ym.slice(5))}월 · ${ymd(m.jieqiDate)} 절입 · ${w.stem}${w.branch}(${ganjiKo(w.stem, w.branch)}) · ${w.stemGod}/${w.branchGod} · ${tenseKo[m.tense]} · ${luckRels(w)}`);
+  }
+
+  const g = chart.gaewoon;
+  lines.push("", "[개운] (용신 기준)");
+  lines.push(`- 색: ${g.colors.join("·")} / 방향: ${g.directions.join("·")} / 숫자: ${g.numbers.join("·")} / 계절: ${g.season}`);
+  return lines.join("\n");
+}

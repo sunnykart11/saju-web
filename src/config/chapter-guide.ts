@@ -2,7 +2,7 @@
  * 결제 직전 화면의 장 소개 문구. 장 제목은 sectionTitle()이 정한다(혼인 상태·질문 여부 반영).
  * 여기에는 "무엇을 알려 주는 장인지" 두 줄 소개만 둔다. 고객별 맛보기 문장·가림 자리·조건은 `chapter-teasers.ts`가 맡는다.
  */
-export type ChapterGuide = { what: string; whatNoQuestion?: string };
+type ChapterGuide = { what: string; whatNoQuestion?: string };
 
 export const CHAPTER_GUIDE: Record<string, ChapterGuide> = {
   intro: { what: "아씨가 네 사주를 처음 보고 건네는 첫마디와 핵심 한 줄이야. 위 첫마디가 그 앞부분이야." },

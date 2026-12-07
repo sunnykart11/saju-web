@@ -19,33 +19,31 @@ function b64(obj: object): string {
 }
 
 describe("extractJobPayloadFromFailureCallback", () => {
-  it("공식 sourceBody(base64)에서 orderId·jobId를 꺼낸다", () => {
+  it("공식 sourceBody(base64)에서 orderId를 꺼낸다", () => {
     const body = {
       status: 500,
-      url: "http://127.0.0.1:3000/api/jobs/section",
+      url: "http://127.0.0.1:3000/api/jobs/generate",
       sourceBody: b64({
         orderId: "ord-source-body",
-        jobId: "love",
         publishedAt: "2026-11-22T10:00:00.000Z",
       }),
       body: b64({ error: "anthropic empty section" }),
     };
     const got = extractJobPayloadFromFailureCallback(body);
     assert.equal(got.orderId, "ord-source-body");
-    assert.equal(got.jobId, "love");
     assert.equal(got.publishedAt, "2026-11-22T10:00:00.000Z");
-    assert.equal(got.stepFromUrl, "section");
+    assert.equal(got.stepFromUrl, "generate");
   });
 
   it("구형 sourceMessage.body도 허용", () => {
     const got = extractJobPayloadFromFailureCallback({
-      url: "https://example.com/api/jobs/core",
+      url: "https://example.com/api/jobs/send",
       sourceMessage: {
         body: b64({ orderId: "ord-legacy", publishedAt: "2026-01-01T00:00:00.000Z" }),
       },
     });
     assert.equal(got.orderId, "ord-legacy");
-    assert.equal(got.stepFromUrl, "core");
+    assert.equal(got.stepFromUrl, "send");
   });
 
   it("sourceBody가 없으면 missing", () => {
@@ -54,58 +52,42 @@ describe("extractJobPayloadFromFailureCallback", () => {
       url: "http://x/api/jobs/failed",
     });
     assert.equal(got.orderId, undefined);
-    assert.equal(got.jobId, undefined);
   });
 });
 
-describe("handleFailed section / watchdog", () => {
+describe("handleFailed generate / watchdog", () => {
   let mem: MemoryRedis;
-
   beforeEach(() => {
     mem = new MemoryRedis();
     setRedisForTest(mem as never);
   });
-
   afterEach(() => {
     setRedisForTest(null);
     mem.clear();
   });
 
   async function seed(orderId: string): Promise<void> {
-    const order: OrderRecord = {
-      orderId,
-      productId: "lifetime",
-      amount: 0,
-      email: "a@b.c",
-      status: "generating",
-      viewToken: createViewToken(),
-      yearRoles: { review: 2026, main: 2027 },
-      createdAt: new Date().toISOString(),
-    };
+    const order: OrderRecord = { orderId, productId: "lifetime", amount: 0, email: "a@b.c", status: "generating", viewToken: createViewToken(), yearRoles: { review: 2026, main: 2027 }, createdAt: new Date().toISOString() };
     await saveOrder(order);
     await initReport(orderId);
   }
 
-  it("section 재시도 소진 시 주문 failed가 아니라 exhausted만 기록", async () => {
-    const orderId = "fail-sec-1";
-    await seed(orderId);
-    await handleFailed({ orderId, step: "section", jobId: "love" });
-    const order = await getOrder(orderId);
+  it("generate 재시도 소진 시 주문 failed가 아니라 watchdog 대기만 기록", async () => {
+    await seed("g1");
+    await handleFailed({ orderId: "g1", step: "generate" });
+    const order = await getOrder("g1");
     assert.equal(order?.status, "generating");
     assert.match(order?.failReason ?? "", /awaiting watchdog/);
-    const report = await getReport(orderId);
-    assert.deepEqual(report?.exhaustedJobIds, ["love"]);
-    assert.equal(report?.status !== "failed", true);
+    assert.notEqual((await getReport("g1"))?.status, "failed");
   });
 
-  it("watchdog 이후 section 실패면 주문 failed", async () => {
-    const orderId = "fail-sec-2";
-    await seed(orderId);
-    await markWatchdogAttempted(orderId);
-    await handleFailed({ orderId, step: "section", jobId: "love" });
-    const order = await getOrder(orderId);
+  it("watchdog 이후 generate 실패면 주문 failed + 환불 필요 표시", async () => {
+    await seed("g2");
+    await markWatchdogAttempted("g2");
+    await handleFailed({ orderId: "g2", step: "generate" });
+    const order = await getOrder("g2");
     assert.equal(order?.status, "failed");
-    assert.match(order?.failReason ?? "", /watchdog section failed/);
+    assert.ok(order?.refundNeededAt);
   });
 
   it("orderId 없으면 로그만 (crash 없음)", async () => {

@@ -1,11 +1,11 @@
-import type { CoreInsight } from "../ai/types";
+import type { ReportCore } from "../report-v2/types";
 import type { ChartFacts } from "../saju/compute";
 
 /**
  * 운세 달력(.ics) — 신년(main) 12개월만.
  * 파일명: 혜안아씨_{신년}_운세달력.ics
  */
-export function icsFileName(mainYear: number): string {
+function icsFileName(mainYear: number): string {
   return `혜안아씨_${mainYear}_운세달력.ics`;
 }
 
@@ -18,9 +18,9 @@ type IcsMonth = {
 };
 
 /** 신년(main) 연도만, 아직 오지 않은 달 중 score>=4 또는 <=2 */
-export function pickIcsMonths(
+function pickIcsMonths(
   chart: ChartFacts,
-  core: CoreInsight,
+  core: ReportCore,
   asOfYmd: string,
 ): IcsMonth[] {
   const main = chart.yearRoles.main;
@@ -52,7 +52,7 @@ function escapeText(s: string): string {
 }
 
 /** RFC 5545 3.1: 한 줄은 75옥텟 이하. 넘으면 CRLF + 공백으로 접는다(UTF-8 글자 중간은 자르지 않는다). */
-export function foldIcsLine(line: string): string {
+function foldIcsLine(line: string): string {
   const out: string[] = [];
   let cur = "";
   let bytes = 0;
@@ -86,7 +86,7 @@ function utcStamp(now: Date): string {
  * 운세 달력(.ics). 초대장이 아니라 "게시용 달력 파일"이다: METHOD:PUBLISH, ORGANIZER·ATTENDEE 없음.
  * 일정은 종일(DTSTART;VALUE=DATE, DTEND=다음 날), UID는 주문+달로 고유, 줄은 접고 CRLF로 끝낸다.
  */
-export function buildIcs(args: {
+function buildIcs(args: {
   mainYear: number;
   months: IcsMonth[];
   /** UID를 주문마다 고유하게 하는 값(없으면 연도만) */
@@ -135,7 +135,7 @@ export function buildIcs(args: {
 export function buildOrderIcs(args: {
   orderId: string;
   chart: ChartFacts;
-  core: CoreInsight;
+  core: ReportCore;
   asOfYmd: string;
 }): { fileName: string; ics: string } | null {
   const months = pickIcsMonths(args.chart, args.core, args.asOfYmd);

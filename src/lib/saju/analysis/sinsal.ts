@@ -3,10 +3,9 @@
  * - 도화·역마·화개: 일지 기준과 년지 기준을 모두 계산(삼합 그룹의 생지/왕지/묘지 규칙)
  * - 천을귀인·문창귀인·양인: 일간 기준
  * - 괴강: 일주 기준
- * 백호·공망은 본문 금지라 계산하지 않는다.
  */
-import type { Evidence, Position, SinsalHit, SinsalName } from "./types";
-import { PALACE_SHORT, type Palace } from "./tables";
+import type { Position, SinsalHit, SinsalName } from "./types";
+import type { Palace } from "./tables";
 
 /** 삼합 그룹의 [생지→역마, 왕지→도화, 묘지→화개] */
 const GROUPS: { members: string[]; yeokma: string; dohwa: string; hwagae: string }[] = [
@@ -59,16 +58,6 @@ export function luckSinsalOf(
   return out;
 }
 
-const EASY: Record<SinsalName, string> = {
-  도화: "사람의 눈길을 끄는 매력(도화)",
-  역마: "움직이고 옮겨 다니는 기운(역마)",
-  화개: "혼자 깊이 파고드는 예술·정신 기운(화개)",
-  천을귀인: "어려울 때 도와주는 사람(천을귀인)",
-  문창귀인: "글·공부·시험에 유리한 기운(문창귀인)",
-  양인: "날이 선 채 밀어붙이는 기운(양인)",
-  괴강: "극단까지 가는 강한 기질(괴강)",
-};
-
 export function findSinsal(positions: Position[]): SinsalHit[] {
   const dayStem = positions.find((p) => p.slot === "dayStem")!.char;
   const branches = positions.filter((p) => p.type === "branch");
@@ -97,57 +86,4 @@ export function findSinsal(positions: Position[]): SinsalHit[] {
   const dayPillar = `${dayStem}${dayBr.char}`;
   if (GOEGANG.has(dayPillar)) add("괴강", "일주", dayPillar, ["day"], true);
   return hits;
-}
-
-export function sinsalEvidence(hits: SinsalHit[]): Evidence[] {
-  // 이름별로 묶어 하나의 근거로
-  const names = [...new Set(hits.map((h) => h.name))];
-  return names.map((name) => {
-    const hs = hits.filter((h) => h.name === name);
-    const where = [...new Set(hs.flatMap((h) => h.where))];
-    const bases = [...new Set(hs.map((h) => h.basis))];
-    const both = bases.includes("일지") && bases.includes("년지");
-    const placeText = where.map((w) => PALACE_SHORT[w]).join("과 ");
-    let plain: string;
-    let chapters: Evidence["chapters"];
-    switch (name) {
-      case "도화":
-        plain = `${placeText}에 ${EASY[name]}이 있어. 처음 보는 사람도 한 번 더 돌아보게 만드는 쪽이야.`;
-        chapters = ["love"];
-        break;
-      case "역마":
-        plain = `${placeText}에 ${EASY[name]}이 있어. 한자리에 오래 머물면 답답하고, 이동·변화가 삶에 자주 끼어들어.`;
-        chapters = ["career"];
-        break;
-      case "화개":
-        plain = `${placeText}에 ${EASY[name]}이 있어. 혼자 있는 시간이 필요하고, 한 가지에 깊이 빠지는 면이 있어.`;
-        chapters = ["myeongsik"];
-        break;
-      case "천을귀인":
-        plain = `${placeText}에 ${EASY[name]}이 있어. 막힐 때 의외의 사람이 길을 열어 주는 편이야.`;
-        chapters = ["people"];
-        break;
-      case "문창귀인":
-        plain = `${placeText}에 ${EASY[name]}이 있어. 글·말·공부로 인정받는 길이 열려 있어.`;
-        chapters = ["career"];
-        break;
-      case "양인":
-        plain = `${placeText}에 ${EASY[name]}이 있어. 마음먹으면 끝까지 밀어붙이는 힘이 있어서, 부드럽게 쓰면 추진력이 돼.`;
-        chapters = ["myeongsik"];
-        break;
-      default:
-        plain = `일주에 ${EASY[name]}이 있어. 평범하게 묻히기보다 한쪽으로 크게 가는 기질이야.`;
-        chapters = ["myeongsik"];
-    }
-    return {
-      key: `sinsal:${name}`,
-      kind: "sinsal" as const,
-      where,
-      plain,
-      chapters,
-      strength: (both ? 3 : hs.length > 1 ? 2 : 1) as 1 | 2 | 3,
-      keywords: [name],
-      chars: hs.map((h) => h.target),
-    };
-  });
 }

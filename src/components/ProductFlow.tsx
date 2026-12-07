@@ -44,15 +44,8 @@ function isPreviewResult(data: unknown): data is PreviewResponse {
   if (!data || typeof data !== "object") return false;
   const d = data as Record<string, unknown>;
   return (
-    typeof d.previewText === "string" &&
     d.chart != null &&
     typeof d.chart === "object" &&
-    d.open != null &&
-    typeof d.open === "object" &&
-    d.locks != null &&
-    typeof d.locks === "object" &&
-    d.payment != null &&
-    typeof d.payment === "object" &&
     d.prepay != null &&
     typeof (d.prepay as Record<string, unknown>).hook === "string"
   );

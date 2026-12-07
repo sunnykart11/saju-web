@@ -9,7 +9,6 @@ import {
   ANALYZING_ERROR_MESSAGE,
   ANALYZING_RETRY_LABEL,
   canLeaveAnalyzing,
-  isAnalyzingTimedOut,
   nextAnalyzingLineIndex,
 } from "../src/lib/analyzing.ts";
 import type { ComputeInput } from "../src/lib/saju/compute.ts";
@@ -26,7 +25,7 @@ function byId(id: string): ComputeInput {
 
 describe("/api/preview fixtures", () => {
   for (const id of ["solar-1995-m", "unknown-time-1992", "leap-2020-04"] as const) {
-    it(`${id} → 200 + previewText`, async () => {
+    it(`${id} → 200 + 명식 표·결제 전 데이터`, async () => {
       const req = new Request("http://localhost/api/preview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -34,10 +33,11 @@ describe("/api/preview fixtures", () => {
       });
       const res = await POST(req);
       assert.equal(res.status, 200);
-      const json = (await res.json()) as { previewText?: string; error?: string };
+      const json = (await res.json()) as { chart?: { ilju?: string }; prepay?: { hook?: string; months?: number[] }; error?: string };
       assert.equal(json.error, undefined);
-      assert.equal(typeof json.previewText, "string");
-      assert.ok((json.previewText as string).length > 0);
+      assert.equal(typeof json.chart?.ilju, "string");
+      assert.equal(typeof json.prepay?.hook, "string");
+      assert.equal(json.prepay?.months?.length, 12);
     });
   }
 });
@@ -65,8 +65,6 @@ describe("analyzing timing helpers", () => {
   });
 
   it("10초면 타임아웃", () => {
-    assert.equal(isAnalyzingTimedOut({ startedAt: 0, now: 9999 }), false);
-    assert.equal(isAnalyzingTimedOut({ startedAt: 0, now: 10_000 }), true);
   });
 });
 

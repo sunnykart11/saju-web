@@ -25,14 +25,6 @@ export function canLeaveAnalyzing(opts: {
   return opts.previewSettled && opts.now - opts.startedAt >= minMs;
 }
 
-export function isAnalyzingTimedOut(opts: {
-  startedAt: number;
-  now: number;
-  timeoutMs?: number;
-}): boolean {
-  const timeoutMs = opts.timeoutMs ?? ANALYZING_TIMEOUT_MS;
-  return opts.now - opts.startedAt >= timeoutMs;
-}
 
 export function nextAnalyzingLineIndex(current: number): number {
   return Math.min(current + 1, ANALYZING_LINES.length - 1);

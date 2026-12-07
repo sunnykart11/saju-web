@@ -1,12 +1,12 @@
 /** 한국 출생 시각 보정. 각 항목은 독립적으로 켜고 끌 수 있다. */
-export const KOREA_CORRECTIONS = {
+const KOREA_CORRECTIONS = {
   dst: true,
   utc830: true,
   /** 서울 경도 보정. 켜면 동경 135도(UTC+9) 시계에서 30분을 빼 자시가 23:30~01:29가 된다. */
   longitudeMinutes: 30,
 } as const;
 
-export type CorrectionFlags = {
+type CorrectionFlags = {
   dst: boolean;
   utc830: boolean;
   longitudeMinutes: number;
@@ -74,16 +74,16 @@ export function addMinutes(w: WallTime, minutes: number): WallTime {
   };
 }
 
-export function isInDst(w: WallTime): boolean {
+function isInDst(w: WallTime): boolean {
   return DST_PERIODS.some((p) => cmp(w, p.start) >= 0 && cmp(w, p.end) < 0);
 }
 
 /** 1954-03-21 00:00 이상, 1961-08-10 00:00 미만. 기록된 시계 기준. */
-export function isUtc830Period(w: WallTime): boolean {
+function isUtc830Period(w: WallTime): boolean {
   return cmp(w, UTC830_START) >= 0 && cmp(w, UTC830_END) < 0;
 }
 
-export type BirthClocks = {
+type BirthClocks = {
   /** DST만 되돌린 그 시대의 표준시 시계 */
   standard: WallTime;
   /** 시주·일주(23시 다음날 처리)에 쓰는 경도 보정 시계 */

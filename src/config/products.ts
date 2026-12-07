@@ -1,9 +1,9 @@
-export type ProductTheme = {
+type ProductTheme = {
   main: string;
   accent: string;
 };
 
-export type ProductLanding = {
+type ProductLanding = {
   hook: string;
   sub: string;
   cta: string;

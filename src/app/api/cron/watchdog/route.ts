@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { runWatchdog } from "@/lib/jobs/watchdog";
-import { runHeldChecks } from "@/lib/jobs/release-gate";
+import { runHeldChecks } from "@/lib/jobs/hold";
 
 export const maxDuration = 60;
 

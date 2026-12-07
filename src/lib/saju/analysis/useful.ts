@@ -2,15 +2,14 @@
  * 쓰임 기운(용신) 단일 출처. computeChart가 이 함수로 usefulElement·usefulElementReason을 채운다.
  * 판정 자체는 해석 엔진의 강약·용신 규칙(core.ts)이다.
  */
-import { analyzeStrength, buildPositions, elementCounts } from "./core";
+import { analyzeStrength, buildPositions } from "./core";
 import type { AnalysisInput } from "./types";
-import { formatUsefulElementCustomerReason, yongshinReasonPlain, type UsefulElementResult } from "../gaewoon";
+import type { UsefulElementResult } from "../gaewoon";
 
 export function pickUsefulElement(input: AnalysisInput): UsefulElementResult {
   const positions = buildPositions(input);
   const st = analyzeStrength(input, positions);
   const y = st.yongshin;
-  const ec = elementCounts(input);
   const support = st.weights.비겁 + st.weights.인성;
   const drain = st.weights.식상 + st.weights.재성 + st.weights.관성;
   const detail = [
@@ -31,14 +30,6 @@ export function pickUsefulElement(input: AnalysisInput): UsefulElementResult {
       ...(st.neutralish ? { neutralish: true } : {}),
       categoryCounts: st.counts,
       detail,
-      plainReason: yongshinReasonPlain({ stage: y.stage, element: y.element, strength: st.verdict, group: y.group }),
-      customerSummary: formatUsefulElementCustomerReason({
-        stage: y.stage,
-        element: y.element,
-        strength: st.verdict,
-        monthBranch: input.pillars.month.branch,
-        elementCount: { wood: ec.목, fire: ec.화, earth: ec.토, metal: ec.금, water: ec.수 },
-      }),
     },
   };
 }

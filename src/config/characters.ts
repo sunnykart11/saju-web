@@ -1,14 +1,14 @@
-export type CharacterPose = "default" | "focus" | "hand";
+type CharacterPose = "default" | "focus" | "hand";
 
-export type CharacterImages = Record<CharacterPose, string>;
+type CharacterImages = Record<CharacterPose, string>;
 
 /** 파일 경로만 채우면 HyeanAvatar가 정적 PNG 대신 쓴다. 지금은 null. */
-export type CharacterMotionSlot = {
+type CharacterMotionSlot = {
   blink: string | null;
   loop: string | null;
 };
 
-export type CharacterMotion = Record<CharacterPose, CharacterMotionSlot>;
+type CharacterMotion = Record<CharacterPose, CharacterMotionSlot>;
 
 export type Character = {
   id: string;
@@ -30,7 +30,7 @@ const EMPTY_MOTION: CharacterMotion = {
   hand: { blink: null, loop: null },
 };
 
-export const CHARACTERS = {
+const CHARACTERS = {
   hyean: {
     id: "hyean",
     name: "혜안아씨",
@@ -67,7 +67,7 @@ export const CHARACTERS = {
   },
 } as const satisfies Record<string, Character>;
 
-export type CharacterId = keyof typeof CHARACTERS;
+type CharacterId = keyof typeof CHARACTERS;
 
 export function getCharacter(id: string): Character | undefined {
   return CHARACTERS[id as CharacterId];

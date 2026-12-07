@@ -2,20 +2,18 @@
  * 메일 발송(Resend) — PRD 7-5. 새 라이브러리 없이 Resend REST API를 fetch로 부른다.
  * 키는 환경변수(RESEND_API_KEY, MAIL_FROM)에서만 읽는다. 로그에 이름·이메일·본문을 남기지 않는다.
  */
-import { assembleTocSections } from "../ai/section-split";
-import { SECTION_JOB_COUNT, SECTION_JOBS, sectionStorageKey } from "../ai/sections";
+import { renderSections } from "../report-v2/render";
 import { SECTION_ORDER, sectionTitle } from "../saju/preview";
 import { getJob, getOrder, getReport } from "../store";
 import { renderReportA4Html } from "../report-a4/a4-html";
-import { stripSectionMarkers } from "../ai/section-split";
 import { formatProductTitle, getProduct } from "@/config/products";
 import { buildOrderIcs } from "./ics";
 import { pdfAttachmentEnabled, renderPdfFromHtml } from "./pdf";
 import { buildMailSummaryHtml, buildMailSummaryBody, buildReportHtmlAttachment, mailSubject, reportAttachmentName } from "./template";
 
-export type MailAttachment = { filename: string; content: string; contentType?: string };
+type MailAttachment = { filename: string; content: string; contentType?: string };
 
-export type SendMailArgs = {
+type SendMailArgs = {
   to: string;
   subject: string;
   html: string;
@@ -68,17 +66,13 @@ export async function composeOrderMail(orderId: string): Promise<(SendMailArgs &
   const order = await getOrder(orderId);
   if (!order) return { skipReason: "no order" };
   if (!isDeliverableEmail(order.email)) return { skipReason: "no deliverable email (dev order)" };
-  const keys = SECTION_JOBS.map(sectionStorageKey);
-  const report = await getReport(orderId, keys);
+  const report = await getReport(orderId);
   const job = await getJob(orderId);
-  if (!report?.chart || !report.core) return { skipReason: "report incomplete" };
-  // 완성(모든 장 저장·발행) 전에는 메일을 만들지 않는다 — 고객 화면이 "쓰는 중"인 채로 링크가 가지 않게
-  if (report.completedJobs < SECTION_JOB_COUNT || !report.sectionsPublishedAt) return { skipReason: "report not complete" };
+  // 완성 전에는 메일을 만들지 않는다 — 고객 화면이 "쓰는 중"인 채로 링크가 가지 않게
+  if (!report?.chart || !report.core || !report.content) return { skipReason: "report not complete" };
   const name = job?.input.name ?? "고객";
-  const stored: Record<string, string | undefined> = {};
-  for (const k of keys) stored[k] = report.sections[k]?.markdown;
   const married = report.chart.maritalStatus;
-  const sections = assembleTocSections(stored, report.chart.yearRoles.main, married);
+  const sections = renderSections(report.chart, report.content);
 
   // 달력 파일은 메일 첨부와 리포트 화면·첨부 HTML의 "캘린더에 추가" 버튼이 같은 것을 쓴다(초대장이 아닌 일반 첨부)
   const calendar = buildOrderIcs({ orderId, chart: report.chart, core: report.core, asOfYmd: report.chart.asOf.slice(0, 10) });
@@ -99,7 +93,7 @@ export async function composeOrderMail(orderId: string): Promise<(SendMailArgs &
       docTitle: product ? formatProductTitle(product.title, report.chart.yearRoles) : `혜안아씨의 ${report.chart.yearRoles.main} 신년운세 · 평생사주 총운`,
       name,
       chart: report.chart,
-      oneLine: stripSectionMarkers(report.core.oneLine),
+      oneLine: report.core.oneLine,
       toc: SECTION_ORDER.filter((id) => sections[id]?.trim()).map((id) => ({ id, title: sectionTitle(id, report.chart!.yearRoles.main, married, !report.chart!.question?.trim()) })),
       sections,
     }, { webFonts: true });

@@ -17,18 +17,11 @@ import { PROFILE_IMAGE } from "@/config/profile";
 
 const REFUND_NOTICE =
   "AI 리포트 생성이 시작되면 디지털 콘텐츠 특성상 청약철회가 제한되며, 미발송·오류는 전액 환불됩니다.";
-const EXTRA_LINE = "보통 3분 안에 완성돼(늦어지면 완성 즉시 메일로 보내줄게). 화면과 메일 둘 다로 받아.";
+const EXTRA_LINE = "보통 10분 안에 완성돼(늦어지면 완성 즉시 메일로 보내줄게). 화면과 메일 둘 다로 받아.";
 
 /** 오행 색(어두운 바탕에서 잘 보이는 값). 한글 한 글자(목·화·토·금·수)로 찾는다 */
 const EL_COLOR: Record<string, string> = { 목: "#7BC99A", 화: "#EE7B6E", 토: "#DDB964", 금: "#D5DAE4", 수: "#6FA8EA" };
 const EL_NAME_COLOR: Record<string, string> = { 나무: EL_COLOR.목, 불: EL_COLOR.화, 흙: EL_COLOR.토, 쇠: EL_COLOR.금, 물: EL_COLOR.수 };
-const MONTH_CHIP: Record<string, { fg: string; bg: string }> = {
-  "좋은 달": { fg: "#8FE0AE", bg: "rgba(123,201,154,.16)" },
-  "다지기 달": { fg: "#E9D08A", bg: "rgba(221,185,100,.15)" },
-  "쉬어 가는 달": { fg: "#AFC3E8", bg: "rgba(111,168,234,.14)" },
-  "조심할 달": { fg: "#F2A29A", bg: "rgba(238,123,110,.16)" },
-  "지난 달": { fg: "rgba(255,255,255,.4)", bg: "rgba(255,255,255,.06)" },
-};
 
 type Props = {
   product: Product;
@@ -260,24 +253,14 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
       {/* g. 열두 달 표 */}
       <section className="mt-10 px-5">
         <h2 className="font-serif text-[16px] font-semibold">{years.main}년 열두 달 운세 표</h2>
-        <p className="mt-1 text-[12px] text-white/55">달 이름과 별점은 보여 줄게. 달마다 한 줄 조언은 결제하면 열려.</p>
-        <div className="mt-3 overflow-hidden rounded-2xl" style={{ background: cardBg }} data-testid="months">
-          {prepay.months.map((m) => {
-            const chip = MONTH_CHIP[m.label];
-            return (
-              <div key={m.month} className="border-b border-white/5 px-4 py-2.5 text-[12.5px] last:border-b-0">
-                <div className="flex items-center gap-3">
-                  <span className="w-9 shrink-0 text-white/80">{m.month}월</span>
-                  <span className="w-[84px] shrink-0 rounded-full px-2 py-[3px] text-center text-[11.5px]" style={{ color: chip.fg, background: chip.bg }}>{m.label}</span>
-                  <span className="w-[62px] shrink-0 tracking-tight" style={{ color: accent }} aria-label={m.star ? `별 ${m.star}개` : undefined}>
-                    {m.star ? "★".repeat(m.star) + "☆".repeat(5 - m.star) : ""}
-                  </span>
-                  <span className="flex flex-1 items-center justify-end gap-1 text-[11px] text-white/45"><LockIcon className="h-3 w-3" />조언</span>
-                </div>
-                {m.teaser ? <p className="mt-1.5 pl-12 text-[12.5px] leading-relaxed text-white/80"><TeaserText text={m.teaser} accent={accent} /></p> : null}
-              </div>
-            );
-          })}
+        <p className="mt-1 text-[12px] text-white/55">달마다 어떤 달인지, 별점과 한 줄 조언은 결제하면 열려.</p>
+        <div className="mt-3 grid grid-cols-4 gap-1.5 overflow-hidden rounded-2xl p-3" style={{ background: cardBg }} data-testid="months">
+          {prepay.months.map((m) => (
+            <div key={m} className="flex h-12 flex-col items-center justify-center rounded-md text-[12px]" style={{ background: "rgba(255,255,255,0.06)" }}>
+              <span className="text-white/80">{m}월</span>
+              <LockIcon className="mt-1 h-3 w-3 text-white/45" />
+            </div>
+          ))}
         </div>
       </section>
 

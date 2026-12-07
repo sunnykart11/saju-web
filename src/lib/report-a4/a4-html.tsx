@@ -10,7 +10,7 @@ function escapeHtml(raw: string): string {
   return raw.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 }
 
-export type A4Args = {
+type A4Args = {
   docTitle: string;
   name: string;
   chart: DocChart | null;

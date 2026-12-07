@@ -8,7 +8,6 @@ type StartResult = {
   viewToken: string;
   yearRoles: { review: number; main: number };
   mockAi: boolean;
-  source?: "live" | "golden";
 };
 
 const LAST_DEV_ORDER_KEY = "saju-web:dev:last-order";
@@ -32,7 +31,6 @@ function loadLastDevOrder(): StartResult | null {
       viewToken: parsed.viewToken,
       yearRoles: parsed.yearRoles ?? { review: 2026, main: 2027 },
       mockAi: Boolean(parsed.mockAi),
-      source: parsed.source,
     };
   } catch {
     return null;
@@ -68,9 +66,6 @@ export default function DevReportPage() {
   const [expiredNotice, setExpiredNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [goldenBusy, setGoldenBusy] = useState(false);
-  /** DEV_FAIL_INJECT=1 일 때만 핸들러가 실패를 주입. UI 기본은 꺼 둠. */
-  const [failOnce, setFailOnce] = useState(false);
   /** true면 측정표·경고 없이 고객이 보는 ReportView만 */
   const [customerView, setCustomerView] = useState(false);
 
@@ -96,7 +91,7 @@ export default function DevReportPage() {
         if (!res.ok) {
           if (alive) {
             setExpiredNotice(
-              `이전 주문(${orderId.slice(0, 8)}…)을 Redis에서 찾지 못했어. golden 샘플을 불러오거나 새로 시작해.`,
+              `이전 주문(${orderId.slice(0, 8)}…)을 Redis에서 찾지 못했어. 새로 시작해.`,
             );
             setRestoring(false);
           }
@@ -109,7 +104,7 @@ export default function DevReportPage() {
         if (!hasReportData) {
           if (alive) {
             setExpiredNotice(
-              `이전 주문(${orderId.slice(0, 8)}…)의 리포트가 Redis에서 만료되어 지워졌어. golden 샘플을 불러오거나 새로 시작해.`,
+              `이전 주문(${orderId.slice(0, 8)}…)의 리포트가 Redis에서 만료되어 지워졌어. 새로 시작해.`,
             );
             setRestoring(false);
           }
@@ -121,7 +116,6 @@ export default function DevReportPage() {
           viewToken,
           yearRoles: data.yearRoles,
           mockAi: saved?.orderId === orderId ? saved.mockAi : false,
-          source: saved?.orderId === orderId ? saved.source : "live",
         };
         if (alive) {
           setRunning(restored);
@@ -131,7 +125,7 @@ export default function DevReportPage() {
         }
       } catch {
         if (alive) {
-          setExpiredNotice("이전 리포트를 불러오지 못했어. golden 샘플을 불러오거나 새로 시작해.");
+          setExpiredNotice("이전 리포트를 불러오지 못했어. 새로 시작해.");
           setRestoring(false);
         }
       }
@@ -161,7 +155,6 @@ export default function DevReportPage() {
           minute: 30,
           concern: "방향",
           question: "올해 이직해도 될까?",
-          failOnceJobId: failOnce ? "money" : undefined,
         }),
       });
       const json = (await res.json()) as StartResult & { error?: string };
@@ -169,7 +162,7 @@ export default function DevReportPage() {
         setError(json.error ?? `start failed (${res.status})`);
         return;
       }
-      const next: StartResult = { ...json, source: "live" };
+      const next: StartResult = { ...json };
       setRunning(next);
       syncUrl(next.orderId, next.viewToken);
       saveLastDevOrder(next);
@@ -177,29 +170,6 @@ export default function DevReportPage() {
       setError(e instanceof Error ? e.message : "start failed");
     } finally {
       setBusy(false);
-    }
-  }, [failOnce]);
-
-  const loadGolden = useCallback(async () => {
-    setGoldenBusy(true);
-    setError(null);
-    setExpiredNotice(null);
-    setCustomerView(false);
-    try {
-      const res = await fetch("/api/dev/load-golden", { method: "POST" });
-      const json = (await res.json()) as StartResult & { error?: string };
-      if (!res.ok) {
-        setError(json.error ?? `load-golden failed (${res.status})`);
-        return;
-      }
-      const next: StartResult = { ...json, source: "golden" };
-      setRunning(next);
-      syncUrl(next.orderId, next.viewToken);
-      saveLastDevOrder(next);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "load-golden failed");
-    } finally {
-      setGoldenBusy(false);
     }
   }, []);
 
@@ -232,10 +202,9 @@ export default function DevReportPage() {
       <div>
         <div className="mx-auto flex max-w-[375px] flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-950/40 px-3 py-2 text-[11px] text-amber-100/90">
           <span>
-            DEV{running.source === "golden" ? " (golden)" : ""} · orderId=
+            DEV · orderId=
             {running.orderId.slice(0, 8)}… · MOCK_AI={String(running.mockAi)} ·{" "}
             {running.yearRoles.review}/{running.yearRoles.main}
-            {failOnce ? " · money 장 1회 실패→재시도" : ""}
           </span>
           <div className="flex shrink-0 items-center gap-1.5">
             <button
@@ -269,7 +238,7 @@ export default function DevReportPage() {
       <p className="text-xs tracking-wide text-[#C9A35B]">개발 전용 /dev/report</p>
       <h1 className="font-serif text-2xl">결제 없이 리포트 파이프라인</h1>
       <p className="text-sm leading-relaxed text-white/70">
-        테스트 생일(1990-05-15 10:30)로 core → section 11 → send(자리표시)를 돌린다. 실행하면 주소와
+        테스트 생일(1990-05-15 10:30)로 generate(AI 1회, MOCK_AI=1이면 가짜 본문) → send를 돌린다. 실행하면 주소와
         localStorage에 주문 번호가 저장되어 새로고침해도 Redis에서 자동으로 다시 불러온다.
       </p>
       {restoring && <p className="text-xs text-white/50">이전 리포트를 Redis에서 확인하는 중…</p>}
@@ -278,31 +247,14 @@ export default function DevReportPage() {
           {expiredNotice}
         </p>
       )}
-      <label className="flex items-center gap-2 text-sm text-white/80">
-        <input
-          type="checkbox"
-          checked={failOnce}
-          onChange={(e) => setFailOnce(e.target.checked)}
-          className="accent-[#C9A35B]"
-        />
-        money 장 1회 실패 주입 (서버 DEV_FAIL_INJECT=1 일 때만 동작)
-      </label>
       {error && <p className="text-sm text-red-300">{error}</p>}
       <button
         type="button"
-        disabled={busy || goldenBusy}
+        disabled={busy}
         onClick={() => void start()}
         className="rounded-full bg-[#C9A35B] px-5 py-3 text-sm font-medium text-[#1A1228] disabled:opacity-50"
       >
         {busy ? "시작하는 중…" : "테스트 리포트 시작"}
-      </button>
-      <button
-        type="button"
-        disabled={busy || goldenBusy}
-        onClick={() => void loadGolden()}
-        className="rounded-full border border-[#C9A35B]/60 px-5 py-3 text-sm font-medium text-[#C9A35B] disabled:opacity-50"
-      >
-        {goldenBusy ? "golden 불러오는 중…" : "golden 샘플 불러오기"}
       </button>
     </div>
   );

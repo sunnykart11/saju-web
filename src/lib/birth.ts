@@ -24,8 +24,6 @@ export type BirthFormValues = {
 };
 
 export const INPUT_STORAGE_KEY = "saju-web:input";
-export const PREVIEW_STORAGE_KEY = "saju-web:preview";
-
 export const HOUR_OPTIONS = Array.from({ length: 24 }, (_, i) => i);
 export const MINUTE_OPTIONS = Array.from({ length: 60 }, (_, i) => i);
 

@@ -23,7 +23,7 @@ type Props = {
   onDone: (data: unknown) => void;
 };
 
-export type AnalyzingPhase = "loading" | "error";
+type AnalyzingPhase = "loading" | "error";
 
 /** 테스트·화면 공용 프레젠테이션. */
 export function AnalyzingView({

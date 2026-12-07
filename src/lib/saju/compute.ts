@@ -27,18 +27,15 @@ export type ChartFacts = {
   dayMaster: { stem: string; element: string };
   elementCount: { wood: number; fire: number; earth: number; metal: number; water: number };
   missingElements: string[];
-  excessElements: string[];
   /** 코드로 정한 쓰임 기운 (조후 → 억부) */
   usefulElement: string;
   /** 용신 판정 근거 (단계·강약 점수) — 📜 근거 줄에 사용 */
   usefulElementReason: UsefulElementReason;
   /** usefulElement → 색·방향·숫자·계절 (모든 장이 이 값만 사용) */
   gaewoon: GaewoonFacts;
-  sinsal: string[];
   daewoon: { startAge: number; classicStartAge?: number; startYear: number; startDate?: string; stem: string; branch: string }[];
   currentDaewoonIndex: number;
   nextDaewoonDate: string;
-  yearly: { year: number; stem: string; branch: string; tenGod: [string, string]; tense: "past" | "current" | "future" }[];
   monthly: {
     ym: string;
     jieqiDate: string;
@@ -106,32 +103,6 @@ const MONTH_JIE = [
   "立冬",
   "大雪",
 ] as const;
-
-const YEOKMA: Record<string, string> = {
-  寅: "申", 午: "申", 戌: "申",
-  巳: "亥", 酉: "亥", 丑: "亥",
-  申: "寅", 子: "寅", 辰: "寅",
-  亥: "巳", 卯: "巳", 未: "巳",
-};
-const DOHWA: Record<string, string> = {
-  寅: "卯", 午: "卯", 戌: "卯",
-  巳: "午", 酉: "午", 丑: "午",
-  申: "酉", 子: "酉", 辰: "酉",
-  亥: "子", 卯: "子", 未: "子",
-};
-const HWAGAE: Record<string, string> = {
-  寅: "戌", 午: "戌", 戌: "戌",
-  巳: "丑", 酉: "丑", 丑: "丑",
-  申: "辰", 子: "辰", 辰: "辰",
-  亥: "未", 卯: "未", 未: "未",
-};
-const CHEONEUL: Record<string, string[]> = {
-  甲: ["丑", "未"], 戊: ["丑", "未"], 庚: ["丑", "未"],
-  乙: ["子", "申"], 己: ["子", "申"],
-  丙: ["亥", "酉"], 丁: ["亥", "酉"],
-  壬: ["巳", "卯"], 癸: ["巳", "卯"],
-  辛: ["午", "寅"],
-};
 
 const PRODUCES: Record<string, string> = {
   wood: "fire", fire: "earth", earth: "metal", metal: "water", water: "wood",
@@ -293,13 +264,6 @@ function yearGanZhiAt(cst: WallTime): { stem: string; branch: string } {
   return ganZhiOfYear(probe);
 }
 
-function tenseOf(start: WallTime, end: WallTime, asOf: WallTime): "past" | "current" | "future" {
-  const a = wallKey(asOf);
-  if (a < wallKey(start)) return "future";
-  if (a >= wallKey(end)) return "past";
-  return "current";
-}
-
 /** 절기까지 연·월·일. 15일 이상은 한 달, 6개월 이상은 한 해. 1년 미만이고 나머지가 있으면 1. 반환값은 대운수다. */
 function roundDaewoonYears(years: number, months: number, days: number): number {
   let y = years;
@@ -364,18 +328,6 @@ export function computeChart(input: ComputeInput): ChartFacts {
   const missingElements = (Object.keys(elementCount) as (keyof typeof elementCount)[])
     .filter((k) => elementCount[k] === 0)
     .map((k) => EL_KO[k]);
-  const excessElements = (Object.keys(elementCount) as (keyof typeof elementCount)[])
-    .filter((k) => elementCount[k] >= 3)
-    .map((k) => EL_KO[k]);
-
-  const branches = [yearPillar.branch, monthPillar.branch, dayPillar.branch, hourPillar?.branch].filter(
-    (b): b is string => Boolean(b),
-  );
-  const sinsal: string[] = [];
-  if (CHEONEUL[dayStem].some((b) => branches.includes(b))) sinsal.push("천을귀인");
-  if (branches.includes(YEOKMA[dayBranch])) sinsal.push("역마");
-  if (branches.includes(DOHWA[dayBranch])) sinsal.push("도화");
-  if (branches.includes(HWAGAE[dayBranch])) sinsal.push("화개");
 
   const eight = solarOf(clocks.cst).getLunar().getEightChar();
   const yun = eight.getYun(input.gender === "M" ? 1 : 0, 2);
@@ -411,20 +363,6 @@ export function computeChart(input: ComputeInput): ChartFacts {
 
   const yearRoles = getReportYears(asOfDate);
   const years = [yearRoles.review, yearRoles.main];
-  const lichunKst = (year: number) => cstToKst(getTerm(year, "立春"));
-  const yearly = years.map((year) => {
-    const start = lichunKst(year);
-    const end = lichunKst(year + 1);
-    const gz = ganZhiOfYear(addMinutes(getTerm(year, "立春"), 24 * 60));
-    return {
-      year,
-      stem: gz.stem,
-      branch: gz.branch,
-      tenGod: [tenGod(dayStem, gz.stem), tenGod(dayStem, ZHI_MAIN[zhiIndex(gz.branch)])] as [string, string],
-      tense: tenseOf(start, end, asOfWall),
-    };
-  });
-
   const monthly: ChartFacts["monthly"] = [];
   for (const year of years) {
     for (let month = 1; month <= 12; month++) {
@@ -458,7 +396,6 @@ export function computeChart(input: ComputeInput): ChartFacts {
     dayMaster: { stem: dayStem, element: GAN_EL_KO[ganIndex(dayStem)] },
     elementCount,
     missingElements,
-    excessElements,
     ...(() => {
       // 용신은 해석 엔진 한 곳에서만 정한다(analysis/useful.ts)
       const picked = pickUsefulElement({
@@ -478,11 +415,9 @@ export function computeChart(input: ComputeInput): ChartFacts {
         gaewoon: buildGaewoon(picked.element),
       };
     })(),
-    sinsal,
     daewoon,
     currentDaewoonIndex,
     nextDaewoonDate,
-    yearly,
     monthly,
     yearRoles,
     concern: input.concern,

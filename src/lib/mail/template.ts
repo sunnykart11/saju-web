@@ -1,6 +1,5 @@
 import { formatProductTitle, getProduct } from "@/config/products";
-import { stripSectionMarkers } from "../ai/section-split";
-import type { CoreInsight } from "../ai/types";
+import type { ReportCore } from "../report-v2/types";
 import type { ChartFacts } from "../saju/compute";
 import { nameWithAYa } from "../saju/name";
 import { SECTION_ORDER, sectionTitle } from "../saju/preview";
@@ -30,7 +29,7 @@ export function mailSubject(name: string, mainYear: number): string {
 export function buildMailSummaryBody(args: {
   name: string;
   chart: ChartFacts;
-  core: CoreInsight;
+  core: ReportCore;
   introMarkdown?: string;
   productId?: string;
   /** 목차(장 이름 목록). 없으면 목차 줄을 넣지 않는다 */
@@ -56,7 +55,7 @@ export function buildMailSummaryBody(args: {
       ? `조심할 달: ${caution.map((m) => `${m.ym.slice(5)}월(${m.tag})`).join(", ")}`
       : "조심할 달: 첨부 달력을 봐";
 
-  const intro = stripSectionMarkers(args.introMarkdown ?? args.core.oneLine)
+  const intro = (args.introMarkdown ?? args.core.oneLine)
     .replace(/^##\s+.+\n+/, "")
     .trim();
   const gaewoon = args.chart.gaewoon;
@@ -95,7 +94,7 @@ export function reportAttachmentName(name: string, mainYear: number): string {
 export function buildReportHtmlAttachment(args: {
   name: string;
   chart: ChartFacts;
-  core: CoreInsight;
+  core: ReportCore;
   sections: Record<string, string>;
   productId?: string;
   /** 처음부터 펼쳐 둘 장(기본: 첫 장) */
@@ -120,7 +119,7 @@ export function buildReportHtmlAttachment(args: {
     pageTitle: `${title} — ${args.name}`,
     subtitle: `${args.name}의 풀이`,
     chart: args.chart,
-    core: { oneLine: stripSectionMarkers(args.core.oneLine), months: args.core.months },
+    core: { oneLine: args.core.oneLine, months: args.core.months },
     mainYear: years.main,
     toc,
     sections: args.sections,

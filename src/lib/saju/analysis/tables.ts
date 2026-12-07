@@ -10,8 +10,8 @@ export const BRANCH_KO = ["자", "축", "인", "묘", "진", "사", "오", "미"
 
 export type El = "목" | "화" | "토" | "금" | "수";
 export const EL_ORDER: readonly El[] = ["목", "화", "토", "금", "수"];
-export const STEM_EL: readonly El[] = ["목", "목", "화", "화", "토", "토", "금", "금", "수", "수"];
-export const BRANCH_EL: readonly El[] = ["수", "토", "목", "목", "토", "화", "화", "토", "금", "금", "토", "수"];
+const STEM_EL: readonly El[] = ["목", "목", "화", "화", "토", "토", "금", "금", "수", "수"];
+const BRANCH_EL: readonly El[] = ["수", "토", "목", "목", "토", "화", "화", "토", "금", "금", "토", "수"];
 /** 상생 */
 export const GENERATES: Record<El, El> = { 목: "화", 화: "토", 토: "금", 금: "수", 수: "목" };
 /** 상극 */
@@ -23,22 +23,6 @@ export type Group = "비겁" | "식상" | "재성" | "관성" | "인성";
 export const GROUPS: readonly Group[] = ["비겁", "식상", "재성", "관성", "인성"];
 export type TenGod = "비견" | "겁재" | "식신" | "상관" | "편재" | "정재" | "편관" | "정관" | "편인" | "정인";
 
-/** 십성 묶음을 쉬운 말로 */
-export const GROUP_EASY: Record<Group, string> = {
-  비겁: "나와 같은 힘(내 편이자 경쟁자)",
-  식상: "재주와 표현력",
-  재성: "돈과 현실을 다루는 기운",
-  관성: "책임·규칙·압박",
-  인성: "도움·배움·보호",
-};
-/** 짧은 말 (문장 중간에 끼워 쓰기) */
-export const GROUP_SHORT: Record<Group, string> = {
-  비겁: "내 편 기운",
-  식상: "재주 기운",
-  재성: "돈 기운",
-  관성: "책임 기운",
-  인성: "도움 기운",
-};
 /** 십신 이름 → 쉬운 말 (이름은 본문에서 쉬운 말과 함께만 쓴다) */
 export const TEN_GOD_EASY: Record<TenGod, string> = {
   비견: "나와 비슷한 힘",
@@ -65,8 +49,6 @@ export function branchIdx(branch: string): number {
 }
 export const stemEl = (s: string): El => STEM_EL[stemIdx(s)];
 export const branchEl = (b: string): El => BRANCH_EL[branchIdx(b)];
-export const isYangStem = (s: string): boolean => stemIdx(s) % 2 === 0;
-
 /** 천간별 간지 한글 표기 */
 export function ganjiKo(stem: string, branch: string): string {
   return `${STEM_KO[stemIdx(stem)]}${BRANCH_KO[branchIdx(branch)]}`;
@@ -150,44 +132,8 @@ export function hiddenShares(branch: string): { stem: string; role: HiddenRole; 
 
 export type Palace = "year" | "month" | "day" | "hour";
 export const PALACES: readonly Palace[] = ["year", "month", "day", "hour"];
-export type SlotId = `${Palace}Stem` | `${Palace}Branch`;
 /** 운(대운·세운·월운)이 들어오는 자리 이름 */
 export type Source = Palace | "daeun" | "seun" | "wolun";
-
-/** 궁위 의미 — 고객용 쉬운 말 */
-export const PALACE_PLAIN: Record<Palace, string> = {
-  year: "어린 시절·집안 자리",
-  month: "사회·일터·부모 자리",
-  day: "속마음·배우자 자리",
-  hour: "자녀·말년·결과 자리",
-};
-export const PALACE_SHORT: Record<Palace, string> = {
-  year: "어린 시절 자리",
-  month: "일터 자리",
-  day: "속마음 자리",
-  hour: "말년 자리",
-};
-export const SOURCE_SHORT: Record<Source, string> = {
-  ...PALACE_SHORT,
-  daeun: "지금 지나는 대운",
-  seun: "그해",
-  wolun: "그 달",
-};
-
-export type ChapterId =
-  | "intro"
-  | "myeongsik"
-  | "daewoon"
-  | "threeYears"
-  | "money"
-  | "career"
-  | "love"
-  | "marriage"
-  | "health"
-  | "people"
-  | "gaewoon"
-  | "answer"
-  | "futureLetters";
 
 /** 연도(입춘 기준 연 단위)의 간지 */
 export function yearGanzhi(year: number): { stem: string; branch: string } {
@@ -195,14 +141,3 @@ export function yearGanzhi(year: number): { stem: string; branch: string } {
   return { stem: STEMS[n % 10], branch: BRANCHES[n % 12] };
 }
 
-/**
- * 달력 연·월 → 월건 간지(절입 기준 ym 표기와 같은 규칙: 1월=전해 입춘 주기의 丑월).
- * 오호둔: 甲己년 丙寅월, 乙庚 戊寅, 丙辛 庚寅, 丁壬 壬寅, 戊癸 甲寅.
- */
-export function monthGanzhi(year: number, month: number): { stem: string; branch: string } {
-  const cycleYear = month === 1 ? year - 1 : year;
-  const ys = yearGanzhi(cycleYear).stem;
-  const startStem = [2, 4, 6, 8, 0][stemIdx(ys) % 5]; // 丙 戊 庚 壬 甲
-  const offset = month === 1 ? 11 : month - 2; // 寅=0 … 子=10, 丑=11
-  return { stem: STEMS[(startStem + offset) % 10], branch: BRANCHES[(2 + offset) % 12] };
-}

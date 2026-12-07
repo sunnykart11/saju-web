@@ -2,23 +2,17 @@
  * 자리별 십신(지장간 포함) · 강약(득령·득지·득세) · 용신/희신/기신 · 격.
  * 순수 함수. AI 호출 없음.
  */
-import type { AnalysisInput, Evidence, GyeokResult, Position, PositionHidden, StrengthResult, Yongshin } from "./types";
+import type { AnalysisInput, GyeokResult, Position, PositionHidden, StrengthResult, Yongshin } from "./types";
 import {
   CONTROLS,
-  EL_EASY,
   EL_ORDER,
   GENERATES,
-  GROUP_EASY,
-  GROUP_SHORT,
   GROUPS,
   HIDDEN,
   PALACES,
-  PALACE_PLAIN,
-  TEN_GOD_EASY,
   branchEl,
   groupOfGod,
   hiddenShares,
-  mainStemOf,
   stemEl,
   tenGodOf,
   type El,
@@ -27,7 +21,7 @@ import {
   type TenGod,
 } from "./tables";
 
-export function pillarList(input: AnalysisInput): { palace: Palace; stem: string; branch: string }[] {
+function pillarList(input: AnalysisInput): { palace: Palace; stem: string; branch: string }[] {
   const out: { palace: Palace; stem: string; branch: string }[] = [];
   for (const p of PALACES) {
     const pil = input.pillars[p];
@@ -87,7 +81,7 @@ function emptyGroups(): Record<Group, number> {
 }
 
 /** 십성 묶음별 가중 합. 천간(일간 제외)은 자리당 1, 지지는 자리 힘을 지장간 몫으로 나눈다 */
-export function groupWeights(positions: Position[]): Record<Group, number> {
+function groupWeights(positions: Position[]): Record<Group, number> {
   const w = emptyGroups();
   for (const p of positions) {
     if (p.isDayMaster) continue;
@@ -104,7 +98,7 @@ export function groupWeights(positions: Position[]): Record<Group, number> {
 }
 
 /** 천간(일간 제외) + 지지 본기 개수 */
-export function groupCounts(positions: Position[]): Record<Group, number> {
+function groupCounts(positions: Position[]): Record<Group, number> {
   const c = emptyGroups();
   for (const p of positions) {
     if (p.isDayMaster || !p.group) continue;
@@ -121,7 +115,7 @@ function branchHelpShare(p: Position): number {
 }
 
 /** 오행별 가중 합(일간 포함). 천간은 자리당 1, 지지는 자리 힘을 지장간 몫으로 나눠 그 지장간 오행에 더한다 */
-export function elementWeights(positions: Position[]): Record<El, number> {
+function elementWeights(positions: Position[]): Record<El, number> {
   const w: Record<El, number> = { 목: 0, 화: 0, 토: 0, 금: 0, 수: 0 };
   for (const p of positions) {
     if (p.type === "stem") {
@@ -136,17 +130,8 @@ export function elementWeights(positions: Position[]): Record<El, number> {
   return w;
 }
 
-export function elementCounts(input: AnalysisInput): Record<El, number> {
-  const c: Record<El, number> = { 목: 0, 화: 0, 토: 0, 금: 0, 수: 0 };
-  for (const p of pillarList(input)) {
-    c[stemEl(p.stem)] += 1;
-    c[branchEl(p.branch)] += 1;
-  }
-  return c;
-}
-
 /** 십성 묶음 → 오행 (일간 오행 기준) */
-export function groupElement(dayMaster: El, g: Group): El {
+function groupElement(dayMaster: El, g: Group): El {
   switch (g) {
     case "비겁":
       return dayMaster;
@@ -170,8 +155,8 @@ const WINTER = new Set(["亥", "子", "丑"]);
  * 구간: J ≥ strong → 강(조후가 용신), J ≥ mid → 중(억부 용신 유지, 조후 용신을 희신으로), 그 아래 → 약(억부만).
  */
 export const JOHU = { heat: 0.4, span: 0.2, otherMax: 0.15, strong: 0.6, mid: 0.3 } as const;
-export type JohuBand = "강" | "중" | "약";
-export type JohuInfo = { season: "여름" | "겨울" | null; pct: Record<El, number>; J: number; band: JohuBand; yong: El | null; tier: Record<El, number> };
+type JohuBand = "강" | "중" | "약";
+type JohuInfo = { season: "여름" | "겨울" | null; pct: Record<El, number>; J: number; band: JohuBand; yong: El | null; tier: Record<El, number> };
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 
@@ -403,20 +388,6 @@ export function analyzeStrength(input: AnalysisInput, positions: Position[]): St
 
 /* ---------------------------------------------------------------- 1-3 격 */
 
-const GYEOK_PLAIN: Record<string, string> = {
-  정관격: "반듯함과 책임 안에서 인정받으려는 틀이야. 규칙을 지키는 쪽이 편하고, 흐트러진 모습을 스스로 못 견뎌.",
-  편관격: "압박 속에서 힘이 나는 틀이야. 몰아붙여지는 상황에서 오히려 존재감이 커져.",
-  정인격: "도움과 배움을 받아 크는 틀이야. 믿고 기댈 곳이 있을 때 실력이 제대로 나와.",
-  편인격: "남들과 다른 길로 파고드는 틀이야. 한 분야를 독특하게 깊이 파는 쪽에 힘이 실려.",
-  식신격: "여유롭게 내놓는 재주로 사는 틀이야. 마음이 편할 때 결과물이 가장 좋아.",
-  상관격: "날카롭게 표현하는 재주로 사는 틀이야. 틀에 갇히면 답답해하고, 말과 아이디어가 거침없어.",
-  정재격: "꾸준히 쌓아 올리는 틀이야. 안정된 수입과 계획이 있어야 마음이 놓여.",
-  편재격: "크게 굴리고 움직이는 틀이야. 사람과 돈이 오가는 판에서 감각이 살아나.",
-  건록격: "스스로 서는 힘이 바탕인 틀이야. 남에게 맡기기보다 내 손으로 해야 직성이 풀려.",
-  월겁격: "내 몫을 지키는 힘이 바탕인 틀이야. 남에게 맡기기보다 내 손으로 해야 직성이 풀려.",
-  양인격: "밀어붙이는 힘이 바탕인 틀이야. 한번 마음먹으면 물러서지 않는 날 선 끈기가 있어.",
-};
-
 const GYEOK_BY_GOD: Record<TenGod, string> = {
   정관: "정관격",
   편관: "편관격",
@@ -440,17 +411,6 @@ export function analyzeGyeok(input: AnalysisInput, positions: Position[]): Gyeok
   const picked = order.find((h) => h.revealed) ?? order[0];
   let name = GYEOK_BY_GOD[picked.tenGod];
   if (picked.tenGod === "겁재" && "甲丙戊庚壬".includes(input.pillars.day.stem)) name = "양인격";
-  const evidence: Evidence = {
-    key: "gyeok",
-    kind: "gyeok",
-    where: ["month"],
-    plain: `${PALACE_PLAIN.month}에서 ${TEN_GOD_EASY[picked.tenGod]}이 바탕을 이뤄. ${GYEOK_PLAIN[name]}`,
-    chapters: ["myeongsik"],
-    strength: 3,
-    keywords: [TEN_GOD_EASY[picked.tenGod]],
-    chars: [monthBr.char, picked.stem],
-  };
-  return { name, basis: { stem: picked.stem, tenGod: picked.tenGod, role: picked.role, revealed: picked.revealed }, evidence };
+  return { name, basis: { stem: picked.stem, tenGod: picked.tenGod, role: picked.role, revealed: picked.revealed } };
 }
 
-export { EL_EASY, GROUP_EASY, GROUP_SHORT, mainStemOf };

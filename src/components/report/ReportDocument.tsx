@@ -13,7 +13,7 @@ export type DocChart = {
   pillars: { year: Pillar; month: Pillar; day: Pillar; hour: Pillar };
 };
 
-export type DocProps = {
+type DocProps = {
   /** 맨 위 큰 제목(상품 제목) */
   title: string;
   /** 제목 아래 한 줄(받는 사람 등) */

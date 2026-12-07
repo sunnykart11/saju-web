@@ -11,9 +11,9 @@ export type PreviewResponse = PreviewResult & { prepay: PrePay };
 
 const KEY = "saju-web:prepay";
 /** 이 시간이 지난 캐시는 버린다(결제 시각 기준 시제가 낡지 않게) */
-export const PREPAY_CACHE_MAX_MS = 3 * 60 * 60 * 1000;
+const PREPAY_CACHE_MAX_MS = 3 * 60 * 60 * 1000;
 
-export type PrepayCache = {
+type PrepayCache = {
   hash: string;
   at: number;
   preview: PreviewResponse;
@@ -38,10 +38,11 @@ export function inputHash(body: unknown): string {
   return `${a.toString(16)}${b.toString(16)}`;
 }
 
-/** 예전 모양(장 카드에 teaser가 없는 저장본)은 버린다 */
+/** 예전 모양(장 카드에 teaser가 없거나 열두 달이 숫자 목록이 아닌 저장본)은 버린다 */
 function shapeOk(c: PrepayCache): boolean {
   const ch = c.preview?.prepay?.chapters;
-  return Array.isArray(ch) && ch.length > 0 && ch.every((x) => typeof x?.teaser === "string");
+  const months = c.preview?.prepay?.months;
+  return Array.isArray(ch) && ch.length > 0 && ch.every((x) => typeof x?.teaser === "string") && Array.isArray(months) && months.every((m) => typeof m === "number");
 }
 
 export function loadPrepay(hash: string, now = Date.now()): PrepayCache | null {
@@ -80,14 +81,6 @@ export function savePrepay(patch: Partial<PrepayCache> & { hash: string }): void
     sessionStorage.setItem(KEY, JSON.stringify(next));
   } catch {
     /* ignore quota / private mode */
-  }
-}
-
-export function clearPrepay(): void {
-  try {
-    sessionStorage.removeItem(KEY);
-  } catch {
-    /* ignore */
   }
 }
 

@@ -4,7 +4,7 @@
  */
 import { REPORT_DOC_CSS } from "@/components/report/report-doc-css";
 
-export const A4_CSS = `
+const A4_CSS = `
 @page{size:A4;margin:20mm 18mm 22mm;background:#fff;
   @bottom-center{content:counter(page) " / " counter(pages);font:9pt 'Noto Sans KR','Malgun Gothic',sans-serif;color:#8a7f6d}}
 @page :first{margin:0;@bottom-center{content:none}}
