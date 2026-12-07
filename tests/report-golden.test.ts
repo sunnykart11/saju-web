@@ -59,9 +59,9 @@ describe("report-golden fixture", () => {
     assert.equal(g.chart.pillars.day.stem + g.chart.pillars.day.branch, "庚辰");
   });
 
-  it("가격은 39,900원이며 서버 금액 검증과 일치한다", () => {
-    assert.equal(PRODUCTS.lifetime.price, 39900);
-    const ok = assertPaymentAmount("lifetime", 39900);
+  it("가격은 34,900원이며 서버 금액 검증과 일치한다", () => {
+    assert.equal(PRODUCTS.lifetime.price, 34900);
+    const ok = assertPaymentAmount("lifetime", 34900);
     assert.equal(ok.ok, true);
     const bad = assertPaymentAmount("lifetime", 29900);
     assert.equal(bad.ok, false);
@@ -216,7 +216,7 @@ describe("report-golden fixture", () => {
       introMarkdown: g.jobs.intro_letter?.markdown,
       productId: "lifetime",
     });
-    assert.match(body, /39,900원/);
+    assert.match(body, /34,900원/);
     assert.ok(body.includes(g.core.oneLine.slice(0, 20)) || body.length > 80);
   });
 
