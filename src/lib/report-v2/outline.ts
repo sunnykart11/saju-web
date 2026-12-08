@@ -87,7 +87,7 @@ export type ChapterSpec = {
 };
 
 /** 편지 목표 글자 수 */
-export const LETTER_CHARS = 670;
+export const LETTER_CHARS = 840;
 
 function loveHeadings(chart: ChartFacts): string[] {
   switch (chart.maritalStatus) {
@@ -120,6 +120,7 @@ export function hasQuestion(chart: Pick<ChartFacts, "question">): boolean {
 export function chapterSpecs(chart: ChartFacts): ChapterSpec[] {
   const q = hasQuestion(chart);
   const married = chart.maritalStatus === "married";
+  // 장마다 맡는 생활 장면 종류를 다르게 정한다(장끼리 같은 장면이 되풀이되지 않게). 분량은 2026-12-08에 약 25% 늘림
   return [
     {
       key: "answer",
@@ -127,27 +128,27 @@ export function chapterSpecs(chart: ChartFacts): ChapterSpec[] {
       oneLine: false,
       evidence: true,
       advice: true,
-      chars: 1200,
+      chars: 1500,
       // 질문이 없으면 장 제목("…짚어 주는 한 가지")과 겹치는 소제목을 두지 않는다
       headings: q ? ["질문에 대한 답"] : [],
       guide: q
-        ? "고객 질문에 대한 답. 답에는 뼈대의 답 해·달을 낸다."
-        : "고른 고민 분야에서 신년에 짚어 줄 한 가지. 뼈대의 답 해·달을 낸다. opening은 고민 분야를 바로 짚는 1~2문장. 질문이 없었다는 말은 하지 않는다.",
+        ? "고객 질문에 대한 답. 답에는 뼈대의 답 해·달을 내고, 그 해·달마다 그때 실제로 벌어질 만한 장면 하나를 쓴다(예: 누가 먼저 연락을 해 오는 달, 회의에서 네 의견이 채택되는 달)."
+        : "고른 고민 분야에서 신년에 짚어 줄 한 가지. 뼈대의 답 해·달을 내고, 그 해·달마다 그때 실제로 벌어질 만한 장면 하나를 쓴다(예: 누가 먼저 연락을 해 오는 달, 회의에서 네 의견이 채택되는 달). opening은 고민 분야를 바로 짚는 1~2문장. 질문이 없었다는 말은 하지 않는다.",
     },
-    { key: "myeongsik", part: "A", oneLine: true, evidence: true, advice: true, chars: 3100, headings: ["너의 중심 글자", "기운의 균형", "겉과 속", "강점", "약점과 주의", "앞으로의 과제"], guide: "타고난 기질: 일간·월령·격·오행 분포·강약·용신·십신·지장간·지지 관계·신살로 이 사람의 성향을 푼다." },
-    { key: "daewoon", part: "A", oneLine: true, evidence: true, advice: true, chars: 1960, headings: ["평생 흐름 지도", "지금 지나는 구간", "지나온 전환점", "앞으로의 흐름", "네 명식만의 포인트"], guide: "10년 단위 대운 흐름(대운 이름은 뼈대를 따른다)." },
-    { key: "threeYears", part: "B", oneLine: true, evidence: true, advice: true, chars: 3000, headings: ["복기 한 해", "신년 한 해", "두 해 한눈에"], guide: "복기 해를 돌아보고 신년 한 해를 푼다. 열두 달 본문은 monthBodies에 달마다 2~3문장(달 이름·별점은 뼈대)." },
-    { key: "money", part: "B", oneLine: true, evidence: true, advice: true, chars: 1500, headings: ["돈을 버는 방식", "돈이 되는 해와 달", "기회가 오는 모습", "돈이 새는 길", "네 명식만의 포인트"], guide: "재물운." },
-    { key: "career", part: "B", oneLine: true, evidence: true, advice: true, chars: 1650, headings: ["전체 흐름", "기회와 강점", "주의할 점", "움직이는 시기", "네 명식만의 포인트"], guide: "직업·성취운(직업 상태 입력에 맞춰)." },
+    { key: "myeongsik", part: "A", oneLine: true, evidence: true, advice: true, chars: 3880, headings: ["너의 중심 글자", "기운의 균형", "겉과 속", "강점", "약점과 주의", "앞으로의 과제"], guide: "타고난 기질: 일간·월령·격·오행 분포·강약·용신·십신·지장간·지지 관계·신살로 이 사람의 성향을 푼다. 강점·약점마다 일상 장면 하나를 쓴다(예: 약속 시간·돈 계산·말다툼할 때 이 사람이 보이는 행동)." },
+    { key: "daewoon", part: "A", oneLine: true, evidence: true, advice: true, chars: 2450, headings: ["평생 흐름 지도", "지금 지나는 구간", "지나온 전환점", "앞으로의 흐름", "네 명식만의 포인트"], guide: "10년 단위 대운 흐름(대운 이름은 뼈대를 따른다). 지나온 구간과 지금 구간을 그 나이대의 생활 장면(학업·일·가족·이사 등, 입력 상태에 맞게)으로 쓴다. 지나온 구간은 '~했을 수 있어' 조건형으로 쓴다." },
+    { key: "threeYears", part: "B", oneLine: true, evidence: true, advice: true, chars: 3750, headings: ["복기 한 해", "신년 한 해", "두 해 한눈에"], guide: "복기 해를 돌아보고 신년 한 해를 푼다. 복기 한 해에서는 잘 안 풀린 달 1~2개를 짚고 그 달에 있었을 법한 일을 쉬운 장면으로 쓴다(예: 이 달에 유독 직장이나 오래 알고 지내던 지인과의 갈등으로 스트레스를 받았을 수 있어). 잘 풀린 달도 하나 짚는다. 과거 장면은 '~했을 수 있어' 조건형으로 쓰고, 몸·건강 사건이나 사고·상실·이별은 단정하지 않는다. 신년은 좋은 달·조심할 달마다 그 달에 할 법한 구체 행동이나 장면 하나를 쓴다. 열두 달 본문은 monthBodies에 달마다 2~3문장(달 이름·별점은 뼈대)." },
+    { key: "money", part: "B", oneLine: true, evidence: true, advice: true, chars: 1880, headings: ["돈을 버는 방식", "돈이 되는 해와 달", "기회가 오는 모습", "돈이 새는 길", "네 명식만의 포인트"], guide: "재물운. 돈을 대하는 성향과 맞는 투자 방식(꾸준히 쌓기, 나눠 담기, 오래 묶어 두기, 일·기술에 투자하기 등)과 안 맞는 방식(짧은 단타, 빌려서 하는 투자 등)을 명식 근거와 함께 쓴다. 특정 종목·코인·상품 이름, 수익률·가격 예측은 쓰지 않는다." },
+    { key: "career", part: "B", oneLine: true, evidence: true, advice: true, chars: 2060, headings: ["전체 흐름", "기회와 강점", "주의할 점", "움직이는 시기", "네 명식만의 포인트"], guide: "직업·성취운. 명식(오행·십신·격)에 맞는 직종·일하는 방식을 폭넓게 6~8개 든다(분야 이름 + 왜 맞는지 한마디). 직업 상태에 맞춘다: 직장인은 지금 자리에서 살리는 법, 구직·이직은 노릴 분야, 쉬는 중·은퇴·살림은 부업·배움·봉사·취미 쪽." },
     ...(married
       ? []
-      : [{ key: "love" as const, part: "C" as const, oneLine: true, evidence: true, advice: true, chars: 1680, headings: loveHeadings(chart), guide: "연애·애정운(혼인 상태·연애 상태에 맞춰)." }]),
+      : [{ key: "love" as const, part: "C" as const, oneLine: true, evidence: true, advice: true, chars: 2100, headings: loveHeadings(chart), guide: "연애·애정운(혼인 상태·연애 상태에 맞춰). 어울리는 사람을 눈에 그려지게 쓴다: 인상·분위기, 말투, 성격, 나를 대하는 방식 순서로 한 문단(예: 외모는 조금 차가운 인상에 과묵한 성격이지만 조용히 자기 사람을 잘 챙기는 사람이 너와 어울려). 피하면 좋은 유형도 한 문장. 성별은 단정하지 않는다(그 사람·상대)." }]),
     married
-      ? { key: "marriage", part: "C", oneLine: true, evidence: true, advice: true, chars: 2140, headings: marriageHeadings(chart), guide: "부부·가정운(기혼): 부부 사이와 가정을 한 장에서 푼다(자녀 입력에 맞춰)." }
-      : { key: "marriage", part: "C", oneLine: true, evidence: true, advice: true, chars: 1890, headings: marriageHeadings(chart), guide: "결혼·가정운(혼인 상태와 자녀 입력에 맞춰)." },
-    { key: "health", part: "C", oneLine: true, evidence: true, advice: true, chars: 1370, headings: ["전체 흐름", "기회와 강점", "주의할 점", "움직이는 시기", "네 명식만의 포인트"], guide: "건강운: 몸은 잠·피로·열·소화 같은 컨디션과 관리 시기로 쓰고, 병명·장기 이름은 쓰지 않는다. 앞으로의 질병·수술·사고 예언, 병원·치료를 대신하거나 말리는 말은 쓰지 않는다." },
-    { key: "people", part: "C", oneLine: true, evidence: false, advice: true, chars: 1120, headings: ["사람과 인연의 흐름", "시기와 할 일"], guide: "인간관계." },
-    { key: "gaewoon", part: "C", oneLine: true, evidence: true, advice: true, chars: 840, headings: ["색·방향·습관", "일상에서 지키는 법"], guide: "개운법: 표의 개운 색·방향·숫자·계절을 생활 습관으로 푼다." },
+      ? { key: "marriage", part: "C", oneLine: true, evidence: true, advice: true, chars: 2680, headings: marriageHeadings(chart), guide: "부부·가정운(기혼): 부부 사이와 가정을 한 장에서 푼다(자녀 입력에 맞춰). 배우자와 부딪히는 생활 장면 하나, 사이가 좋아지는 장면 하나를 쓴다. 배우자 성별은 단정하지 않는다." }
+      : { key: "marriage", part: "C", oneLine: true, evidence: true, advice: true, chars: 2360, headings: marriageHeadings(chart), guide: "결혼·가정운(혼인 상태와 자녀 입력에 맞춰)." },
+    { key: "health", part: "C", oneLine: true, evidence: true, advice: true, chars: 1710, headings: ["전체 흐름", "기회와 강점", "주의할 점", "움직이는 시기", "네 명식만의 포인트"], guide: "건강운: 몸은 잠·피로·열·소화 같은 컨디션과 관리 시기로 쓰고, 병명·장기 이름은 쓰지 않는다. 앞으로의 질병·수술·사고 예언, 병원·치료를 대신하거나 말리는 말은 쓰지 않는다. 컨디션이 무너지는 생활 장면(늦은 잠, 끼니 거르기 등)과 회복되는 습관을 장면으로 쓴다." },
+    { key: "people", part: "C", oneLine: true, evidence: false, advice: true, chars: 1400, headings: ["사람과 인연의 흐름", "시기와 할 일"], guide: "인간관계. 잘 맞는 사람 유형과 거리를 둘 사람 유형을 행동 장면으로 쓴다." },
+    { key: "gaewoon", part: "C", oneLine: true, evidence: true, advice: true, chars: 1050, headings: ["색·방향·습관", "일상에서 지키는 법"], guide: "개운법: 표의 개운 색·방향·숫자·계절을 생활 습관으로 푼다. 하루 일과 속에서 하는 장면(아침·출근길·잠들기 전)으로 쓴다." },
   ];
 }
 

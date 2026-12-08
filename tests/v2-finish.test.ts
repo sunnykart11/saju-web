@@ -77,7 +77,7 @@ describe("답변 장·건강·기혼 합친 장", () => {
     assert.ok(!specs.some((s) => s.key === "love"));
     const m = specs.find((s) => s.key === "marriage")!;
     assert.deepEqual(m.headings, ["부부 사이의 온도", "서로 멀어지는 달과 가까워지는 달", "가정 재정과 살림", "자녀·아랫세대와의 인연", "가족 관계", "네 명식만의 포인트"]);
-    assert.ok(Math.abs(m.chars - (1680 + 1890) * 0.6) < 50);
+    assert.ok(Math.abs(m.chars - (2100 + 2360) * 0.6) < 50);
     const s = renderSections(chart, mockReportContent(chart));
     assert.ok(!s.love && s.marriage.startsWith("## 부부·가정운"));
     assert.ok(sectionOrderOf(caseChart(8)).includes("love"), "사별은 그대로 13장");
