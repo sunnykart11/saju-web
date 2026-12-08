@@ -1,6 +1,6 @@
 /**
  * 명식 데이터 표: 코드가 계산한 값만 담는다(AI는 이 값을 새로 계산하지 않는다).
- * 사주팔자·지장간(십신)·천간/지지 십신·십이운성·납음·12신살·월령·오행·강약·용신·지지 관계·신살·공망·대운·세운·신년 월운 12개와
+ * 사주팔자·지장간(십신)·천간/지지 십신·십이운성·납음·12신살·월령·오행·강약·용신·지지 관계·신살·공망·대운·세운·복기 해와 신년 월운 각 12개와
  * 결제일·오늘 날짜·성별·지금 나이·혼인 상태·자녀·고민 분야·질문.
  */
 import { CHILDREN_LABEL, JOB_LABEL, LOVE_LABEL, MARITAL_LABEL } from "../saju/marital";
@@ -125,11 +125,14 @@ export function buildDataTable(chart: ChartFacts, today: Date = new Date()): str
     lines.push(`- ${s.year}년${role} ${s.stem}${s.branch}(${ganjiKo(s.stem, s.branch)}) · ${luckGods(s)} · ${ageTurningInYear(chart, s.year)}세가 되는 해 · ${luckRels(s)}`);
   }
 
-  lines.push("", `[신년 ${chart.yearRoles.main}년 월운 12개] (달 · 절입일 · 간지 · 글자별 십신 · 시제 · 관계)`);
+  // 복기 해와 신년의 월운 각 12개(복기 장이 그해 달을 짚을 때 이 표의 간지를 쓴다)
   const tenseKo = { past: "지난 달(돌아보는 말로만)", current: "결제일이 든 달", future: "앞으로" } as const;
-  for (const w of a.wolun.filter((x) => x.ym.startsWith(`${chart.yearRoles.main}-`))) {
-    const m = chart.monthly.find((x) => x.ym === w.ym)!;
-    lines.push(`- ${w.ym.slice(0, 4)}년 ${Number(w.ym.slice(5))}월 · ${ymd(m.jieqiDate)} 절입 · ${w.stem}${w.branch}(${ganjiKo(w.stem, w.branch)}) · ${luckGods(w)} · ${tenseKo[m.tense]} · ${luckRels(w)}`);
+  for (const [label, year] of [["복기", chart.yearRoles.review], ["신년", chart.yearRoles.main]] as const) {
+    lines.push("", `[${label} ${year}년 월운 12개] (달 · 절입일 · 간지 · 글자별 십신 · 시제 · 관계)`);
+    for (const w of a.wolun.filter((x) => x.ym.startsWith(`${year}-`))) {
+      const m = chart.monthly.find((x) => x.ym === w.ym)!;
+      lines.push(`- ${w.ym.slice(0, 4)}년 ${Number(w.ym.slice(5))}월 · ${ymd(m.jieqiDate)} 절입 · ${w.stem}${w.branch}(${ganjiKo(w.stem, w.branch)}) · ${luckGods(w)} · ${tenseKo[m.tense]} · ${luckRels(w)}`);
+    }
   }
 
   const g = chart.gaewoon;

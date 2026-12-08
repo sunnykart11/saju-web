@@ -38,9 +38,11 @@ describe("명식 데이터 표", () => {
     for (const k of ["[기본 정보]", "[사주팔자]", "지장간(십신)", "천간 십신", "지지 십신", "십이운성", "납음", "12신살(연지 기준)", "[월령]", "[오행 분포]", "[강약과 용신]", "[원국 안의 관계]", "[신살]", "[공망]", "[대운]", "[세운]", "월운 12개", "[개운]"]) assert.ok(t.includes(k), k);
     for (const k of ["결제일: 2027년 2월 10일", "오늘 날짜(작성일): 2027년 2월 10일", "성별: 남성", `지금 나이: 만 ${chart.age}세`, "혼인 상태: 기혼", "자녀: 말하지 않을래", "고민 분야: 방향", "질문: 없음"]) assert.ok(t.includes(k), k);
   });
-  it("세운은 복기 해부터 6년, 월운은 신년 12개, 대운은 전부", () => {
+  it("세운은 복기 해부터 6년, 월운은 복기 해·신년 각 12개, 대운은 전부", () => {
     for (let y = chart.yearRoles.review; y < chart.yearRoles.review + 6; y++) assert.ok(t.includes(`- ${y}년`), String(y));
-    assert.equal((t.match(/^- \d{4}년 \d{1,2}월 · /gm) ?? []).length, 12);
+    assert.equal((t.match(/^- \d{4}년 \d{1,2}월 · /gm) ?? []).length, 24, "복기 해와 신년 월운 각 12개");
+    assert.ok(t.includes(`[복기 ${chart.yearRoles.review}년 월운 12개]`) && t.includes(`[신년 ${chart.yearRoles.main}년 월운 12개]`));
+    assert.match(t, new RegExp(`^- ${chart.yearRoles.review}년 2월 · .* 지난 달\\(돌아보는 말로만\\)`, "m"));
     assert.equal((t.match(/^- \d+번 /gm) ?? []).length, chart.daewoon.length);
   });
   it("결제일 이전 달은 지난 달로 표시된다", () => {
