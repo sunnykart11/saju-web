@@ -15,6 +15,11 @@ const jobDeps = { generate: generateReport };
 export async function handleGenerate(orderId: string): Promise<{ ok: true; skipped?: boolean }> {
   const startedAt = new Date().toISOString();
   console.log("job generate start", orderId, startedAt);
+  // 환불된 주문은 AI를 부르지 않는다
+  if ((await getOrder(orderId))?.status === "refunded") {
+    console.log("job generate skip (refunded)", orderId);
+    return { ok: true, skipped: true };
+  }
   const existing = await getReport(orderId);
   if (existing?.content) {
     console.log("job generate skip (idempotent)", orderId);
@@ -60,7 +65,8 @@ export async function handleGenerate(orderId: string): Promise<{ ok: true; skipp
 
 export async function handleSend(orderId: string): Promise<{ ok: true; skipped?: boolean }> {
   const order = await getOrder(orderId);
-  if (order?.status === "sent" || order?.status === "held") {
+  // 환불된 주문은 메일을 보내지 않는다
+  if (order?.status === "sent" || order?.status === "held" || order?.status === "refunded") {
     console.log("job send skip (idempotent)", orderId, order.status);
     return { ok: true, skipped: true };
   }
@@ -85,7 +91,7 @@ export async function handleFailed(body: { orderId?: string; step?: string }): P
   const step = body.step ?? "unknown";
   console.log("job failed final", orderId, step);
   const order = await getOrder(orderId);
-  if (!order || order.status === "sent" || order.status === "failed") return { ok: true };
+  if (!order || order.status === "sent" || order.status === "failed" || order.status === "refunded") return { ok: true };
   const report = await getReport(orderId);
   if (step === "generate") {
     if (report?.content) return { ok: true };

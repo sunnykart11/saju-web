@@ -161,6 +161,15 @@ export function ReportView({ orderId, viewToken, showTimings = false, showDevDia
   const docTitle = data && product ? formatProductTitle(product.title, data.yearRoles) : "혜안아씨의 신년운세 · 평생사주 총운";
   const progressPct = Math.min(100, ((data?.completedJobs ?? 0) / (data?.totalJobs || 4)) * 100);
 
+  if (data?.status === "refunded") {
+    return (
+      <div className="mx-auto flex min-h-dvh w-full max-w-[375px] flex-col items-center justify-center bg-[#1A1228] px-6 text-center text-[#F5F0E8]" data-refunded>
+        <p className="text-xs tracking-wide text-[#C9A35B]">혜안아씨 리포트</p>
+        <p className="mt-3 text-[15px] font-medium">환불된 주문이야.</p>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[375px] flex-col bg-[#1A1228] text-[#F5F0E8]">
       <header className="sticky top-0 z-10 border-b border-white/10 bg-[#1A1228]/95 px-4 py-3 backdrop-blur">

@@ -44,6 +44,8 @@ type Props = {
   /** 혼인 상태(장 제목이 상태별로 다르다) */
   marital?: MaritalStatus;
   onBack: () => void;
+  /** 결제: 주문을 만들고 결제 시트를 연다(이메일·필수 동의를 확인한 뒤 부른다) */
+  onPay?: (email: string) => void | Promise<void>;
   /** 개발 환경 전용: 결제 대신 바로 리포트 생성을 시작한다 */
   onDevPay?: (devAsOf?: string) => void | Promise<void>;
   /** 결제·생성 시작 실패 메시지 */
@@ -63,7 +65,7 @@ function LockIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
   );
 }
 
-export function PrePayScreen({ product, character, productTitle, preview, hash, requestBody, noQuestion = false, marital = "unknown", onBack, onDevPay, payError }: Props) {
+export function PrePayScreen({ product, character, productTitle, preview, hash, requestBody, noQuestion = false, marital = "unknown", onBack, onPay, onDevPay, payError }: Props) {
   const { theme } = product;
   const { prepay } = preview;
   const years = preview.years;
@@ -116,24 +118,37 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
   const agreeBoxRef = useRef<HTMLDivElement | null>(null);
   const canPay = useMemo(() => isValidEmail(email.trim()) && emailsMatch, [email, emailsMatch]);
 
-  function handlePay() {
-    trackOnce(hash, "pay_click", mode);
+  /** 이메일·필수 동의 확인. 통과하면 true */
+  function checkReady(): boolean {
     if (!canPay) {
       setNotice("리포트를 받을 이메일을 먼저 적어 줘.");
       emailBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-      return;
+      return false;
     }
     if (!agreedAll) {
       setNotice("결제 전에 아래 동의 항목에 모두 체크해 줘.");
       agreeBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return false;
+    }
+    return true;
+  }
+
+  function handlePay() {
+    trackOnce(hash, "pay_click", mode);
+    if (!checkReady()) return;
+    if (!onPay) {
+      setNotice("결제 준비 중");
       return;
     }
-    if (onDevPay && process.env.NODE_ENV !== "production") {
-      setNotice("개발 모드: 결제 없이 리포트 생성을 시작해");
-      void onDevPay(devAsOfLocalToIso(devAsOf) ?? undefined);
-      return;
-    }
-    setNotice("결제 준비 중");
+    setNotice(null);
+    void onPay(email.trim());
+  }
+
+  /** 개발 환경 전용: 결제 없이 바로 리포트 생성을 시작한다 */
+  function handleDevPay() {
+    if (!onDevPay || process.env.NODE_ENV === "production" || !checkReady()) return;
+    setNotice("개발 모드: 결제 없이 리포트 생성을 시작해");
+    void onDevPay(devAsOfLocalToIso(devAsOf) ?? undefined);
   }
 
   const pillars = preview.chart.pillars;
@@ -348,6 +363,9 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
           <label className="block rounded-xl border border-dashed border-white/25 p-3" data-dev-only="asof">
             <span className="text-[12px] text-white/55">[개발 전용] 결제 시각(한국 시간, 비우면 서버 기준)</span>
             <input type="datetime-local" value={devAsOf} onChange={(e) => setDevAsOf(e.target.value)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-[13px] outline-none" />
+            <button type="button" onClick={handleDevPay} className="mt-2 w-full rounded-lg border border-white/25 py-2 text-[12.5px] text-white/80" data-testid="dev-pay-button">
+              [개발 전용] 결제 없이 리포트 시작
+            </button>
           </label>
         ) : null}
         {emailConfirm.trim() && !emailsMatch ? <p className="text-[12px] text-red-300" role="alert">두 이메일이 달라. 다시 확인해 줘.</p> : null}

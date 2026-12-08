@@ -19,8 +19,15 @@ function reportSentTtlSeconds(nodeEnv = process.env.NODE_ENV): number {
 /** watchdog: 생성 후 이 시간이 지난 미완 주문만 재처리(생성 한 번이 5~7분 걸린다) */
 export const WATCHDOG_AGE_MS = 15 * 60 * 1000;
 
-/** held: MANUAL_APPROVAL=true라 발송을 멈춘 주문(운영자가 확인 뒤 scripts/release-held.ts로 발송) */
-type OrderStatus = "paid" | "generating" | "sent" | "failed" | "held";
+/**
+ * pending: 주문만 만들고 아직 결제 승인 전(24시간 뒤 자동 삭제)
+ * held: MANUAL_APPROVAL=true라 발송을 멈춘 주문(운영자가 확인 뒤 scripts/release-held.ts로 발송)
+ * refunded: 토스 결제 취소(환불)까지 끝난 주문
+ */
+export type OrderStatus = "pending" | "paid" | "generating" | "sent" | "failed" | "held" | "refunded";
+
+/** 미결제 주문 보관 시간(초) — 24시간 */
+export const PENDING_ORDER_TTL_SECONDS = 24 * 60 * 60;
 
 export type OrderRecord = {
   orderId: string;
@@ -33,7 +40,12 @@ export type OrderRecord = {
   createdAt: string;
   sentAt?: string;
   paymentKey?: string;
+  /** 토스 승인 시각(리포트 연도·시제 기준 asOf) */
+  approvedAt?: string;
   failReason?: string;
+  /** 환불(결제 취소) 완료 시각과 사유 코드(고객 정보 없음) */
+  refundedAt?: string;
+  refundReason?: string;
   /** held 사유(고객 정보 없음) */
   heldReason?: string;
   /** held가 된 시각 / 12시간 재알림을 보낸 시각 / 환불 필요로 표시한 시각(생성 실패도 여기에 표시) */
@@ -108,8 +120,10 @@ export function setRedisForTest(client: Redis | null) {
   redisSingleton = client;
 }
 
+/** 미결제(pending) 주문만 24시간 TTL을 건다. 그 밖의 상태로 저장하면 TTL이 없어진다(법정 보관) */
 export async function saveOrder(order: OrderRecord): Promise<void> {
-  await getRedis().set(`${ORDER_PREFIX}${order.orderId}`, order);
+  if (order.status === "pending") await getRedis().set(`${ORDER_PREFIX}${order.orderId}`, order, { ex: PENDING_ORDER_TTL_SECONDS });
+  else await getRedis().set(`${ORDER_PREFIX}${order.orderId}`, order);
 }
 
 export async function getOrder(orderId: string): Promise<OrderRecord | null> {
@@ -118,7 +132,7 @@ export async function getOrder(orderId: string): Promise<OrderRecord | null> {
 
 export async function updateOrderStatus(
   orderId: string,
-  patch: Partial<Pick<OrderRecord, "status" | "sentAt" | "failReason" | "heldReason" | "heldAt" | "heldReminderAt" | "refundNeededAt" | "watchdogAt">>,
+  patch: Partial<Pick<OrderRecord, "status" | "sentAt" | "failReason" | "heldReason" | "heldAt" | "heldReminderAt" | "refundNeededAt" | "watchdogAt" | "paymentKey" | "approvedAt" | "refundedAt" | "refundReason" | "yearRoles">>,
 ): Promise<OrderRecord | null> {
   const order = await getOrder(orderId);
   if (!order) return null;

@@ -13,7 +13,7 @@ export type ReportPollStatus = {
 
 /** 완료(모든 장 화면 표시·sent) 또는 실패면 폴링·타이머를 멈춘다 */
 export function isReportTerminal(data: ReportPollStatus): boolean {
-  if (data.status === "failed" || data.reportStatus === "failed") return true;
+  if (data.status === "failed" || data.reportStatus === "failed" || data.status === "refunded") return true;
   if (data.status === "sent" || data.reportStatus === "sent") return true;
   // 저장 완료여도 목차 본문이 비어 있으면 계속 폴링
   if (

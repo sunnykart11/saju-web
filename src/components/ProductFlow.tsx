@@ -24,6 +24,7 @@ import type { ReportYears } from "@/lib/years";
 import { AnalyzingLoader } from "./AnalyzingLoader";
 import { BirthForm } from "./BirthForm";
 import { Landing } from "./Landing";
+import { PaySheet, type PayOrder } from "./PaySheet";
 import { PrePayScreen } from "./PrePayScreen";
 import { ReportView } from "./ReportView";
 
@@ -66,6 +67,8 @@ export function ProductFlow({ productId, years }: Props) {
     orderId: string;
     viewToken: string;
   } | null>(null);
+  const [payOrder, setPayOrder] = useState<PayOrder | null>(null);
+  const [paying, setPaying] = useState(false);
 
   useEffect(() => {
     scrollToTop();
@@ -163,6 +166,30 @@ export function ProductFlow({ productId, years }: Props) {
     }
   }
 
+  /** 결제: 서버에 주문(pending)을 만들고 결제 시트를 연다. 금액·주문번호는 서버가 정한다 */
+  async function handlePay(email: string) {
+    if (paying || !previewBody || typeof previewBody !== "object") return;
+    setError(null);
+    setPaying(true);
+    const { asOf: _omit, ...base } = previewBody as Record<string, unknown>;
+    void _omit;
+    try {
+      const res = await fetch("/api/order/create", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...base, productId, email, agreed: true }),
+      });
+      if (res.status === 429) throw new Error("rate");
+      if (!res.ok) throw new Error("create failed");
+      const data = (await res.json()) as PayOrder;
+      setPayOrder(data);
+    } catch (e) {
+      setError(e instanceof Error && e.message === "rate" ? "요청이 너무 많아." : "결제를 준비하지 못했어.");
+    } finally {
+      setPaying(false);
+    }
+  }
+
   function handlePreviewDone(data: unknown) {
     if (!isPreviewResult(data)) {
       setError("팔자를 읽는 중 문제가 생겼어. 다시 한번 해볼래?");
@@ -239,6 +266,7 @@ export function ProductFlow({ productId, years }: Props) {
             }}
             marital={formValues?.maritalStatus}
             noQuestion={!formValues?.question?.trim()}
+            onPay={handlePay}
             onDevPay={process.env.NODE_ENV !== "production" ? handleDevPay : undefined}
             payError={error}
           />
@@ -251,6 +279,14 @@ export function ProductFlow({ productId, years }: Props) {
           />
         ) : null}
       </div>
+      {/* 결제 시트는 화면 전환 애니메이션(transform) 밖에 둬서 화면 전체를 덮게 한다 */}
+      {step === "prepay" && payOrder ? (
+        <PaySheet
+          order={payOrder}
+          accent={product.theme.accent}
+          onClose={() => setPayOrder(null)}
+        />
+      ) : null}
     </div>
   );
 }

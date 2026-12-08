@@ -40,7 +40,9 @@ export async function GET(request: Request, ctx: RouteCtx) {
   const done = report?.content ? total : Math.min(report?.progress.done ?? 0, total);
 
   // 발송(sent) 전에는 본문을 고객 화면으로 내보내지 않는다(held 중에도). 첫마디(결제 전 화면에 보인 글)는 작성 중에도 보여 준다
-  const withheld = order.status === "held" || (!isDev && order.status !== "sent");
+  // 환불된 주문은 개발 환경에서도 본문·첫마디를 내보내지 않는다(화면은 "환불된 주문"만 보인다)
+  const refunded = order.status === "refunded";
+  const withheld = refunded || order.status === "held" || (!isDev && order.status !== "sent");
   return NextResponse.json({
     orderId,
     status: order.status,
@@ -51,14 +53,14 @@ export async function GET(request: Request, ctx: RouteCtx) {
     totalJobs: total,
     tocReadyCount: withheld ? 0 : toc.filter((t) => t.ready).length,
     tocTotal: sectionIds.length,
-    firstWords: chart ? buildFirstWords(chart) : null,
+    firstWords: chart && !refunded ? buildFirstWords(chart) : null,
     calendar: order.status === "sent" && chart && report?.core ? buildOrderIcs({ orderId, chart, core: report.core, asOfYmd: chart.asOf.slice(0, 10) }) : null,
     core: withheld ? null : (report?.core ?? null),
-    chart: chart
+    chart: chart && !refunded
       ? { pillars: chart.pillars, elementCount: chart.elementCount, ilju: chart.ilju, dayMaster: chart.dayMaster, daewoon: chart.daewoon, birthTimeKnown: chart.birthTimeKnown, profile: profileOf(chart) }
       : null,
     sections: withheld ? {} : sections,
-    toc,
+    toc: refunded ? [] : toc,
     ...(isDev ? { generation: report?.generation ?? null } : {}),
     usage: { totalInputTokens: inTok, totalOutputTokens: outTok, estimatedUsd: usd, callCount: report?.usageLedger.length ?? 0 },
     createdAt: order.createdAt,

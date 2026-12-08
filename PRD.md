@@ -200,10 +200,12 @@ Korean webtoon style portrait of a young female fortune teller in a dark plum ha
 - 가격 34,900원 (할인은 실제 할인일 때만). 추천 코드 입력란.
 - 리포트 받을 이메일(확인용 한 번 더 입력) — 오타가 가장 흔한 CS 원인.
 - 결제 버튼 → "34,900원으로 전체 풀이 받기"(청약철회 제한은 이용약관 동의 줄에 표시)
+- **결제(2026-12-08, 토스페이먼츠 결제위젯 v2)**: 이메일·필수 동의를 확인한 뒤 POST /api/order/create로 주문(pending)을 만들고, 결제 전 화면 위에 결제 시트(금액 + 토스 결제수단 위젯 + 토스 약관 위젯 + "결제하기")를 띄운다. 비회원 결제(customerKey ANONYMOUS). 성공은 /pay/success, 실패·취소는 /pay/fail로 돌아온다. /pay/fail은 이유를 쉬운 말로 보여 주고 "다시 결제하기"로 첫 화면에 가면 sessionStorage의 입력값으로 결제 전 화면이 그대로 복원된다. 개발 서버에서만 "[개발 전용] 결제 없이 리포트 시작" 버튼이 따로 보인다(운영 빌드에는 없고 /api/dev/*는 404).
 - **법정 고지(2026-12-08 수정)**: 결제 화면의 필수 동의는 2개 — 만 14세 이상(미성년 법정대리인 동의) / 이용약관(같은 줄에 "결제 즉시 제작이 시작되어 단순 변심 환불은 안 돼요"를 함께 적어 청약철회 제한을 결제 전에 표시). 개인정보 수집·국외 이전 동의와 AI 작성·전송 안내는 입력 화면에서 받는다. 결제 화면의 별도 환불·AI 고지 상자는 두지 않는다.
 
 ### S6. 결제 완료 (`/pay/success`)
 
+- /pay/success는 "결제를 확인하고 있어"만 보이고 POST /api/pay/confirm 승인이 끝나면 리포트 화면(/report/{orderId}?t={열람 토큰})으로 바로 넘어간다. 새로고침·뒤로 가기로 다시 와도 승인을 다시 부르지 않고 같은 리포트 주소로 보낸다. 환불된 주문의 리포트 화면은 "환불된 주문이야."만 보인다.
 - **결제 직후 작성 중 화면에 첫마디(결제 전 화면에 보인 은행 본문 + 노란 다리 문장)를 바로 보여 준다.** 나머지 장은 생성이 끝나면 한꺼번에 열린다. 상단 진행바는 4단계(뼈대 → 본문 A·B·C)로 움직인다.
 - 완료 후: "같은 내용을 {이메일}로도 보냈어" + "PDF로 저장" 버튼 + "이 기기에선 7일간 다시 볼 수 있어. 평생 보관은 메일로."
 - 창을 닫거나 새로고침해도 다시 열면 이어서 보이고, 메일은 완성되는 대로 간다(7-2). 15분이 넘으면 문구를 "조금 늦어지고 있어. 완성되면 바로 메일로 보낼게"로 바꾼다. 스팸함 확인 안내, 10분 내 미수신 시 문의 버튼.
@@ -233,14 +235,15 @@ Korean webtoon style portrait of a young female fortune teller in a dark plum ha
 ### 7-2. 데이터 흐름 (재시도 가능한 작업 구조)
 
 1. **입력 → 미리보기**: 브라우저가 POST /api/preview에 입력값을 보낸다. 서버는 만세력 계산 + data/ilju.json 조회만 하고 미리보기 JSON을 돌려준다. AI 호출·저장 없음. 입력값은 sessionStorage에만 둔다.
-2. **결제**: 브라우저가 orderId(UUID)를 만들고 토스 결제창을 띄운다. 성공 시 /pay/success?paymentKey&orderId&amount로 돌아온다.
-3. **승인 + 주문 저장 (2\~3초)**: /pay/success가 입력값과 함께 POST /api/confirm을 호출한다. 서버는 ① 금액 검증 ② 토스 승인 API ③ 토스 승인 응답의 approvedAt으로 getReportYears()(7-7)를 계산해 order:{orderId}에 yearRoles와 함께 저장(status=paid, viewToken 생성). 재시도·재발송 때도 저장된 yearRoles를 쓴다 ④ 입력값을 암호화해 job:{orderId}에 저장(TTL 72시간) ⑤ 차트를 report:{orderId}에 먼저 저장(작성 중 화면의 첫마디용) ⑥ QStash로 generate 작업 발행 ⑦ {orderId, viewToken} 응답. 같은 orderId가 다시 오면 ③에서 걸러 중복 생성이 없다.
+2. **주문 만들기 + 결제 (2026-12-08)**: 결제 시트를 열 때 POST /api/order/create(같은 IP 분당 10회, `rl:order:` 키). 서버가 ① 금액을 products.ts로 정하고(클라이언트 금액은 받지 않는다) ② 추측할 수 없는 orderId(`o_` + 무작위 24자, 토스 규칙 영문·숫자·-_ 6~64자)와 viewToken을 만들어 order:{orderId}에 status=pending으로 저장(TTL 24시간: 결제 안 하면 자동 삭제) ③ 입력값을 암호화해 job:{orderId}(TTL 72시간) ④ {orderId, amount, orderName, clientKey} 응답. 브라우저는 토스 결제위젯으로 결제하고, 성공 시 /pay/success?paymentKey&orderId&amount, 실패 시 /pay/fail?code&message&orderId로 돌아온다.
+3. **승인 (2\~3초)**: /pay/success가 POST /api/pay/confirm {paymentKey, orderId, amount}. 서버는 ① 주문이 없으면 거절, 환불된 주문이면 거절, pending이 아니면(이미 승인) 토스를 다시 부르지 않고 리포트 주소만 준다 ② 금액이 주문 금액과 다르면 거절 ③ `lock:confirm:{orderId}`(SET NX 1분)로 동시 승인 하나만 ④ 토스 승인 API(/v1/payments/confirm, 시크릿 키 Basic 인증). `ALREADY_PROCESSED_PAYMENT`는 성공으로 본다. 그 밖의 실패는 잠금을 풀고 pending 그대로 ⑤ status=paid·paymentKey·approvedAt 저장(TTL 제거 = 법정 보존) ⑥ approvedAt을 asOf로 입력값을 다시 저장하고 getReportYears()(7-7)로 yearRoles 저장, 차트를 report:{orderId}에 먼저 저장(작성 중 화면의 첫마디용), QStash generate 발행(개발 결제 없는 시작 /api/dev/start와 같은 함수 `startOrderGeneration`) ⑦ 리포트 주소 응답. 생성 시작 자체가 실패하면 failed + 자동 환불. 재시도·재발송 때도 저장된 yearRoles를 쓴다.
 4. **작업 처리 (QStash가 우리 API를 호출, 실패하면 자동 재시도)**: **generate**(명식 데이터 표 → 뼈대 1회 → 본문 3개 동시 → 합친 JSON을 report:{orderId}에 그대로 저장) → **send**(메일, `MANUAL_APPROVAL=true`면 held). 실패한 호출만 1회 다시 부르고, 그래도 안 되면 생성 실패(status=failed, refundNeededAt 표시, 운영자 메일 — 자동 환불 대상). 모든 작업은 멱등. 작업 라우트는 QStash 서명 검증 필수, **maxDuration = 800**(Vercel Pro·Fluid compute 최대. 스트리밍해도 함수 제한 시간은 늘지 않는다). QStash는 응답을 최대 15분(무료)·2시간(종량제)까지 기다린다. 토큰·비용은 재호출까지 report:{orderId}:ledger에 남긴다.
 5. **웹 화면 표시 (폴링)**: 브라우저는 2초마다 GET /api/report/{orderId}?t={viewToken}으로 상태·진행률·첫마디·완성된 장을 받는다(6장 S6). 운영에서는 발송(sent) 전까지 본문을 내보내지 않는다(held 중에도). 새로고침하거나 창을 다시 열어도 같은 주소로 이어 본다. 다 받으면 localStorage에 7일 보관 + "PDF로 저장" 버튼(window.print).
 6. **메일 발송**: send 작업이 보내기 전에 status를 확인해 같은 주문에 두 번 보내지 않는다. 성공하면 status=sent와 발송 시각을 기록한다.
 7. **삭제**: 발송 성공 즉시 job:{orderId}(사주 입력값)를 지우고, report:{orderId}(리포트 본문)는 30일 뒤 자동 만료(2026-12-04 사용자 결정: 메일 링크가 30일간 열린다. 각 키에 TTL을 걸어 Redis가 지운다). 발송이 끝내 안 돼도 두 키는 72시간 TTL로 자동 삭제된다.
 8. **실패·지연 재처리**: QStash가 작업마다 최대 3회 재시도(간격을 늘려가며). 최종 실패하면 failed 콜백 → status=failed + 운영자 메일. 별도로 Vercel Cron이 10분마다 생성 후 15분이 넘었는데 sent가 아닌 주문을 찾아 남은 작업(generate 또는 send)만 한 번 다시 발행하고, 그 뒤 15분이 더 지나도 멈춰 있으면 failed(생성 단계면 환불 필요 표시)로 둔다.
-9. **오래 남는 것**: order:{orderId} = 주문번호·상품·금액·결제키·상태·생성/발송 시각·이메일. 사주 정보와 리포트 내용은 넣지 않는다. 전자상거래법상 거래 기록 보존 기간 동안 보관(기간은 세무사·법률 확인).
+9. **환불 (2026-12-08)**: `refundOrder(orderId, 사유 코드)` → 토스 결제 취소 API(/v1/payments/{paymentKey}/cancel, Idempotency-Key `refund-{orderId}`). 성공(또는 `ALREADY_CANCELED_PAYMENT`)이면 status=refunded·refundedAt·refundReason을 저장하고 운영자 메일(주문번호·사유 코드만). 이미 refunded면 다시 부르지 않는다. 자동 환불: 생성 실패(GENERATION_FAILED), held 24시간 초과(HELD_TIMEOUT). 수동: `npx tsx scripts/refund-order.ts <주문번호> <사유 코드>`(CUSTOMER_REQUEST·ERROR 등, 고객 정보 출력 없음). 환불된 주문은 release-held가 발송하지 않고, 리포트 API는 본문·첫마디·명식을 내보내지 않는다.
+10. **오래 남는 것**: order:{orderId} = 주문번호·상품·금액·결제키·승인/환불 시각·상태·생성/발송 시각·이메일. 사주 정보와 리포트 내용은 넣지 않는다. 전자상거래법상 거래 기록 보존 기간 동안 보관(기간은 세무사·법률 확인).
 10. **로그 규칙**: console.log에 이름·생년월일·이메일·질문을 찍지 않는다. orderId와 단계만 남긴다.
 
 ### 7-3. 만세력 계산 규칙 (틀리면 모든 게 무너짐)
@@ -321,7 +324,7 @@ type ChartFacts = {
 
 ```bash
 ANTHROPIC_API_KEY=
-TOSS_CLIENT_KEY=          # 프론트용 (NEXT_PUBLIC_로 노출)
+TOSS_CLIENT_KEY=          # 결제위젯 클라이언트 키(주문 만들기 응답으로 브라우저에 전달, NEXT_PUBLIC_ 아님)
 TOSS_SECRET_KEY=          # 서버 전용
 RESEND_API_KEY=
 MAIL_FROM="혜안아씨 <saju@도메인>"
@@ -397,12 +400,13 @@ saju-web/
 │  ├─ app/
 │  │  ├─ page.tsx                  # 대표 상품 랜딩 (= /lifetime)
 │  │  ├─ [productId]/page.tsx      # 상품별 랜딩·입력·미리보기·결제를 한 페이지에서 단계 전환
-│  │  ├─ pay/success/page.tsx      # 승인 호출 + 리포트 표시(폴링)
-│  │  ├─ pay/fail/page.tsx
+│  │  ├─ pay/success/page.tsx      # 승인 호출 → 리포트 화면으로 이동
+│  │  ├─ pay/fail/page.tsx         # 실패 이유 + 다시 결제하기
 │  │  ├─ terms/ privacy/ refund/   # 약관·개인정보·환불 (정적 페이지)
 │  │  └─ api/
 │  │     ├─ preview/route.ts       # 만세력 + 일주 데이터 → 미리보기 (AI 없음)
-│  │     ├─ confirm/route.ts       # 금액 검증 → 토스 승인 → 주문 저장 → 작업 발행
+│  │     ├─ order/create/route.ts  # 주문(pending) 만들기, 금액은 서버가 정함(분당 10회)
+│  │     ├─ pay/confirm/route.ts   # 금액 검증 → 토스 승인 → paid → 생성 시작(lib/pay/orders.ts)
 │  │     ├─ report/[orderId]/route.ts   # 진행 상황·완성된 장 조회(폴링)
 │  │     ├─ jobs/[step]/route.ts       # generate·send·failed, QStash가 호출 (maxDuration 800)
 │  │     └─ cron/watchdog/route.ts     # 10분마다 멈춘 주문 재처리

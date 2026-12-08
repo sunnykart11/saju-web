@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
-import { enqueueGenerate } from "@/lib/queue";
 import { parseBirthInput } from "@/lib/birth-input";
 import { computeChart } from "@/lib/saju/compute";
 import { getReportYears } from "@/lib/years";
 import { reportNow } from "@/lib/now";
-import { createViewToken, initReport, saveJob, saveOrder, type JobPayload, type OrderRecord } from "@/lib/store";
+import { createViewToken, saveJob, saveOrder, type JobPayload, type OrderRecord } from "@/lib/store";
+import { startOrderGeneration } from "@/lib/pay/orders";
 
 /** 개발 전용: 결제 없이 테스트 생일로 리포트 파이프라인 시작 */
 export async function POST(request: Request) {
@@ -34,7 +34,7 @@ export async function POST(request: Request) {
   if (!input) return NextResponse.json({ error: "invalid_input" }, { status: 400 });
 
   try {
-    const chart = computeChart(input);
+    computeChart(input); // 입력이 계산 가능한지 먼저 확인
     const yearRoles = getReportYears(asOf);
     const orderId = randomUUID();
     const viewToken = createViewToken();
@@ -42,9 +42,8 @@ export async function POST(request: Request) {
     await saveOrder(order);
     const job: JobPayload = { orderId, productId: "lifetime", input, email: order.email };
     await saveJob(job);
-    // 차트를 먼저 저장해 작성 중 화면이 첫마디(문장 은행 본문 + 다리)를 바로 보여 준다
-    await initReport(orderId, chart);
-    await enqueueGenerate(orderId);
+    // 결제 승인 뒤와 같은 시작 경로(차트를 먼저 저장해 작성 중 화면이 첫마디를 바로 보여 주고 generate 발행)
+    await startOrderGeneration(orderId, asOf.toISOString());
     return NextResponse.json({ orderId, viewToken, yearRoles, mockAi: process.env.MOCK_AI === "1" });
   } catch (err) {
     console.error("dev start failed", err instanceof Error ? err.message : "unknown");

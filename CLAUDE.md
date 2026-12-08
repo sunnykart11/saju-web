@@ -29,10 +29,12 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 
 | 접두어 | 용도 | TTL | 출처 |
 | --- | --- | --- | --- |
-| `order:{orderId}` | 주문 기록(상태·금액·yearRoles·held/환불 표시 시각) | 법정 보존 | PRD 7-2 |
+| `order:{orderId}` | 주문 기록(상태·금액·yearRoles·결제 키·승인 시각·held/환불 시각). 미결제(pending) 주문은 24시간 뒤 자동 삭제, 결제되면 TTL 없음 | 미결제 24시간 / 결제 후 법정 보존 | PRD 7-2 |
 | `job:{orderId}` | 암호화한 사주 입력값 | 72시간 | PRD 7-2 |
 | `report:{orderId}` | 리포트(차트·AI JSON·핵심 값·진행률·생성 시각) | 72시간 / 발송 후 30일 | PRD 7-2, `store.ts` |
 | `report:{orderId}:ledger` | API 호출 원장(RPUSH 리스트, 토큰·캐시 토큰·모델) | `report:`와 동일 | `store.ts` |
+| `rl:order:{ip}:{YYYYMMDDHHmm}` | 주문 만들기 요청 제한(같은 IP 분당 10회, INCR). IP는 키에만 쓰고 로그에 남기지 않는다 | 2분 | `rate-limit.ts` |
+| `lock:confirm:{orderId}` | 결제 승인 중복 실행 방지(SET NX) | 1분 | `pay/orders.ts` |
 | `metric:{YYYY-MM-DD}` | 전환 카운터(해시, 필드 `{이벤트}:{mode}`, HINCRBY). 개인정보 없음 | 400일 | `metrics.ts` |
 
 ## 작업 방식
