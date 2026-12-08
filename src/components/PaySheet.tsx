@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ANONYMOUS, loadTossPayments, type TossPaymentsWidgets } from "@tosspayments/tosspayments-sdk";
+import { ANONYMOUS, loadTossPayments, type TossPaymentsWidgets, type WidgetAgreementWidget, type WidgetPaymentMethodWidget } from "@tosspayments/tosspayments-sdk";
 
 export type PayOrder = {
   orderId: string;
@@ -18,36 +18,61 @@ type Props = {
 
 const won = (n: number) => n.toLocaleString("ko-KR");
 
+type Rendered = { widgets: TossPaymentsWidgets; methods: WidgetPaymentMethodWidget; agreement: WidgetAgreementWidget };
+
+async function renderWidgets(clientKey: string, amount: number): Promise<Rendered> {
+  const toss = await loadTossPayments(clientKey);
+  const widgets = toss.widgets({ customerKey: ANONYMOUS });
+  await widgets.setAmount({ currency: "KRW", value: amount });
+  const [methods, agreement] = await Promise.all([
+    widgets.renderPaymentMethods({ selector: "#toss-payment-methods", variantKey: "DEFAULT" }),
+    widgets.renderAgreement({ selector: "#toss-agreement", variantKey: "AGREEMENT" }),
+  ]);
+  return { widgets, methods, agreement };
+}
+
 /**
  * 결제 시트: 결제 전 화면 위에 토스페이먼츠 결제위젯(결제수단·약관)을 띄운다.
  * 금액은 서버가 주문을 만들 때 정한 값만 쓴다. 성공·실패는 토스가 /pay/success, /pay/fail로 보낸다.
  */
 export function PaySheet({ order, accent, onClose }: Props) {
   const widgetsRef = useRef<TossPaymentsWidgets | null>(null);
+  /** 위젯은 시트 하나에 한 번만 그린다(토스는 결제수단 위젯을 한 화면에 하나만 허용). 개발 모드 StrictMode의 두 번 실행에도 다시 그리지 않는다 */
+  const initRef = useRef<Promise<Rendered> | null>(null);
+  const destroyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
-    (async () => {
-      try {
-        const toss = await loadTossPayments(order.clientKey);
-        const widgets = toss.widgets({ customerKey: ANONYMOUS });
-        await widgets.setAmount({ currency: "KRW", value: order.amount });
-        await Promise.all([
-          widgets.renderPaymentMethods({ selector: "#toss-payment-methods", variantKey: "DEFAULT" }),
-          widgets.renderAgreement({ selector: "#toss-agreement", variantKey: "AGREEMENT" }),
-        ]);
+    // StrictMode의 가짜 정리(cleanup) 직후 다시 실행되면 예약된 제거를 취소한다
+    if (destroyTimer.current) {
+      clearTimeout(destroyTimer.current);
+      destroyTimer.current = null;
+    }
+    if (!initRef.current) initRef.current = renderWidgets(order.clientKey, order.amount);
+    const init = initRef.current;
+    init.then(
+      (r) => {
         if (!alive) return;
-        widgetsRef.current = widgets;
+        widgetsRef.current = r.widgets;
         setReady(true);
-      } catch {
-        if (alive) setError("결제창을 불러오지 못했어. 잠시 뒤 다시 열어 줘.");
-      }
-    })();
+      },
+      (e: unknown) => {
+        const code = (e as { code?: string })?.code;
+        console.error("toss widget load failed", code ?? "", e instanceof Error ? e.message : String(e));
+        if (alive) setError(`결제창을 불러오지 못했어. 잠시 뒤 다시 열어 줘.${code ? ` (${code})` : ""}`);
+      },
+    );
     return () => {
       alive = false;
+      // 실제로 시트를 닫을 때만 위젯을 지운다(다시 열면 새로 그릴 수 있게)
+      destroyTimer.current = setTimeout(() => {
+        initRef.current = null;
+        widgetsRef.current = null;
+        void init.then((r) => Promise.allSettled([r.methods.destroy(), r.agreement.destroy()]), () => undefined);
+      }, 0);
     };
   }, [order.clientKey, order.amount]);
 
