@@ -15,16 +15,13 @@ import { TeaserText } from "./TeaserText";
 import { HyeanVideo } from "./HyeanVideo";
 import { PROFILE_IMAGE } from "@/config/profile";
 
-const REFUND_NOTICE =
-  "결제하는 즉시 나만을 위한 리포트 제작이 시작돼요. 제작이 시작된 뒤에는 단순 변심으로 환불할 수 없어요. 제작 실패나 발송 지연(24시간 초과), 내용 오류는 전액 환불해 드려요.";
-const AI_NOTICE = "이 리포트는 사주 계산 결과를 바탕으로 생성형 AI가 작성해요. 참고용 콘텐츠이며 의료·법률·투자 판단을 대신하지 않아요.";
-
-/** 결제 전 필수 동의(모두 체크해야 결제 버튼이 동작한다). href가 있으면 "보기"로 해당 문서를 새 탭에 연다 */
+/**
+ * 결제 전 필수 동의(모두 체크해야 결제 버튼이 동작한다). href가 있으면 "보기"로 해당 문서를 새 탭에 연다.
+ * 개인정보 수집·국외 이전 동의와 AI 전송 안내는 입력 화면에서 받는다. 청약철회 제한은 결제 전에 보여야 해서 약관 줄에 함께 적는다
+ */
 const AGREE_ITEMS = [
   { key: "age", label: "(필수) 만 14세 이상이며, 만 19세 미만이면 법정대리인의 동의를 받았어요." },
-  { key: "terms", label: "(필수) 이용약관에 동의해요.", href: "/terms" },
-  { key: "privacy", label: "(필수) 개인정보 수집·이용과 국외 처리위탁(AI 작성·저장·메일 발송) 내용을 확인했어요.", href: "/privacy" },
-  { key: "refund", label: "(필수) 결제 즉시 제작이 시작되어 단순 변심 청약철회가 제한됨을 확인했어요.", href: "/refund" },
+  { key: "terms", label: "(필수) 이용약관에 동의해요. 결제 즉시 제작이 시작되어 단순 변심 환불은 안 돼요.", href: "/terms" },
 ] as const;
 type AgreeKey = (typeof AGREE_ITEMS)[number]["key"];
 const EXTRA_LINE = "보통 3분 안에 완성돼(늦어지면 완성 즉시 메일로 보내줄게). 화면과 메일 둘 다로 받아.";
@@ -114,7 +111,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
   const [devAsOf, setDevAsOf] = useState("");
   const emailBoxRef = useRef<HTMLElement | null>(null);
   const emailsMatch = email.trim() === emailConfirm.trim();
-  const [agree, setAgree] = useState<Record<AgreeKey, boolean>>({ age: false, terms: false, privacy: false, refund: false });
+  const [agree, setAgree] = useState<Record<AgreeKey, boolean>>({ age: false, terms: false });
   const agreedAll = AGREE_ITEMS.every((it) => agree[it.key]);
   const agreeBoxRef = useRef<HTMLDivElement | null>(null);
   const canPay = useMemo(() => isValidEmail(email.trim()) && emailsMatch, [email, emailsMatch]);
@@ -354,10 +351,6 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
           </label>
         ) : null}
         {emailConfirm.trim() && !emailsMatch ? <p className="text-[12px] text-red-300" role="alert">두 이메일이 달라. 다시 확인해 줘.</p> : null}
-        <div className="space-y-1 rounded-xl bg-white/5 px-3 py-2.5 text-[11.5px] leading-relaxed text-white/60">
-          <p>{REFUND_NOTICE}</p>
-          <p>{AI_NOTICE}</p>
-        </div>
         <div ref={agreeBoxRef} className="rounded-xl border border-white/12 px-3 py-2.5" data-slot="terms-agreement">
           <label className="flex items-center gap-2 border-b border-white/10 pb-2 text-[13.5px] font-semibold">
             <input
@@ -367,7 +360,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
               checked={agreedAll}
               onChange={(e) => {
                 const v = e.target.checked;
-                setAgree({ age: v, terms: v, privacy: v, refund: v });
+                setAgree({ age: v, terms: v });
                 setNotice(null);
               }}
             />
