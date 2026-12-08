@@ -66,6 +66,7 @@ export function buildDataTable(chart: ChartFacts, today: Date = new Date()): str
   lines.push(`- 결제일: ${ymd(chart.asOf)} (이 날짜가 '지금'이다. 결제일 이전 달은 이미 지나간 달)`);
   lines.push(`- 오늘 날짜(작성일): ${ymd(todayKst)}`);
   lines.push(`- 성별: ${chart.gender === "M" ? "남성" : "여성"}`);
+  lines.push(`- 육친(성별 기준): ${chart.gender === "M" ? "배우자=재성, 자녀=관성" : "배우자=관성, 자녀=식상"}`);
   lines.push(`- 지금 나이: 만 ${chart.age}세 (출생 연도 ${chart.birthYear}년, 연도별 나이는 '그 해 − 출생 연도'로 아래 표에 적었다)`);
   lines.push(`- 태어난 시간: ${chart.birthTimeKnown ? "앎" : "모름(시주 없음, 여섯 글자로 본다)"}`);
   lines.push(`- 혼인 상태: ${MARITAL_LABEL[married]}`);

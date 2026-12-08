@@ -65,6 +65,34 @@ describe("명식 데이터 표", () => {
     assert.doesNotMatch(t, /연애 상태:/, "기혼은 연애 상태 줄이 없다");
     assert.match(t, /직업 상태: 말하지 않을래/);
   });
+  it("[기본 정보]에 성별 기준 육친 한 줄(여성 배우자=관성·자녀=식상, 남성 배우자=재성·자녀=관성)", () => {
+    assert.match(t, /^- 육친\(성별 기준\): 배우자=재성, 자녀=관성$/m);
+    assert.match(buildDataTable(computeChart(widow)), /^- 육친\(성별 기준\): 배우자=관성, 자녀=식상$/m);
+  });
+});
+
+describe("문체: 결론부터 단정하게", () => {
+  it("SYSTEM_PROMPT 7줄, 단언·할 일·흐리지 않기 줄이 있다", () => {
+    const lines = SYSTEM_PROMPT.split("\n");
+    assert.equal(lines.length, 7);
+    assert.match(lines[0], /결론부터 단정하게 말해 주는 사람/);
+    assert.match(lines[1], /'~한 사람이야'로 단언/);
+    assert.match(lines[1], /흐리지 않는다/);
+  });
+  it("guide: 답변 결론 먼저, 겉과 속 순서, 달 결론 한마디, 바로 할 행동, 연애 습관(미혼만), 개운 숫자는 생활 루틴", () => {
+    const g = (c: ComputeInput) => Object.fromEntries(chapterSpecs(computeChart(c)).map((s) => [s.key, s.guide]));
+    const single = g(asked);
+    const married = g(base);
+    assert.match(single.answer, /^첫 두 문장에 결론\(무엇을, 언제\)/);
+    assert.match(single.myeongsik, /남들이 보는 모습 → 실제 속마음 → 그 차이 때문에 생기는 오해 장면/);
+    assert.match(single.threeYears, /명식 근거가 뚜렷한 달 2~3개/);
+    assert.match(single.threeYears, /그 달의 결론 한마디/);
+    assert.match(single.money, /바로 따라 할 수 있는 행동/);
+    assert.match(single.career, /바로 따라 할 수 있는 행동/);
+    assert.match(single.love, /관계를 망치는 습관 하나를 직설적으로/);
+    assert.equal(married.love, undefined);
+    assert.match(single.gaewoon, /알람 시각·걷는 횟수/);
+  });
 });
 
 describe("엔진 표기 근거(단위)", () => {
