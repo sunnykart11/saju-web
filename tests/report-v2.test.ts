@@ -83,9 +83,11 @@ describe("문체: 결론부터 단정하게", () => {
     const g = (c: ComputeInput) => Object.fromEntries(chapterSpecs(computeChart(c)).map((s) => [s.key, s.guide]));
     const single = g(asked);
     const married = g(base);
-    assert.match(single.answer, /^첫 문장은 질문 상황을 짚으며 결론\(무엇을\)을 말하고, 둘째 문장은 그때\(해·달\)/);
+    assert.match(single.answer, /^첫머리\(answerOpening\) 한 문장에서 질문 상황을 짚으며 결론\(무엇을 하면 되는지\)을 말하고, 본문 첫 문장에서 그때\(해·달\)를 말한다\./);
     const noQ = g({ ...asked, question: null });
-    assert.match(noQ.answer, /opening은 첫 문장에서 고민 분야를 짚으면서 바로 결론\(무엇을\)을 말하고, 둘째 문장에 그때\(해·달\)/);
+    assert.match(noQ.answer, /^첫머리\(answerOpening\) 한 문장에서 고민 분야를 짚으며 결론\(무엇을 하면 되는지\)을 말하고, 본문 첫 문장에서 그때\(해·달\)를 말한다\./);
+    assert.doesNotMatch(noQ.answer, /첫 두 문장|둘째 문장/);
+    assert.match((buildPartSchema(computeChart(asked), "A") as { properties: Record<string, { description: string }> }).properties.answerOpening.description, /^답변 장 첫머리 1문장: .*결론\(무엇을 하면 되는지\)까지 한 문장에 말한다\. 그때\(해·달\)는 본문 첫 문장에서 말한다\.$/);
     assert.doesNotMatch(noQ.answer, /1~2문장/);
     assert.match(single.myeongsik, /남들이 보는 모습 → 실제 속마음 → 그 차이 때문에 생기는 오해 장면/);
     assert.match(single.threeYears, /명식 근거가 뚜렷한 달 2~3개/);
