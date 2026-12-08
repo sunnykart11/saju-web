@@ -61,7 +61,7 @@ describe("답변 장·건강·기혼 합친 장", () => {
     const chart = caseChart(8);
     const spec = chapterSpecs(chart).find((s) => s.key === "answer")!;
     assert.deepEqual(spec.headings, []);
-    assert.match(spec.guide, /opening은 고민 분야를 바로 짚는 1~2문장\. 질문이 없었다는 말은 하지 않는다\./);
+    assert.match(spec.guide, /opening은 첫 문장에서 고민 분야를 짚으면서 바로 결론\(무엇을\)을 말하고, 둘째 문장에 그때\(해·달\)를 말한다\. 질문이 없었다는 말은 하지 않는다\./);
     const md = renderSections(chart, mockReportContent(chart)).answer;
     assert.doesNotMatch(md, /### /);
   });
