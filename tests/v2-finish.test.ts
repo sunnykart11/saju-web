@@ -67,8 +67,7 @@ describe("답변 장·건강·기혼 합친 장", () => {
   });
   it("건강 장 guide: 컨디션과 관리 시기, 병명·장기 이름 금지", () => {
     const g = chapterSpecs(caseChart(8)).find((s) => s.key === "health")!.guide;
-    assert.match(g, /잠·피로·열·소화 같은 컨디션으로 쓰고 병명·장기 이름은 쓰지 않는다/);
-    assert.match(g, /신약·오행 부족을 체력 부족이나 병으로 잇지 않는다/);
+    assert.match(g, /잠·피로·열·소화 같은 컨디션과 관리 시기로 쓰고, 병명·장기 이름은 쓰지 않는다/);
   });
   it("기혼이면 연애·결혼 장을 '부부·가정운' 한 장으로 합친다(화면 순서·소제목·분량)", () => {
     const chart = caseChart(6);

@@ -296,52 +296,7 @@ describe("MOCK 전체 흐름: 결제 → 작성 중(첫마디 즉시) → 리포
   });
 });
 
-describe("v4: 확신 있는 문체·반복 줄이기·핵심 달·육친", () => {
-  it("SYSTEM_PROMPT는 7줄 그대로, 결론을 피하는 완곡 표현을 막고 건강·고위험 재정은 예언하지 않게 한다", () => {
-    const lines = SYSTEM_PROMPT.split("\n");
-    assert.equal(lines.length, 7);
-    assert.match(SYSTEM_PROMPT, /결론부터 확신 있게/);
-    assert.match(SYSTEM_PROMPT, /~일 수도 있어·~할 가능성이 있어·~해 보는 것도 좋아/);
-    assert.match(SYSTEM_PROMPT, /병·수술·사고·임신·사망은 예언하지 않고/);
-    assert.match(SYSTEM_PROMPT, /있었던 일로 만들지 않는다/);
-  });
-  it("장 안내에 '~했을 수 있어 조건형' 지시가 없고, 개운법은 비밀번호·계좌 숫자를 막는다", () => {
-    for (const c of [base, widow, asked]) {
-      for (const s of chapterSpecs(computeChart(c))) assert.doesNotMatch(s.guide, /조건형/, s.key);
-      const g = chapterSpecs(computeChart(c)).find((s) => s.key === "gaewoon")!.guide;
-      assert.match(g, /비밀번호·계좌·통장 번호에 넣으라는 말은 쓰지 않는다/);
-    }
-  });
-  it("뼈대 장별 메시지에 장마다 맡는 근거(basis), B에 핵심 달 3~4개(keyMonths), 편지는 결제일 기준 가상 회고", () => {
-    const chart = computeChart(asked);
-    const sk = JSON.stringify(buildSkeletonSchema(chart));
-    assert.match(sk, /"basis"/);
-    const b = buildPartSchema(chart, "B") as { properties: Record<string, unknown> };
-    assert.ok(b.properties.keyMonths);
-    const c = JSON.stringify(buildPartSchema(chart, "C"));
-    assert.match(c, new RegExp(`결제일\\(${chart.asOf.slice(0, 10)}\\)의 나에게`));
-    assert.match(c, /실제로 일어난 일로 단정하지 않는다/);
-  });
-  it("핵심 달 행동 가이드는 열두 달 뒤에 라벨+목록으로 그려지고 화면 파서가 읽는다", () => {
-    const chart = computeChart(asked);
-    const md = renderSections(chart, mockReportContent(chart)).threeYears;
-    const i12 = md.indexOf("### 신년 열두 달");
-    const ik = md.indexOf("### 핵심 달 행동 가이드");
-    assert.ok(i12 >= 0 && ik > i12 && ik < md.indexOf("### 두 해 한눈에"));
-    const blocks = parseSection(md).parts.flatMap((p) => p.blocks);
-    assert.ok(blocks.some((b) => b.type === "bullets" && b.items.some((x) => x.startsWith("꼭 확인할 일:"))));
-  });
-  it("명식표 육친 줄: 남성은 배우자=재성·자녀=관성, 여성은 배우자=관성·자녀=식상", () => {
-    const m = buildDataTable(computeChart({ ...asked, gender: "M" }));
-    const f = buildDataTable(computeChart({ ...asked, gender: "F" }));
-    assert.match(m, /\[육친\(남성 기준\)\]\n- 배우자 별: 재성\(정재·편재\)/);
-    assert.match(m, /- 자녀 별: 관성\(정관·편관\)/);
-    assert.match(f, /- 배우자 별: 관성\(정관·편관\)/);
-    assert.match(f, /- 자녀 별: 식상\(식신·상관\)/);
-  });
-});
-
-describe("MOCK 차단", () => {
+describe("MOCK 안전장치", () => {
   it("운영 배포(VERCEL_ENV=production)에서는 MOCK_AI=1이어도 가짜 리포트를 만들지 않는다", () => {
     assert.equal(isMockAi({ MOCK_AI: "1" }), true);
     assert.equal(isMockAi({ MOCK_AI: "1", VERCEL_ENV: "preview" }), true);

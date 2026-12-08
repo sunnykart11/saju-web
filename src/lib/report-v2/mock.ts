@@ -17,7 +17,7 @@ export function mockSkeleton(chart: ChartFacts): Skeleton {
     oneLine: `[MOCK] ${chart.ilju}일주의 한 줄`,
     keywords: ["[MOCK]단어1", "[MOCK]단어2", "[MOCK]단어3"],
     traits: ["[MOCK] 성향 1", "[MOCK] 성향 2", "[MOCK] 성향 3"],
-    chapterMessages: chapterSpecs(chart).map((s) => ({ chapter: s.key, message: `[MOCK] ${s.key} 메시지`, basis: `[MOCK] ${s.key} 근거` })),
+    chapterMessages: chapterSpecs(chart).map((s) => ({ chapter: s.key, message: `[MOCK] ${s.key} 메시지` })),
     months: Array.from({ length: 12 }, (_, i) => ({ month: i + 1, tag: MONTH_LABELS[i % 4], stars: (i % 5) + 1, tone: (["좋음", "보통", "보통", "조심"] as const)[i % 4] })),
     twoYears: [
       { year: chart.yearRoles.review, label: "[MOCK] 정리 · 다지기", stars: 3 },
@@ -40,10 +40,7 @@ export function mockPart(chart: ChartFacts, part: PartId): PartA | PartB | PartC
   const out: Record<string, unknown> = {};
   for (const s of chapterSpecs(chart).filter((x) => x.part === part)) out[s.key] = chapter(s.key, s.headings);
   if (part === "A") out.answerOpening = "[MOCK] 다리 문장에 이어 질문 상황을 짚는 문장이야.";
-  if (part === "B") {
-    out.monthBodies = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, body: `[MOCK] ${main}년 ${i + 1}월 풀이야.` }));
-    out.keyMonths = [3, 8, 11].map((month) => ({ month, keyword: `[MOCK] ${month}월 키워드`, check: "[MOCK] 확인할 일", act: "[MOCK] 해볼 것", avoid: "[MOCK] 피할 선택" }));
-  }
+  if (part === "B") out.monthBodies = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, body: `[MOCK] ${main}년 ${i + 1}월 풀이야.` }));
   if (part === "C") out.futureLetter = { paragraphs: [`[MOCK] ${main}년 12월 31일의 내가 쓰는 편지야.`, "[MOCK] 두 번째 문단이야."] };
   return out as PartA | PartB | PartC;
 }

@@ -89,24 +89,6 @@ export function buildDataTable(chart: ChartFacts, today: Date = new Date()): str
   lines.push(row("12신살(연지 기준)", (c) => twelveSinsalOf(p.year.branch, c.pil!.branch)));
   lines.push(row("12신살(일지 기준)", (c) => twelveSinsalOf(p.day.branch, c.pil!.branch)));
 
-  // 육친(성별 기준): 배우자·자녀 해석이 성별에 맞게 같은 별을 보게 코드가 정해 준다
-  const kin = chart.gender === "M" ? { spouse: ["정재", "편재"], child: ["정관", "편관"], spouseName: "재성", childName: "관성" } : { spouse: ["정관", "편관"], child: ["식신", "상관"], spouseName: "관성", childName: "식상" };
-  const kinWhere = (gods: string[]) => {
-    const hits: string[] = [];
-    for (const c of cols) {
-      if (!c.pil) continue;
-      const s = pos(`${palaceOf[c.name]}Stem`);
-      const b = pos(`${palaceOf[c.name]}Branch`);
-      if (c.name !== "일주" && s?.tenGod && gods.includes(s.tenGod)) hits.push(`${c.name.slice(0, 1)}간 ${c.pil.stem}(${s.tenGod})`);
-      if (b?.tenGod && gods.includes(b.tenGod)) hits.push(`${c.name.slice(0, 1)}지 ${c.pil.branch}(${b.tenGod})`);
-      for (const h of b?.hidden ?? []) if (h.role !== "본기" && gods.includes(h.tenGod)) hits.push(`${c.name.slice(0, 1)}지 ${c.pil.branch} 속 ${h.stem}(${h.tenGod})`);
-    }
-    return hits.length ? hits.join(", ") : "원국에 없음";
-  };
-  lines.push("", `[육친(${chart.gender === "M" ? "남성" : "여성"} 기준)]`);
-  lines.push(`- 배우자 별: ${kin.spouseName}(${kin.spouse.join("·")}) — ${kinWhere(kin.spouse)} / 배우자 자리: 일지 ${p.day.branch}(${p.day.branchKo})`);
-  lines.push(`- 자녀 별: ${kin.childName}(${kin.child.join("·")}) — ${kinWhere(kin.child)}`);
-
   lines.push("", "[월령]");
   lines.push(`- 월지 ${p.month.branch}(${p.month.branchKo}), 격: ${a.gyeok.name}(월지 지장간 ${a.gyeok.basis.stem} ${a.gyeok.basis.role}, ${a.gyeok.basis.tenGod}${a.gyeok.basis.revealed ? ", 천간에 투출" : ""}), 득령 ${st.deukryeong ? "함" : "못 함"}`);
 
