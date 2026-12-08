@@ -320,6 +320,9 @@ export function CalendarAdd({ fileName, ics }: { fileName: string; ics: string }
   );
 }
 
+/** 밑줄 용어가 없는 장(첫마디·편지)에는 용어 안내를 붙이지 않는다 */
+const NO_GLOSS_HINT_IDS = new Set(["intro", "futureLetters"]);
+
 export function ReportDocument(p: DocProps) {
   const open = new Set(p.openIds ?? p.toc.filter((t) => t.ready).slice(0, 1).map((t) => t.id));
   const p4 = p.chart?.pillars;
@@ -384,11 +387,16 @@ export function ReportDocument(p: DocProps) {
         <ol>
           {p.toc.map((t, i) => (
             <li key={t.id} className={t.ready ? undefined : "rd-wait"}>
-              <a href={`#rd-${t.id}`}>
+              <a href={`#rd-${t.id}`} className="rd-toc-title">
                 <em>{i + 1}</em>
                 <span>{t.title}</span>
                 {!t.ready ? <i>쓰는 중…</i> : null}
               </a>
+              {t.ready ? (
+                <a href={`#rd-${t.id}`} className="rd-toc-go" aria-label={`${t.title} 바로가기`}>
+                  바로가기
+                </a>
+              ) : null}
             </li>
           ))}
         </ol>
@@ -404,6 +412,7 @@ export function ReportDocument(p: DocProps) {
                 <span className="rd-name rd-serif">{t.title}</span>
               </summary>
               <div className="rd-body">
+                {md && !NO_GLOSS_HINT_IDS.has(t.id) ? <p className="rd-gloss-hint">사주 용어의 뜻을 알고싶으면 밑줄 단어를 눌러보세요</p> : null}
                 {md ? (
                   <ChapterBody id={t.id} title={t.title} md={md} letterTop={p.letterTop} />
                 ) : (

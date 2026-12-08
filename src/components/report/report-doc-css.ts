@@ -36,10 +36,13 @@ export const REPORT_DOC_CSS = `
 .rd-toc-head p{margin:0;font-size:12px;color:var(--mute)}
 .rd-toc-btns button{background:none;border:1px solid var(--line);color:var(--mute);border-radius:99px;font-size:11px;padding:3px 10px;margin-left:6px;cursor:pointer;font-family:inherit}
 .rd-toc ol{list-style:none;margin:8px 0 0;padding:0}
-.rd-toc li a{display:flex;gap:10px;align-items:baseline;padding:5px 0;font-size:14px}
-.rd-toc li em{font-style:normal;width:20px;color:rgba(255,255,255,.3);font-size:12px;text-align:right}
+.rd-toc li{display:flex;align-items:center;gap:8px}
+.rd-toc li a.rd-toc-title{flex:1;min-width:0;display:flex;gap:10px;align-items:baseline;padding:6px 0;font-size:15px}
+.rd-toc li em{font-style:normal;width:20px;color:rgba(255,255,255,.3);font-size:13px;text-align:right}
 .rd-toc li.rd-wait a{color:rgba(255,255,255,.35)}
-.rd-toc li i{font-style:normal;font-size:10px;color:rgba(255,255,255,.28)}
+.rd-toc li i{font-style:normal;font-size:11px;color:rgba(255,255,255,.28)}
+.rd-toc li a.rd-toc-go{flex:none;border:1px solid rgba(201,163,91,.55);color:var(--gold);border-radius:99px;font-size:12px;line-height:1;padding:6px 11px;text-decoration:none;-webkit-tap-highlight-color:transparent}
+.rd-gloss-hint{margin:8px 0 2px;font-size:12px;color:var(--mute)}
 .rd-chapters{padding:10px 12px 8px}
 .rd-ch{margin:10px 0;border:1px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden;scroll-margin-top:12px}
 .rd-ch>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:14px;font-size:17px;color:var(--gold);-webkit-tap-highlight-color:transparent}
@@ -119,5 +122,5 @@ export const REPORT_DOC_CSS = `
 .rd-gloss-head span{font-size:12px;color:rgba(245,240,232,.62);flex:1}
 .rd-gloss-x{background:none;border:none;color:rgba(245,240,232,.62);font-size:20px;line-height:1;padding:0 2px;cursor:pointer;font-family:inherit}
 .rd-gloss p{margin:0;font-size:14px;line-height:1.7}
-@media print{.rd{max-width:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}.rd-toc-btns,.rd-btn,.rd-gloss{display:none}.rd-term{text-decoration:none}.rd-month,.rd-pick{break-inside:avoid}}
+@media print{.rd{max-width:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}.rd-toc-btns,.rd-toc-go,.rd-gloss-hint,.rd-btn,.rd-gloss{display:none}.rd-term{text-decoration:none}.rd-month,.rd-pick{break-inside:avoid}}
 `;
