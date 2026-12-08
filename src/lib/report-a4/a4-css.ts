@@ -43,7 +43,10 @@ html,body{margin:0;background:#fff}
 .a4 .rd-pick{background:var(--card2)}
 .a4 .rd-quote{background:var(--card2)}
 .a4 .rd-h3,.a4 .rd-label,.a4 .rd-month,.a4 .rd-pick,.a4 .rd-quote,.a4 .rd-one,.a4 .rd-dw li,.a4 .rd-years li{break-inside:avoid}
-.a4 .rd-h3{break-after:avoid}
+.a4 .rd-h3,.a4 .rd-kicker,.a4 .rd-label{break-after:avoid}
+/* 근거·아씨의 한마디가 쪽 맨 위에 혼자 남지 않게 앞 문단과 붙이고, 문단 첫·끝 줄이 한 줄만 넘어가지 않게 한다 */
+.a4 .rd-evidence,.a4 .rd-one{break-before:avoid}
+.a4 .rd-body p,.a4 p{orphans:3;widows:3}
 .a4 .rd-letter{box-shadow:none;border:1px solid rgba(138,107,43,.4);border-top:4px solid var(--gold)}
 .a4 .rd-fold{display:block!important;opacity:1!important}
 .a4-gloss{break-before:page;padding-top:6mm}

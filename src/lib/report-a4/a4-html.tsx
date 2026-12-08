@@ -104,7 +104,7 @@ function A4Document(p: A4Args) {
         이 리포트는 {p.name}님만을 위해 만들어졌어요.
         <br />
         혜안아씨는 가상 캐릭터이며, 본 풀이는 참고용 콘텐츠입니다.
-        <br />이 리포트는 {BUSINESS.name}가 사주 계산 결과를 바탕으로 생성형 AI를 이용해 작성했습니다. 건강·법률·재정에 관한 결정은 전문가와 상의하세요.
+        <br />이 리포트는 {BUSINESS.name}이 사주 계산 결과를 바탕으로 생성형 AI를 이용해 작성했습니다. 건강·법률·재정에 관한 결정은 전문가와 상의하세요.
         <br />
         {BUSINESS.name} · 사업자등록번호 {BUSINESS.bizNo} · 고객센터 {BUSINESS.email}
       </section>

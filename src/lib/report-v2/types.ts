@@ -31,7 +31,7 @@ export type Skeleton = {
   /** 핵심 성향 3가지(한 줄씩) */
   traits: string[];
   /** 장마다 핵심 메시지 한 줄 */
-  chapterMessages: { chapter: string; message: string }[];
+  chapterMessages: { chapter: string; message: string; basis: string }[];
   months: { month: number; tag: MonthLabel; stars: number; tone: (typeof MONTH_TONES)[number] }[];
   twoYears: { year: number; label: string; stars: number }[];
   daewoonLabels: { index: number; label: string }[];
@@ -42,8 +42,9 @@ export type Skeleton = {
 
 /** 본문 A: 답변 장 + 명식풀이 + 대운 */
 export type PartA = { answerOpening: string; answer: ChapterContent; myeongsik: ChapterContent; daewoon: ChapterContent };
-/** 본문 B: 복기·신년(열두 달 본문) + 재물 + 직업 */
-export type PartB = { threeYears: ChapterContent; monthBodies: { month: number; body: string }[]; money: ChapterContent; career: ChapterContent };
+export type KeyMonth = { month: number; keyword: string; check: string; act: string; avoid: string };
+/** 본문 B: 복기·신년(열두 달 본문 + 핵심 달 가이드) + 재물 + 직업 */
+export type PartB = { threeYears: ChapterContent; monthBodies: { month: number; body: string }[]; keyMonths: KeyMonth[]; money: ChapterContent; career: ChapterContent };
 /** 본문 C: 연애 + 결혼·가정 + 건강 + 인간관계 + 개운 + 편지 */
 export type PartC = { love: ChapterContent; marriage: ChapterContent; health: ChapterContent; people: ChapterContent; gaewoon: ChapterContent; futureLetter: { paragraphs: string[] } };
 

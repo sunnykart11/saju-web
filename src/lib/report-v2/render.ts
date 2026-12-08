@@ -79,11 +79,15 @@ export function renderSections(chart: ChartFacts, c: ReportContent): Record<stri
     } else if (spec.key === "threeYears") {
       const months = [...(c.months ?? [])].sort((a, b) => a.month - b.month);
       const monthBlock = months.map((m) => `**${main}년 ${m.month}월 · ${m.tag} · ${stars(m.stars)}**\n${flat(m.body)}`);
+      // 핵심 달 행동 가이드(열두 달 끝): 라벨 + 목록
+      const keyBlock = [...(c.keyMonths ?? [])]
+        .sort((a, b) => a.month - b.month)
+        .flatMap((k) => [`**${k.month}월 · ${flat(k.keyword)}**`, [`- 꼭 확인할 일: ${flat(k.check)}`, `- 해볼 것: ${flat(k.act)}`, `- 피할 선택: ${flat(k.avoid)}`].join("\n")]);
       const years = (c.twoYears ?? []).map((y) => `- ${y.year}년 · ${flat(y.label).replace(/\s*·\s*/g, " · ")} · ${stars(y.stars)}`);
       out.threeYears = join([
         title("threeYears"),
         ...chapterBody(spec, ch, {
-          "두 해 한눈에": ["### 신년 열두 달", ...monthBlock],
+          "두 해 한눈에": ["### 신년 열두 달", ...monthBlock, ...(keyBlock.length ? ["### 핵심 달 행동 가이드", ...keyBlock] : [])],
         }).flatMap((line) => (line === "### 두 해 한눈에" && years.length ? [line, "**두 해 한눈에 보기**", years.join("\n")] : [line])),
       ]);
     } else if (spec.key === "gaewoon") {
