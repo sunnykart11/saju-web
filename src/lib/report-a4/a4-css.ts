@@ -46,6 +46,15 @@ html,body{margin:0;background:#fff}
 .a4 .rd-h3{break-after:avoid}
 .a4 .rd-letter{box-shadow:none;border:1px solid rgba(138,107,43,.4);border-top:4px solid var(--gold)}
 .a4 .rd-fold{display:block!important;opacity:1!important}
+.a4-gloss{break-before:page;padding-top:6mm}
+.a4-gloss h2{font-size:20pt;margin:0 0 2mm;color:var(--ink)}
+.a4-gloss .lead{margin:0 0 6mm;color:var(--mute);font-size:9.5pt}
+.a4-gloss dl{margin:0;column-count:2;column-gap:8mm}
+.a4-gloss dl>div{break-inside:avoid;margin:0 0 3.2mm}
+.a4-gloss dt{font-weight:700;color:var(--gold);font-size:10pt}
+.a4-gloss dt small{font-weight:400;color:var(--mute);font-size:8.5pt;margin-left:1mm}
+.a4-gloss dd{margin:.5mm 0 0;font-size:9pt;line-height:1.65;color:var(--ink)}
+.a4 .rd-term{text-decoration:none;cursor:auto}
 .a4-end{break-before:page;text-align:center;padding-top:80mm;color:var(--mute);font-size:10pt;line-height:2}
 .a4-end b{display:block;font-size:14pt;color:var(--gold);margin-bottom:4mm}
 `;

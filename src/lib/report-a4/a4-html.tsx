@@ -4,6 +4,8 @@
  */
 import { ChapterBody, type DocChart } from "@/components/report/ReportDocument";
 import { renderStatic } from "@/lib/mail/static-markup";
+import { termsIn } from "@/lib/glossary-match";
+import { BUSINESS } from "@/config/business";
 import { A4_DOC_CSS } from "./a4-css";
 
 function escapeHtml(raw: string): string {
@@ -19,8 +21,12 @@ type A4Args = {
   sections: Record<string, string>;
 };
 
+/** 용어 밑줄을 긋지 않는 장(첫마디·편지) — 용어 풀이 쪽에도 이 장의 용어는 모으지 않는다 */
+const NO_TERM_IDS = new Set(["intro", "futureLetters"]);
+
 function A4Document(p: A4Args) {
   const p4 = p.chart?.pillars;
+  const terms = termsIn(p.toc.filter((t) => !NO_TERM_IDS.has(t.id)).map((t) => p.sections[t.id] ?? ""));
   return (
     <div className="a4">
       <section className="a4-cover">
@@ -76,11 +82,31 @@ function A4Document(p: A4Args) {
         </section>
       ))}
 
+      {terms.length ? (
+        <section className="a4-gloss">
+          <h2 className="a4-serif">용어 풀이</h2>
+          <p className="lead">본문에 나온 사주 용어를 쉬운 말로 모았어.</p>
+          <dl>
+            {terms.map((e) => (
+              <div key={e.term}>
+                <dt>
+                  {e.term} <small>{e.hanja}</small>
+                </dt>
+                <dd>{e.desc}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ) : null}
+
       <section className="a4-end">
         <b className="a4-serif">기억해. 운은 아는 사람한테 먼저 온다.</b>
         이 리포트는 {p.name}님만을 위해 만들어졌어요.
         <br />
         혜안아씨는 가상 캐릭터이며, 본 풀이는 참고용 콘텐츠입니다.
+        <br />이 리포트는 {BUSINESS.name}가 사주 계산 결과를 바탕으로 생성형 AI를 이용해 작성했습니다. 건강·법률·재정에 관한 결정은 전문가와 상의하세요.
+        <br />
+        {BUSINESS.name} · 사업자등록번호 {BUSINESS.bizNo} · 고객센터 {BUSINESS.email}
       </section>
     </div>
   );

@@ -2,17 +2,17 @@
 
 import manifest from "@/config/a4-pages.json";
 
-/** 결제 직전 "총 N쪽 리포트" — A4 쪽 썸네일을 아래로 스크롤하며 본다. 앞 몇 쪽만 선명, 나머지는 이미지에 흐림이 구워져 있다 */
+/** 결제 직전 "총 N쪽 리포트" — A4 쪽 썸네일을 3열 격자로 본다. 앞 몇 쪽만 선명, 나머지는 이미지에 흐림이 구워져 있다 */
 export function A4Gallery({ accent }: { accent: string }) {
   const { pages, clear, width, height } = manifest;
   return (
     <section className="mt-10">
       <div className="px-5">
         <h2 className="font-serif text-[16px] font-semibold">총 {pages}쪽 리포트</h2>
-        <p className="mt-1 text-[12px] text-white/55">A4 한 권으로 받아. 아래로 내려가며 봐. 표지·목차와 첫 장은 미리 볼 수 있어.</p>
+        <p className="mt-1 text-[12px] text-white/55">네가 받게 될 PDF 리포트는 이런 모습이야. 안에 든 풀이는 다른 사람 예시고, 네 건 결제하면 바로 써줄게.</p>
       </div>
       <ul
-        className="mx-auto mt-3 flex max-w-[360px] flex-col gap-4 px-5 pb-2"
+        className="mx-auto mt-3 grid max-w-[360px] grid-cols-3 gap-2 px-5 pb-2"
         aria-label="리포트 쪽 미리보기"
       >
         {Array.from({ length: pages }, (_, i) => (
@@ -24,10 +24,10 @@ export function A4Gallery({ accent }: { accent: string }) {
               width={width}
               height={height}
               loading="lazy"
-              className="h-auto w-full rounded-md shadow-lg ring-1 ring-white/10"
+              className="h-auto w-full rounded-[4px] shadow-md ring-1 ring-white/10"
             />
             <span
-              className="absolute right-1.5 bottom-1.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px]"
+              className="absolute right-1 bottom-1 rounded-full bg-black/60 px-1.5 py-px text-[9px] leading-tight"
               style={{ color: i >= clear ? accent : "#fff" }}
             >
               {i + 1}/{pages}

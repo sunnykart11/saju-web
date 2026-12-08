@@ -26,6 +26,22 @@ describe("A4 리포트 레이아웃", () => {
     assert.match(html, /CHAPTER 02/);
     assert.ok(!html.includes("fonts.googleapis.com"));
   });
+  it("본문에 나온 사주 용어만 마지막 '용어 풀이' 쪽에 모은다(첫마디·편지 제외)", () => {
+    const html = renderReportA4Html({
+      ...args,
+      toc: [...args.toc, { id: "futureLetters", title: "편지" }],
+      sections: { intro: "## 첫마디\n대운 이야기", money: "## 재물운\n편재와 용신 이야기", futureLetters: "## 편지\n신살" },
+    });
+    assert.match(html, /class="a4-gloss"/);
+    const gloss = html.slice(html.indexOf('class="a4-gloss"'));
+    assert.match(gloss, /<dt>편재/);
+    assert.match(gloss, /<dt>용신/);
+    assert.ok(!/<dt>대운/.test(gloss));
+    assert.ok(!/<dt>신살/.test(gloss));
+  });
+  it("용어가 없으면 '용어 풀이' 쪽을 넣지 않는다", () => {
+    assert.ok(!renderReportA4Html(args).includes('class="a4-gloss"'));
+  });
   it("PDF용은 웹폰트 링크를 넣는다", () => {
     assert.match(renderReportA4Html(args, { webFonts: true }), /fonts\.googleapis\.com/);
   });

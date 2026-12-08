@@ -17,6 +17,8 @@ export type Pillar = {
 export type ChartFacts = {
   name: string;
   gender: "M" | "F";
+  /** 고객이 입력한 생년월일시 그대로(보정 전). 결과 화면 맨 위 표시용. 예전 저장분에는 없다 */
+  birth?: { calendar: "solar" | "lunar"; year: number; month: number; day: number; isLeapMonth: boolean; hour: number | null; minute: number | null };
   age: number;
   /** 출생 연도(양력). 연도별 나이 = 연도 − birthYear (saju/age.ts) */
   birthYear: number;
@@ -393,6 +395,7 @@ export function computeChart(input: ComputeInput): ChartFacts {
   return {
     name: input.name,
     gender: input.gender,
+    birth: { calendar: input.calendar, year: input.year, month: input.month, day: input.day, isLeapMonth: Boolean(input.isLeapMonth), hour: input.hour, minute: input.hour === null ? null : (input.minute ?? 0) },
     age: manAge(recorded, asOfWall),
     birthYear: recorded.year,
     birthTimeKnown: timeKnown,

@@ -4,6 +4,7 @@
  */
 import type { ReactNode } from "react";
 import { parseSection, splitBold, type Block, type MonthItem } from "@/lib/delivery/parse-section";
+import { splitTerms } from "@/lib/glossary-match";
 import { REPORT_DOC_CSS } from "./report-doc-css";
 
 type Pillar = { stem: string; branch: string } | null;
@@ -11,6 +12,8 @@ type Pillar = { stem: string; branch: string } | null;
 export type DocChart = {
   ilju: string;
   pillars: { year: Pillar; month: Pillar; day: Pillar; hour: Pillar };
+  /** 이름 + 입력한 생년월일시·성별(팔자 바로 위에 보인다) */
+  profile?: { name: string; line: string };
 };
 
 type DocProps = {
@@ -35,10 +38,29 @@ type DocProps = {
 
 const LETTER_IDS = new Set(["intro", "futureLetters"]);
 
-function Inline({ text }: { text: string }) {
+/** 사전 용어에 점선 밑줄 — 누르면 report-doc-behavior.ts가 풀이 창을 띄운다(풀이는 data 속성에 담아 스크립트가 사전을 몰라도 된다) */
+function Terms({ text }: { text: string }) {
   return (
     <>
-      {splitBold(text).map((s, i) => (s.bold ? <strong key={i}>{s.text}</strong> : <span key={i}>{s.text}</span>))}
+      {splitTerms(text).map((p, i) =>
+        p.entry ? (
+          <span key={i} className="rd-term" role="button" tabIndex={0} data-rd-term={p.entry.term} data-hanja={p.entry.hanja} data-desc={p.entry.desc}>
+            {p.text}
+          </span>
+        ) : (
+          <span key={i}>{p.text}</span>
+        ),
+      )}
+    </>
+  );
+}
+
+function Inline({ text, terms = true }: { text: string; terms?: boolean }) {
+  return (
+    <>
+      {splitBold(text).map((s, i) =>
+        s.bold ? <strong key={i}>{terms ? <Terms text={s.text} /> : s.text}</strong> : terms ? <Terms key={i} text={s.text} /> : <span key={i}>{s.text}</span>,
+      )}
     </>
   );
 }
@@ -56,7 +78,11 @@ function Months({ items }: { items: MonthItem[] }) {
               {"☆".repeat(Math.max(0, 5 - m.stars))}
             </span>
           </div>
-          {m.body ? <p>{m.body}</p> : null}
+          {m.body ? (
+            <p>
+              <Terms text={m.body} />
+            </p>
+          ) : null}
         </div>
       ))}
     </div>
@@ -86,14 +112,14 @@ function BlockView({ b }: { b: Block }) {
       return (
         <p className="rd-evidence">
           <b>📜 근거</b>
-          {b.text}
+          <Terms text={b.text} />
         </p>
       );
     case "oneliner":
       return (
         <p className="rd-one">
           <b>✅ 아씨의 한마디</b>
-          {b.text}
+          <Terms text={b.text} />
         </p>
       );
     case "daewoon":
@@ -152,9 +178,13 @@ function BlockView({ b }: { b: Block }) {
           </div>
           <dl>
             <dt>일어나는 일</dt>
-            <dd>{b.what}</dd>
+            <dd>
+              <Terms text={b.what} />
+            </dd>
             <dt>할 일·피할 일</dt>
-            <dd>{b.todo}</dd>
+            <dd>
+              <Terms text={b.todo} />
+            </dd>
           </dl>
         </div>
       );
@@ -179,7 +209,7 @@ function LetterCards({ id, md }: { id: string; md: string }) {
             {cap ? <p className="rd-meta-cap">{cap}</p> : null}
             {rest.map((p, i) => (
               <p key={i}>
-                <Inline text={p.text} />
+                <Inline text={p.text} terms={false} />
               </p>
             ))}
             {others.map((b, i) => (
@@ -223,19 +253,54 @@ export function ChapterBody({ id, title, md, letterTop }: { id: string; title: s
   );
 }
 
-function Stars12({ months, mainYear }: { months: { ym: string; score: number }[]; mainYear: number }) {
+/** 복기·신년 장의 "신년 열두 달" 블록에서 달별 풀이를 꺼낸다(월별 흐름 칸을 누르면 같은 내용을 보여 준다) */
+function monthDetails(md: string | undefined, mainYear: number): Map<number, MonthItem> {
+  const out = new Map<number, MonthItem>();
+  if (!md) return out;
+  for (const part of parseSection(md).parts)
+    for (const b of part.blocks)
+      if (b.type === "months")
+        for (const m of b.items) {
+          const hit = /^(\d{4})년 (\d{1,2})월$/.exec(m.title);
+          if (hit && Number(hit[1]) === mainYear) out.set(Number(hit[2]), m);
+        }
+  return out;
+}
+
+function Stars12({ months, mainYear, details }: { months: { ym: string; score: number }[]; mainYear: number; details: Map<number, MonthItem> }) {
   const list = months.filter((m) => m.ym.startsWith(`${mainYear}-`)).slice(0, 12);
   if (list.length !== 12) return null;
   return (
     <>
       <p className="rd-year-label">{mainYear}년 월별 흐름</p>
+      {details.size ? <p className="rd-year-hint">각 달을 누르면 그달 흐름을 볼 수 있어요</p> : null}
       <div className="rd-stars12">
-        {list.map((m) => (
-          <div key={m.ym}>
-            <small>{Number(m.ym.slice(5))}월</small>
-            <span>{"★".repeat(m.score)}</span>
-          </div>
-        ))}
+        {list.map((m) => {
+          const n = Number(m.ym.slice(5));
+          const d = details.get(n);
+          const inner = (
+            <>
+              <small>{n}월</small>
+              <span>{"★".repeat(m.score)}</span>
+            </>
+          );
+          // 용어 풀이와 같은 상자(report-doc-behavior.ts의 풀이 창)로 그달 풀이를 띄운다
+          return d ? (
+            <div
+              key={m.ym}
+              className="rd-m-cell"
+              role="button"
+              tabIndex={0}
+              data-rd-term={d.title}
+              data-hanja={`${d.tag} · ${"★".repeat(d.stars)}${"☆".repeat(Math.max(0, 5 - d.stars))}`}
+              data-desc={d.body}
+            >
+              {inner}
+            </div>
+          ) : (
+            <div key={m.ym}>{inner}</div>
+          );
+        })}
       </div>
     </>
   );
@@ -268,7 +333,13 @@ export function ReportDocument(p: DocProps) {
         {p.subtitle ? <p className="rd-sub">{p.subtitle}</p> : null}
         {p.chart && p4 ? (
           <>
-            <p className="rd-sub" style={{ marginTop: 14 }}>
+            {p.chart.profile ? (
+              <p className="rd-profile">
+                <b>{p.chart.profile.name}</b>
+                <span>{p.chart.profile.line}</span>
+              </p>
+            ) : null}
+            <p className="rd-sub" style={{ marginTop: p.chart.profile ? 6 : 14 }}>
               사주팔자 · {p.chart.ilju}일주
             </p>
             <div className="rd-pillars">
@@ -294,7 +365,7 @@ export function ReportDocument(p: DocProps) {
         <section className="rd-core">
           <p className="rd-core-label">핵심 한 줄</p>
           <p className="rd-core-line rd-serif">{p.core.oneLine}</p>
-          <Stars12 months={p.core.months} mainYear={p.mainYear} />
+          <Stars12 months={p.core.months} mainYear={p.mainYear} details={monthDetails(p.sections.threeYears, p.mainYear)} />
         </section>
       ) : null}
 

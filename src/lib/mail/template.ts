@@ -1,6 +1,7 @@
 import { formatProductTitle, getProduct } from "@/config/products";
 import type { ReportCore } from "../report-v2/types";
 import type { ChartFacts } from "../saju/compute";
+import { profileOf } from "../saju/profile-line";
 import { nameWithAYa } from "../saju/name";
 import { SECTION_ORDER, sectionTitle } from "../report-v2/outline";
 import { renderReportHtmlDocument } from "./report-html";
@@ -118,7 +119,7 @@ export function buildReportHtmlAttachment(args: {
     docTitle: title,
     pageTitle: `${title} — ${args.name}`,
     subtitle: `${args.name}의 풀이`,
-    chart: args.chart,
+    chart: { ...args.chart, profile: profileOf(args.chart) },
     core: { oneLine: args.core.oneLine, months: args.core.months },
     mainYear: years.main,
     toc,

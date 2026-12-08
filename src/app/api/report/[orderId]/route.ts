@@ -5,6 +5,7 @@ import { PROGRESS_TOTAL } from "@/lib/report-v2/generate";
 import { sectionOrderOf, sectionTitle } from "@/lib/report-v2/outline";
 import { buildFirstWords } from "@/lib/saju/first-words";
 import { buildOrderIcs } from "@/lib/mail/ics";
+import { profileOf } from "@/lib/saju/profile-line";
 import { getOrder, getReport } from "@/lib/store";
 
 type RouteCtx = { params: Promise<{ orderId: string }> };
@@ -54,7 +55,7 @@ export async function GET(request: Request, ctx: RouteCtx) {
     calendar: order.status === "sent" && chart && report?.core ? buildOrderIcs({ orderId, chart, core: report.core, asOfYmd: chart.asOf.slice(0, 10) }) : null,
     core: withheld ? null : (report?.core ?? null),
     chart: chart
-      ? { pillars: chart.pillars, elementCount: chart.elementCount, ilju: chart.ilju, dayMaster: chart.dayMaster, daewoon: chart.daewoon, birthTimeKnown: chart.birthTimeKnown }
+      ? { pillars: chart.pillars, elementCount: chart.elementCount, ilju: chart.ilju, dayMaster: chart.dayMaster, daewoon: chart.daewoon, birthTimeKnown: chart.birthTimeKnown, profile: profileOf(chart) }
       : null,
     sections: withheld ? {} : sections,
     toc,

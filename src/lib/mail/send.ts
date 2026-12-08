@@ -62,10 +62,15 @@ export async function sendViaResend(args: SendMailArgs, fetchImpl: typeof fetch 
 }
 
 /** 주문 하나의 메일 구성(발송하지 않음). 테스트·미리보기에도 쓴다. */
-export async function composeOrderMail(orderId: string): Promise<(SendMailArgs & { skipReason?: undefined }) | { skipReason: string }> {
+export async function composeOrderMail(
+  orderId: string,
+  opts: { to?: string } = {},
+): Promise<(SendMailArgs & { skipReason?: undefined }) | { skipReason: string }> {
   const order = await getOrder(orderId);
   if (!order) return { skipReason: "no order" };
-  if (!isDeliverableEmail(order.email)) return { skipReason: "no deliverable email (dev order)" };
+  // opts.to: 개발용 시험 발송(scripts/send-test-mail.ts)에서만 쓴다 — 주문 이메일 대신 그 주소로 만든다
+  const to = opts.to ?? order.email;
+  if (!isDeliverableEmail(to)) return { skipReason: "no deliverable email (dev order)" };
   const report = await getReport(orderId);
   const job = await getJob(orderId);
   // 완성 전에는 메일을 만들지 않는다 — 고객 화면이 "쓰는 중"인 채로 링크가 가지 않게
@@ -111,7 +116,7 @@ export async function composeOrderMail(orderId: string): Promise<(SendMailArgs &
     attachments.push({ filename: calendar.fileName, content: Buffer.from(calendar.ics, "utf8").toString("base64"), contentType: "application/octet-stream" });
   }
   return {
-    to: order.email,
+    to,
     subject: mailSubject(name, report.chart.yearRoles.main),
     html: buildMailSummaryHtml(summary),
     text: buildMailSummaryBody(summary),

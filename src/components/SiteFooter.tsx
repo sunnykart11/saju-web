@@ -1,0 +1,41 @@
+import Link from "next/link";
+import { BUSINESS as B } from "@/config/business";
+
+/** 모든 화면 하단: 서비스 고지·청소년 보호 문구·사업자 정보(전자상거래법 표시 사항)·약관 링크 */
+export function SiteFooter() {
+  return (
+    <footer className="mx-auto w-full max-w-[420px] border-t border-white/10 px-5 pt-6 pb-28 text-[11px] leading-[1.75] text-white/45" data-site-footer>
+      <p>
+        혜안아씨 리포트는 전통 명리학으로 계산한 사주를 바탕으로 생성형 AI가 풀어 쓴 참고용 콘텐츠예요. 특정 결과를 보장하지 않으며, 건강·법률·재정 문제는 전문가와 상의해 주세요.
+      </p>
+      <p className="mt-2">만 14세 미만은 이용할 수 없고, 만 19세 미만은 보호자(법정대리인)의 동의를 받아 이용해 주세요. 보호자 동의 없이 결제한 경우 전액 환불해 드려요.</p>
+      <nav className="mt-4 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-white/70">
+        <Link href="/terms" className="hover:underline">
+          이용약관
+        </Link>
+        <Link href="/privacy" className="font-semibold text-white/90 hover:underline">
+          개인정보처리방침
+        </Link>
+        <Link href="/refund" className="hover:underline">
+          환불 규정
+        </Link>
+      </nav>
+      <address className="mt-3 not-italic">
+        상호 {B.name} | 대표 {B.owner}
+        <br />
+        사업자등록번호 {B.bizNo}{" "}
+        <a href={B.bizInfoUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+          사업자정보확인
+        </a>
+        <br />
+        통신판매업 신고번호 {B.mailOrderNo}
+        <br />
+        주소 {B.address}
+        <br />
+        고객센터 <a href={`mailto:${B.email}`}>{B.email}</a> | <a href={`tel:${B.phone.replace(/-/g, "")}`}>{B.phone}</a>
+        <br />
+        개인정보 보호책임자 {B.privacyOfficer} | 호스팅 서비스 제공자 {B.hosting}
+      </address>
+    </footer>
+  );
+}

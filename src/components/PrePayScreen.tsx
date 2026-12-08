@@ -16,7 +16,17 @@ import { HyeanVideo } from "./HyeanVideo";
 import { PROFILE_IMAGE } from "@/config/profile";
 
 const REFUND_NOTICE =
-  "AI 리포트 생성이 시작되면 디지털 콘텐츠 특성상 청약철회가 제한되며, 미발송·오류는 전액 환불됩니다.";
+  "결제하는 즉시 나만을 위한 리포트 제작이 시작돼요. 제작이 시작된 뒤에는 단순 변심으로 환불할 수 없어요. 제작 실패나 발송 지연(24시간 초과), 내용 오류는 전액 환불해 드려요.";
+const AI_NOTICE = "이 리포트는 사주 계산 결과를 바탕으로 생성형 AI가 작성해요. 참고용 콘텐츠이며 의료·법률·투자 판단을 대신하지 않아요.";
+
+/** 결제 전 필수 동의(모두 체크해야 결제 버튼이 동작한다). href가 있으면 "보기"로 해당 문서를 새 탭에 연다 */
+const AGREE_ITEMS = [
+  { key: "age", label: "(필수) 만 14세 이상이며, 만 19세 미만이면 법정대리인의 동의를 받았어요." },
+  { key: "terms", label: "(필수) 이용약관에 동의해요.", href: "/terms" },
+  { key: "privacy", label: "(필수) 개인정보 수집·이용과 국외 처리위탁(AI 작성·저장·메일 발송) 내용을 확인했어요.", href: "/privacy" },
+  { key: "refund", label: "(필수) 결제 즉시 제작이 시작되어 단순 변심 청약철회가 제한됨을 확인했어요.", href: "/refund" },
+] as const;
+type AgreeKey = (typeof AGREE_ITEMS)[number]["key"];
 const EXTRA_LINE = "보통 3분 안에 완성돼(늦어지면 완성 즉시 메일로 보내줄게). 화면과 메일 둘 다로 받아.";
 
 /** 오행 색(어두운 바탕에서 잘 보이는 값). 한글 한 글자(목·화·토·금·수)로 찾는다 */
@@ -104,6 +114,9 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
   const [devAsOf, setDevAsOf] = useState("");
   const emailBoxRef = useRef<HTMLElement | null>(null);
   const emailsMatch = email.trim() === emailConfirm.trim();
+  const [agree, setAgree] = useState<Record<AgreeKey, boolean>>({ age: false, terms: false, privacy: false, refund: false });
+  const agreedAll = AGREE_ITEMS.every((it) => agree[it.key]);
+  const agreeBoxRef = useRef<HTMLDivElement | null>(null);
   const canPay = useMemo(() => isValidEmail(email.trim()) && emailsMatch, [email, emailsMatch]);
 
   function handlePay() {
@@ -111,6 +124,11 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
     if (!canPay) {
       setNotice("리포트를 받을 이메일을 먼저 적어 줘.");
       emailBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    if (!agreedAll) {
+      setNotice("결제 전에 아래 동의 항목에 모두 체크해 줘.");
+      agreeBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
     if (onDevPay && process.env.NODE_ENV !== "production") {
@@ -295,6 +313,21 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
       </section>
 
       <A4Gallery accent={accent} />
+
+      {/* 결제 후 사주 화면: 전문 용어를 누르면 풀이 상자가 뜬다 */}
+      <section className="mt-10 px-5" data-testid="term-preview">
+        <h2 className="font-serif text-[16px] font-semibold">어려운 말은 눌러 봐</h2>
+        <p className="mt-1 text-[12px] text-white/55">결제 후 화면에서 점선 밑줄이 있는 사주 용어를 누르면 바로 풀이가 떠. 아래는 다른 사람 예시 화면이야.</p>
+        {/* eslint-disable-next-line @next/next/no-img-element -- 정적 예시 이미지 */}
+        <img
+          src="/samples/report-term.jpg"
+          alt="결제 후 사주 화면에서 '일간'을 눌러 풀이 상자가 뜬 모습"
+          width={750}
+          height={1400}
+          loading="lazy"
+          className="mx-auto mt-3 h-auto w-full max-w-[320px] rounded-2xl shadow-lg ring-1 ring-white/10"
+        />
+      </section>
       <p className="mt-6 px-5 text-[12px] leading-relaxed text-white/55">{EXTRA_LINE}</p>
 
       {/* i. 가격·이메일·약관·결제 */}
@@ -321,14 +354,56 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
           </label>
         ) : null}
         {emailConfirm.trim() && !emailsMatch ? <p className="text-[12px] text-red-300" role="alert">두 이메일이 달라. 다시 확인해 줘.</p> : null}
-        <p className="pt-2 text-[11px] leading-relaxed text-white/45">{REFUND_NOTICE}</p>
+        <div className="space-y-1 rounded-xl bg-white/5 px-3 py-2.5 text-[11.5px] leading-relaxed text-white/60">
+          <p>{REFUND_NOTICE}</p>
+          <p>{AI_NOTICE}</p>
+        </div>
+        <div ref={agreeBoxRef} className="rounded-xl border border-white/12 px-3 py-2.5" data-slot="terms-agreement">
+          <label className="flex items-center gap-2 border-b border-white/10 pb-2 text-[13.5px] font-semibold">
+            <input
+              type="checkbox"
+              className="size-[18px] shrink-0"
+              style={{ accentColor: accent }}
+              checked={agreedAll}
+              onChange={(e) => {
+                const v = e.target.checked;
+                setAgree({ age: v, terms: v, privacy: v, refund: v });
+                setNotice(null);
+              }}
+            />
+            전체 동의
+          </label>
+          <ul className="mt-2 space-y-1.5">
+            {AGREE_ITEMS.map((it) => (
+              <li key={it.key} className="flex items-start gap-2 text-[12px] leading-snug text-white/75">
+                <input
+                  type="checkbox"
+                  id={`agree-${it.key}`}
+                  className="mt-px size-4 shrink-0"
+                  style={{ accentColor: accent }}
+                  checked={agree[it.key]}
+                  onChange={(e) => {
+                    setAgree((a) => ({ ...a, [it.key]: e.target.checked }));
+                    setNotice(null);
+                  }}
+                />
+                <label htmlFor={`agree-${it.key}`} className="flex-1">
+                  {it.label}
+                </label>
+                {"href" in it ? (
+                  <a href={it.href} target="_blank" rel="noopener noreferrer" className="shrink-0 text-white/50 underline underline-offset-2">
+                    보기
+                  </a>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
       </section>
 
-      {/* 결제 버튼: 화면 아래에 붙어 스크롤 중에도 보인다. 약관 동의 자리는 버튼 바로 위 */}
+      {/* 결제 버튼: 화면 아래에 붙어 스크롤 중에도 보인다. 필수 동의는 바로 위 이메일 칸 아래에 있다 */}
       <div className="sticky bottom-0 z-20 mt-6 px-4 pt-3 pb-4" style={{ background: `linear-gradient(to top, ${theme.main} 70%, transparent)` }}>
         {payError ? <p className="mb-2 text-center text-[12.5px] text-red-300" role="alert">{payError} 잠시 뒤 다시 눌러 줘.</p> : notice ? <p className="mb-2 text-center text-[12.5px]" style={{ color: accent }} role="status">{notice}</p> : null}
-        {/* 약관 동의 체크박스 자리(나중에 채운다) */}
-        <div data-slot="terms-agreement" aria-hidden />
         <button type="button" onClick={handlePay} className="pressable w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F] shadow-lg" style={{ background: accent }} data-testid="pay-button">
           내 {years.main}년 전체 풀이 받기 · {won(product.price)}원
         </button>

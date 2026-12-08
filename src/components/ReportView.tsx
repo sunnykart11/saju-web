@@ -47,6 +47,8 @@ export type ReportPollResponse = {
     dayMaster: { stem: string; element: string };
     daewoon: { startAge: number; startYear: number; stem: string; branch: string }[];
     birthTimeKnown: boolean;
+    /** 이름 + 입력한 생년월일시·성별 */
+    profile?: { name: string; line: string };
   } | null;
   sections: Record<string, string>;
   toc: { id: string; title: string; ready: boolean }[];
@@ -97,8 +99,8 @@ export function ReportView({ orderId, viewToken, showTimings = false, showDevDia
   const [error, setError] = useState<string | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
   const started = useRef(0);
-  const hasData = data !== null;
-  useEffect(() => (hasData ? installReportDocBehavior(document) : undefined), [hasData]);
+  // 문서가 나중에 그려져도 동작하도록 처음 한 번 문서 전체에 붙인다(요소는 누를 때 찾는다)
+  useEffect(() => installReportDocBehavior(document), []);
   const clockRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
   useEffect(() => {
@@ -244,9 +246,6 @@ export function ReportView({ orderId, viewToken, showTimings = false, showDevDia
               <>
                 <p>이 화면은 메일로도 보냈어. 메일을 지우면 다시 볼 수 없으니 보관함에 넣어 둬.</p>
                 {data.calendar ? <CalendarAdd fileName={data.calendar.fileName} ics={data.calendar.ics} /> : null}
-                <button type="button" className="rd-btn" data-rd-print>
-                  PDF로 저장
-                </button>
               </>
             ) : null
           }
