@@ -45,9 +45,10 @@ describe("명식 데이터 표", () => {
     assert.match(t, new RegExp(`^- ${chart.yearRoles.review}년 2월 · .* 지난 달\\(돌아보는 말로만\\)`, "m"));
     assert.equal((t.match(/^- \d+번 /gm) ?? []).length, chart.daewoon.length);
   });
-  it("결제일 이전 달은 지난 달로 표시된다", () => {
-    assert.match(t, /2027년 1월 · .* 지난 달\(돌아보는 말로만\)/);
-    assert.match(t, /2027년 2월 · .* 결제일이 든 달/);
+  it("신년 열두 달은 결제일과 무관하게 현재시제로 표시된다(지난 달 표시는 복기 해에만)", () => {
+    const main = t.split(`[신년 ${chart.yearRoles.main}년 월운 12개]`)[1].split("\n\n")[0];
+    assert.equal((main.match(/ · 현재시제 · /g) ?? []).length, 12);
+    assert.doesNotMatch(main, /지난 달|결제일이 든 달/);
   });
   it("시주·일주·월주·연주 순", () => {
     assert.match(t, /\| 항목 \| 시주 \| 일주 \| 월주 \| 연주 \|/);
@@ -93,8 +94,8 @@ describe("문체: 결론부터 단정하게", () => {
     assert.doesNotMatch(noQ.answer, /1~2문장/);
     assert.match(single.myeongsik, /남들이 보는 모습 → 실제 속마음 → 그 차이 때문에 생기는 오해 장면/);
     assert.match(single.threeYears, /명식 근거가 뚜렷한 달 2~3개/);
-    assert.match(single.threeYears, /결제일이 든 달과 그 뒤의 달은 그 달의 결론 한마디/);
-    assert.match(single.threeYears, /결제일 이전 달은 '그 달은 ~한 달이었어'처럼 돌아보는 한마디/);
+    assert.match(single.threeYears, /신년 monthBodies는 결제일과 무관하게 12개 모두 현재시제/);
+    assert.doesNotMatch(single.threeYears, /이었어/);
     assert.match(single.money, /바로 따라 할 수 있는 행동/);
     assert.match(single.career, /바로 따라 할 수 있는 행동/);
     assert.match(single.love, /네가 관계를 망치는 습관 하나를 직설적으로/);

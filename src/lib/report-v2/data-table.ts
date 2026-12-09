@@ -63,7 +63,7 @@ export function buildDataTable(chart: ChartFacts, today: Date = new Date()): str
 
   const lines: string[] = [];
   lines.push("[기본 정보]");
-  lines.push(`- 결제일: ${ymd(chart.asOf)} (이 날짜가 '지금'이다. 결제일 이전 달은 이미 지나간 달)`);
+  lines.push(`- 결제일: ${ymd(chart.asOf)} (이 날짜가 '지금'이다. 복기 해에서 결제일 이전 달은 이미 지나간 달. 신년 열두 달은 결제일과 무관하게 현재시제)`);
   lines.push(`- 오늘 날짜(작성일): ${ymd(todayKst)}`);
   lines.push(`- 성별: ${chart.gender === "M" ? "남성" : "여성"}`);
   lines.push(`- 육친(성별 기준): ${chart.gender === "M" ? "배우자=재성, 자녀=관성" : "배우자=관성, 자녀=식상"}`);
@@ -127,12 +127,13 @@ export function buildDataTable(chart: ChartFacts, today: Date = new Date()): str
   }
 
   // 복기 해와 신년의 월운 각 12개(복기 장이 그해 달을 짚을 때 이 표의 간지를 쓴다)
+  // 시제: 복기 해는 결제일 기준(지난 달은 돌아보는 말), 신년 열두 달은 결제일과 무관하게 모두 현재시제
   const tenseKo = { past: "지난 달(돌아보는 말로만)", current: "결제일이 든 달", future: "앞으로" } as const;
   for (const [label, year] of [["복기", chart.yearRoles.review], ["신년", chart.yearRoles.main]] as const) {
     lines.push("", `[${label} ${year}년 월운 12개] (달 · 절입일 · 간지 · 글자별 십신 · 시제 · 관계)`);
     for (const w of a.wolun.filter((x) => x.ym.startsWith(`${year}-`))) {
       const m = chart.monthly.find((x) => x.ym === w.ym)!;
-      lines.push(`- ${w.ym.slice(0, 4)}년 ${Number(w.ym.slice(5))}월 · ${ymd(m.jieqiDate)} 절입 · ${w.stem}${w.branch}(${ganjiKo(w.stem, w.branch)}) · ${luckGods(w)} · ${tenseKo[m.tense]} · ${luckRels(w)}`);
+      lines.push(`- ${w.ym.slice(0, 4)}년 ${Number(w.ym.slice(5))}월 · ${ymd(m.jieqiDate)} 절입 · ${w.stem}${w.branch}(${ganjiKo(w.stem, w.branch)}) · ${luckGods(w)} · ${label === "신년" ? "현재시제" : tenseKo[m.tense]} · ${luckRels(w)}`);
     }
   }
 
