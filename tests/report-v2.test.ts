@@ -78,6 +78,8 @@ describe("문체: 결론부터 단정하게", () => {
     assert.match(lines[0], /결론부터 단정하게 말해 주는 사람/);
     assert.match(lines[1], /'~한 사람이야'로 단언/);
     assert.match(lines[1], /흐리지 않는다/);
+    assert.match(lines[6], /표·뼈대·스키마 같은 작업 자료 이름은 본문에 쓰지 않는다\.$/);
+    for (const c of [asked, base, { ...asked, question: null }]) for (const s of chapterSpecs(computeChart(c))) assert.doesNotMatch(s.guide, /뼈대의|은 뼈대\)/, s.key);
   });
   it("guide: 답변 결론 먼저, 겉과 속 순서, 달 결론 한마디, 바로 할 행동, 연애 습관(미혼만), 개운 숫자는 생활 루틴", () => {
     const g = (c: ComputeInput) => Object.fromEntries(chapterSpecs(computeChart(c)).map((s) => [s.key, s.guide]));

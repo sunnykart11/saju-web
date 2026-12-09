@@ -59,7 +59,7 @@ export function buildPartSchema(chart: ChartFacts, part: PartId): JsonSchema {
   if (part === "A") props.answerOpening = str("답변 장 첫머리 1문장: 첫마디의 마지막(다리) 문장에 바로 이어서, 질문 상황(질문이 없으면 고민 분야)을 짚으면서 결론(무엇을 하면 되는지)까지 한 문장에 말한다. 그때(해·달)는 본문 첫 문장에서 말한다.");
   for (const spec of chapterSpecs(chart).filter((s) => s.part === part)) {
     props[spec.key] = { $ref: "#/$defs/chapter", description: chapterGuide(spec) };
-    if (spec.key === "threeYears") props.monthBodies = arr(obj({ month: int(), body: str() }), "신년 1~12월 12개 모두의 풀이 2~3문장(달 이름·별점은 뼈대). 결제일 이전 달은 돌아보는 말로만");
+    if (spec.key === "threeYears") props.monthBodies = arr(obj({ month: int(), body: str() }), "신년 1~12월 12개 모두의 풀이 2~3문장(달 이름·별점은 이미 정해져 있다). 결제일 이전 달은 돌아보는 말로만");
   }
   if (part === "C") props.futureLetter = obj({ paragraphs: arr(str()) }, `${chart.yearRoles.main}년 12월 31일의 내가 지금의 나에게 쓰는 편지(약 ${LETTER_CHARS}자)`);
   return { ...obj(props), $defs: { chapter: CHAPTER_DEF } };
