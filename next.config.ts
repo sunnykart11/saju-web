@@ -15,6 +15,8 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: devOriginHost(),
   // 메일 PDF(브라우저 바이너리 포함)는 번들하지 않고 서버 패키지로 둔다
   serverExternalPackages: ["@sparticuz/chromium", "puppeteer-core"],
+  // 메일 머리 그림은 메일 안에 넣어 보낸다(cid) — 발송 함수가 파일을 읽을 수 있게 함수 묶음에 포함한다
+  outputFileTracingIncludes: { "/api/jobs/[step]": ["./public/mail/mail-header.jpg"] },
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,

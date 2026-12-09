@@ -72,6 +72,23 @@ const JAHYEONG = new Set(["辰", "午", "酉", "亥"]);
 const has2 = (list: readonly (readonly [string, string])[] | readonly (readonly [string, string, El])[], a: string, b: string) =>
   list.some((p) => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a));
 
+/** 지지 두 글자 사이의 관계 이름들(일진 고르기용). 반합은 삼합 중 왕지(가운데 글자)가 낀 두 글자 */
+export function branchPairKinds(a: string, b: string): Set<"육합" | "반합" | "충" | "형" | "파" | "해"> {
+  const out = new Set<"육합" | "반합" | "충" | "형" | "파" | "해">();
+  if (has2(YUKHAP, a, b)) out.add("육합");
+  if (a !== b && SAMHAP.some(({ set }) => set.includes(a) && set.includes(b) && (a === set[1] || b === set[1]))) out.add("반합");
+  if (has2(CHUNG, a, b)) out.add("충");
+  if ((a !== b && SAMHYEONG.some((t) => t.includes(a) && t.includes(b))) || (a === b && JAHYEONG.has(a)) || (a === "子" && b === "卯") || (a === "卯" && b === "子")) out.add("형");
+  if (has2(PA, a, b)) out.add("파");
+  if (has2(HAE, a, b)) out.add("해");
+  return out;
+}
+
+/** 천간 두 글자가 충인가(甲庚·乙辛·丙壬·丁癸) */
+export function stemsClash(a: string, b: string): boolean {
+  return has2(STEM_CHUNG, a, b);
+}
+
 const relSig = (r: Rel): string => `${r.kind}:${r.items.map((i) => i.slot).sort().join("+")}`;
 
 /** 같은 글자가 여러 자리에 있으면 모든 조합을 만든다(운이 들어오는 자리를 놓치지 않기 위해) */

@@ -1,47 +1,15 @@
-import type { ReportCore } from "../report-v2/types";
 import type { ChartFacts } from "../saju/compute";
+import { buildLuckyCalendar, type LuckyDay, type LuckyKind } from "../saju/lucky-days";
 
 /**
- * 운세 달력(.ics) — 신년(main) 12개월만.
- * 파일명: 혜안아씨_{신년}_운세달력.ics
+ * 운세 달력(.ics) — 신년(main) 열두 달의 좋은 날·조심할 날(배경화면 달력 이미지와 같은 날·같은 문장).
+ * 결제일 이후의 날만 넣는다. 파일명: 혜안아씨_{신년}_운세달력.ics
  */
 function icsFileName(mainYear: number): string {
   return `혜안아씨_${mainYear}_운세달력.ics`;
 }
 
-type IcsMonth = {
-  ym: string;
-  jieqiDate: string;
-  score: number;
-  tag: string;
-  line?: string;
-};
-
-/** 신년(main) 연도만, 아직 오지 않은 달 중 score>=4 또는 <=2 */
-function pickIcsMonths(
-  chart: ChartFacts,
-  core: ReportCore,
-  asOfYmd: string,
-): IcsMonth[] {
-  const main = chart.yearRoles.main;
-  const byYm = new Map(core.months.map((m) => [m.ym, m]));
-  const out: IcsMonth[] = [];
-  for (const m of chart.monthly) {
-    if (!m.ym.startsWith(`${main}-`)) continue;
-    if (m.jieqiDate <= asOfYmd) continue;
-    const c = byYm.get(m.ym);
-    if (!c) continue;
-    if (c.score >= 4 || c.score <= 2) {
-      out.push({
-        ym: m.ym,
-        jieqiDate: m.jieqiDate,
-        score: c.score,
-        tag: c.tag,
-      });
-    }
-  }
-  return out;
-}
+const ICON: Record<LuckyKind, string> = { love: "💗", money: "💰", work: "💼", study: "📚", caution: "⚠️" };
 
 function escapeText(s: string): string {
   return s
@@ -88,7 +56,7 @@ function utcStamp(now: Date): string {
  */
 function buildIcs(args: {
   mainYear: number;
-  months: IcsMonth[];
+  days: LuckyDay[];
   /** UID를 주문마다 고유하게 하는 값(없으면 연도만) */
   uidSeed?: string;
   now?: Date;
@@ -103,26 +71,22 @@ function buildIcs(args: {
     "METHOD:PUBLISH",
     `X-WR-CALNAME:${escapeText(`혜안아씨 ${args.mainYear} 운세 달력`)}`,
   ];
-  for (const m of args.months) {
-    const day = m.jieqiDate.replace(/-/g, "");
-    const title =
-      m.score >= 4
-        ? `🔮 [혜안] ${m.tag || "기회"}의 달 시작`
-        : `⚠️ [혜안] ${m.tag || "주의"}의 달 시작`;
-    const desc = m.line ? escapeText(m.line) : escapeText(`${args.mainYear}년 ${m.ym.slice(5)}월 · ${m.tag}`);
+  for (const d of args.days) {
+    const day = d.date.replace(/-/g, "");
+    const title = `${ICON[d.kind]} [혜안] ${d.label}`;
     lines.push(
       "BEGIN:VEVENT",
-      `UID:hyean-${seed}${m.ym}@saju`,
+      `UID:hyean-${seed}${d.date}-${d.kind}@saju`,
       `DTSTAMP:${stamp}`,
       `DTSTART;VALUE=DATE:${day}`,
       `DTEND;VALUE=DATE:${addDay(day)}`,
       `SUMMARY:${escapeText(title)}`,
-      `DESCRIPTION:${desc}`,
+      `DESCRIPTION:${escapeText(d.line)}`,
       "TRANSP:TRANSPARENT",
       "BEGIN:VALARM",
       "TRIGGER:PT9H",
       "ACTION:DISPLAY",
-      `DESCRIPTION:${escapeText(title)}`,
+      `DESCRIPTION:${escapeText(`${title} · ${d.line}`)}`,
       "END:VALARM",
       "END:VEVENT",
     );
@@ -131,15 +95,11 @@ function buildIcs(args: {
   return lines.map(foldIcsLine).join("\r\n") + "\r\n";
 }
 
-/** 주문 하나의 달력 파일(일정이 없으면 null). 메일 첨부와 리포트 화면 버튼이 같은 파일을 쓴다. */
-export function buildOrderIcs(args: {
-  orderId: string;
-  chart: ChartFacts;
-  core: ReportCore;
-  asOfYmd: string;
-}): { fileName: string; ics: string } | null {
-  const months = pickIcsMonths(args.chart, args.core, args.asOfYmd);
-  if (months.length === 0) return null;
-  const ics = buildIcs({ mainYear: args.chart.yearRoles.main, months, uidSeed: args.orderId.replace(/-/g, "").slice(0, 12) });
-  return { fileName: icsFileName(args.chart.yearRoles.main), ics };
+/** 주문 하나의 달력 파일(남은 날이 없으면 null). 메일 첨부와 리포트 화면 버튼이 같은 파일을 쓴다. */
+export function buildOrderIcs(args: { orderId: string; chart: ChartFacts; asOfYmd: string }): { fileName: string; ics: string } | null {
+  const cal = buildLuckyCalendar(args.chart);
+  const days = cal.months.flatMap((m) => m.days).filter((d) => d.date >= args.asOfYmd);
+  if (days.length === 0) return null;
+  const ics = buildIcs({ mainYear: cal.year, days, uidSeed: args.orderId.replace(/-/g, "").slice(0, 12) });
+  return { fileName: icsFileName(cal.year), ics };
 }

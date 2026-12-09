@@ -40,9 +40,10 @@ describe("혜안아씨 영상", () => {
     assert.ok(!read("src/lib/mail/template.ts").includes("<video"));
     assert.ok(!read("src/components/report/ReportDocument.tsx").includes("<video"));
     assert.ok(!read("src/components/report/ReportDocument.tsx").includes("HyeanVideo"));
-    process.env.NEXT_PUBLIC_SITE_URL = "https://example.com/";
-    const html = buildMailSummaryHtml({ name: "가나", chart: { yearRoles: { main: 2027, review: 2026 }, gaewoon: { colors: ["a"], directions: ["b"], season: "c" } } as never, core: { months: [], oneLine: "x" } as never });
-    assert.ok(html.includes('src="https://example.com/mail/mail-header.jpg"'));
+    const html = buildMailSummaryHtml({ name: "가나", chart: { yearRoles: { main: 2027, review: 2026 }, asOf: "2026-12-08T12:00:00+09:00", gaewoon: { colors: ["a"], directions: ["b"], season: "c" } } as never, core: { months: [], oneLine: "x" } as never, headerSrc: "cid:hyean-header" });
+    // 머리 그림은 메일 안에 넣은 그림(cid)을 쓴다(사이트 주소에서 불러오지 않는다)
+    assert.ok(html.includes('src="cid:hyean-header"'));
+    assert.ok(!html.includes("/mail/mail-header.jpg"));
     assert.ok(!html.includes("<video"));
     assert.ok(fs.existsSync("public/mail/mail-header.jpg"));
   });

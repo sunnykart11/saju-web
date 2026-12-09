@@ -5,6 +5,7 @@ import { PROGRESS_TOTAL } from "@/lib/report-v2/generate";
 import { sectionOrderOf, sectionTitle } from "@/lib/report-v2/outline";
 import { buildFirstWords } from "@/lib/saju/first-words";
 import { buildOrderIcs } from "@/lib/mail/ics";
+import { buildLuckyCalendar } from "@/lib/saju/lucky-days";
 import { profileOf } from "@/lib/saju/profile-line";
 import { getOrder, getReport } from "@/lib/store";
 
@@ -54,7 +55,9 @@ export async function GET(request: Request, ctx: RouteCtx) {
     tocReadyCount: withheld ? 0 : toc.filter((t) => t.ready).length,
     tocTotal: sectionIds.length,
     firstWords: chart && !refunded ? buildFirstWords(chart) : null,
-    calendar: order.status === "sent" && chart && report?.core ? buildOrderIcs({ orderId, chart, core: report.core, asOfYmd: chart.asOf.slice(0, 10) }) : null,
+    // 배경화면 달력(좋은 날·조심할 날, 메일 첨부·.ics와 같은 날): 본문이 열릴 때만
+    wallpaper: !withheld && chart && report?.content ? buildLuckyCalendar(chart) : null,
+    calendar: order.status === "sent" && chart && report?.core ? buildOrderIcs({ orderId, chart, asOfYmd: chart.asOf.slice(0, 10) }) : null,
     core: withheld ? null : (report?.core ?? null),
     chart: chart && !refunded
       ? { pillars: chart.pillars, elementCount: chart.elementCount, ilju: chart.ilju, dayMaster: chart.dayMaster, daewoon: chart.daewoon, birthTimeKnown: chart.birthTimeKnown, profile: profileOf(chart) }

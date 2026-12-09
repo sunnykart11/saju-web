@@ -29,6 +29,29 @@ async function launchOptions(): Promise<{ executablePath: string; args: string[]
   return { executablePath: await chromium.executablePath(), args: chromium.args };
 }
 
+type BrowserPage = {
+  setContent: (html: string, o: { waitUntil: "load"; timeout: number }) => Promise<unknown>;
+  evaluate: <A extends unknown[], R>(fn: (...args: A) => R | Promise<R>, ...args: A) => Promise<R>;
+};
+
+/** 브라우저 하나를 띄워 페이지 하나로 일을 하고 닫는다. 실패하면 null(로그에는 단계만) */
+export async function withBrowserPage<T>(step: string, fn: (page: BrowserPage) => Promise<T>): Promise<T | null> {
+  let browser: { close: () => Promise<void> } | null = null;
+  try {
+    const puppeteer = (await import("puppeteer-core")).default;
+    const opts = await launchOptions();
+    const b = await puppeteer.launch({ ...opts, headless: true });
+    browser = b;
+    const page = await b.newPage();
+    return await fn(page as unknown as BrowserPage);
+  } catch (err) {
+    console.error(`${step} failed`, err instanceof Error ? err.message.split("\n")[0] : "unknown");
+    return null;
+  } finally {
+    await browser?.close().catch(() => undefined);
+  }
+}
+
 type PdfResult = { pdf: Buffer; ms: number };
 
 export async function renderPdfFromHtml(html: string): Promise<PdfResult | null> {

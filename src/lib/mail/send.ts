@@ -7,11 +7,27 @@ import { SECTION_ORDER, sectionTitle } from "../report-v2/outline";
 import { getJob, getOrder, getReport } from "../store";
 import { renderReportA4Html } from "../report-a4/a4-html";
 import { formatProductTitle, getProduct } from "@/config/products";
+import fs from "node:fs";
+import path from "node:path";
 import { buildOrderIcs } from "./ics";
+import { buildLuckyCalendar } from "../saju/lucky-days";
+import { renderWallpapers } from "../calendar/render-server";
 import { pdfAttachmentEnabled, renderPdfFromHtml } from "./pdf";
-import { buildMailSummaryHtml, buildMailSummaryBody, buildReportHtmlAttachment, mailSubject, reportAttachmentName } from "./template";
+import { buildMailSummaryHtml, buildMailSummaryBody, buildReportHtmlAttachment, mailSubject, reportAttachmentName, upcomingLuckyMonth } from "./template";
 
-type MailAttachment = { filename: string; content: string; contentType?: string };
+type MailAttachment = { filename: string; content: string; contentType?: string; /** 본문에 넣는 그림(cid:…)이면 그 id */ contentId?: string };
+
+const HEADER_CID = "hyean-header";
+const PREVIEW_CID = "hyean-month-preview";
+
+/** 메일 머리 그림(public/mail/mail-header.jpg). 메일 안에 넣어 보내야 메일 앱이 사이트 주소 없이도 그린다 */
+function headerImageBase64(): string | null {
+  try {
+    return fs.readFileSync(path.join(process.cwd(), "public", "mail", "mail-header.jpg")).toString("base64");
+  } catch {
+    return null;
+  }
+}
 
 type SendMailArgs = {
   to: string;
@@ -50,6 +66,7 @@ export async function sendViaResend(args: SendMailArgs, fetchImpl: typeof fetch 
         filename: a.filename,
         content: a.content,
         ...(a.contentType ? { content_type: a.contentType } : {}),
+        ...(a.contentId ? { content_id: a.contentId } : {}),
       })),
     }),
   });
@@ -80,7 +97,7 @@ export async function composeOrderMail(
   const sections = renderSections(report.chart, report.content);
 
   // 달력 파일은 메일 첨부와 리포트 화면·첨부 HTML의 "캘린더에 추가" 버튼이 같은 것을 쓴다(초대장이 아닌 일반 첨부)
-  const calendar = buildOrderIcs({ orderId, chart: report.chart, core: report.core, asOfYmd: report.chart.asOf.slice(0, 10) });
+  const calendar = buildOrderIcs({ orderId, chart: report.chart, asOfYmd: report.chart.asOf.slice(0, 10) });
   const html = buildReportHtmlAttachment({ name, chart: report.chart, core: report.core, sections, productId: order.productId, calendar: calendar ?? undefined });
   const tocTitles = SECTION_ORDER.filter((id) => sections[id]?.trim()).map((id) =>
     sectionTitle(id, report.chart!.yearRoles.main, married, !report.chart!.question?.trim()),
@@ -88,7 +105,27 @@ export async function composeOrderMail(
   // 리포트 화면 링크: 서비스 주소(APP_BASE_URL)가 있을 때만. 운영에서 리포트는 발송 후 30일 남는다
   const base = (process.env.APP_BASE_URL ?? "").trim().replace(/\/+$/, "");
   const viewUrl = /^https?:\/\//.test(base) ? `${base}/report/${orderId}?t=${encodeURIComponent(order.viewToken)}` : undefined;
-  const summary = { name, chart: report.chart, core: report.core, introMarkdown: sections.intro, productId: order.productId, tocTitles, viewUrl };
+  // 배경화면 달력 12장(좋은 날·조심할 날, .ics와 같은 날). 못 만들면 이미지 없이 보낸다
+  const lucky = buildLuckyCalendar(report.chart);
+  const wallpapers = pdfAttachmentEnabled() ? await renderWallpapers(lucky.months.map((m) => ({ year: lucky.year, month: m.month, days: m.days }))) : null;
+  if (wallpapers) console.log("mail wallpapers ok", orderId, wallpapers.length);
+  const header = headerImageBase64();
+  const next = upcomingLuckyMonth(lucky, report.chart.asOf.slice(0, 10));
+  const preview = next && wallpapers?.find((w) => w.month === next.month);
+  const summary = {
+    name,
+    chart: report.chart,
+    core: report.core,
+    introMarkdown: sections.intro,
+    productId: order.productId,
+    tocTitles,
+    viewUrl,
+    lucky,
+    wallpapers: Boolean(wallpapers),
+    icsAttached: Boolean(calendar),
+    headerSrc: header ? `cid:${HEADER_CID}` : undefined,
+    previewSrc: preview ? `cid:${PREVIEW_CID}` : undefined,
+  };
   // 리포트 첨부: A4 PDF가 기본. 만들지 못하면(브라우저 실행 실패·시간 초과) 예전 HTML 첨부로 되돌아간다
   const htmlName = reportAttachmentName(name, report.chart.yearRoles.main);
   let reportAttachment: MailAttachment = { filename: htmlName, content: Buffer.from(html, "utf8").toString("base64") };
@@ -115,6 +152,10 @@ export async function composeOrderMail(
     // 네이버 등은 text/calendar 첨부를 초대장(수락/미정/거절)으로 그린다 → 일반 파일 형식으로 보내 확장자(.ics)로만 열리게 한다
     attachments.push({ filename: calendar.fileName, content: Buffer.from(calendar.ics, "utf8").toString("base64"), contentType: "application/octet-stream" });
   }
+  for (const w of wallpapers ?? []) attachments.push({ filename: w.fileName, content: w.jpgBase64, contentType: "image/jpeg" });
+  // 본문 그림(첨부 목록에 따로 보이지 않게 cid로 넣는다)
+  if (header) attachments.push({ filename: "hyean-header.jpg", content: header, contentType: "image/jpeg", contentId: HEADER_CID });
+  if (preview) attachments.push({ filename: "month-preview.jpg", content: preview.jpgBase64, contentType: "image/jpeg", contentId: PREVIEW_CID });
   return {
     to,
     subject: mailSubject(name, report.chart.yearRoles.main),

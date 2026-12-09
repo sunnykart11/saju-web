@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { formatProductTitle, getProduct } from "@/config/products";
 import { CalendarAdd, ReportDocument } from "@/components/report/ReportDocument";
+import { WallpaperCalendar } from "@/components/report/WallpaperCalendar";
+import type { LuckyCalendar } from "@/lib/saju/lucky-days";
 import { installReportDocBehavior } from "@/components/report/report-doc-behavior";
 import { HyeanVideo } from "./HyeanVideo";
 import { LetterVideo } from "./LetterVideo";
@@ -30,6 +32,8 @@ export type ReportPollResponse = {
   firstWords?: { hook: string; sentences: string[]; bridge: string } | null;
   /** 운세 달력(.ics) — 발송이 끝난 주문에만 */
   calendar?: { fileName: string; ics: string } | null;
+  /** 배경화면 달력(좋은 날·조심할 날) — 본문이 열릴 때만 */
+  wallpaper?: LuckyCalendar | null;
   core: {
     oneLine: string;
     keywords: string[];
@@ -253,6 +257,7 @@ export function ReportView({ orderId, viewToken, showTimings = false, showDevDia
           footer={
             done && !failed ? (
               <>
+                {data.wallpaper ? <WallpaperCalendar year={data.wallpaper.year} months={data.wallpaper.months} /> : null}
                 <p>이 화면은 메일로도 보냈어. 메일을 지우면 다시 볼 수 없으니 보관함에 넣어 둬.</p>
                 {data.calendar ? <CalendarAdd fileName={data.calendar.fileName} ics={data.calendar.ics} /> : null}
               </>
