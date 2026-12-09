@@ -10,6 +10,7 @@ import type { FirstWords } from "@/lib/saju/first-words";
 import { devAsOfLocalToIso } from "@/lib/dev-asof";
 import { fetchFirstWords, loadPrepay, trackOnce, type PreviewResponse } from "@/lib/prepay-cache";
 import { A4Gallery } from "./A4Gallery";
+import { WallpaperExample } from "./WallpaperExample";
 import { Faq } from "./Faq";
 import { TeaserText } from "./TeaserText";
 import { HyeanVideo } from "./HyeanVideo";
@@ -299,7 +300,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
         </div>
       </section>
 
-      {/* h. 편지·배경화면·캘린더·30일 열람 + A4 갤러리 */}
+      {/* h. 편지·배경화면 예시·캘린더·30일 열람 + A4 갤러리 */}
       <section className="mt-10 px-5">
         <h2 className="font-serif text-[16px] font-semibold">미래의 나에게서 온 편지</h2>
         <div className="mt-3 rounded-md px-5 py-5" style={{ background: "linear-gradient(180deg,#f7efdc,#f1e6cc)", color: "#3a2d1e", borderTop: `4px solid ${accent}` }}>
@@ -310,15 +311,17 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
           </p>
         </div>
       </section>
+      {/* 배경화면 달력: 결제 후 받는 것과 같은 그리기로 그린 예시 한 장 */}
+      <WallpaperExample year={years.main} accent={accent} />
       <section className="mt-6 grid grid-cols-1 gap-3 px-5">
-        {DELIVERABLES.filter((d) => d.key === "wallpaper" || d.key === "ics" || d.key === "keep").map((d) => (
+        {DELIVERABLES.filter((d) => d.key === "ics" || d.key === "keep").map((d) => (
           <div key={d.key} className="flex items-center gap-4 rounded-2xl px-4 py-4" style={{ background: cardBg }}>
             <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl text-[13px] font-bold" style={{ background: `${accent}26`, color: accent }} aria-hidden>
-              {d.key === "wallpaper" ? "배경화면" : d.key === "ics" ? ".ics" : "30일"}
+              {d.key === "ics" ? ".ics" : "30일"}
             </div>
             <div>
               <h3 className="font-serif text-[15px] font-semibold">{d.title}</h3>
-              <p className="mt-1 text-[12.5px] leading-relaxed text-white/60">{d.key === "wallpaper" ? `${years.main}년 열두 달을 폰 잠금화면 이미지로 줘. 이번 달 흐름이 늘 눈에 보여.` : d.key === "keep" ? "메일로 받은 링크를 30일 동안 다시 열어 볼 수 있어. HTML·PDF 파일은 저장해 두면 계속 볼 수 있고." : d.what}</p>
+              <p className="mt-1 text-[12.5px] leading-relaxed text-white/60">{d.key === "keep" ? "메일로 받은 링크를 30일 동안 다시 열어 볼 수 있어. HTML·PDF 파일은 저장해 두면 계속 볼 수 있고." : d.what}</p>
             </div>
           </div>
         ))}

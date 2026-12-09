@@ -13,12 +13,11 @@ import { buildOrderIcs } from "./ics";
 import { buildLuckyCalendar } from "../saju/lucky-days";
 import { renderWallpapers } from "../calendar/render-server";
 import { pdfAttachmentEnabled, renderPdfFromHtml } from "./pdf";
-import { buildMailSummaryHtml, buildMailSummaryBody, buildReportHtmlAttachment, mailSubject, reportAttachmentName, upcomingLuckyMonth } from "./template";
+import { buildMailSummaryHtml, buildMailSummaryBody, buildReportHtmlAttachment, mailSubject, reportAttachmentName } from "./template";
 
 type MailAttachment = { filename: string; content: string; contentType?: string; /** 본문에 넣는 그림(cid:…)이면 그 id */ contentId?: string };
 
 const HEADER_CID = "hyean-header";
-const PREVIEW_CID = "hyean-month-preview";
 
 /** 메일 머리 그림(public/mail/mail-header.jpg). 메일 안에 넣어 보내야 메일 앱이 사이트 주소 없이도 그린다 */
 function headerImageBase64(): string | null {
@@ -110,8 +109,6 @@ export async function composeOrderMail(
   const wallpapers = pdfAttachmentEnabled() ? await renderWallpapers(lucky.months.map((m) => ({ year: lucky.year, month: m.month, days: m.days }))) : null;
   if (wallpapers) console.log("mail wallpapers ok", orderId, wallpapers.length);
   const header = headerImageBase64();
-  const next = upcomingLuckyMonth(lucky, report.chart.asOf.slice(0, 10));
-  const preview = next && wallpapers?.find((w) => w.month === next.month);
   const summary = {
     name,
     chart: report.chart,
@@ -120,11 +117,9 @@ export async function composeOrderMail(
     productId: order.productId,
     tocTitles,
     viewUrl,
-    lucky,
     wallpapers: Boolean(wallpapers),
     icsAttached: Boolean(calendar),
     headerSrc: header ? `cid:${HEADER_CID}` : undefined,
-    previewSrc: preview ? `cid:${PREVIEW_CID}` : undefined,
   };
   // 리포트 첨부: A4 PDF가 기본. 만들지 못하면(브라우저 실행 실패·시간 초과) 예전 HTML 첨부로 되돌아간다
   const htmlName = reportAttachmentName(name, report.chart.yearRoles.main);
@@ -153,9 +148,8 @@ export async function composeOrderMail(
     attachments.push({ filename: calendar.fileName, content: Buffer.from(calendar.ics, "utf8").toString("base64"), contentType: "application/octet-stream" });
   }
   for (const w of wallpapers ?? []) attachments.push({ filename: w.fileName, content: w.jpgBase64, contentType: "image/jpeg" });
-  // 본문 그림(첨부 목록에 따로 보이지 않게 cid로 넣는다)
+  // 머리 그림(첨부 목록에 따로 보이지 않게 cid로 넣는다)
   if (header) attachments.push({ filename: "hyean-header.jpg", content: header, contentType: "image/jpeg", contentId: HEADER_CID });
-  if (preview) attachments.push({ filename: "month-preview.jpg", content: preview.jpgBase64, contentType: "image/jpeg", contentId: PREVIEW_CID });
   return {
     to,
     subject: mailSubject(name, report.chart.yearRoles.main),

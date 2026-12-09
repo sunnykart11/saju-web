@@ -5,7 +5,7 @@ import { buildLuckyCalendar, pickMonth } from "../src/lib/saju/lucky-days.ts";
 import { branchPairKinds, stemsClash } from "../src/lib/saju/analysis/relations.ts";
 import { groupOfGod, tenGodOf } from "../src/lib/saju/analysis/tables.ts";
 import { buildOrderIcs } from "../src/lib/mail/ics.ts";
-import { buildMailSummaryBody, buildMailSummaryHtml, upcomingLuckyMonth } from "../src/lib/mail/template.ts";
+import { buildMailSummaryBody, buildMailSummaryHtml } from "../src/lib/mail/template.ts";
 import { wallpaperFileName } from "../src/lib/calendar/draw.ts";
 import { Solar } from "lunar-javascript";
 
@@ -82,25 +82,38 @@ describe("캘린더 파일(.ics) = 배경화면과 같은 날·같은 문장", (
 
 describe("메일 본문", () => {
   const chart = computeChart(married);
-  const lucky = buildLuckyCalendar(chart);
-  const args = { name: "가명", chart, core: { oneLine: "핵심 한 줄 문장", months: [], keywords: [] } as never, lucky, wallpapers: true, icsAttached: true, headerSrc: "cid:hyean-header", previewSrc: "cid:hyean-month-preview" };
+  const args = {
+    name: "가명",
+    chart,
+    core: { oneLine: "핵심 한 줄 문장", months: [], keywords: [] } as never,
+    introMarkdown: "첫마디 문장",
+    tocTitles: ["첫째 장", "둘째 장"],
+    viewUrl: "https://example.test/report/o_x?t=y",
+    wallpapers: true,
+    icsAttached: true,
+    headerSrc: "cid:hyean-header",
+  };
+  const order = (s: string, marks: string[]) => {
+    const at = marks.map((m) => s.indexOf(m));
+    assert.ok(at.every((i) => i >= 0), `빠진 칸: ${marks.filter((_, i) => at[i] < 0).join(",")}`);
+    assert.deepEqual([...at].sort((x, y) => x - y), at, `순서: ${marks.join(" → ")}`);
+  };
 
-  it("다가오는 달의 좋은 날·첨부 안내가 들어가고 '조심할 달' 목록은 없다", () => {
+  it("텍스트: 첫마디 → 첨부 파일 → 목차 → 리포트 화면 링크, '좋은 날'·'조심할 달' 목록은 없다", () => {
     const text = buildMailSummaryBody(args);
-    const next = upcomingLuckyMonth(lucky, "2026-12-08")!;
-    assert.equal(next.month, 1, "신년이 아직 안 왔으면 1월");
-    assert.match(text, /1월의 좋은 날/);
+    order(text, ["첫마디 문장", "첨부 파일", "목차", "리포트 화면으로 바로 보기"]);
     assert.match(text, /배경화면 달력 이미지 12장/);
     assert.match(text, /캘린더 파일\(\.ics\)/);
+    assert.doesNotMatch(text, /월의 좋은 날/);
     assert.doesNotMatch(text, /조심할 달:/);
   });
 
-  it("HTML: 표 배치, 머리 그림·미리보기 그림은 cid, 영상 없음", () => {
+  it("HTML: 표 배치, 머리 그림은 cid, 첫마디 → 첨부 파일 → 목차 → 버튼 순서, 달 미리보기 없음", () => {
     const html = buildMailSummaryHtml(args);
     assert.match(html, /<table role="presentation"/);
     assert.ok(html.includes('src="cid:hyean-header"'));
-    assert.ok(html.includes('src="cid:hyean-month-preview"'));
-    assert.ok(html.includes("핵심 한 줄 문장"));
+    order(html, ["첫마디 문장", ">첨부 파일<", ">목차<", ">리포트 화면으로 보기<"]);
+    assert.doesNotMatch(html, /월의 좋은 날|hyean-month-preview/);
     assert.ok(Buffer.byteLength(html) < 100 * 1024);
   });
 

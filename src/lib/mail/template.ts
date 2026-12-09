@@ -5,7 +5,6 @@ import { profileOf } from "../saju/profile-line";
 import { nameWithAYa } from "../saju/name";
 import { SECTION_ORDER, sectionTitle } from "../report-v2/outline";
 import { renderReportHtmlDocument } from "./report-html";
-import type { LuckyCalendar, LuckyMonth } from "../saju/lucky-days";
 
 function formatPrice(n: number): string {
   return n.toLocaleString("ko-KR");
@@ -34,26 +33,13 @@ type SummaryArgs = {
   tocTitles?: string[];
   /** 리포트 화면 링크. 없으면 링크 줄을 넣지 않는다 */
   viewUrl?: string;
-  /** 좋은 날 달력(배경화면·.ics와 같은 날). 있으면 다가오는 달의 날을 보여 준다 */
-  lucky?: LuckyCalendar;
   /** 배경화면 이미지가 첨부됐는지 */
   wallpapers?: boolean;
   /** 캘린더 파일(.ics)이 첨부됐는지 */
   icsAttached?: boolean;
   /** 메일 머리 그림 주소(cid:… 또는 https://…). 없으면 그림을 넣지 않는다 */
   headerSrc?: string;
-  /** 다가오는 달 배경화면 미리보기 그림 주소(cid:…). 없으면 넣지 않는다 */
-  previewSrc?: string;
 };
-
-/** 결제일이 든 달(신년이 아직 안 왔으면 1월)부터 남은 날이 있는 첫 달 */
-export function upcomingLuckyMonth(lucky: LuckyCalendar, asOfYmd: string): LuckyMonth | null {
-  for (const m of lucky.months) {
-    const days = m.days.filter((d) => d.date >= asOfYmd);
-    if (days.length) return { month: m.month, days };
-  }
-  return null;
-}
 
 function titleOf(args: SummaryArgs): string {
   const product = getProduct(args.productId ?? "lifetime");
@@ -82,7 +68,6 @@ function attachmentLines(args: SummaryArgs): string[] {
 export function buildMailSummaryBody(args: SummaryArgs): string {
   const price = getProduct(args.productId ?? "lifetime")?.price ?? getProduct("lifetime")!.price;
   const gaewoon = args.chart.gaewoon;
-  const next = args.lucky ? upcomingLuckyMonth(args.lucky, args.chart.asOf.slice(0, 10)) : null;
   return [
     `${nameWithAYa(args.name)}, ${titleOf(args)}이 도착했어.`,
     "",
@@ -90,24 +75,19 @@ export function buildMailSummaryBody(args: SummaryArgs): string {
     "",
     introOf(args).slice(0, 600),
     "",
-    ...(next ? [`${next.month}월의 좋은 날`, ...next.days.map((d) => `- ${d.day}일(${WEEK[d.weekday]}) ${d.label} · ${d.line}`), ""] : []),
-    `개운: ${gaewoon.colors.join("·")} · ${gaewoon.directions.join("·")} · ${gaewoon.season}`,
-    "",
     "첨부 파일",
     ...attachmentLines(args).map((l) => `- ${l}`),
+    "첨부 파일과 배경화면 이미지는 미리 저장해 두세요.",
     "",
     ...(args.tocTitles?.length ? ["목차", ...args.tocTitles.map((t, i) => `${i + 1}. ${t}`), ""] : []),
-    ...(args.viewUrl
-      ? [`리포트 화면으로 바로 보기: ${args.viewUrl}`, "링크는 30일간 열려요. 첨부 파일과 배경화면 이미지는 미리 저장해 두세요."]
-      : ["첨부 파일과 배경화면 이미지는 미리 저장해 두세요."]),
+    ...(args.viewUrl ? [`리포트 화면으로 바로 보기: ${args.viewUrl}`, "링크는 30일간 열려요.", ""] : []),
+    `개운: ${gaewoon.colors.join("·")} · ${gaewoon.directions.join("·")} · ${gaewoon.season}`,
+    "",
     "이 메일을 지우면 다시 볼 수 없어. 보관함에 넣어두렴.",
     "",
     `— 혜안아씨 · ${formatPrice(price)}원`,
   ].join("\n");
 }
-
-const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
-const KIND_COLOR: Record<string, string> = { love: "#F28AB2", money: "#F5C76B", work: "#86BDF2", study: "#8FD6A8", caution: "#E58A6E" };
 
 /** 첨부 파일명 — PRD 7-5 (파일명에 쓸 수 없는 글자는 뺀다) */
 export function reportAttachmentName(name: string, mainYear: number): string {
@@ -168,7 +148,6 @@ export function buildMailSummaryHtml(args: SummaryArgs): string {
   const serif = "'Noto Serif KR','Apple SD Gothic Neo',serif";
   const price = getProduct(args.productId ?? "lifetime")?.price ?? getProduct("lifetime")!.price;
   const gaewoon = args.chart.gaewoon;
-  const next = args.lucky ? upcomingLuckyMonth(args.lucky, args.chart.asOf.slice(0, 10)) : null;
   const label = (t: string) => `<p style="margin:0 0 8px;font-size:12px;letter-spacing:.08em;color:#C9A35B">${e(t)}</p>`;
   const card = (inner: string) =>
     `<tr><td style="padding:0 0 14px"><div style="background:#241838;border:1px solid rgba(201,163,91,.28);border-radius:16px;padding:16px 16px 14px">${inner}</div></td></tr>`;
@@ -182,27 +161,15 @@ export function buildMailSummaryHtml(args: SummaryArgs): string {
   rows.push(card(`${label("핵심 한 줄")}<p style="margin:0;font-family:${serif};font-size:17px;line-height:1.6;color:#F5F0E8">${e(args.core.oneLine)}</p>`));
   const intro = introOf(args).slice(0, 360);
   if (intro) rows.push(`<tr><td style="padding:0 4px 16px"><p style="margin:0;font-size:14.5px;line-height:1.8;color:rgba(245,240,232,.82)">${e(intro)}${introOf(args).length > 360 ? "…" : ""}</p></td></tr>`);
-  if (next) {
-    const dayRows = next.days
-      .map(
-        (d) =>
-          `<tr><td style="padding:5px 0;vertical-align:top;width:14px"><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${KIND_COLOR[d.kind]};margin-top:6px"></span></td>` +
-          `<td style="padding:5px 0 5px 8px;font-size:14px;line-height:1.55;color:#F5F0E8"><b style="color:${KIND_COLOR[d.kind]}">${d.day}일(${WEEK[d.weekday]}) ${e(d.label)}</b><br><span style="color:rgba(245,240,232,.72)">${e(d.line)}</span></td></tr>`,
-      )
-      .join("");
-    const preview = args.previewSrc
-      ? `<img src="${e(args.previewSrc)}" width="150" alt="${next.month}월 배경화면 달력" style="display:block;width:150px;height:auto;border-radius:12px;margin:12px auto 0">`
-      : "";
-    rows.push(card(`${label(`${next.month}월의 좋은 날`)}<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%">${dayRows}</table>${preview}`));
-  }
-  rows.push(card(`${label("개운")}${[...gaewoon.colors, ...gaewoon.directions, gaewoon.season].map(chip).join("")}`));
+  // 첫마디 아래: 첨부 파일 → 목차 → 리포트 화면 버튼 → 개운
+  rows.push(card(`${label("첨부 파일")}${attachmentLines(args).map((l) => `<p style="margin:0 0 6px;font-size:14px;line-height:1.6;color:#F5F0E8">· ${e(l)}</p>`).join("")}<p style="margin:8px 0 0;font-size:12.5px;line-height:1.6;color:rgba(245,240,232,.6)">첨부 파일과 배경화면 이미지는 미리 저장해 두세요.</p>`));
+  if (args.tocTitles?.length)
+    rows.push(card(`${label("목차")}${args.tocTitles.map((t, i) => `<p style="margin:0 0 4px;font-size:13.5px;line-height:1.55;color:rgba(245,240,232,.82)">${i + 1}. ${e(t)}</p>`).join("")}`));
   if (args.viewUrl)
     rows.push(
       `<tr><td style="padding:2px 0 18px;text-align:center"><a href="${e(args.viewUrl)}" style="display:inline-block;padding:14px 26px;border-radius:12px;background:#C9A35B;color:#2B1E3F;font-size:15px;font-weight:700;text-decoration:none">리포트 화면으로 보기</a><p style="margin:8px 0 0;font-size:12px;color:rgba(245,240,232,.55)">링크는 30일간 열려요</p></td></tr>`,
     );
-  rows.push(card(`${label("첨부 파일")}${attachmentLines(args).map((l) => `<p style="margin:0 0 6px;font-size:14px;line-height:1.6;color:#F5F0E8">· ${e(l)}</p>`).join("")}<p style="margin:8px 0 0;font-size:12.5px;line-height:1.6;color:rgba(245,240,232,.6)">첨부 파일과 배경화면 이미지는 미리 저장해 두세요.</p>`));
-  if (args.tocTitles?.length)
-    rows.push(card(`${label("목차")}${args.tocTitles.map((t, i) => `<p style="margin:0 0 4px;font-size:13.5px;line-height:1.55;color:rgba(245,240,232,.82)">${i + 1}. ${e(t)}</p>`).join("")}`));
+  rows.push(card(`${label("개운")}${[...gaewoon.colors, ...gaewoon.directions, gaewoon.season].map(chip).join("")}`));
   rows.push(
     `<tr><td style="padding:6px 4px 0;text-align:center"><p style="margin:0 0 6px;font-size:13px;color:rgba(245,240,232,.7)">이 메일을 지우면 다시 볼 수 없어. 보관함에 넣어두렴.</p><p style="margin:0;font-size:12px;color:#C9A35B">— 혜안아씨 · ${formatPrice(price)}원</p></td></tr>`,
   );
