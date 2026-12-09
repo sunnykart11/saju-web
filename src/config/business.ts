@@ -11,7 +11,7 @@ export const BUSINESS = {
   mailOrderNo: "2026-인천남동구-1930호",
   address: "인천광역시 남동구 소래역로30번길 38",
   email: "3.chingu.001556@gmail.com",
-  phone: "050-21949-8880",
+  phone: "0508-4804-6312",
   privacyOfficer: "김선",
   hosting: "Vercel Inc.",
   site: "hyeanassi.kr",
