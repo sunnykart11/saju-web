@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import type { Client } from "@upstash/qstash";
 import { computeChart, type ComputeInput } from "../src/lib/saju/compute.ts";
-import { buildDataTable } from "../src/lib/report-v2/data-table.ts";
+import { buildDataTable, marriageAgeWindow } from "../src/lib/report-v2/data-table.ts";
 import { buildSharedContext, partInstruction, SKELETON_INSTRUCTION, SYSTEM_PROMPT } from "../src/lib/report-v2/prompt.ts";
 import { buildPartSchema, buildSkeletonSchema, validatePart } from "../src/lib/report-v2/schema.ts";
 import { chapterSpecs } from "../src/lib/report-v2/outline.ts";
@@ -101,6 +101,39 @@ describe("문체: 결론부터 단정하게", () => {
     assert.match(single.love, /네가 관계를 망치는 습관 하나를 직설적으로/);
     assert.equal(married.love, undefined);
     assert.match(single.gaewoon, /알람 시각·걷는 횟수/);
+  });
+});
+
+describe("미성년자: 결혼 시기 나이 구간·성별 문구", () => {
+  const teen = computeChart({ ...base, year: 2009, month: 8, day: 2, hour: 9, minute: 0, maritalStatus: "single", asOf: "2026-12-09T12:00:00+09:00" });
+  it("결혼·인연 시기를 볼 나이는 엔진이 정한다(기혼 없음, 이혼·사별 지금~+15, 그 밖 max(지금,25)~max(시작+10,40))", () => {
+    assert.deepEqual(marriageAgeWindow({ age: 17, maritalStatus: "single" }), { from: 25, to: 40 });
+    assert.deepEqual(marriageAgeWindow({ age: 33, maritalStatus: "unknown" }), { from: 33, to: 43 });
+    assert.deepEqual(marriageAgeWindow({ age: 52, maritalStatus: "divorced" }), { from: 52, to: 67 });
+    assert.equal(marriageAgeWindow({ age: 40, maritalStatus: "married" }), null);
+  });
+  it("미성년자 표: 만 25~40세 줄과, 그 구간에 걸친 대운에만 표시(60대 대운은 표시 없음)", () => {
+    const t = buildDataTable(teen, new Date("2026-12-09T12:00:00+09:00"));
+    assert.match(t, /- 결혼·인연 시기를 볼 나이: 만 25~40세/);
+    const marked = t.split("\n").filter((l) => /^- \d+번 /.test(l) && l.includes("결혼·인연 시기 구간"));
+    assert.ok(marked.length >= 2 && marked.length <= 3, String(marked.length));
+    for (const l of marked) {
+      const [, a, b] = /만 (\d+)~(\d+)세/.exec(l)!.map(Number);
+      assert.ok(a <= 40 && b >= 25, l.slice(0, 60));
+    }
+    assert.ok(!t.split("\n").some((l) => /만 6\d~/.test(l) && l.includes("결혼·인연 시기 구간")));
+  });
+  it("결혼 장 안내: 구간 안 대운에서만, 세운 표에 없는 해는 나이 구간으로", () => {
+    const g = chapterSpecs(teen).find((c) => c.key === "marriage")!.guide;
+    assert.match(g, /'결혼·인연 시기를 볼 나이' 구간에 걸친 대운 안에서만/);
+    assert.match(g, /세운 표에 없는 해는 연도를 쓰지 말고/);
+  });
+  it("연애·부부 장 안내는 성별을 화제로 꺼내지 않는다(성별 단정 금지 지시가 본문에 새던 문제)", () => {
+    const love = chapterSpecs(teen).find((c) => c.key === "love")!.guide;
+    assert.match(love, /상대의 성별은 말하지 않는다/);
+    assert.doesNotMatch(love, /단정하지 않는다\(그 사람·상대\)/);
+    const wed = chapterSpecs({ ...teen, maritalStatus: "married" }).find((c) => c.key === "marriage")!.guide;
+    assert.match(wed, /배우자는 '배우자'로 부르고 성별은 말하지 않는다/);
   });
 });
 

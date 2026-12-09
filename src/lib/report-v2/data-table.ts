@@ -38,6 +38,19 @@ function ymd(iso: string): string {
   return `${y}년 ${m}월 ${d}일`;
 }
 
+/**
+ * 결혼·인연 시기를 볼 나이 구간(엔진 규칙, AI는 이 구간 안에서만 결혼·배우자 시기를 고른다).
+ * 기혼은 없음. 이혼·사별은 지금~지금+15세. 그 밖(미혼·모름)은 만 max(지금, 25)세부터 max(시작+10, 40)세까지
+ * — 미성년자가 대운표 끝(60대 이후)의 배우자 별을 결혼 시기로 받지 않게 한다(2026-12-09).
+ */
+export function marriageAgeWindow(chart: Pick<ChartFacts, "age" | "maritalStatus">): { from: number; to: number } | null {
+  const st = chart.maritalStatus ?? "unknown";
+  if (st === "married") return null;
+  if (st === "divorced" || st === "widowed") return { from: chart.age, to: chart.age + 15 };
+  const from = Math.max(chart.age, 25);
+  return { from, to: Math.max(from + 10, 40) };
+}
+
 export function buildDataTable(chart: ChartFacts, today: Date = new Date()): string {
   const a: ChartAnalysis = analysisOf(chart);
   const p = chart.pillars;
@@ -68,6 +81,8 @@ export function buildDataTable(chart: ChartFacts, today: Date = new Date()): str
   lines.push(`- 성별: ${chart.gender === "M" ? "남성" : "여성"}`);
   lines.push(`- 육친(성별 기준): ${chart.gender === "M" ? "배우자=재성, 자녀=관성" : "배우자=관성, 자녀=식상"}`);
   lines.push(`- 지금 나이: 만 ${chart.age}세 (출생 연도 ${chart.birthYear}년, 연도별 나이는 '그 해 − 출생 연도'로 아래 표에 적었다)`);
+  const win = marriageAgeWindow(chart);
+  if (win) lines.push(`- 결혼·인연 시기를 볼 나이: 만 ${win.from}~${win.to}세 (대운표에 '결혼·인연 시기 구간'으로 표시. 이 구간 밖의 해·대운은 결혼·배우자 시기로 쓰지 않는다)`);
   lines.push(`- 태어난 시간: ${chart.birthTimeKnown ? "앎" : "모름(시주 없음, 여섯 글자로 본다)"}`);
   lines.push(`- 혼인 상태: ${MARITAL_LABEL[married]}`);
   lines.push(`- 자녀: ${CHILDREN_LABEL[chart.children ?? "unknown"]}`);
@@ -116,7 +131,8 @@ export function buildDataTable(chart: ChartFacts, today: Date = new Date()): str
   for (const d of a.daeun) {
     const src = chart.daewoon[d.index];
     const now = d.index === cur ? " ◀ 지금" : d.index < cur ? " (지난 대운)" : "";
-    lines.push(`- ${d.index + 1}번 ${d.stem}${d.branch}(${ganjiKo(d.stem, d.branch)}) · ${luckGods(d)} · ${src.startDate ? ymd(src.startDate) : `${src.startYear}년`} 시작 · 만 ${src.startAge}~${src.startAge + 9}세${now} · ${luckRels(d)}`);
+    const inWin = win && src.startAge <= win.to && src.startAge + 9 >= win.from ? " · 결혼·인연 시기 구간" : "";
+    lines.push(`- ${d.index + 1}번 ${d.stem}${d.branch}(${ganjiKo(d.stem, d.branch)}) · ${luckGods(d)} · ${src.startDate ? ymd(src.startDate) : `${src.startYear}년`} 시작 · 만 ${src.startAge}~${src.startAge + 9}세${now}${inWin} · ${luckRels(d)}`);
   }
   lines.push(`- 다음 대운이 바뀌는 날: ${ymd(chart.nextDaewoonDate)}`);
 
