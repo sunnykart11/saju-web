@@ -6,10 +6,10 @@ import { WAITING_LINE_MS } from "@/config/waiting-lines";
 const FADE_MS = 450;
 
 /**
- * 대기 화면 말풍선: 문구를 WAITING_LINE_MS마다 바꾸고, 바뀔 때 부드럽게 사라졌다 나타난다.
+ * 대기 화면 말풍선: 문구를 WAITING_LINE_MS(미리보기는 intervalMs)마다 바꾸고, 바뀔 때 부드럽게 사라졌다 나타난다.
  * 리포트가 완성되면 부모가 이 컴포넌트를 내려 타이머가 멈춘다.
  */
-export function WaitingBubble({ lines }: { lines: string[] }) {
+export function WaitingBubble({ lines, intervalMs = WAITING_LINE_MS }: { lines: string[]; intervalMs?: number }) {
   const [i, setI] = useState(0);
   const [shown, setShown] = useState(true);
   const count = lines.length;
@@ -23,12 +23,12 @@ export function WaitingBubble({ lines }: { lines: string[] }) {
         setI((n) => (n + 1) % count);
         setShown(true);
       }, FADE_MS);
-    }, WAITING_LINE_MS);
+    }, intervalMs);
     return () => {
       clearInterval(tick);
       if (fade) clearTimeout(fade);
     };
-  }, [count]);
+  }, [count, intervalMs]);
 
   if (!count) return null;
   // 명식 값이 늦게 와서 목록 길이가 바뀌어도 범위 안의 문구를 보여 준다

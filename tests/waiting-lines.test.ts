@@ -42,9 +42,18 @@ describe("대기 화면 말풍선 문구", () => {
 
   it("대기 화면: 영상은 그대로 반복하고 말풍선을 얹는다(완성되면 영상 칸과 함께 내려간다)", () => {
     const view = fs.readFileSync(new URL("../src/components/ReportView.tsx", import.meta.url), "utf8");
-    assert.match(view, /name="writing"\s+mode="loop"/);
-    assert.match(view, /<WaitingBubble lines=\{waitingLines\(data\?\.chart\?\.elementCount/);
+    const panel = fs.readFileSync(new URL("../src/components/WaitingPanel.tsx", import.meta.url), "utf8");
+    assert.match(panel, /name="writing"\s+mode="loop"/);
+    assert.match(panel, /<WaitingBubble lines=\{waitingLines\(elementCount\)\}/);
+    assert.match(view, /elementCount=\{data\?\.chart\?\.elementCount/);
     const block = view.slice(view.indexOf("{!done && !failed && !late && !held && ("), view.indexOf("data-first-words"));
-    assert.ok(block.includes("<WaitingBubble"), "말풍선은 작성 중 칸 안에만 있다");
+    assert.ok(block.includes("<WaitingPanel"), "말풍선은 작성 중 칸 안에만 있다");
+  });
+
+  it("개발 전용 미리보기(/dev/waiting)는 고객 화면과 같은 칸을 쓰고 프로덕션에서는 숨는다", () => {
+    const page = fs.readFileSync(new URL("../src/app/dev/waiting/page.tsx", import.meta.url), "utf8");
+    assert.ok(page.includes("<WaitingPanel"));
+    const layout = fs.readFileSync(new URL("../src/app/dev/layout.tsx", import.meta.url), "utf8");
+    assert.match(layout, /NODE_ENV === "production"\) notFound\(\)/);
   });
 });

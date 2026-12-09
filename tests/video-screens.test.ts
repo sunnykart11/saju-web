@@ -25,7 +25,8 @@ describe("혜안아씨 영상", () => {
   it("배치: 첫 화면 hanbok(1회), 작성 중 writing(반복), 편지 letter(화면 진입 1회)", () => {
     assert.match(read("src/components/Landing.tsx"), /name="hanbok"\s+mode="once"/);
     const rv = read("src/components/ReportView.tsx");
-    assert.match(rv, /name="writing"\s+mode="loop"/);
+    assert.ok(rv.includes("<WaitingPanel"));
+    assert.match(read("src/components/WaitingPanel.tsx"), /name="writing"\s+mode="loop"/);
     assert.ok(rv.includes("letterTop={<LetterVideo />}"));
     assert.match(read("src/components/LetterVideo.tsx"), /name="letter"\s+mode="viewport"/);
   });

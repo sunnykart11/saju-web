@@ -6,10 +6,9 @@ import { CalendarAdd, ReportDocument } from "@/components/report/ReportDocument"
 import { WallpaperCalendar } from "@/components/report/WallpaperCalendar";
 import type { LuckyCalendar } from "@/lib/saju/lucky-days";
 import { installReportDocBehavior } from "@/components/report/report-doc-behavior";
-import { HyeanVideo } from "./HyeanVideo";
 import { LetterVideo } from "./LetterVideo";
-import { WaitingBubble } from "./WaitingBubble";
-import { waitingLines, type ElementKey } from "@/config/waiting-lines";
+import { WaitingPanel } from "./WaitingPanel";
+import type { ElementKey } from "@/config/waiting-lines";
 import {
   createReportPoller,
   isReportTerminal,
@@ -207,18 +206,11 @@ export function ReportView({ orderId, viewToken, showTimings = false, showDevDia
       {error && <p className="px-4 py-2 text-sm text-red-300">{error}</p>}
 
       {!done && !failed && !late && !held && (
-        <div className="flex flex-col items-center px-4 pt-5 pb-2 text-center" data-writing-video>
-          {/* 영상은 그대로 반복하고, 말풍선 문구를 위에 얹는다(진행 표시는 영상 아래라 겹치지 않는다) */}
-          <div className="relative w-full max-w-[320px]">
-            <div className="flex justify-center">
-              <HyeanVideo name="writing" mode="loop" background="#1A1228" feather alt="리포트를 쓰는 혜안아씨" className="h-auto w-[210px]" style={{ aspectRatio: "3 / 4" }} />
-            </div>
-            <WaitingBubble lines={waitingLines(data?.chart?.elementCount as Partial<Record<ElementKey, number>> | undefined)} />
-          </div>
-          <p className="mt-2 text-[13px] text-white/80" aria-live="polite">
-            {data?.totalJobs ?? 4}단계 중 {data?.completedJobs ?? 0}단계 끝
-          </p>
-        </div>
+        <WaitingPanel
+          elementCount={data?.chart?.elementCount as Partial<Record<ElementKey, number>> | undefined}
+          completedJobs={data?.completedJobs ?? 0}
+          totalJobs={data?.totalJobs ?? 4}
+        />
       )}
 
       {/* 결제 직후: 결제 전 화면에 보인 첫마디를 바로 보여 준다. 나머지는 완성되면 열린다 */}
