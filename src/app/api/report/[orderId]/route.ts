@@ -4,6 +4,7 @@ import { renderSections } from "@/lib/report-v2/render";
 import { PROGRESS_TOTAL } from "@/lib/report-v2/generate";
 import { sectionOrderOf, sectionTitle } from "@/lib/report-v2/outline";
 import { buildFirstWords } from "@/lib/saju/first-words";
+import { buildWaitingMessage } from "@/lib/saju/waiting-message";
 import { buildOrderIcs } from "@/lib/mail/ics";
 import { buildLuckyCalendar } from "@/lib/saju/lucky-days";
 import { profileOf } from "@/lib/saju/profile-line";
@@ -55,6 +56,8 @@ export async function GET(request: Request, ctx: RouteCtx) {
     tocReadyCount: withheld ? 0 : toc.filter((t) => t.ready).length,
     tocTotal: sectionIds.length,
     firstWords: chart && !refunded ? buildFirstWords(chart) : null,
+    // 작성 중 화면의 혜안아씨 문구(결제 전 첫마디와 다른 글: 질문·원국 신살로 조립). 완성되면 화면이 쓰지 않는다
+    waitingMessage: chart && !refunded && !report?.content ? buildWaitingMessage(chart) : null,
     // 배경화면 달력(좋은 날·조심할 날, 메일 첨부·.ics와 같은 날): 본문이 열릴 때만
     wallpaper: !withheld && chart && report?.content ? buildLuckyCalendar(chart) : null,
     calendar: order.status === "sent" && chart && report?.core ? buildOrderIcs({ orderId, chart, asOfYmd: chart.asOf.slice(0, 10) }) : null,

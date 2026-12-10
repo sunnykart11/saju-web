@@ -19,7 +19,7 @@ describe("대기 화면 말풍선 문구", () => {
     const panel = fs.readFileSync(new URL("../src/components/WaitingPanel.tsx", import.meta.url), "utf8");
     assert.match(panel, /name="writing"\s+mode="loop"/);
     assert.match(panel, /<WaitingBubble lines=\{\[\.\.\.WAITING_LINES\]\}/);
-    const block = view.slice(view.indexOf("{!done && !failed && !late && !held && ("), view.indexOf("data-first-words"));
+    const block = view.slice(view.indexOf("{!done && !failed && !late && !held && ("), view.indexOf("data-waiting-message"));
     assert.ok(block.includes("<WaitingPanel"), "말풍선은 작성 중 칸 안에만 있다");
   });
 

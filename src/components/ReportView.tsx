@@ -8,6 +8,7 @@ import type { LuckyCalendar } from "@/lib/saju/lucky-days";
 import { installReportDocBehavior } from "@/components/report/report-doc-behavior";
 import { LetterVideo } from "./LetterVideo";
 import { WaitingPanel } from "./WaitingPanel";
+import { WordReveal } from "./WordReveal";
 import {
   createReportPoller,
   isReportTerminal,
@@ -30,6 +31,8 @@ export type ReportPollResponse = {
   tocTotal?: number;
   /** 결제 전 화면에 보인 첫마디(문장 은행 본문 + 다리). 작성 중에도 온다 */
   firstWords?: { hook: string; sentences: string[]; bridge: string } | null;
+  /** 작성 중 화면의 혜안아씨 문구(질문·원국 신살로 조립, 결제 전 첫마디와 다른 글). 완성되면 오지 않는다 */
+  waitingMessage?: string[] | null;
   /** 운세 달력(.ics) — 발송이 끝난 주문에만 */
   calendar?: { fileName: string; ics: string } | null;
   /** 배경화면 달력(좋은 날·조심할 날) — 본문이 열릴 때만 */
@@ -211,15 +214,13 @@ export function ReportView({ orderId, viewToken, showTimings = false, showDevDia
         />
       )}
 
-      {/* 결제 직후: 결제 전 화면에 보인 첫마디를 바로 보여 준다. 나머지는 완성되면 열린다 */}
-      {!done && !failed && data?.firstWords && (
-        <section className="mx-4 mt-3 rounded-2xl bg-white/5 px-4 py-4 text-[14px] leading-[1.85]" data-first-words>
-          <p className="mb-2 text-xs tracking-wide text-[#C9A35B]">혜안아씨의 첫마디</p>
-          <p className="text-white/90">{data.firstWords.sentences.join(" ")}</p>
-          <p className="mt-2 font-medium text-[#E9D08A]">{data.firstWords.bridge}</p>
-          <p className="mt-3 text-[12px] text-white/50">이어지는 이야기와 나머지 장은 완성되면 열려.</p>
+      {/* 작성 중: 결제 전 첫마디와 다른 글(질문·원국 신살)을 한 어절씩 보여 준다. 첫마디는 완성된 리포트 첫 장에 그대로 있다 */}
+      {!done && !failed && data?.waitingMessage?.length ? (
+        <section className="mx-4 mt-3 rounded-2xl bg-white/5 px-4 py-4 text-[14px] leading-[1.85]" data-waiting-message>
+          <p className="mb-2 text-xs tracking-wide text-[#C9A35B]">아씨가 지금 보고 있는 것</p>
+          <WordReveal text={data.waitingMessage.join(" ")} className="text-white/90" />
         </section>
-      )}
+      ) : null}
 
       {failed && (
         <div className="border-b border-white/10 px-4 py-3 text-sm text-red-200/90">
