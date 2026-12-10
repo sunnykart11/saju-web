@@ -1,7 +1,7 @@
 /**
  * 신살 계산. 기준을 항상 기록한다.
  * - 도화·역마·화개: 일지 기준과 년지 기준을 모두 계산(삼합 그룹의 생지/왕지/묘지 규칙)
- * - 천을귀인·문창귀인·양인: 일간 기준
+ * - 천을귀인·문창귀인·양인·홍염: 일간 기준
  * - 괴강: 일주 기준
  * - 귀문관살: 일지 기준(일지와 子酉·丑午·寅未·卯申·辰亥·巳戌 짝인 다른 지지)
  */
@@ -29,6 +29,8 @@ const CHEONEUL: Record<string, string[]> = {
   辛: ["午", "寅"],
 };
 const MUNCHANG: Record<string, string> = { 甲: "巳", 乙: "午", 丙: "申", 丁: "酉", 戊: "申", 己: "酉", 庚: "亥", 辛: "子", 壬: "寅", 癸: "卯" };
+/** 홍염(일간 기준 지지 한 글자. 유파마다 몇 글자 다른데 이 표를 쓴다) */
+const HONGYEOM: Record<string, string> = { 甲: "午", 乙: "午", 丙: "寅", 丁: "未", 戊: "辰", 己: "辰", 庚: "戌", 辛: "酉", 壬: "子", 癸: "申" };
 /** 양간만 */
 const YANGIN: Record<string, string> = { 甲: "卯", 丙: "午", 戊: "午", 庚: "酉", 壬: "子" };
 const GOEGANG = new Set(["庚辰", "庚戌", "壬辰", "戊戌"]);
@@ -74,6 +76,7 @@ export function luckSinsalOf(
   if (CHEONEUL[stemDay]?.includes(branch)) out.push({ name: "천을귀인", basis: "일간", target: branch });
   if (MUNCHANG[stemDay] === branch) out.push({ name: "문창귀인", basis: "일간", target: branch });
   if (YANGIN[stemDay] === branch) out.push({ name: "양인", basis: "일간", target: branch });
+  if (HONGYEOM[stemDay] === branch) out.push({ name: "홍염", basis: "일간", target: branch });
   if (gwimunPartner(dayBranch) === branch) out.push({ name: "귀문관살", basis: "일지", target: branch });
   return out;
 }
@@ -101,6 +104,8 @@ export function findSinsal(positions: Position[]): SinsalHit[] {
   for (const c of ce) add("천을귀인", "일간", c, branches.filter((p) => p.char === c).map((p) => p.palace));
   const mc = MUNCHANG[dayStem];
   add("문창귀인", "일간", mc, branches.filter((p) => p.char === mc).map((p) => p.palace));
+  const hy = HONGYEOM[dayStem];
+  add("홍염", "일간", hy, branches.filter((p) => p.char === hy).map((p) => p.palace));
   const yi = YANGIN[dayStem];
   if (yi) add("양인", "일간", yi, branches.filter((p) => p.char === yi).map((p) => p.palace), true);
   const dayPillar = `${dayStem}${dayBr.char}`;

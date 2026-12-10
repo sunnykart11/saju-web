@@ -129,3 +129,31 @@ describe("귀문관살", () => {
     assert.ok(out.some((s) => s.name === "귀문관살" && s.basis === "일지"));
   });
 });
+
+describe("홍염", () => {
+  it("일간 기준 표: 甲乙→午, 丙→寅, 丁→未, 戊己→辰, 庚→戌, 辛→酉, 壬→子, 癸→申", () => {
+    const table: [string, string][] = [["甲", "午"], ["乙", "午"], ["丙", "寅"], ["丁", "未"], ["戊", "辰"], ["己", "辰"], ["庚", "戌"], ["辛", "酉"], ["壬", "子"], ["癸", "申"]];
+    for (const [stem, br] of table) assert.ok(luckSinsalOf(br, stem, "丑", "丑").some((s) => s.name === "홍염" && s.basis === "일간" && s.target === br), stem);
+  });
+
+  it("원국 지지에 홍염 글자가 있으면 자리와 함께 나온다(甲 일간 · 연지 午)", () => {
+    const hits = findSinsal(buildPositions(chart(["庚", "午"], ["丁", "亥"], ["甲", "子"], ["乙", "丑"])));
+    const h = hits.find((x) => x.name === "홍염");
+    assert.ok(h);
+    assert.equal(h.target, "午");
+    assert.deepEqual(h.where, ["year"]);
+  });
+
+  it("없으면 나오지 않는다(甲 일간에 午 없음)", () => {
+    const hits = findSinsal(buildPositions(chart(["庚", "子"], ["丁", "亥"], ["甲", "子"], ["乙", "丑"])));
+    assert.equal(hits.some((x) => x.name === "홍염"), false);
+  });
+
+  it("PDF '자주 듣는 신살'에는 원국에 있을 때만, 사전에 긴 풀이가 있다", async () => {
+    const { sinsalSpotlight } = await import("../src/config/glossary.ts");
+    assert.ok(!sinsalSpotlight([]).some((s) => s.entry.term === "홍염"));
+    const with홍염 = sinsalSpotlight(["홍염"]);
+    assert.deepEqual(with홍염.map((s) => s.entry.term), ["도화", "역마", "화개", "홍염"]);
+    assert.ok(with홍염[3].has && (with홍염[3].entry.more ?? "").length > 40);
+  });
+});

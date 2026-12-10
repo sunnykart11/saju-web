@@ -95,11 +95,11 @@ export type Rel = {
   far?: boolean;
 };
 
-export type SinsalName = "도화" | "역마" | "화개" | "천을귀인" | "문창귀인" | "양인" | "괴강" | "귀문관살";
+export type SinsalName = "도화" | "역마" | "화개" | "천을귀인" | "문창귀인" | "양인" | "괴강" | "귀문관살" | "홍염";
 
 export type SinsalHit = {
   name: SinsalName;
-  /** 기준: 도화·역마·화개는 일지/년지, 귀인·문창·양인은 일간, 괴강은 일주, 귀문관살은 일지 */
+  /** 기준: 도화·역마·화개는 일지/년지, 귀인·문창·양인·홍염은 일간, 괴강은 일주, 귀문관살은 일지 */
   basis: "일지" | "년지" | "일간" | "일주";
   /** 찾은 글자 */
   target: string;

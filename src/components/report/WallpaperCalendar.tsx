@@ -19,6 +19,8 @@ export function WallpaperCalendar({ year, months: monthsProp }: Props) {
   const [open, setOpen] = useState<number | null>(null);
   const [savingAll, setSavingAll] = useState(false);
   const made = useRef<string[]>([]);
+  /** 한 번에 받기(공유 창)에 넘길 원본 그림 */
+  const blobs = useRef<(Blob | null)[]>([]);
 
   useEffect(() => {
     let alive = true;
@@ -32,6 +34,7 @@ export function WallpaperCalendar({ year, months: monthsProp }: Props) {
         if (!alive || !blob) return;
         const url = URL.createObjectURL(blob);
         made.current.push(url);
+        blobs.current[i] = blob;
         setUrls((u) => u.map((x, j) => (j === i ? url : x)));
         await new Promise((r) => setTimeout(r, 0));
       }
@@ -40,6 +43,7 @@ export function WallpaperCalendar({ year, months: monthsProp }: Props) {
       alive = false;
       for (const u of made.current) URL.revokeObjectURL(u);
       made.current = [];
+      blobs.current = [];
     };
   }, [year, months]);
 
@@ -54,14 +58,32 @@ export function WallpaperCalendar({ year, months: monthsProp }: Props) {
     a.remove();
   };
 
+  /**
+   * 12장 모두 받기: 폰은 공유 창에 12장을 한꺼번에 넘긴다(아이폰 "이미지 12개 저장" → 사진 앱).
+   * 공유 창에 파일을 넘길 수 없는 브라우저(PC·일부 앱 안 브라우저)만 한 장씩 차례로 내려받는다.
+   */
   const saveAll = async () => {
     if (savingAll) return;
     setSavingAll(true);
-    for (let i = 0; i < urls.length; i++) {
-      save(i);
-      await new Promise((r) => setTimeout(r, 450));
+    try {
+      const files = blobs.current.map((b, i) => (b ? new File([b], wallpaperFileName(year, months[i].month), { type: "image/jpeg" }) : null));
+      const all = files.every(Boolean) ? (files as File[]) : null;
+      if (all && typeof navigator.share === "function" && navigator.canShare?.({ files: all })) {
+        try {
+          await navigator.share({ files: all });
+          return;
+        } catch (err) {
+          // 사용자가 공유 창을 닫은 것이면 그대로 끝낸다. 그 밖의 실패만 내려받기로 넘어간다
+          if (err instanceof DOMException && err.name === "AbortError") return;
+        }
+      }
+      for (let i = 0; i < urls.length; i++) {
+        save(i);
+        await new Promise((r) => setTimeout(r, 450));
+      }
+    } finally {
+      setSavingAll(false);
     }
-    setSavingAll(false);
   };
 
   const ready = urls.every(Boolean);
