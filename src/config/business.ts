@@ -9,7 +9,7 @@ export const BUSINESS = {
   /** 공정위 통신판매사업자 정보 공개 페이지(사업자번호 조회) */
   bizInfoUrl: "https://www.ftc.go.kr/bizCommPop.do?wrkr_no=8121002939",
   mailOrderNo: "2026-인천남동구-1930호",
-  address: "인천광역시 남동구 소래역로30번길 38",
+  address: "인천광역시 남동구 소래역로30번길 38, 1329호",
   email: "3.chingu.001556@gmail.com",
   phone: "0508-4804-6312",
   privacyOfficer: "김선",
