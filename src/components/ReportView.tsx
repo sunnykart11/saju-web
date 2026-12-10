@@ -8,7 +8,6 @@ import type { LuckyCalendar } from "@/lib/saju/lucky-days";
 import { installReportDocBehavior } from "@/components/report/report-doc-behavior";
 import { LetterVideo } from "./LetterVideo";
 import { WaitingPanel } from "./WaitingPanel";
-import type { ElementKey } from "@/config/waiting-lines";
 import {
   createReportPoller,
   isReportTerminal,
@@ -207,7 +206,6 @@ export function ReportView({ orderId, viewToken, showTimings = false, showDevDia
 
       {!done && !failed && !late && !held && (
         <WaitingPanel
-          elementCount={data?.chart?.elementCount as Partial<Record<ElementKey, number>> | undefined}
           completedJobs={data?.completedJobs ?? 0}
           totalJobs={data?.totalJobs ?? 4}
         />

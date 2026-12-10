@@ -93,6 +93,12 @@ describe("문체: 결론부터 단정하게", () => {
     assert.match((buildPartSchema(computeChart(asked), "A") as { properties: Record<string, { description: string }> }).properties.answerOpening.description, /^답변 장 첫머리 1문장: .*결론\(무엇을 하면 되는지\)까지 한 문장에 말한다\. 그때\(해·달\)는 본문 첫 문장에서 말한다\.$/);
     assert.doesNotMatch(noQ.answer, /1~2문장/);
     assert.match(single.myeongsik, /남들이 보는 모습 → 실제 속마음 → 그 차이 때문에 생기는 오해 장면/);
+    // 타고난 신살: 자리·글자를 밝히고 일상 장면으로, 예시는 그대로 쓰지 않고, 없으면 들어오는 시기
+    const myeongsik = chapterSpecs(computeChart(asked)).find((s) => s.key === "myeongsik")!;
+    assert.ok(myeongsik.headings.includes("타고난 신살"));
+    assert.match(single.myeongsik, /어느 자리의 어떤 글자가 무슨 신살인지 밝히고\(예: 일지의 卯가 도화\)/);
+    assert.match(single.myeongsik, /예시 장면은 그대로 쓰지 않고/);
+    assert.match(single.myeongsik, /도화·역마·화개가 \[신살\] 목록에 하나도 없으면/);
     assert.match(single.threeYears, /명식 근거가 뚜렷한 달 2~3개/);
     assert.match(single.threeYears, /신년 monthBodies는 결제일과 무관하게 12개 모두 현재시제/);
     assert.doesNotMatch(single.threeYears, /이었어/);

@@ -1,67 +1,29 @@
 /**
- * 결제 후 리포트 대기 화면의 말풍선 문구. 영상(writing) 위에 약 8초마다 하나씩 바꿔 보여 주고, 끝나면 처음부터 반복한다.
- * 1~3번은 이 주문 명식의 오행 개수로 채우고, 명식 값을 쓸 수 없으면 건너뛴다(4~11번만 반복).
+ * 결제 후 리포트 대기 화면의 말풍선 문구. 영상(writing) 위에 4초마다 하나씩 바꿔 보여 주고, 끝나면 처음부터 반복한다.
+ * 결제자와 상관없이 널리 알려진 사주 용어를 쉬운 말 한마디로 푼다(사람이 검토한 고정 문장).
  */
-
-export type ElementKey = "wood" | "fire" | "earth" | "metal" | "water";
-
-/** 동률일 때 앞의 것을 고르는 순서: 목·화·토·금·수 */
-export const ELEMENT_ORDER: readonly ElementKey[] = ["wood", "fire", "earth", "metal", "water"];
-
-/** 쉬운 말 + 한자 이름 */
-export const ELEMENT_NAME: Record<ElementKey, string> = {
-  wood: "나무(목)",
-  fire: "불(화)",
-  earth: "흙(토)",
-  metal: "쇠(금)",
-  water: "물(수)",
-};
-
-/** 2번: 강한 오행 성향 한 줄 */
-export const ELEMENT_TRAIT: Record<ElementKey, string> = {
-  wood: "밀고 나가는 힘이 좋은 대신 고집이 세지기 쉬워.",
-  fire: "표현이 시원한 대신 마음이 급해지기 쉬워.",
-  earth: "믿음직한 대신 변화엔 느린 편이야.",
-  metal: "결단이 빠른 대신 말이 날카로워지기 쉬워.",
-  water: "생각이 깊은 대신 결정이 늦어지기 쉬워.",
-};
-
-/** 4~11번(명식과 무관한 문구). 8번(사람 복·돈 복)이 9~11번보다 먼저 온다 */
-export const WAITING_FIXED_LINES: readonly string[] = [
-  "좋은 달엔 움직이고, 조심할 달엔 지키면 돼.",
-  "같은 일이라도 언제 하느냐가 결과를 바꿔.",
-  "네가 고른 고민, 그 답도 같이 쓰고 있어.",
-  "10년마다 바뀌는 큰 흐름도 보고 있어.",
-  "사람 복, 돈 복이 언제 들어오는지도.",
-  "거의 다 왔어. 조금만 기다려 줘.",
-  "마지막으로 편지 한 장 쓰는 중이야.",
-  "다 되면 바로 보여 줄게.",
+export const WAITING_LINES: readonly string[] = [
+  "도화는 사람을 끄는 매력의 별이야. 어딜 가도 눈에 띄지.",
+  "역마는 움직이는 별이야. 이사·출장·여행이 잦은 사주에 많아.",
+  "화개는 혼자 깊이 파고드는 별이야. 예술·공부와 인연이 깊어.",
+  "천을귀인은 막힐 때 꼭 도와줄 사람이 나타나는 별이야.",
+  "문창귀인은 글재주·공부의 별이야. 시험 운과도 이어져.",
+  "양인은 칼날 같은 결단력이야. 잘 쓰면 추진력, 지나치면 부딪쳐.",
+  "괴강은 우두머리 기질이야. 카리스마 있고 쉽게 굽히지 않아.",
+  "귀문관살은 촉이 좋은 별이야. 예민한 만큼 직감이 잘 맞아.",
+  "홍염은 은은한 매력이야. 도화가 화려하다면 홍염은 은근해.",
+  "백호는 기운이 센 별이야. 그 힘을 일에 쓰면 크게 돼.",
+  "원진은 괜히 미운 사이야. 이유 없이 거슬리는 사람, 그거야.",
+  "공망은 비어 있는 자리야. 그 자리 일은 늦게 채워지곤 해.",
+  "삼재는 9년마다 오는 3년이야. 나쁘다기보다 조심하라는 뜻이지.",
+  "망신살은 체면이 깎이는 별이지만, 숨은 재능이 드러나는 자리야.",
+  "대운은 10년마다 바뀌는 인생의 계절이야.",
+  "용신은 내 사주에 꼭 필요한 기운이야. 들어오면 일이 풀려.",
+  "식신은 먹을 복과 손재주의 별이야.",
+  "상관은 말솜씨의 별이야. 재치 있지만 윗사람과 부딪치기 쉬워.",
+  "역마살이 있다고 떠도는 건 아니야. 요즘은 출장·해외 일로 써.",
+  "도화살은 요즘 말로 인기 운이야. 사람 앞에 서는 일에 잘 맞아.",
 ];
 
-/** 문구 하나를 보여 주는 시간(11개 한 바퀴 약 1분 30초) */
-export const WAITING_LINE_MS = 8000;
-
-/** 가장 많은 오행·가장 적은 오행(동률이면 목·화·토·금·수 순서로 앞의 것) */
-export function strongWeakElements(count: Partial<Record<ElementKey, number>>): { strong: ElementKey; weak: ElementKey } | null {
-  const values = ELEMENT_ORDER.map((k) => count[k]);
-  if (values.some((v) => typeof v !== "number" || !Number.isFinite(v))) return null;
-  let strong: ElementKey = ELEMENT_ORDER[0];
-  let weak: ElementKey = ELEMENT_ORDER[0];
-  for (const k of ELEMENT_ORDER) {
-    if (count[k]! > count[strong]!) strong = k;
-    if (count[k]! < count[weak]!) weak = k;
-  }
-  return { strong, weak };
-}
-
-/** 대기 화면 문구 목록: 명식 값이 있으면 11개, 없으면 4~11번 8개 */
-export function waitingLines(elementCount: Partial<Record<ElementKey, number>> | null | undefined): string[] {
-  const sw = elementCount ? strongWeakElements(elementCount) : null;
-  if (!sw) return [...WAITING_FIXED_LINES];
-  return [
-    `너는 ${ELEMENT_NAME[sw.strong]} 기운이 강한 편이야.`,
-    ELEMENT_TRAIT[sw.strong],
-    `대신 ${ELEMENT_NAME[sw.weak]} 기운은 일부러 채워 줘야 해.`,
-    ...WAITING_FIXED_LINES,
-  ];
-}
+/** 문구 하나를 보여 주는 시간(20개 한 바퀴 80초) */
+export const WAITING_LINE_MS = 4000;

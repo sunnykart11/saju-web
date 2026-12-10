@@ -57,6 +57,13 @@ html,body{margin:0;background:#fff}
 .a4-gloss dt{font-weight:700;color:var(--gold);font-size:10pt}
 .a4-gloss dt small{font-weight:400;color:var(--mute);font-size:8.5pt;margin-left:1mm}
 .a4-gloss dd{margin:.5mm 0 0;font-size:9pt;line-height:1.65;color:var(--ink)}
+.a4-sinsal{margin:0 0 7mm}
+.a4-sinsal h3{font-size:12pt;margin:0 0 3mm;color:var(--ink)}
+.a4-sinsal>div{break-inside:avoid;border-left:2px solid var(--gold);padding:.5mm 0 .5mm 3.5mm;margin:0 0 3.2mm}
+.a4-sinsal .name{margin:0;font-weight:700;color:var(--gold);font-size:10.5pt}
+.a4-sinsal .name small{font-weight:400;color:var(--mute);font-size:8.5pt;margin-left:1mm}
+.a4-sinsal .name em{font-style:normal;font-weight:500;font-size:8pt;color:#fff;background:var(--gold);border-radius:3mm;padding:.3mm 2mm;margin-left:2mm;vertical-align:1px}
+.a4-sinsal .more{margin:1mm 0 0;font-size:9.3pt;line-height:1.7;color:var(--ink)}
 .a4 .rd-term{text-decoration:none;cursor:auto}
 .a4-end{break-before:page;text-align:center;padding-top:80mm;color:var(--mute);font-size:10pt;line-height:2}
 .a4-end b{display:block;font-size:14pt;color:var(--gold);margin-bottom:4mm}

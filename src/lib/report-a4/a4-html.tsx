@@ -5,6 +5,7 @@
 import { ChapterBody, type DocChart } from "@/components/report/ReportDocument";
 import { renderStatic } from "@/lib/mail/static-markup";
 import { termsIn } from "@/lib/glossary-match";
+import { sinsalSpotlight } from "@/config/glossary";
 import { BUSINESS } from "@/config/business";
 import { A4_DOC_CSS } from "./a4-css";
 
@@ -19,6 +20,8 @@ type A4Args = {
   oneLine: string | null;
   toc: { id: string; title: string }[];
   sections: Record<string, string>;
+  /** 이 사람 원국의 신살 이름(엔진 계산). '자주 듣는 신살' 칸에 '네 사주에 있어' 표시를 붙인다 */
+  sinsalNames?: string[];
 };
 
 /** 용어 밑줄을 긋지 않는 장(첫마디·편지) — 용어 풀이 쪽에도 이 장의 용어는 모으지 않는다 */
@@ -26,7 +29,10 @@ const NO_TERM_IDS = new Set(["intro", "futureLetters"]);
 
 function A4Document(p: A4Args) {
   const p4 = p.chart?.pillars;
-  const terms = termsIn(p.toc.filter((t) => !NO_TERM_IDS.has(t.id)).map((t) => p.sections[t.id] ?? ""));
+  const spotlight = sinsalSpotlight(p.sinsalNames ?? []);
+  const shown = new Set(spotlight.map((s) => s.entry.term));
+  // 신살 칸에 이미 긴 풀이가 있는 용어는 아래 목록에서 뺀다
+  const terms = termsIn(p.toc.filter((t) => !NO_TERM_IDS.has(t.id)).map((t) => p.sections[t.id] ?? "")).filter((e) => !shown.has(e.term));
   return (
     <div className="a4">
       <section className="a4-cover">
@@ -82,22 +88,36 @@ function A4Document(p: A4Args) {
         </section>
       ))}
 
-      {terms.length ? (
-        <section className="a4-gloss">
-          <h2 className="a4-serif">용어 풀이</h2>
-          <p className="lead">본문에 나온 사주 용어를 쉬운 말로 모았어.</p>
-          <dl>
-            {terms.map((e) => (
-              <div key={e.term}>
-                <dt>
-                  {e.term} <small>{e.hanja}</small>
-                </dt>
-                <dd>{e.desc}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      ) : null}
+      <section className="a4-gloss">
+        <h2 className="a4-serif">용어 풀이</h2>
+        <div className="a4-sinsal">
+          <h3 className="a4-serif">자주 듣는 신살</h3>
+          {spotlight.map(({ entry, has }) => (
+            <div key={entry.term}>
+              <p className="name">
+                {entry.term} <small>{entry.hanja}</small>
+                {has ? <em>네 사주에 있어</em> : null}
+              </p>
+              <p className="more">{entry.more ?? entry.desc}</p>
+            </div>
+          ))}
+        </div>
+        {terms.length ? (
+          <>
+            <p className="lead">본문에 나온 사주 용어를 쉬운 말로 모았어.</p>
+            <dl>
+              {terms.map((e) => (
+                <div key={e.term}>
+                  <dt>
+                    {e.term} <small>{e.hanja}</small>
+                  </dt>
+                  <dd>{e.desc}</dd>
+                </div>
+              ))}
+            </dl>
+          </>
+        ) : null}
+      </section>
 
       <section className="a4-end">
         <b className="a4-serif">기억해. 운은 아는 사람한테 먼저 온다.</b>

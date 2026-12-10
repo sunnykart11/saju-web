@@ -6,7 +6,7 @@ type ChapterGuide = { what: string; whatNoQuestion?: string };
 
 export const CHAPTER_GUIDE: Record<string, ChapterGuide> = {
   intro: { what: "아씨가 네 사주를 처음 보고 건네는 첫마디와 핵심 한 줄이야. 위 첫마디가 그 앞부분이야." },
-  myeongsik: { what: "여덟 글자가 뜻하는 타고난 성향·강점·약점과 앞으로의 과제를 쉬운 말로 풀어." },
+  myeongsik: { what: "여덟 글자가 뜻하는 타고난 성향·신살(도화·역마·화개 등)·강점·약점과 앞으로의 과제를 쉬운 말로 풀어." },
   daewoon: { what: "10년 단위 큰 흐름(대운)을 나이별로 쭉 보여 주고, 지금이 어느 구간인지 짚어." },
   threeYears: { what: "지난해를 돌아보고, 올해와 내년의 분야별 흐름과 열두 달을 한눈에 비교해." },
   money: { what: "돈이 들어오는 길, 새는 길, 올해 재물 흐름이 좋은 달과 조심할 달." },

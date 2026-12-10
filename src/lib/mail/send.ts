@@ -6,6 +6,7 @@ import { renderSections } from "../report-v2/render";
 import { SECTION_ORDER, sectionTitle } from "../report-v2/outline";
 import { getJob, getOrder, getReport } from "../store";
 import { renderReportA4Html } from "../report-a4/a4-html";
+import { analysisOf } from "../saju/analysis";
 import { formatProductTitle, getProduct } from "@/config/products";
 import fs from "node:fs";
 import path from "node:path";
@@ -133,6 +134,7 @@ export async function composeOrderMail(
       oneLine: report.core.oneLine,
       toc: SECTION_ORDER.filter((id) => sections[id]?.trim()).map((id) => ({ id, title: sectionTitle(id, report.chart!.yearRoles.main, married, !report.chart!.question?.trim()) })),
       sections,
+      sinsalNames: [...new Set(analysisOf(report.chart).sinsal.map((s) => s.name))],
     }, { webFonts: true });
     const made = await renderPdfFromHtml(a4);
     if (made) {
