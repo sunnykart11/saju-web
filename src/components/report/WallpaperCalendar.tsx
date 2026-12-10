@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { drawWallpaperMonth, wallpaperFileName, type WallpaperMonth } from "@/lib/calendar/draw";
+import { buildZip } from "@/lib/calendar/zip";
 
 type Props = { year: number; months: { month: number; days: WallpaperMonth["days"] }[] };
 
@@ -60,27 +61,35 @@ export function WallpaperCalendar({ year, months: monthsProp }: Props) {
 
   /**
    * 12장 모두 받기: 폰은 공유 창에 12장을 한꺼번에 넘긴다(아이폰 "이미지 12개 저장" → 사진 앱).
-   * 공유 창에 파일을 넘길 수 없는 브라우저(PC·일부 앱 안 브라우저)만 한 장씩 차례로 내려받는다.
+   * 공유 창에 파일을 넘길 수 없는 브라우저(PC·앱 안 브라우저 등)는 12장을 ZIP 한 파일로 묶어 한 번만 내려받는다
+   * (한 장씩 12번 내려받으면 "다운로드하시겠습니까?" 창이 12번 뜬다).
    */
   const saveAll = async () => {
     if (savingAll) return;
+    const all = blobs.current.every(Boolean) && blobs.current.length === months.length ? (blobs.current as Blob[]) : null;
+    if (!all) return;
     setSavingAll(true);
     try {
-      const files = blobs.current.map((b, i) => (b ? new File([b], wallpaperFileName(year, months[i].month), { type: "image/jpeg" }) : null));
-      const all = files.every(Boolean) ? (files as File[]) : null;
-      if (all && typeof navigator.share === "function" && navigator.canShare?.({ files: all })) {
+      const files = all.map((b, i) => new File([b], wallpaperFileName(year, months[i].month), { type: "image/jpeg" }));
+      if (typeof navigator.share === "function" && navigator.canShare?.({ files })) {
         try {
-          await navigator.share({ files: all });
+          await navigator.share({ files });
           return;
         } catch (err) {
-          // 사용자가 공유 창을 닫은 것이면 그대로 끝낸다. 그 밖의 실패만 내려받기로 넘어간다
+          // 사용자가 공유 창을 닫은 것이면 그대로 끝낸다. 그 밖의 실패만 ZIP으로 넘어간다
           if (err instanceof DOMException && err.name === "AbortError") return;
         }
       }
-      for (let i = 0; i < urls.length; i++) {
-        save(i);
-        await new Promise((r) => setTimeout(r, 450));
-      }
+      const entries = await Promise.all(files.map(async (f) => ({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) })));
+      const zip = buildZip(entries);
+      const url = URL.createObjectURL(new Blob([zip.buffer as ArrayBuffer], { type: "application/zip" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `혜안아씨_${year}_배경화면_12장.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } finally {
       setSavingAll(false);
     }
