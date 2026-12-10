@@ -99,6 +99,7 @@ describe("문체: 결론부터 단정하게", () => {
     assert.match(single.myeongsik, /어느 자리의 어떤 글자가 무슨 신살인지 밝히고\(예: 일지의 卯가 도화\)/);
     assert.match(single.myeongsik, /예시 장면은 그대로 쓰지 않고/);
     assert.match(single.myeongsik, /도화·역마·화개가 \[신살\] 목록에 하나도 없으면/);
+    assert.match(single.myeongsik, /시기를 연도로 말한다\(예: 2027년 6월\. 올해·내년이라고 쓰지 않는다\)\. 본문에 목록·표라는 말은 쓰지 않는다\./);
     assert.match(single.threeYears, /명식 근거가 뚜렷한 달 2~3개/);
     assert.match(single.threeYears, /신년 monthBodies는 결제일과 무관하게 12개 모두 현재시제/);
     assert.doesNotMatch(single.threeYears, /이었어/);
