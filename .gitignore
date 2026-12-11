@@ -29,3 +29,9 @@ docs/analysis/
 # dev 서버가 만드는 파일
 AGENTS.md
 assets-src/
+
+# 광고 제작(ad-studio): 결과 영상·작업 파일·음원·글꼴은 커밋하지 않는다
+ad-studio/output/
+ad-studio/.work/
+ad-studio/assets/*
+!ad-studio/assets/README.md

@@ -1,0 +1,147 @@
+{
+  "_comment": "문구는 ads.<ID>.lines[].text만 바꾸고 `node ad-studio/render.mjs --ad <ID>`로 다시 렌더링한다. 장면(scenes)은 A·B·C가 같은 원본을 같이 쓴다. 줄바꿈은 \\n(자막은 최대 두 줄).",
+  "video": { "width": 1080, "height": 1920, "fps": 30 },
+  "fonts": {
+    "_comment": "상업 사용 가능(SIL OFL) 글꼴만. 없으면 C:/Windows/Fonts에서 assets/fonts로 복사한다.",
+    "subtitle": { "file": "Pretendard-SemiBold.otf", "family": "Pretendard SemiBold" },
+    "brand": { "file": "Pretendard-SemiBold.otf" }
+  },
+  "subtitle": {
+    "size": 70,
+    "bottomY": 1560,
+    "maxCharsPerLine": 14,
+    "color": "#FFFFFF",
+    "outline": "#1E1638",
+    "fadeInMs": 260,
+    "fadeOutMs": 180
+  },
+  "timing": {
+    "_comment": "나레이션이 있으면 무음 구간(silencedetect)으로 문장 경계를 찾는다. leadSec: 음성 시작 전 여백, ctaMinSec: CTA가 다 보이는 최소 시간",
+    "leadSec": 0.35,
+    "tailSec": 1.3,
+    "ctaMinSec": 2.5,
+    "silenceNoiseDb": -38,
+    "silenceMinSec": 0.18
+  },
+  "scenes": {
+    "think-night": {
+      "_comment": "고민하는 표정(카드 들고 턱 괴기). 검은 배경을 빼고 밤하늘 위에.",
+      "sources": ["../assets-src/video/writing.webm", "../public/videos/writing.mp4", "../public/videos/writing-poster.jpg", "../public/og.jpg"],
+      "bg": "night",
+      "key": "black",
+      "minSpeed": 0.8,
+      "width": [1080, 1150],
+      "anchor": { "x": 540, "y": 1920, "px": 0.5, "py": 1.0 },
+      "glow": { "x": 520, "y": 820, "size": 1150 },
+      "sparkles": [
+        { "x": 860, "y": 380, "t": 0.6, "size": 90 },
+        { "x": 170, "y": 300, "t": 1.5, "size": 64 },
+        { "x": 930, "y": 760, "t": 2.4, "size": 70 }
+      ]
+    },
+    "far-night": {
+      "_comment": "전신. 천천히 멀어지며(줌아웃) '결과가 멀다'는 느낌.",
+      "sources": ["../assets-src/video/greet.webm", "../public/videos/greet.mp4", "../public/videos/greet-poster.jpg", "../public/og.jpg"],
+      "bg": "night",
+      "key": "black",
+      "minSpeed": 0.8,
+      "width": [1010, 880],
+      "anchor": { "x": 540, "y": 880, "px": 0.5, "py": 0.5 },
+      "glow": { "x": 540, "y": 760, "size": 1250 },
+      "sparkles": [
+        { "x": 210, "y": 260, "t": 0.4, "size": 70 },
+        { "x": 880, "y": 520, "t": 1.4, "size": 96 },
+        { "x": 150, "y": 980, "t": 2.5, "size": 60 }
+      ]
+    },
+    "rise-light": {
+      "_comment": "한복 전신 → 얼굴 클로즈업(원본 Runway 줌인). 흰 배경. 얼굴이 자막선 위에 오도록 y를 잡았다.",
+      "sources": ["../assets-src/video/hanbok.mp4", "../public/videos/hanbok.mp4", "../public/videos/hanbok-poster.jpg"],
+      "in": 0.5,
+      "bg": "white",
+      "edgeFade": { "bottom": 0.16 },
+      "minSpeed": 0.8,
+      "width": [1600, 1650],
+      "anchor": { "x": 540, "y": 70, "px": "0.5+0.17*pow(min(t/3.5,1),2)", "py": 0.0 },
+      "sparkles": [
+        { "x": 180, "y": 360, "t": 1.0, "size": 80, "color": "gold" },
+        { "x": 900, "y": 230, "t": 2.2, "size": 64, "color": "gold" }
+      ]
+    },
+    "letter-light": {
+      "_comment": "봉투를 건네는 영상. 얼굴·봉투가 자막선 위.",
+      "sources": ["../assets-src/video/letter.mp4", "../public/videos/letter.mp4", "../public/videos/letter-poster.jpg"],
+      "bg": "white",
+      "edgeFade": { "bottom": 0.14 },
+      "minSpeed": 0.8,
+      "width": [1080, 1150],
+      "anchor": { "x": 500, "y": 760, "px": 0.42, "py": 0.44 },
+      "sparkles": [
+        { "x": 300, "y": 900, "t": 0.5, "size": 110, "color": "gold" },
+        { "x": 140, "y": 1130, "t": 1.4, "size": 70, "color": "gold" },
+        { "x": 470, "y": 1010, "t": 2.3, "size": 84, "color": "gold" }
+      ]
+    },
+    "cta": {
+      "_comment": "브랜드 마무리 화면. 인사하는 전신(검은 배경 제거) + 이름·버튼·주소.",
+      "sources": ["../assets-src/video/greet.webm", "../public/videos/greet.mp4", "../public/videos/greet-poster.jpg"],
+      "bg": "night",
+      "key": "black",
+      "minSpeed": 0.75,
+      "width": [600, 625],
+      "anchor": { "x": 540, "y": 1190, "px": 0.5, "py": 1.0 },
+      "glow": { "x": 540, "y": 800, "size": 1000 },
+      "sparkles": [
+        { "x": 230, "y": 600, "t": 0.5, "size": 80 },
+        { "x": 860, "y": 520, "t": 1.3, "size": 66 },
+        { "x": 820, "y": 1000, "t": 2.1, "size": 90 }
+      ],
+      "cta": {
+        "title": { "text": "혜안아씨", "y": 140, "size": 128, "color": "#D4AF6A", "t": 0.1 },
+        "button": { "text": "첫마디 무료로 보기", "y": 1225, "w": 640, "h": 112, "size": 50, "t": 0.45 },
+        "url": { "text": "hyeanassi.kr", "y": 1365, "size": 44, "color": "#EDE6FF", "t": 0.7 }
+      }
+    }
+  },
+  "ads": {
+    "A": {
+      "concept": "2026년 답답함 공감형",
+      "narration": "assets/narration.mp3",
+      "bgm": "assets/bgm.mp3",
+      "tagline": "2027 신년운세 · 평생사주",
+      "lines": [
+        { "text": "올해 유독 답답했지?", "scene": "think-night", "silentSec": 3.0, "transition": { "type": "fade", "sec": 0.4 } },
+        { "text": "노력은 했는데\n결과는 멀게 느껴졌잖아.", "scene": "far-night", "silentSec": 3.8, "transition": { "type": "fadewhite", "sec": 0.5 } },
+        { "text": "2027년엔\n언제 움직여야 할까?", "scene": "rise-light", "silentSec": 3.5, "transition": { "type": "fade", "sec": 0.35 } },
+        { "text": "혜안아씨가\n네 사주 흐름을 짚어줄게.", "scene": "letter-light", "silentSec": 3.6, "transition": { "type": "fade", "sec": 0.45 } },
+        { "text": "첫마디는 무료야.", "scene": "cta", "silentSec": 3.5 }
+      ]
+    },
+    "B": {
+      "concept": "노력 대비 결과가 없는 사람 후킹형",
+      "narration": "assets/narration-B.mp3",
+      "bgm": "assets/bgm.mp3",
+      "tagline": "2027 신년운세 · 평생사주",
+      "lines": [
+        { "text": "열심히 사는데\n왜 나만 제자리일까?", "scene": "think-night", "silentSec": 3.2, "transition": { "type": "fade", "sec": 0.4 } },
+        { "text": "운이 없는 게 아니라\n때가 안 맞았을 수도 있어.", "scene": "far-night", "silentSec": 3.8, "transition": { "type": "fadewhite", "sec": 0.5 } },
+        { "text": "힘줄 때와 쉬어 갈 때,\n사주로 짚어 볼 수 있어.", "scene": "rise-light", "silentSec": 3.6, "transition": { "type": "fade", "sec": 0.35 } },
+        { "text": "혜안아씨가\n네 흐름을 읽어줄게.", "scene": "letter-light", "silentSec": 3.3, "transition": { "type": "fade", "sec": 0.45 } },
+        { "text": "첫마디는 무료야.", "scene": "cta", "silentSec": 3.5 }
+      ]
+    },
+    "C": {
+      "concept": "2027년 붉은 양의 해 신년운세형",
+      "narration": "assets/narration-C.mp3",
+      "bgm": "assets/bgm.mp3",
+      "tagline": "2027 정미년 신년운세",
+      "lines": [
+        { "text": "2027년은\n붉은 양의 해, 정미년.", "scene": "think-night", "silentSec": 3.2, "transition": { "type": "fade", "sec": 0.4 } },
+        { "text": "새해엔\n뭐부터 바꿔야 할까?", "scene": "far-night", "silentSec": 3.4, "transition": { "type": "fadewhite", "sec": 0.5 } },
+        { "text": "네 사주로\n열두 달 흐름을 미리 봐.", "scene": "rise-light", "silentSec": 3.6, "transition": { "type": "fade", "sec": 0.35 } },
+        { "text": "혜안아씨가\n네 2027년을 짚어줄게.", "scene": "letter-light", "silentSec": 3.5, "transition": { "type": "fade", "sec": 0.45 } },
+        { "text": "첫마디는 무료야.", "scene": "cta", "silentSec": 3.5 }
+      ]
+    }
+  }
+}
