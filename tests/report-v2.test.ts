@@ -369,6 +369,7 @@ describe("MOCK 전체 흐름: 결제 → 작성 중(첫마디 즉시) → 리포
     assert.ok(!("skipReason" in mail && mail.skipReason));
     const m = mail as { attachments: { filename: string }[]; text: string; html: string };
     assert.ok(m.attachments.some((a) => /\.html$|\.pdf$/.test(a.filename)));
+    assert.ok(!m.attachments.some((a) => /\.ics$/.test(a.filename)), "운세 달력(.ics)은 메일에 붙이지 않는다");
     assert.match(m.text, /34,900원/);
   });
 });

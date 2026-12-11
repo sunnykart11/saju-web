@@ -90,7 +90,6 @@ describe("메일 본문", () => {
     tocTitles: ["첫째 장", "둘째 장"],
     viewUrl: "https://example.test/report/o_x?t=y",
     wallpapers: true,
-    icsAttached: true,
     headerSrc: "cid:hyean-header",
   };
   const order = (s: string, marks: string[]) => {
@@ -103,7 +102,9 @@ describe("메일 본문", () => {
     const text = buildMailSummaryBody(args);
     order(text, ["첫마디 문장", "첨부 파일", "목차", "리포트 화면으로 바로 보기"]);
     assert.match(text, /배경화면 달력 이미지 12장/);
-    assert.match(text, /캘린더 파일\(\.ics\)/);
+    // 운세 달력(.ics)은 첨부하지 않고 리포트 화면 버튼으로 안내한다
+    assert.doesNotMatch(text, /캘린더 파일\(\.ics\)/);
+    assert.match(text, /리포트 화면의 '캘린더에 추가' 버튼으로 받아/);
     assert.doesNotMatch(text, /월의 좋은 날/);
     assert.doesNotMatch(text, /조심할 달:/);
   });

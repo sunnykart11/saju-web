@@ -119,7 +119,6 @@ export async function composeOrderMail(
     tocTitles,
     viewUrl,
     wallpapers: Boolean(wallpapers),
-    icsAttached: Boolean(calendar),
     headerSrc: header ? `cid:${HEADER_CID}` : undefined,
   };
   // 리포트 첨부: A4 PDF가 기본. 만들지 못하면(브라우저 실행 실패·시간 초과) 예전 HTML 첨부로 되돌아간다
@@ -145,10 +144,8 @@ export async function composeOrderMail(
     }
   }
   const attachments: MailAttachment[] = [reportAttachment];
-  if (calendar) {
-    // 네이버 등은 text/calendar 첨부를 초대장(수락/미정/거절)으로 그린다 → 일반 파일 형식으로 보내 확장자(.ics)로만 열리게 한다
-    attachments.push({ filename: calendar.fileName, content: Buffer.from(calendar.ics, "utf8").toString("base64"), contentType: "application/octet-stream" });
-  }
+  // 운세 달력(.ics)은 메일에 붙이지 않는다(2026-12-11): text/calendar면 네이버가 초대장으로 그리고, application/octet-stream이면
+  // 안드로이드가 앱 설치 파일로 열려다 "구문분석 오류"가 난다. 리포트 화면(과 첨부 HTML)의 "캘린더에 추가" 버튼으로 받는다
   for (const w of wallpapers ?? []) attachments.push({ filename: w.fileName, content: w.jpgBase64, contentType: "image/jpeg" });
   // 머리 그림(첨부 목록에 따로 보이지 않게 cid로 넣는다)
   if (header) attachments.push({ filename: "hyean-header.jpg", content: header, contentType: "image/jpeg", contentId: HEADER_CID });

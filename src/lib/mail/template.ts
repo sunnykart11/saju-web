@@ -35,8 +35,6 @@ type SummaryArgs = {
   viewUrl?: string;
   /** 배경화면 이미지가 첨부됐는지 */
   wallpapers?: boolean;
-  /** 캘린더 파일(.ics)이 첨부됐는지 */
-  icsAttached?: boolean;
   /** 메일 머리 그림 주소(cid:… 또는 https://…). 없으면 그림을 넣지 않는다 */
   headerSrc?: string;
 };
@@ -53,11 +51,13 @@ function introOf(args: SummaryArgs): string {
     .trim();
 }
 
+/** 운세 달력(.ics)은 메일에 붙이지 않는다(안드로이드에서 "구문분석 오류", 네이버는 초대장 모양) — 리포트 화면 버튼으로 받는다 */
+const CAL_NOTE = "좋은 날·조심할 날을 폰 달력에 넣는 운세 달력은 리포트 화면의 '캘린더에 추가' 버튼으로 받아.";
+
 function attachmentLines(args: SummaryArgs): string[] {
   return [
     "리포트 전체(PDF)",
     ...(args.wallpapers ? [`${args.chart.yearRoles.main}년 열두 달 배경화면 달력 이미지 12장`] : []),
-    ...(args.icsAttached ? ["캘린더 파일(.ics) — 열면 좋은 날·조심할 날이 폰 달력에 들어가"] : []),
   ];
 }
 
@@ -80,7 +80,7 @@ export function buildMailSummaryBody(args: SummaryArgs): string {
     "첨부 파일과 배경화면 이미지는 미리 저장해 두세요.",
     "",
     ...(args.tocTitles?.length ? ["목차", ...args.tocTitles.map((t, i) => `${i + 1}. ${t}`), ""] : []),
-    ...(args.viewUrl ? [`리포트 화면으로 바로 보기: ${args.viewUrl}`, "링크는 30일간 열려요.", ""] : []),
+    ...(args.viewUrl ? [`리포트 화면으로 바로 보기: ${args.viewUrl}`, `링크는 30일간 열려요. ${CAL_NOTE}`, ""] : []),
     `개운: ${gaewoon.colors.join("·")} · ${gaewoon.directions.join("·")} · ${gaewoon.season}`,
     "",
     "이 메일을 지우면 다시 볼 수 없어. 보관함에 넣어두렴.",
@@ -167,7 +167,7 @@ export function buildMailSummaryHtml(args: SummaryArgs): string {
     rows.push(card(`${label("목차")}${args.tocTitles.map((t, i) => `<p style="margin:0 0 4px;font-size:13.5px;line-height:1.55;color:rgba(245,240,232,.82)">${i + 1}. ${e(t)}</p>`).join("")}`));
   if (args.viewUrl)
     rows.push(
-      `<tr><td style="padding:2px 0 18px;text-align:center"><a href="${e(args.viewUrl)}" style="display:inline-block;padding:14px 26px;border-radius:12px;background:#C9A35B;color:#2B1E3F;font-size:15px;font-weight:700;text-decoration:none">리포트 화면으로 보기</a><p style="margin:8px 0 0;font-size:12px;color:rgba(245,240,232,.55)">링크는 30일간 열려요</p></td></tr>`,
+      `<tr><td style="padding:2px 0 18px;text-align:center"><a href="${e(args.viewUrl)}" style="display:inline-block;padding:14px 26px;border-radius:12px;background:#C9A35B;color:#2B1E3F;font-size:15px;font-weight:700;text-decoration:none">리포트 화면으로 보기</a><p style="margin:8px 0 0;font-size:12px;line-height:1.6;color:rgba(245,240,232,.55)">링크는 30일간 열려요<br>${e(CAL_NOTE)}</p></td></tr>`,
     );
   rows.push(card(`${label("개운")}${[...gaewoon.colors, ...gaewoon.directions, gaewoon.season].map(chip).join("")}`));
   rows.push(
