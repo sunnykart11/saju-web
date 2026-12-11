@@ -306,11 +306,14 @@ function Stars12({ months, mainYear, details }: { months: { ym: string; score: n
   );
 }
 
-/** 운세 달력(.ics) 내려받기 버튼 — 화면·메일 첨부 HTML 둘 다 같은 링크(데이터 주소)라 스크립트 없이 동작한다 */
-export function CalendarAdd({ fileName, ics }: { fileName: string; ics: string }) {
+/**
+ * 운세 달력(.ics) 내려받기 버튼. 리포트 화면은 서버 주소(href, /api/report/{주문}/calendar)로 받고,
+ * 인터넷 없이 여는 메일 첨부 HTML만 데이터 주소를 쓴다(일부 안드로이드 브라우저가 데이터 주소를 풀지 않고 저장해 "구문 분석 오류"가 났다).
+ */
+export function CalendarAdd({ fileName, ics, href }: { fileName: string; ics: string; href?: string }) {
   return (
     <div className="rd-cal">
-      <a className="rd-btn" data-rd-cal href={`data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}`} download={fileName}>
+      <a className="rd-btn" data-rd-cal href={href ?? `data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}`} download={fileName}>
         캘린더에 추가
       </a>
       <p className="rd-cal-note">

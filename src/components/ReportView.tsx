@@ -255,7 +255,7 @@ export function ReportView({ orderId, viewToken, showTimings = false, showDevDia
               <>
                 {data.wallpaper ? <WallpaperCalendar year={data.wallpaper.year} months={data.wallpaper.months} /> : null}
                 <p>이 화면은 메일로도 보냈어. 메일을 지우면 다시 볼 수 없으니 보관함에 넣어 둬.</p>
-                {data.calendar ? <CalendarAdd fileName={data.calendar.fileName} ics={data.calendar.ics} /> : null}
+                {data.calendar ? <CalendarAdd fileName={data.calendar.fileName} ics={data.calendar.ics} href={`/api/report/${orderId}/calendar?t=${encodeURIComponent(viewToken)}`} /> : null}
               </>
             ) : null
           }

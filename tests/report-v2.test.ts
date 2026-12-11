@@ -25,6 +25,7 @@ import { createViewToken, getOrder, getReport, initReport, saveJob, saveOrder, s
 import { handleGenerate, handleSend } from "../src/lib/jobs/handlers.ts";
 import { composeOrderMail } from "../src/lib/mail/send.ts";
 import { GET } from "../src/app/api/report/[orderId]/route.ts";
+import { GET as GET_CAL } from "../src/app/api/report/[orderId]/calendar/route.ts";
 import { MemoryRedis } from "./helpers/memory-redis.ts";
 
 const base: ComputeInput = { name: "가명", gender: "M", calendar: "solar", year: 1962, month: 8, day: 3, hour: 10, minute: 20, concern: "방향", question: null, maritalStatus: "married", asOf: "2027-02-10T12:00:00+09:00" };
@@ -343,6 +344,22 @@ describe("MOCK 전체 흐름: 결제 → 작성 중(첫마디 즉시) → 리포
     assert.equal(after.status, "sent");
     assert.ok(after.calendar === null || typeof after.calendar.ics === "string");
     assert.equal(after.core.months.length, 12);
+  });
+
+  it("운세 달력(.ics)은 서버 주소로 내려받는다: 토큰 필요, 발송 뒤에만, text/calendar + 첨부 이름", async () => {
+    const order = await seed("o-cal", base);
+    const cal = (t: string) => GET_CAL(new Request(`http://x/api/report/o-cal/calendar?t=${t}`), { params: Promise.resolve({ orderId: "o-cal" }) });
+    assert.equal((await cal("wrong")).status, 403);
+    await handleGenerate("o-cal");
+    assert.equal((await cal(order.viewToken)).status, 404, "발송 전에는 없다");
+    await handleSend("o-cal");
+    const after = await call(order);
+    const res = await cal(order.viewToken);
+    if (!after.calendar) return assert.equal(res.status, 404);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("content-type"), "text/calendar; charset=utf-8");
+    assert.match(res.headers.get("content-disposition") ?? "", /^attachment; filename="hyean_calendar\.ics"; filename\*=UTF-8''%ED%98%9C/);
+    assert.equal(await res.text(), after.calendar.ics);
   });
 
   it("다시 불러도 생성은 한 번만(멱등)", async () => {
