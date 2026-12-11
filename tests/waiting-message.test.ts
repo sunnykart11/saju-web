@@ -39,12 +39,16 @@ describe("결제 후 대기 화면 문구(결제 전 첫마디와 다른 글)", 
     assert.deepEqual(buildWaitingMessage(chart), buildWaitingMessage(chart, names));
   });
 
-  it("화면: 작성 중에는 첫마디 대신 이 문구를 한 어절씩(WordReveal), API는 완성 전·환불 아님일 때만 보낸다", () => {
+  it("화면: 작성 중에는 첫마디 대신 이 문구를 한 어절씩(0.6초, WordReveal), API는 완성 전·환불 아님일 때만 보낸다", () => {
     const view = fs.readFileSync(new URL("../src/components/ReportView.tsx", import.meta.url), "utf8");
-    assert.match(view, /<WordReveal text=\{data\.waitingMessage\.join\(" "\)\}/);
+    assert.match(view, /<WaitingMessageCard sentences=\{data\.waitingMessage\} \/>/);
+    const card = fs.readFileSync(new URL("../src/components/WaitingMessageCard.tsx", import.meta.url), "utf8");
+    assert.match(card, /<WordReveal text=\{sentences\.join\(" "\)\}/);
+    const dev = fs.readFileSync(new URL("../src/app/dev/waiting/page.tsx", import.meta.url), "utf8");
+    assert.ok(dev.includes("<WaitingMessageCard"), "개발 전용 미리보기도 같은 카드");
     assert.ok(!view.includes("data-first-words"));
     const reveal = fs.readFileSync(new URL("../src/components/WordReveal.tsx", import.meta.url), "utf8");
-    assert.match(reveal, /msPerWord = 350/);
+    assert.match(reveal, /msPerWord = 600/);
     assert.match(reveal, /prefers-reduced-motion/);
     const api = fs.readFileSync(new URL("../src/app/api/report/[orderId]/route.ts", import.meta.url), "utf8");
     assert.match(api, /waitingMessage: chart && !refunded && !report\?\.content \? buildWaitingMessage\(chart\) : null/);

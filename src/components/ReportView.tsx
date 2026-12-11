@@ -8,7 +8,7 @@ import type { LuckyCalendar } from "@/lib/saju/lucky-days";
 import { installReportDocBehavior } from "@/components/report/report-doc-behavior";
 import { LetterVideo } from "./LetterVideo";
 import { WaitingPanel } from "./WaitingPanel";
-import { WordReveal } from "./WordReveal";
+import { WaitingMessageCard } from "./WaitingMessageCard";
 import {
   createReportPoller,
   isReportTerminal,
@@ -216,10 +216,7 @@ export function ReportView({ orderId, viewToken, showTimings = false, showDevDia
 
       {/* 작성 중: 결제 전 첫마디와 다른 글(질문·원국 신살)을 한 어절씩 보여 준다. 첫마디는 완성된 리포트 첫 장에 그대로 있다 */}
       {!done && !failed && data?.waitingMessage?.length ? (
-        <section className="mx-4 mt-3 rounded-2xl bg-white/5 px-4 py-4 text-[14px] leading-[1.85]" data-waiting-message>
-          <p className="mb-2 text-xs tracking-wide text-[#C9A35B]">아씨가 지금 보고 있는 것</p>
-          <WordReveal text={data.waitingMessage.join(" ")} className="text-white/90" />
-        </section>
+        <WaitingMessageCard sentences={data.waitingMessage} />
       ) : null}
 
       {failed && (

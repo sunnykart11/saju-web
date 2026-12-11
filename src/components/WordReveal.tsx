@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
  * 문장을 한 어절씩 나타낸다(결제 후 대기 화면). 어절은 처음부터 자리를 차지하고(투명) 보이기만 해서 줄바꿈·높이가 흔들리지 않는다.
  * 같은 글이 다시 들어와도(2초 폴링) 처음부터 다시 시작하지 않는다. 움직임 줄이기 설정이면 처음부터 전부 보여 준다.
  */
-export function WordReveal({ text, msPerWord = 350, className }: { text: string; msPerWord?: number; className?: string }) {
+export function WordReveal({ text, msPerWord = 600, className }: { text: string; msPerWord?: number; className?: string }) {
   const words = useMemo(() => text.split(/\s+/).filter(Boolean), [text]);
   const [shown, setShown] = useState(0);
 
