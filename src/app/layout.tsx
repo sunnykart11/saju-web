@@ -3,6 +3,7 @@ import type React from "react";
 import { Noto_Sans_KR, Noto_Serif_KR } from "next/font/google";
 import "./globals.css";
 import { SiteFooter } from "@/components/SiteFooter";
+import { Analytics } from "@vercel/analytics/next";
 
 const notoSans = Noto_Sans_KR({
   subsets: ["latin"],
@@ -41,6 +42,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body className="font-sans antialiased">
         {children}
         <SiteFooter />
+        <Analytics />
       </body>
     </html>
   );
