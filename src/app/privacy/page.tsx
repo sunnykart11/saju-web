@@ -63,7 +63,7 @@ export default function PrivacyPage() {
           rows={[
             ["토스페이먼츠 주식회사", "결제 처리, 결제 취소·환불"],
             ["Anthropic, PBC", "리포트 문장 작성(생성형 인공지능)"],
-            ["Vercel Inc.", "웹사이트 호스팅, 리포트 화면 제공"],
+            ["Vercel Inc.", "웹사이트 호스팅, 리포트 화면 제공, 방문 통계"],
             ["Upstash, Inc.", "주문·리포트 임시 저장, 작업 처리"],
             ["Plus Five Five, Inc.(Resend)", "이메일 발송"],
           ]}
