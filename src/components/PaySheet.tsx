@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { trackCheckoutOpen, trackPaymentFail } from "@/lib/analytics-events";
+import { trackMeta } from "@/lib/metaPixel";
 import { ANONYMOUS, loadTossPayments, type TossPaymentsWidgets, type WidgetAgreementWidget, type WidgetPaymentMethodWidget } from "@tosspayments/tosspayments-sdk";
 
 export type PayOrder = {
@@ -85,6 +86,7 @@ export function PaySheet({ order, accent, onClose }: Props) {
     try {
       const origin = window.location.origin;
       trackCheckoutOpen();
+      trackMeta("InitiateCheckout", { content_name: order.orderName, value: order.amount, currency: "KRW" });
       await widgets.requestPayment({
         orderId: order.orderId,
         orderName: order.orderName,

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { trackPaymentFail, trackPaymentSuccess } from "@/lib/analytics-events";
+import { trackMetaPurchaseOnce } from "@/lib/metaPixel";
 import { loadLastPrepay, savePrepay, trackOnce } from "@/lib/prepay-cache";
 
 const MESSAGE: Record<string, string> = {
@@ -14,6 +15,26 @@ const MESSAGE: Record<string, string> = {
   toss: "결제 승인이 되지 않았어. 결제는 진행되지 않았어.",
 };
 
+type PaySuccessParams = { paymentKey: string; orderId: string; amount: number };
+const PAY_SUCCESS_KEY = "pay:success";
+
+function savePaySuccessParams(p: PaySuccessParams): void {
+  try {
+    sessionStorage.setItem(PAY_SUCCESS_KEY, JSON.stringify(p));
+  } catch {
+    // 무시(새로고침 때만 쓰인다)
+  }
+}
+
+function loadPaySuccessParams(): PaySuccessParams {
+  try {
+    const p = JSON.parse(sessionStorage.getItem(PAY_SUCCESS_KEY) ?? "null") as Partial<PaySuccessParams> | null;
+    return { paymentKey: String(p?.paymentKey ?? ""), orderId: String(p?.orderId ?? ""), amount: Number(p?.amount) };
+  } catch {
+    return { paymentKey: "", orderId: "", amount: NaN };
+  }
+}
+
 export function PaySuccess() {
   const params = useSearchParams();
   const router = useRouter();
@@ -23,13 +44,16 @@ export function PaySuccess() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    const paymentKey = params.get("paymentKey") ?? "";
-    const orderId = params.get("orderId") ?? "";
-    const amount = Number(params.get("amount"));
+    // 결제 키·주문번호는 주소창에서 지우고(분석·광고 도구가 현재 주소를 함께 보내므로) 이 탭의 sessionStorage에만 둔다.
+    // 새로고침하면 주소에 쿼리가 없으니 저장해 둔 값으로 다시 확인한다
+    const fromUrl = { paymentKey: params.get("paymentKey") ?? "", orderId: params.get("orderId") ?? "", amount: Number(params.get("amount")) };
+    const { paymentKey, orderId, amount } = fromUrl.paymentKey ? fromUrl : loadPaySuccessParams();
     if (!paymentKey || !orderId || !Number.isFinite(amount)) {
       queueMicrotask(() => setError("결제 정보가 올바르지 않아. 처음부터 다시 해 줘."));
       return;
     }
+    savePaySuccessParams({ paymentKey, orderId, amount });
+    if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
     (async () => {
       try {
         const res = await fetch("/api/pay/confirm", {
@@ -37,10 +61,14 @@ export function PaySuccess() {
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ paymentKey, orderId, amount }),
         });
-        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; reportUrl?: string; reason?: string; code?: string | null; already?: boolean };
+        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; reportUrl?: string; orderName?: string; amount?: number; reason?: string; code?: string | null; already?: boolean };
         if (data.ok && data.reportUrl) {
           // 새로고침 등으로 이미 승인된 주문을 다시 확인한 경우는 세지 않는다
-          if (!data.already) trackPaymentSuccess();
+          if (!data.already) {
+            trackPaymentSuccess();
+            // Meta Purchase: 서버가 확인한 결제 금액, 주문번호로 중복 제거. 픽셀이 준비될 때까지(최대 2초) 리포트로 넘어가지 않는다
+            await trackMetaPurchaseOnce({ orderId, contentName: data.orderName ?? "", value: typeof data.amount === "number" ? data.amount : amount });
+          }
           const last = loadLastPrepay();
           if (last) {
             trackOnce(last.hash, "pay_complete", last.firstWords?.mode ?? "code");

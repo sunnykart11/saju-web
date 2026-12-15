@@ -1,0 +1,108 @@
+/**
+ * Meta 픽셀 래퍼(브라우저 전용). window.fbq가 없으면(픽셀 꺼짐·차단·로드 전) 아무것도 하지 않고 넘어간다.
+ * 이벤트 값은 상품명·금액·통화·분류만 받는다(타입으로 막는다). 이름·생년월일·태어난 시각·이메일·질문·풀이 내용은 넣지 않는다.
+ *
+ * 픽셀은 이벤트마다 현재 주소 전체를 Meta로 보낸다. 그래서
+ * - /report(열람 토큰 t가 주소에 있다)·/dev에서는 픽셀을 아예 불러오지 않고,
+ * - /pay에서는 불러오되 PageView를 자동으로 보내지 않는다(결제 완료 화면은 주소의 결제 키를 지운 뒤에 보낸다).
+ * - 주소가 바뀔 때 자동 PageView(disablePushState)와 버튼·페이지 정보 자동 수집(autoConfig)은 끈다.
+ */
+
+type Fbq = ((...args: unknown[]) => void) & { callMethod?: unknown };
+
+declare global {
+  interface Window {
+    fbq?: Fbq;
+  }
+}
+
+export type MetaContentParams = {
+  content_name: string;
+  value: number;
+  currency: "KRW";
+  content_category?: "saju";
+};
+
+export type MetaEvent = "PageView" | "ViewContent" | "InitiateCheckout" | "Purchase";
+
+/** 픽셀을 아예 불러오지 않는 경로 */
+const NO_PIXEL_PATH = /^\/(report|dev)(\/|$)/;
+/** 불러오되 PageView는 자동으로 보내지 않는 경로 */
+const NO_AUTO_PAGEVIEW_PATH = /^\/(report|dev|pay)(\/|$)/;
+
+export const metaPixelLoadAllowed = (pathname: string): boolean => !NO_PIXEL_PATH.test(pathname);
+export const metaPixelPageViewAllowed = (pathname: string): boolean => !NO_AUTO_PAGEVIEW_PATH.test(pathname);
+
+/** 픽셀 ID는 숫자만(스크립트에 그대로 들어가므로 다른 문자는 받지 않는다) */
+export function validMetaPixelId(raw: string | undefined): string | null {
+  const id = raw?.trim() ?? "";
+  return /^\d{6,20}$/.test(id) ? id : null;
+}
+
+/** Meta 기본 코드 + 위 제한. id는 validMetaPixelId를 거친 값만 넣는다 */
+export function metaPixelBaseCode(id: string): string {
+  return [
+    `if(!${NO_PIXEL_PATH}.test(location.pathname)){`,
+    "!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};",
+    "if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;",
+    "s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');",
+    "fbq.disablePushState=true;",
+    `fbq('set','autoConfig',false,'${id}');`,
+    `fbq('init','${id}');`,
+    `if(!${NO_AUTO_PAGEVIEW_PATH}.test(location.pathname))fbq('track','PageView');`,
+    "}",
+  ].join("");
+}
+
+/** 보냈으면 true. fbq가 없으면 조용히 false */
+export function trackMeta(event: "PageView"): boolean;
+export function trackMeta(event: Exclude<MetaEvent, "PageView">, params: MetaContentParams, opts?: { eventID: string }): boolean;
+export function trackMeta(event: MetaEvent, params?: MetaContentParams, opts?: { eventID: string }): boolean {
+  try {
+    if (typeof window === "undefined" || typeof window.fbq !== "function") return false;
+    if (!params) window.fbq("track", event);
+    else if (opts) window.fbq("track", event, params, opts);
+    else window.fbq("track", event, params);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** fbevents.js까지 불러와 바로 보낼 수 있는 상태(대기열에 쌓이지 않는다) */
+export function metaPixelReady(): boolean {
+  return typeof window !== "undefined" && typeof window.fbq?.callMethod === "function";
+}
+
+/** 준비될 때까지 기다린다. 픽셀이 아예 없으면(꺼짐) 짧게만 기다리고 false */
+export async function waitMetaPixelReady(timeoutMs = 2000, absentMs = 500): Promise<boolean> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    if (metaPixelReady()) return true;
+    if (typeof window.fbq !== "function" && Date.now() - start >= absentMs) return false;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return metaPixelReady();
+}
+
+const PURCHASE_KEY = (orderId: string) => `meta:purchase:${orderId}`;
+
+/**
+ * 결제 완료 Purchase를 주문마다 한 번만 보낸다(sessionStorage에 주문번호 기록).
+ * 픽셀이 준비되지 않았으면 보내지 않는다: 대기열에 쌓인 채 리포트 화면(주소에 열람 토큰)으로 넘어가면 그 주소가 함께 전송되기 때문.
+ */
+export async function trackMetaPurchaseOnce(args: { orderId: string; contentName: string; value: number }): Promise<boolean> {
+  try {
+    if (sessionStorage.getItem(PURCHASE_KEY(args.orderId))) return false;
+  } catch {
+    // sessionStorage를 못 쓰면 아래 confirm의 already 검사에만 맡긴다
+  }
+  if (!(await waitMetaPixelReady())) return false;
+  try {
+    sessionStorage.setItem(PURCHASE_KEY(args.orderId), "1");
+  } catch {
+    // 무시
+  }
+  trackMeta("PageView");
+  return trackMeta("Purchase", { content_name: args.contentName, value: args.value, currency: "KRW" }, { eventID: args.orderId });
+}

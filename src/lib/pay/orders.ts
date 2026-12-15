@@ -20,6 +20,12 @@ export function newOrderId(): string {
   return `o_${randomBytes(18).toString("base64url")}`;
 }
 
+/** 결제창·결제 완료 이벤트에 쓰는 상품명(주문의 연도 기준) */
+export const orderNameOf = (o: Pick<OrderRecord, "productId" | "yearRoles">): string => {
+  const product = getProduct(o.productId);
+  return product ? formatProductTitle(product.title, o.yearRoles) : o.productId;
+};
+
 export const reportUrlOf = (o: Pick<OrderRecord, "orderId" | "viewToken">): string => `/report/${encodeURIComponent(o.orderId)}?t=${encodeURIComponent(o.viewToken)}`;
 
 /** 결제 전: 주문을 pending으로 만들고 입력값을 암호화해 job:에 둔다 */
@@ -58,7 +64,7 @@ export async function startOrderGeneration(orderId: string, asOf: string): Promi
   await enqueueGenerate(orderId);
 }
 
-export type ConfirmResult = { ok: true; reportUrl: string; already?: boolean } | { ok: false; reason: "not_found" | "amount_mismatch" | "busy" | "refunded" | "toss"; code?: string };
+export type ConfirmResult = { ok: true; reportUrl: string; orderName: string; amount: number; already?: boolean } | { ok: false; reason: "not_found" | "amount_mismatch" | "busy" | "refunded" | "toss"; code?: string };
 
 /**
  * 결제 승인. 금액이 주문 금액과 다르면 승인하지 않는다. 이미 처리된 주문(새로고침·뒤로 가기·중복 요청)은 승인을 다시 부르지 않고 리포트 주소를 준다.
@@ -68,7 +74,7 @@ export async function confirmOrder(args: { orderId: string; paymentKey: string; 
   const order = await getOrder(args.orderId);
   if (!order) return { ok: false, reason: "not_found" };
   if (order.status === "refunded") return { ok: false, reason: "refunded" };
-  if (order.status !== "pending") return { ok: true, reportUrl: reportUrlOf(order), already: true };
+  if (order.status !== "pending") return { ok: true, reportUrl: reportUrlOf(order), orderName: orderNameOf(order), amount: order.amount, already: true };
   if (!Number.isFinite(args.amount) || args.amount !== order.amount) {
     console.error("pay confirm amount mismatch", args.orderId);
     return { ok: false, reason: "amount_mismatch" };
@@ -95,7 +101,7 @@ export async function confirmOrder(args: { orderId: string; paymentKey: string; 
     await markOrderFailed(args.orderId, "start generation failed", { refundNeeded: true });
     await refundOrder(args.orderId, "GENERATION_FAILED");
   }
-  return { ok: true, reportUrl: reportUrlOf(order) };
+  return { ok: true, reportUrl: reportUrlOf(order), orderName: orderNameOf(order), amount: order.amount };
 }
 
 /** 환불 사유 코드 → 토스 취소 사유(고객 정보 없음) */

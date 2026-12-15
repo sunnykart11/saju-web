@@ -1,8 +1,10 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import type { Character } from "@/config/characters";
 import type { Product } from "@/config/products";
 import { DELIVERABLES } from "@/config/chapter-guide";
+import { trackMeta } from "@/lib/metaPixel";
 import { SECTION_ORDER, sectionTitle } from "@/lib/report-v2/outline";
 import { A4Gallery } from "./A4Gallery";
 import { HyeanVideo } from "./HyeanVideo";
@@ -25,6 +27,14 @@ type Props = {
 
 export function Landing({ product, character, productTitle, mainYear, onStart }: Props) {
   const { theme } = product;
+  const viewSent = useRef(false);
+
+  // 상품 소개 화면 진입(Meta ViewContent). 값은 상품명·가격만
+  useEffect(() => {
+    if (viewSent.current) return;
+    viewSent.current = true;
+    trackMeta("ViewContent", { content_name: productTitle, content_category: "saju", value: product.price, currency: "KRW" });
+  }, [productTitle, product.price]);
 
   return (
     <div className="relative flex min-h-dvh flex-col" style={{ color: "#F5F0E8" }}>
