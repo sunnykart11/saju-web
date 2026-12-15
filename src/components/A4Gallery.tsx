@@ -3,10 +3,10 @@
 import manifest from "@/config/a4-pages.json";
 
 /** 결제 직전 "총 N쪽 리포트" — A4 쪽 썸네일을 3열 격자로 본다. 앞 몇 쪽만 선명, 나머지는 이미지에 흐림이 구워져 있다 */
-export function A4Gallery({ accent }: { accent: string }) {
+export function A4Gallery({ accent, className = "mt-10" }: { accent: string; className?: string }) {
   const { pages, clear, width, height } = manifest;
   return (
-    <section className="mt-10">
+    <section className={className}>
       <div className="px-5">
         <h2 className="font-serif text-[16px] font-semibold">총 {pages}쪽 리포트</h2>
         <p className="mt-1 text-[12px] text-white/55">네가 받게 될 PDF 리포트는 이런 모습이야. 안에 든 풀이는 다른 사람 예시고, 네 건 결제하면 바로 써줄게.</p>
