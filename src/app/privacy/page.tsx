@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
+import { Suspense, type ReactNode } from "react";
+import { connection } from "next/server";
 import { Art, LegalPage, Ol, Table } from "@/components/legal/LegalPage";
 import { BUSINESS as B } from "@/config/business";
+import { PRIVACY_REVISION as R, privacyRevisionInEffect } from "@/config/privacy-revision";
 
 export const metadata: Metadata = { title: "개인정보처리방침 · 혜안아씨" };
 
@@ -8,12 +11,69 @@ export const metadata: Metadata = { title: "개인정보처리방침 · 혜안�
 const INPUT_ITEMS =
   "이름 또는 호칭, 성별, 생년월일과 양력·음력 구분, 출생 시각(모르면 미입력), 혼인 상태, 연애 상태(미혼·이혼·사별인 경우), 자녀 유무, 직업 상태, 고민 분야";
 
+/** 개정 시행 전에는 before, 시행 시각부터는 after. 요청 시각으로 고르므로 시행일에 다시 배포하지 않아도 바뀐다 */
+async function ByRevisionBody({ before, after }: { before: ReactNode; after: ReactNode }) {
+  await connection();
+  return <>{privacyRevisionInEffect(new Date()) ? after : before}</>;
+}
+function ByRevision({ before, after }: { before: ReactNode; after: ReactNode }) {
+  return (
+    <Suspense fallback={before}>
+      <ByRevisionBody before={before} after={after} />
+    </Suspense>
+  );
+}
+
+const CHANGE_LIST = <Ol items={[...R.changes]} />;
+
+const REVISION_NOTICE = (
+  <section className="rounded-xl border border-[#E9D08A]/40 bg-[#E9D08A]/10 px-4 py-3" aria-label="개인정보처리방침 개정 안내">
+    <p className="font-semibold text-[#E9D08A]">개인정보처리방침 개정 안내</p>
+    <p className="mt-1">아래 내용이 {R.effectiveDate}부터 바뀝니다. 그 전까지는 이 페이지의 현재 처리방침이 적용됩니다.</p>
+    <div className="mt-1">{CHANGE_LIST}</div>
+  </section>
+);
+
+const ART9_BEFORE = (
+  <p>
+    회사는 리포트 화면을 다시 열 때 빠르게 보여 주기 위해 이용자 기기의 브라우저 저장소에 리포트 내용을 보관할 수 있습니다. 방문 통계를 위해 Vercel Web Analytics를 사용하며,
+    쿠키 없이 방문한 페이지, 유입 경로, 기기 종류, 국가 정보를 익명 집계로만 처리하고 개인을 식별하지 않습니다. 광고 추적 목적의 쿠키는 사용하지 않습니다. 이용자는 브라우저
+    설정에서 저장된 데이터를 언제든 지울 수 있습니다.
+  </p>
+);
+
+const ART9_AFTER = (
+  <p>
+    회사는 리포트 화면을 다시 열 때 빠르게 보여 주기 위해 이용자 기기의 브라우저 저장소에 리포트 내용을 보관할 수 있습니다. 방문 통계를 위해 Vercel Web Analytics를 사용하며,
+    쿠키 없이 방문한 페이지, 유입 경로, 기기 종류, 국가 정보와 이용 단계(정보 입력 시작·완료, 결제창 열기, 결제 성공·실패와 그 오류 코드)를 익명 집계로만 처리합니다. 이름,
+    생년월일, 이메일, 질문 등 입력한 정보는 보내지 않으며 개인을 식별하지 않습니다. 광고 추적 목적의 쿠키는 사용하지 않습니다. 이용자는 브라우저 설정에서 저장된 데이터를
+    언제든 지울 수 있습니다.
+  </p>
+);
+
+const ART13_BEFORE = <p>이 처리방침은 {B.effectiveDate}부터 적용됩니다. 내용이 바뀌면 시행 7일 전부터 사이트에 공지합니다.</p>;
+
+const ART13_AFTER = (
+  <>
+    <p>
+      이 처리방침은 {R.effectiveDate}부터 적용됩니다. 처리하는 개인정보 항목이나 목적이 늘어나는 등 이용자에게 중요한 변경은 시행 7일 전부터, 그 밖의 변경은 시행일에 사이트에
+      공지합니다.
+    </p>
+    <p className="mt-2">
+      변경 이력: {R.effectiveDate} 개정(이전 처리방침 적용 기간 {B.effectiveDate} ~ {R.previousEndDate})
+    </p>
+    <div className="mt-1">{CHANGE_LIST}</div>
+  </>
+);
+
 export default function PrivacyPage() {
   return (
     <LegalPage title="개인정보처리방침">
       <p>
         {B.name}(이하 &quot;회사&quot;)는 「개인정보 보호법」에 따라 이용자의 개인정보를 보호하고 관련 고충을 신속하게 처리하기 위해 다음과 같이 개인정보처리방침을 정합니다.
       </p>
+
+      <ByRevision before={REVISION_NOTICE} after={null} />
 
       <Art n={1} title="처리하는 개인정보와 목적">
         <p className="mb-2">회사는 리포트 작성과 발송, 결제 처리에 필요한 최소한의 개인정보만 처리합니다.</p>
@@ -127,10 +187,7 @@ export default function PrivacyPage() {
       </Art>
 
       <Art n={9} title="자동 수집 장치">
-        <p>
-          회사는 리포트 화면을 다시 열 때 빠르게 보여 주기 위해 이용자 기기의 브라우저 저장소에 리포트 내용을 보관할 수 있습니다. 방문 통계를 위해 Vercel Web Analytics를 사용하며,
-          쿠키 없이 방문한 페이지, 유입 경로, 기기 종류, 국가 정보와 이용 단계(정보 입력 시작·완료, 결제창 열기, 결제 성공·실패와 그 오류 코드)를 익명 집계로만 처리합니다. 이름, 생년월일, 이메일, 질문 등 입력한 정보는 보내지 않으며 개인을 식별하지 않습니다. 광고 추적 목적의 쿠키는 사용하지 않습니다. 이용자는 브라우저 설정에서 저장된 데이터를 언제든 지울 수 있습니다.
-        </p>
+        <ByRevision before={ART9_BEFORE} after={ART9_AFTER} />
       </Art>
 
       <Art n={10} title="만 14세 미만 아동">
@@ -158,7 +215,7 @@ export default function PrivacyPage() {
       </Art>
 
       <Art n={13} title="처리방침의 변경">
-        <p>이 처리방침은 {B.effectiveDate}부터 적용됩니다. 내용이 바뀌면 시행 7일 전부터 사이트에 공지합니다.</p>
+        <ByRevision before={ART13_BEFORE} after={ART13_AFTER} />
       </Art>
     </LegalPage>
   );
