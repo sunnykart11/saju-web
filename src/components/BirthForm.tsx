@@ -11,6 +11,7 @@ import {
   type Concern,
 } from "@/lib/birth";
 import { PROFILE_IMAGE } from "@/config/profile";
+import { trackFormStart, trackFormSubmit } from "@/lib/analytics-events";
 import { asksLoveStatus, JOB_LABEL, LOVE_LABEL, type JobStatus, type LoveStatus } from "@/lib/saju/marital";
 
 type Props = {
@@ -77,6 +78,7 @@ export function BirthForm({ product, character, productTitle, initial, onSubmit,
       return;
     }
     setError(null);
+    trackFormSubmit();
     onSubmit({
       ...values,
       name: values.name.trim(),
@@ -123,7 +125,7 @@ export function BirthForm({ product, character, productTitle, initial, onSubmit,
         </p>
       </div>
 
-      <form className="mt-6 space-y-5" onSubmit={handleSubmit}>
+      <form className="mt-6 space-y-5" onSubmit={handleSubmit} onFocus={trackFormStart}>
         <div>
           <label className={labelClass} htmlFor="name">
             이름 (닉네임 가능)

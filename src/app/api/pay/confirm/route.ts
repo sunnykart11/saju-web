@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   if (!paymentKey || !orderId || !Number.isFinite(amount)) return NextResponse.json({ error: "missing" }, { status: 400 });
   try {
     const r = await confirmOrder({ orderId, paymentKey, amount });
-    if (r.ok) return NextResponse.json({ ok: true, reportUrl: r.reportUrl });
+    if (r.ok) return NextResponse.json({ ok: true, reportUrl: r.reportUrl, already: r.already ?? false });
     const status = r.reason === "not_found" ? 404 : r.reason === "busy" ? 409 : 400;
     return NextResponse.json({ ok: false, reason: r.reason, code: r.code ?? null }, { status });
   } catch (err) {

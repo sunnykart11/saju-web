@@ -225,7 +225,7 @@ Korean webtoon style portrait of a young female fortune teller in a dark plum ha
 | AI 풀이 | Anthropic Messages API를 `fetch`로 스트리밍 호출, 모델은 환경변수 `REPORT_MODEL`(기본 `claude-sonnet-5-5`), 구조화 출력(JSON 스키마) | 결제 후에만, 주문당 4회(뼈대 1 + 본문 3 동시). 실패한 호출만 1회 재호출 |
 | 결제 | 토스페이먼츠 결제위젯 (`@tosspayments/tosspayments-sdk`) + 승인 API | 건별 즉시결제만. 구독·포인트 충전 없음 |
 | 메일 | Resend — `resend` npm 대신 REST API(`POST https://api.resend.com/emails`)를 `fetch`로 호출(2026-12-03 사용자 승인. 새 의존성 없음) | 도메인 인증(SPF/DKIM) 필수, 안 하면 스팸함행. 같은 주문 중복 발송은 `Idempotency-Key: report-{orderId}` 헤더로 막는다 |
-| 방문 통계 | Vercel Web Analytics (`@vercel/analytics`, `app/layout.tsx`에 `<Analytics />`) — 2026-12-13 추가 | 페이지 조회만(커스텀 이벤트 없음), 쿠키 없음. `beforeSend`로 쿼리(열람 토큰·결제 키 등)를 지우고 `/report/` 주문번호를 가린다(`src/lib/analytics-url.ts`). 개인정보처리방침 9조·국외 이전 표에 반영 |
+| 방문 통계 | Vercel Web Analytics (`@vercel/analytics`, `app/layout.tsx`에 `<Analytics />`) — 2026-12-13 추가 | 페이지 조회 + 커스텀 이벤트 5종(2026-12-15, `src/lib/analytics-events.ts`의 `track()`): `form_start`(입력 필드 첫 포커스, 세션당 1회)·`form_submit`(입력 완료 후 다음 단계)·`checkout_open`(토스 `requestPayment` 직전)·`payment_success`(승인 성공, 이미 승인된 주문 재확인은 제외)·`payment_fail`(결제창 취소·실패 화면·승인 거절, 속성은 오류 코드 `code`만). 이름·생년월일·이메일·질문·주문번호는 이벤트에 넣지 않는다. 쿠키 없음. `beforeSend`로 쿼리(열람 토큰·결제 키 등)를 지우고 `/report/` 주문번호를 가린다(`src/lib/analytics-url.ts`). 개인정보처리방침 9조·국외 이전 표에 반영 |
 | 카카오톡 (2차) | 알림톡 발송대행(예: 솔라피) | 비즈니스 채널 + 템플릿 심사 필요 → MVP는 이메일만 |
 
 추가 서비스 (안정성용):

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { trackPaymentFail, trackPaymentSuccess } from "@/lib/analytics-events";
 import { loadLastPrepay, savePrepay, trackOnce } from "@/lib/prepay-cache";
 
 const MESSAGE: Record<string, string> = {
@@ -36,8 +37,10 @@ export function PaySuccess() {
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ paymentKey, orderId, amount }),
         });
-        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; reportUrl?: string; reason?: string };
+        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; reportUrl?: string; reason?: string; code?: string | null; already?: boolean };
         if (data.ok && data.reportUrl) {
+          // 새로고침 등으로 이미 승인된 주문을 다시 확인한 경우는 세지 않는다
+          if (!data.already) trackPaymentSuccess();
           const last = loadLastPrepay();
           if (last) {
             trackOnce(last.hash, "pay_complete", last.firstWords?.mode ?? "code");
@@ -47,6 +50,7 @@ export function PaySuccess() {
           router.replace(data.reportUrl);
           return;
         }
+        trackPaymentFail(data.code ?? data.reason);
         setError(MESSAGE[data.reason ?? ""] ?? "결제를 확인하지 못했어. 잠시 뒤 새로고침해 줘.");
       } catch {
         setError("결제를 확인하지 못했어. 잠시 뒤 새로고침해 줘.");

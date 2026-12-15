@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
+import { TrackPayFail } from "./TrackPayFail";
 
 export const metadata: Metadata = {
   title: "결제가 완료되지 않았어요",
@@ -28,6 +29,7 @@ async function FailBody({ searchParams }: Props) {
   const text = (c && PLAIN[c]) || "결제가 완료되지 않았어. 결제된 금액은 없어.";
   return (
     <main className="mx-auto flex min-h-dvh max-w-[375px] flex-col items-center justify-center gap-4 bg-[#1A1228] px-6 text-center text-white">
+      <TrackPayFail code={c ?? ""} />
       <p className="text-[15px] font-semibold">결제가 완료되지 않았어</p>
       <p className="text-[13.5px] text-white/75" role="alert">{text}</p>
       <Link href="/" className="rounded-xl bg-[#F5C76B] px-6 py-3 text-[14px] font-semibold text-[#2B1E3F]" data-testid="retry-pay">다시 결제하기</Link>

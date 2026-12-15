@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { trackCheckoutOpen, trackPaymentFail } from "@/lib/analytics-events";
 import { ANONYMOUS, loadTossPayments, type TossPaymentsWidgets, type WidgetAgreementWidget, type WidgetPaymentMethodWidget } from "@tosspayments/tosspayments-sdk";
 
 export type PayOrder = {
@@ -83,14 +84,16 @@ export function PaySheet({ order, accent, onClose }: Props) {
     setError(null);
     try {
       const origin = window.location.origin;
+      trackCheckoutOpen();
       await widgets.requestPayment({
         orderId: order.orderId,
         orderName: order.orderName,
         successUrl: `${origin}/pay/success`,
         failUrl: `${origin}/pay/fail`,
       });
-    } catch {
+    } catch (e: unknown) {
       // 사용자가 결제창을 닫은 경우 등: 시트는 그대로 두고 다시 누를 수 있게 한다
+      trackPaymentFail((e as { code?: unknown })?.code);
       setBusy(false);
     }
   }
