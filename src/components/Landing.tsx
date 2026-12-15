@@ -27,7 +27,7 @@ export function Landing({ product, character, productTitle, mainYear, onStart }:
   const { theme } = product;
 
   return (
-    <div className="relative flex min-h-dvh flex-col pb-24" style={{ color: "#F5F0E8" }}>
+    <div className="relative flex min-h-dvh flex-col" style={{ color: "#F5F0E8" }}>
       <header className="px-5 pt-5 text-center text-[11px] tracking-wide text-white/55">{productTitle}</header>
 
       <section className="flex flex-1 flex-col items-center px-5 pt-6 text-center">
@@ -96,11 +96,12 @@ export function Landing({ product, character, productTitle, mainYear, onStart }:
         />
       </section>
 
+      {/* 화면 아래에 붙어 스크롤 중에도 보인다. fixed는 화면 전환 애니메이션(screen-enter의 transform) 안에서 페이지 끝에 놓이므로 결제 전 화면처럼 sticky */}
       <div
-        className="fixed inset-x-0 bottom-0 z-20 flex justify-center"
+        className="sticky bottom-0 z-20 mt-10"
         style={{ background: `linear-gradient(to top, ${theme.main} 70%, transparent)` }}
       >
-        <div className="w-full max-w-[375px] px-5 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="w-full px-5 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <button
             type="button"
             onClick={onStart}
