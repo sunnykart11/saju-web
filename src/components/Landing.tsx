@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import type { Character } from "@/config/characters";
 import type { Product } from "@/config/products";
 import { DELIVERABLES } from "@/config/chapter-guide";
+import { trackCtaClick } from "@/lib/analytics-events";
 import { trackMeta } from "@/lib/metaPixel";
 import { SECTION_ORDER, sectionTitle } from "@/lib/report-v2/outline";
 import { A4Gallery } from "./A4Gallery";
@@ -114,7 +115,10 @@ export function Landing({ product, character, productTitle, mainYear, onStart }:
         <div className="w-full px-5 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <button
             type="button"
-            onClick={onStart}
+            onClick={() => {
+              trackCtaClick();
+              onStart();
+            }}
             className="w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F] pressable"
             style={{ background: theme.accent }}
           >

@@ -5,9 +5,10 @@
  */
 import { track } from "@vercel/analytics";
 
-export type AnalyticsEvent = "form_start" | "form_submit" | "checkout_open" | "payment_success" | "payment_fail";
+export type AnalyticsEvent = "cta_click" | "form_start" | "form_submit" | "checkout_open" | "payment_success" | "payment_fail";
 
 const FORM_START_KEY = "va:form_start";
+const CTA_CLICK_KEY = "va:cta_click";
 
 /** 토스 오류 코드 형태(영문·숫자·밑줄, 64자 이하)만 그대로 보내고 그 밖은 UNKNOWN */
 export function safeErrorCode(raw: unknown): string {
@@ -22,16 +23,21 @@ function send(name: AnalyticsEvent, props?: { code: string }): void {
   }
 }
 
-/** 정보 입력 필드에 처음 포커스할 때. 브라우저 세션(sessionStorage)당 1회 */
-export function trackFormStart(): void {
+/** 브라우저 세션(sessionStorage)당 1회만 보낸다 */
+function sendOncePerSession(name: AnalyticsEvent, key: string): void {
   try {
-    if (sessionStorage.getItem(FORM_START_KEY)) return;
-    sessionStorage.setItem(FORM_START_KEY, "1");
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, "1");
   } catch {
-    // sessionStorage를 못 쓰면 한 번 보내고 끝(중복 가능)
+    // sessionStorage를 못 쓰면 보내고 끝(중복 가능)
   }
-  send("form_start");
+  send(name);
 }
+
+/** 랜딩 하단 "무료로 먼저 맛보기" 버튼을 누를 때. 세션당 1회 */
+export const trackCtaClick = (): void => sendOncePerSession("cta_click", CTA_CLICK_KEY);
+/** 정보 입력 필드에 처음 포커스할 때. 세션당 1회 */
+export const trackFormStart = (): void => sendOncePerSession("form_start", FORM_START_KEY);
 
 export const trackFormSubmit = (): void => send("form_submit");
 export const trackCheckoutOpen = (): void => send("checkout_open");
