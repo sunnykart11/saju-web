@@ -1,0 +1,131 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import type { Client } from "@upstash/qstash";
+import { claimInvite, createInviteOrder, inviteState, parseInviteCodes } from "../src/lib/invite.ts";
+import { maskName } from "../src/lib/mask-name.ts";
+import { getReview, parseReviewInput, publicReviews, saveReview, setReviewStatus } from "../src/lib/reviews.ts";
+import { setQstashForTest } from "../src/lib/queue.ts";
+import { getOrder, getReport, setRedisForTest, updateOrderStatus } from "../src/lib/store.ts";
+import type { ComputeInput } from "../src/lib/saju/compute.ts";
+import { POST as INVITE_POST } from "../src/app/api/order/invite/route.ts";
+import { GET as REVIEW_GET, POST as REVIEW_POST } from "../src/app/api/review/route.ts";
+import { GET as PUBLIC_GET } from "../src/app/api/reviews/route.ts";
+import { GET as ADMIN_GET, POST as ADMIN_POST } from "../src/app/api/admin/reviews/route.ts";
+import { MemoryRedis } from "./helpers/memory-redis.ts";
+
+const input: ComputeInput = { name: "김희수", gender: "F", calendar: "solar", year: 1990, month: 5, day: 1, hour: 10, minute: 0, concern: "돈", question: null, maritalStatus: "single", asOf: "2026-12-17T12:00:00+09:00" };
+const birthBody = { name: "김희수", gender: "F", calendar: "solar", year: 1990, month: 5, day: 1, hour: 10, minute: 0, concern: "돈", question: "", maritalStatus: "single" };
+const json = (url: string, body: unknown, headers: Record<string, string> = {}) => new Request(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+
+let published: string[] = [];
+beforeEach(() => {
+  setRedisForTest(new MemoryRedis() as never);
+  process.env.PAYLOAD_ENCRYPTION_KEY = "0".repeat(64);
+  process.env.INVITE_CODES = "mom:1,friends:2,bad code:3,zero:0";
+  published = [];
+  setQstashForTest({ publishJSON: async (o: { url: string }) => (published.push(o.url), { messageId: "m" }) } as unknown as Client);
+});
+afterEach(() => {
+  setRedisForTest(null);
+  setQstashForTest(null);
+  delete process.env.INVITE_CODES;
+  delete process.env.ADMIN_KEY;
+});
+
+describe("초대 링크", () => {
+  it("INVITE_CODES: 코드:횟수, 형식이 틀린 항목은 버린다", () => {
+    assert.deepEqual([...parseInviteCodes(process.env.INVITE_CODES)], [["mom", 1], ["friends", 2]]);
+    assert.equal(parseInviteCodes(undefined).size, 0);
+  });
+
+  it("횟수만큼만 쓰고, 없는 코드는 거절", async () => {
+    assert.deepEqual(await inviteState("friends"), { ok: true, remaining: 2 });
+    assert.equal((await claimInvite("friends")).ok, true);
+    assert.equal((await claimInvite("friends")).ok, true);
+    assert.deepEqual(await claimInvite("friends"), { ok: false, reason: "used_up" });
+    assert.deepEqual(await inviteState("friends"), { ok: false, reason: "used_up" });
+    assert.deepEqual(await claimInvite("nope"), { ok: false, reason: "unknown" });
+  });
+
+  it("초대 주문: 0원 paid, 초대 코드 기록, 생성 작업 발행, 리포트 주소", async () => {
+    const r = await createInviteOrder({ code: "mom", productId: "lifetime", input, email: "a@b.co", now: new Date("2026-12-17T03:00:00Z") });
+    assert.ok(r.ok);
+    const order = await getOrder(r.orderId);
+    assert.equal(order?.amount, 0);
+    assert.equal(order?.status, "paid");
+    assert.equal(order?.invite, "mom");
+    assert.equal(order?.paymentKey, undefined);
+    assert.ok((await getReport(r.orderId))?.chart, "차트를 먼저 저장해 작성 중 화면이 바로 뜬다");
+    assert.ok(published.some((u) => u.endsWith("/api/jobs/generate")));
+    assert.match(r.reportUrl, /^\/report\/o_.+\?t=/);
+    assert.deepEqual(await createInviteOrder({ code: "mom", productId: "lifetime", input, email: "a@b.co" }), { ok: false, reason: "used_up" });
+  });
+
+  it("API: 동의·이메일·코드가 있어야 하고, 다 쓴 코드는 409", async () => {
+    const body = { ...birthBody, productId: "lifetime", email: "a@b.co", agreed: true, invite: "mom" };
+    assert.equal((await INVITE_POST(json("http://x/api/order/invite", { ...body, agreed: false }))).status, 400);
+    assert.equal((await INVITE_POST(json("http://x/api/order/invite", { ...body, invite: "" }))).status, 400);
+    const ok = await INVITE_POST(json("http://x/api/order/invite", body));
+    assert.equal(ok.status, 200);
+    assert.match(((await ok.json()) as { reportUrl: string }).reportUrl, /^\/report\//);
+    assert.equal((await INVITE_POST(json("http://x/api/order/invite", body))).status, 409);
+  });
+});
+
+describe("후기", () => {
+  it("입력 검사: 별점 1~5, 이름 1~12자, 글 10~300자, 동의는 true일 때만", () => {
+    const ok = { rating: 5, name: " 김*수 ", text: "정말 잘 맞았어요 신기해요", consent: true };
+    assert.deepEqual(parseReviewInput(ok), { rating: 5, name: "김*수", text: "정말 잘 맞았어요 신기해요", consent: true });
+    assert.equal(parseReviewInput({ ...ok, rating: 6 }), null);
+    assert.equal(parseReviewInput({ ...ok, name: "가".repeat(13) }), null);
+    assert.equal(parseReviewInput({ ...ok, text: "짧아" }), null);
+    assert.equal(parseReviewInput({ ...ok, consent: "yes" })?.consent, false);
+  });
+
+  it("보여 줄 이름 기본값은 가운데를 가린다", () => {
+    assert.equal(maskName("김희수"), "김*수");
+    assert.equal(maskName("김수"), "김*");
+    assert.equal(maskName("남궁민수"), "남**수");
+    assert.equal(maskName(""), "");
+  });
+
+  it("승인 + 동의한 것만 첫 화면에, 고치면 다시 확인 대기, 동의 안 한 후기는 노출 불가", async () => {
+    const t = { rating: 5, name: "김*수", text: "정말 잘 맞았어요 신기해요", consent: true };
+    await saveReview({ orderId: "o1" }, t);
+    await saveReview({ orderId: "o2", invite: "mom" }, { ...t, consent: false });
+    assert.deepEqual(await publicReviews(), []);
+    assert.ok(await setReviewStatus("o1", "approved"));
+    assert.equal(await setReviewStatus("o2", "approved"), null);
+    const pub = await publicReviews();
+    assert.equal(pub.length, 1);
+    assert.deepEqual(Object.keys(pub[0]).sort(), ["month", "name", "rating", "text"], "주문번호는 내보내지 않는다");
+    assert.equal((await getReview("o2"))?.invited, true);
+    await saveReview({ orderId: "o1" }, { ...t, text: "다시 써 본 후기 문장이에요" });
+    assert.equal((await getReview("o1"))?.status, "pending");
+    assert.deepEqual(await publicReviews(), []);
+  });
+
+  it("API: 보기 토큰이 맞고 발송이 끝난 주문만 쓴다, 공개 목록·관리 화면", async () => {
+    const r = await createInviteOrder({ code: "friends", productId: "lifetime", input, email: "a@b.co" });
+    assert.ok(r.ok);
+    const order = (await getOrder(r.orderId))!;
+    const body = { orderId: order.orderId, t: order.viewToken, rating: 4, name: "김*수", text: "생각보다 훨씬 자세했어요", consent: true };
+    assert.equal((await REVIEW_POST(json("http://x/api/review", body))).status, 403, "발송 전에는 못 쓴다");
+    await updateOrderStatus(order.orderId, { status: "sent" });
+    assert.equal((await REVIEW_POST(json("http://x/api/review", { ...body, t: "wrong" }))).status, 403);
+    assert.equal((await REVIEW_POST(json("http://x/api/review", { ...body, rating: 0 }))).status, 400);
+    assert.equal((await REVIEW_POST(json("http://x/api/review", body))).status, 200);
+    const mine = (await (await REVIEW_GET(new Request(`http://x/api/review?orderId=${order.orderId}&t=${order.viewToken}`))).json()) as { review: { status: string } };
+    assert.equal(mine.review.status, "pending");
+
+    // 관리: ADMIN_KEY 없으면 404, 틀리면 403
+    assert.equal((await ADMIN_GET(new Request("http://x/api/admin/reviews"))).status, 404);
+    process.env.ADMIN_KEY = "k".repeat(20);
+    assert.equal((await ADMIN_GET(new Request("http://x/api/admin/reviews", { headers: { "x-admin-key": "nope" } }))).status, 403);
+    const list = (await (await ADMIN_GET(new Request("http://x/api/admin/reviews", { headers: { "x-admin-key": "k".repeat(20) } }))).json()) as { reviews: { orderId: string; invited: boolean }[] };
+    assert.equal(list.reviews[0].invited, true);
+    assert.equal((await ADMIN_POST(json("http://x/api/admin/reviews", { orderId: order.orderId, status: "approved" }, { "x-admin-key": "k".repeat(20) }))).status, 200);
+    const pub = (await (await PUBLIC_GET()).json()) as { reviews: { text: string }[] };
+    assert.equal(pub.reviews[0].text, "생각보다 훨씬 자세했어요");
+  });
+});

@@ -61,6 +61,29 @@ export class MemoryRedis {
     return next;
   }
 
+  async decr(key: string): Promise<number> {
+    const cur = Number(this.map.get(key)?.value ?? 0);
+    this.map.set(key, { value: cur - 1, expiresAt: this.map.get(key)?.expiresAt ?? null });
+    return cur - 1;
+  }
+
+  /** 정렬 집합(점수 순): 값은 { member: score } */
+  async zadd(key: string, item: { score: number; member: string }): Promise<number> {
+    const e = this.map.get(key);
+    const z = (e?.value && typeof e.value === "object" ? e.value : {}) as Record<string, number>;
+    const added = item.member in z ? 0 : 1;
+    z[item.member] = item.score;
+    this.map.set(key, { value: z, expiresAt: e?.expiresAt ?? null });
+    return added;
+  }
+
+  async zrange(key: string, start: number, stop: number, opts?: { rev?: boolean }): Promise<string[]> {
+    const z = (this.map.get(key)?.value ?? {}) as Record<string, number>;
+    const sorted = Object.entries(z).sort((a, b) => (opts?.rev ? b[1] - a[1] : a[1] - b[1])).map(([m]) => m);
+    const end = stop < 0 ? sorted.length + stop + 1 : stop + 1;
+    return sorted.slice(start, end);
+  }
+
   async expire(key: string, seconds: number): Promise<number> {
     const e = this.map.get(key);
     if (!e) return 0;

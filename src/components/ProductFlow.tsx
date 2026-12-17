@@ -28,6 +28,9 @@ import { PaySheet, type PayOrder } from "./PaySheet";
 import { PrePayScreen } from "./PrePayScreen";
 import { ReportView } from "./ReportView";
 
+/** 초대 링크 코드(이 탭에서만 기억) */
+const INVITE_STORAGE_KEY = "saju-web:invite";
+
 type Step = "landing" | "form" | "analyzing" | "prepay" | "report";
 
 type Props = {
@@ -69,6 +72,36 @@ export function ProductFlow({ productId, years }: Props) {
   } | null>(null);
   const [payOrder, setPayOrder] = useState<PayOrder | null>(null);
   const [paying, setPaying] = useState(false);
+  /** 초대 링크(?invite=코드)로 들어왔고 아직 쓸 수 있는 코드. 있으면 결제 버튼 대신 '초대받아 무료로 받기' */
+  const [invite, setInvite] = useState<string | null>(null);
+
+  // 초대 코드: 주소의 ?invite= 를 이 탭에 기억해 두고(입력 화면을 오가도 유지), 서버에 아직 쓸 수 있는지 묻는다
+  useEffect(() => {
+    let alive = true;
+    let code: string | null = null;
+    try {
+      code = new URL(window.location.href).searchParams.get("invite") || sessionStorage.getItem(INVITE_STORAGE_KEY);
+    } catch {
+      code = null;
+    }
+    if (!code) return;
+    fetch(`/api/invite?code=${encodeURIComponent(code)}`)
+      .then((r) => r.json() as Promise<{ ok: boolean }>)
+      .then((d) => {
+        if (!alive) return;
+        try {
+          if (d.ok) sessionStorage.setItem(INVITE_STORAGE_KEY, code!);
+          else sessionStorage.removeItem(INVITE_STORAGE_KEY);
+        } catch {
+          /* ignore */
+        }
+        setInvite(d.ok ? code : null);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     scrollToTop();
@@ -190,6 +223,44 @@ export function ProductFlow({ productId, years }: Props) {
     }
   }
 
+  /** 초대 링크로 받기: 결제 없이 주문을 만들고 바로 리포트 화면으로 간다. 코드를 다 썼으면 결제 버튼으로 돌아간다 */
+  async function handleInvite(email: string) {
+    if (paying || !invite || !previewBody || typeof previewBody !== "object") return;
+    setError(null);
+    setPaying(true);
+    const { asOf: _omit, ...base } = previewBody as Record<string, unknown>;
+    void _omit;
+    try {
+      const res = await fetch("/api/order/invite", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...base, productId, email, agreed: true, invite }),
+      });
+      if (res.status === 409) {
+        setInvite(null);
+        try {
+          sessionStorage.removeItem(INVITE_STORAGE_KEY);
+        } catch {
+          /* ignore */
+        }
+        throw new Error("used");
+      }
+      if (res.status === 429) throw new Error("rate");
+      if (!res.ok) throw new Error("failed");
+      const data = (await res.json()) as { reportUrl: string };
+      try {
+        sessionStorage.removeItem(INVITE_STORAGE_KEY);
+      } catch {
+        /* ignore */
+      }
+      window.location.assign(data.reportUrl);
+    } catch (e) {
+      const m = e instanceof Error ? e.message : "";
+      setError(m === "used" ? "초대 링크를 이미 다 썼어." : m === "rate" ? "요청이 너무 많아." : "리포트를 시작하지 못했어.");
+      setPaying(false);
+    }
+  }
+
   function handlePreviewDone(data: unknown) {
     if (!isPreviewResult(data)) {
       setError("팔자를 읽는 중 문제가 생겼어. 다시 한번 해볼래?");
@@ -267,6 +338,7 @@ export function ProductFlow({ productId, years }: Props) {
             marital={formValues?.maritalStatus}
             noQuestion={!formValues?.question?.trim()}
             onPay={handlePay}
+            onInvite={invite ? handleInvite : undefined}
             onDevPay={process.env.NODE_ENV !== "production" ? handleDevPay : undefined}
             payError={error}
           />

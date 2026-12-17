@@ -1,0 +1,110 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+
+type Review = {
+  orderId: string;
+  rating: number;
+  name: string;
+  text: string;
+  consent: boolean;
+  status: "pending" | "approved" | "hidden";
+  invited: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+const KEY_STORAGE = "saju-web:admin-key";
+const STATUS_KO: Record<Review["status"], string> = { pending: "확인 대기", approved: "노출 중", hidden: "숨김" };
+
+/** 후기 관리: 노출·숨김. 열쇠는 이 탭에만 기억한다(Vercel 환경변수 ADMIN_KEY) */
+export default function AdminReviewsPage() {
+  const [key, setKey] = useState("");
+  const [input, setInput] = useState("");
+  const [reviews, setReviews] = useState<Review[] | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const load = useCallback(async (k: string) => {
+    setMsg(null);
+    const res = await fetch("/api/admin/reviews", { headers: { "x-admin-key": k } });
+    if (res.status === 403 || res.status === 404) {
+      setMsg(res.status === 404 ? "관리 기능이 꺼져 있어요(ADMIN_KEY 없음)." : "열쇠가 맞지 않아요.");
+      setReviews(null);
+      return;
+    }
+    if (!res.ok) return setMsg("불러오지 못했어요.");
+    setReviews(((await res.json()) as { reviews: Review[] }).reviews);
+    try {
+      sessionStorage.setItem(KEY_STORAGE, k);
+    } catch {
+      /* ignore */
+    }
+    setKey(k);
+  }, []);
+
+  useEffect(() => {
+    let k: string | null = null;
+    try {
+      k = sessionStorage.getItem(KEY_STORAGE);
+    } catch {
+      k = null;
+    }
+    if (k) queueMicrotask(() => void load(k!));
+  }, [load]);
+
+  async function setStatus(orderId: string, status: Review["status"]) {
+    const res = await fetch("/api/admin/reviews", { method: "POST", headers: { "content-type": "application/json", "x-admin-key": key }, body: JSON.stringify({ orderId, status }) });
+    if (!res.ok) return setMsg(res.status === 409 ? "노출에 동의하지 않은 후기는 노출할 수 없어요." : "바꾸지 못했어요.");
+    setReviews((rs) => rs?.map((r) => (r.orderId === orderId ? { ...r, status } : r)) ?? null);
+  }
+
+  if (!key) {
+    return (
+      <main className="mx-auto max-w-[480px] p-6 text-[#F5F0E8]">
+        <h1 className="text-lg font-semibold">후기 관리</h1>
+        <form
+          className="mt-4 flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void load(input.trim());
+          }}
+        >
+          <input type="password" value={input} onChange={(e) => setInput(e.target.value)} placeholder="관리 열쇠" className="flex-1 rounded border border-white/20 bg-black/30 px-3 py-2" />
+          <button className="rounded bg-[#C9A35B] px-4 py-2 font-semibold text-[#2B1E3F]">열기</button>
+        </form>
+        {msg ? <p className="mt-3 text-sm text-red-300">{msg}</p> : null}
+      </main>
+    );
+  }
+
+  return (
+    <main className="mx-auto max-w-[720px] p-6 text-[#F5F0E8]">
+      <h1 className="text-lg font-semibold">후기 관리 ({reviews?.length ?? 0})</h1>
+      <p className="mt-1 text-[12px] text-white/55">노출 중이고 본인이 동의한 후기 중 최근 6개가 첫 화면에 보여요(5분 안에 반영).</p>
+      {msg ? <p className="mt-3 text-sm text-red-300">{msg}</p> : null}
+      <ul className="mt-4 space-y-3">
+        {(reviews ?? []).map((r) => (
+          <li key={r.orderId} className="rounded-xl border border-white/10 bg-white/5 p-4">
+            <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-white/60">
+              <span className="text-[#C9A35B]">{"★".repeat(r.rating)}</span>
+              <span className="text-[#F5F0E8]">{r.name}</span>
+              <span>{r.createdAt.slice(0, 10)}</span>
+              {r.invited ? <span className="rounded bg-white/10 px-1.5">초대 주문</span> : null}
+              {!r.consent ? <span className="rounded bg-red-500/20 px-1.5 text-red-200">노출 동의 안 함</span> : null}
+              <span className="ml-auto">{STATUS_KO[r.status]}</span>
+            </div>
+            <p className="mt-2 text-[14px] leading-relaxed whitespace-pre-wrap">{r.text}</p>
+            <div className="mt-3 flex gap-2">
+              <button type="button" disabled={!r.consent || r.status === "approved"} onClick={() => void setStatus(r.orderId, "approved")} className="rounded bg-[#C9A35B] px-3 py-1 text-[13px] font-semibold text-[#2B1E3F] disabled:opacity-40">
+                노출
+              </button>
+              <button type="button" disabled={r.status === "hidden"} onClick={() => void setStatus(r.orderId, "hidden")} className="rounded border border-white/25 px-3 py-1 text-[13px] disabled:opacity-40">
+                숨김
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </main>
+  );
+}

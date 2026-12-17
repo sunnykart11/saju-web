@@ -47,6 +47,8 @@ type Props = {
   onBack: () => void;
   /** 결제: 주문을 만들고 결제 시트를 연다(이메일·필수 동의를 확인한 뒤 부른다) */
   onPay?: (email: string) => void | Promise<void>;
+  /** 초대 링크로 들어왔을 때만: 결제 대신 무료로 받기 */
+  onInvite?: (email: string) => void | Promise<void>;
   /** 개발 환경 전용: 결제 대신 바로 리포트 생성을 시작한다 */
   onDevPay?: (devAsOf?: string) => void | Promise<void>;
   /** 결제·생성 시작 실패 메시지 */
@@ -66,7 +68,7 @@ function LockIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
   );
 }
 
-export function PrePayScreen({ product, character, productTitle, preview, hash, requestBody, noQuestion = false, marital = "unknown", onBack, onPay, onDevPay, payError }: Props) {
+export function PrePayScreen({ product, character, productTitle, preview, hash, requestBody, noQuestion = false, marital = "unknown", onBack, onPay, onInvite, onDevPay, payError }: Props) {
   const { theme } = product;
   const { prepay } = preview;
   const years = preview.years;
@@ -127,7 +129,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
       return false;
     }
     if (!agreedAll) {
-      setNotice("결제 전에 아래 동의 항목에 모두 체크해 줘.");
+      setNotice(onInvite ? "받기 전에 아래 동의 항목에 모두 체크해 줘." : "결제 전에 아래 동의 항목에 모두 체크해 줘.");
       agreeBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       return false;
     }
@@ -135,6 +137,12 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
   }
 
   function handlePay() {
+    if (onInvite) {
+      if (!checkReady()) return;
+      setNotice(null);
+      void onInvite(email.trim());
+      return;
+    }
     trackOnce(hash, "pay_click", mode);
     if (!checkReady()) return;
     if (!onPay) {
@@ -419,7 +427,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
       <div className="sticky bottom-0 z-20 mt-6 px-4 pt-3 pb-4" style={{ background: `linear-gradient(to top, ${theme.main} 70%, transparent)` }}>
         {payError ? <p className="mb-2 text-center text-[12.5px] text-red-300" role="alert">{payError} 잠시 뒤 다시 눌러 줘.</p> : notice ? <p className="mb-2 text-center text-[12.5px]" style={{ color: accent }} role="status">{notice}</p> : null}
         <button type="button" onClick={handlePay} className="pressable w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F] shadow-lg" style={{ background: accent }} data-testid="pay-button">
-          내 {years.main}년 전체 풀이 받기 · {won(product.price)}원
+          {onInvite ? `초대받아 무료로 받기 · ${years.main}년 전체 풀이` : `내 ${years.main}년 전체 풀이 받기 · ${won(product.price)}원`}
         </button>
       </div>
 

@@ -54,6 +54,8 @@ export type OrderRecord = {
   refundNeededAt?: string;
   /** watchdog가 이 주문을 재발행한 시각 */
   watchdogAt?: string;
+  /** 초대 링크 주문이면 그 코드(0원, 결제 없음). 후기에 '초대 주문' 표시를 남기는 데 쓴다 */
+  invite?: string;
 };
 
 export type JobPayload = {

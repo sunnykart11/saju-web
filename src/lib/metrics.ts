@@ -4,7 +4,7 @@
  */
 import { getRedis } from "./store";
 
-const METRIC_EVENTS = ["preview_view", "chapters_scroll", "pay_click", "pay_complete"] as const;
+const METRIC_EVENTS = ["preview_view", "chapters_scroll", "pay_click", "pay_complete", "invite_start"] as const;
 type MetricEvent = (typeof METRIC_EVENTS)[number];
 const METRIC_MODES = ["bank", "code", "ai"] as const;
 type MetricMode = (typeof METRIC_MODES)[number];

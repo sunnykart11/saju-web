@@ -9,6 +9,7 @@ import { trackMeta } from "@/lib/metaPixel";
 import { SECTION_ORDER, sectionTitle } from "@/lib/report-v2/outline";
 import { A4Gallery } from "./A4Gallery";
 import { HyeanVideo } from "./HyeanVideo";
+import { LandingReviews } from "./LandingReviews";
 import { TypewriterBlock } from "./TypewriterBlock";
 import { WallpaperExample } from "./WallpaperExample";
 
@@ -95,6 +96,8 @@ export function Landing({ product, character, productTitle, mainYear, onStart }:
           {DELIVERABLES.filter((d) => d.key !== "letter").map((d) => d.title).join(" · ")}까지 함께 받아.
         </p>
       </section>
+
+      <LandingReviews accent={theme.accent} />
 
       <section className="mt-12 px-5">
         <TypewriterBlock

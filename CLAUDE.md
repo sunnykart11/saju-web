@@ -29,13 +29,17 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 
 | 접두어 | 용도 | TTL | 출처 |
 | --- | --- | --- | --- |
-| `order:{orderId}` | 주문 기록(상태·금액·yearRoles·결제 키·승인 시각·held/환불 시각). 미결제(pending) 주문은 24시간 뒤 자동 삭제, 결제되면 TTL 없음 | 미결제 24시간 / 결제 후 법정 보존 | PRD 7-2 |
+| `order:{orderId}` | 주문 기록(상태·금액·yearRoles·결제 키·승인 시각·held/환불 시각·초대 코드). 미결제(pending) 주문은 24시간 뒤 자동 삭제, 결제되면 TTL 없음 | 미결제 24시간 / 결제 후 법정 보존 | PRD 7-2 |
 | `job:{orderId}` | 암호화한 사주 입력값 | 72시간 | PRD 7-2 |
 | `report:{orderId}` | 리포트(차트·AI JSON·핵심 값·진행률·생성 시각) | 72시간 / 발송 후 30일 | PRD 7-2, `store.ts` |
 | `report:{orderId}:ledger` | API 호출 원장(RPUSH 리스트, 토큰·캐시 토큰·모델) | `report:`와 동일 | `store.ts` |
 | `rl:order:{ip}:{YYYYMMDDHHmm}` | 주문 만들기 요청 제한(같은 IP 분당 10회, INCR). IP는 키에만 쓰고 로그에 남기지 않는다 | 2분 | `rate-limit.ts` |
 | `lock:confirm:{orderId}` | 결제 승인 중복 실행 방지(SET NX) | 1분 | `pay/orders.ts` |
 | `metric:{YYYY-MM-DD}` | 전환 카운터(해시, 필드 `{이벤트}:{mode}`, HINCRBY). 개인정보 없음 | 400일 | `metrics.ts` |
+| `invite:used:{code}` | 초대 링크 코드 사용 횟수(INCR). 코드와 최대 횟수는 환경변수 `INVITE_CODES`(예 `mom:1,friends:10`) | 없음 | `invite.ts` |
+| `review:{orderId}` | 후기 1건(별점·보여 줄 이름·글·노출 동의·노출 상태·초대 주문 여부·시각). 로그에 글·이름을 남기지 않는다 | 없음 | `reviews.ts` |
+| `reviews:index` | 후기 목록(정렬 집합, 점수=처음 쓴 시각) | 없음 | `reviews.ts` |
+| `rl:invite:` / `rl:review:` / `rl:admin:` `{ip}:{YYYYMMDDHHmm}` | 초대 받기(분당 5회)·초대 확인(20회)·후기 쓰기(10회)·관리 화면(30회) 요청 제한 | 2분 | `rate-limit.ts` |
 
 ## 작업 방식
 
