@@ -99,9 +99,26 @@ summary::-webkit-details-marker {
   }
 }
 
+/* 첫 화면 후기: 같은 목록을 두 번 이어 붙여 왼쪽으로 끝없이 흐른다(절반만큼 가면 처음과 같은 모습) */
+@keyframes review-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+.review-marquee {
+  animation: review-marquee var(--marquee-duration, 40s) linear infinite;
+}
+.review-marquee[data-paused="true"] {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .screen-enter,
-  .fade-up {
+  .fade-up,
+  .review-marquee {
     animation: none;
   }
   .pressable,
