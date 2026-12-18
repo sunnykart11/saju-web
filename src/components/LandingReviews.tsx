@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 type PublicReview = { name: string; rating: number; text: string; month: string };
 
 /** 첫 화면 '먼저 받아 본 사람들': 운영자가 노출로 바꾸고 본인이 동의한 후기(최근 6개). 없으면 칸을 그리지 않는다 */
-export function LandingReviews({ accent }: { accent: string }) {
+export function LandingReviews({ accent, className = "mt-12" }: { accent: string; className?: string }) {
   const [reviews, setReviews] = useState<PublicReview[]>([]);
 
   useEffect(() => {
@@ -23,7 +23,7 @@ export function LandingReviews({ accent }: { accent: string }) {
 
   if (!reviews.length) return null;
   return (
-    <section className="mt-12 px-5" data-testid="landing-reviews">
+    <section className={`${className} px-5`} data-testid="landing-reviews">
       <h2 className="font-serif text-[16px] font-semibold">먼저 받아 본 사람들</h2>
       <ul className="mt-3 space-y-2.5">
         {reviews.map((r, i) => (

@@ -73,6 +73,9 @@ export function Landing({ product, character, productTitle, mainYear, onStart }:
         </p>
       </section>
 
+      {/* 후기: '답은 네가 태어난 날에 이미 있어.' 바로 아래(노출 승인된 후기가 없으면 칸이 없다) */}
+      <LandingReviews accent={theme.accent} className="mt-6" />
+
       <section className="mt-12 px-5">
         <h2 className="font-serif text-[17px] font-semibold">무엇을 알려주나</h2>
       </section>
@@ -96,8 +99,6 @@ export function Landing({ product, character, productTitle, mainYear, onStart }:
           {DELIVERABLES.filter((d) => d.key !== "letter").map((d) => d.title).join(" · ")}까지 함께 받아.
         </p>
       </section>
-
-      <LandingReviews accent={theme.accent} />
 
       <section className="mt-12 px-5">
         <TypewriterBlock
