@@ -18,13 +18,14 @@ describe("랜딩 '무엇을 알려주나'", () => {
     }),
   );
 
-  it("PDF 미리보기 → 배경화면 달력 → 목차 → 타자 문구 순서, 흐린 달력은 없다", () => {
+  it("공감 끝 문장 → 타자 문구(후기 바로 아래 자리) → PDF 미리보기 → 배경화면 달력 → 목차, 흐린 달력은 없다", () => {
     const at = (s: string) => html.indexOf(s);
+    assert.ok(at("답은 네가 태어난 날에 이미 있어") < at("유난히 힘들었던 때"));
+    assert.ok(at("유난히 힘들었던 때") < at("무엇을 알려주나"));
     assert.ok(at("무엇을 알려주나") >= 0);
     assert.ok(at("무엇을 알려주나") < at("쪽 리포트"));
     assert.ok(at("쪽 리포트") < at('data-testid="wallpaper-example"'));
     assert.ok(at('data-testid="wallpaper-example"') < at('data-testid="landing-toc"'));
-    assert.ok(at('data-testid="landing-toc"') < at("유난히 힘들었던 때"));
     assert.doesNotMatch(html, /월별 운세/);
   });
 

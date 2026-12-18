@@ -76,6 +76,18 @@ export function Landing({ product, character, productTitle, mainYear, onStart }:
       {/* 후기: '답은 네가 태어난 날에 이미 있어.' 바로 아래(노출 승인된 후기가 없으면 칸이 없다) */}
       <LandingReviews accent={theme.accent} className="mt-6" />
 
+      {/* 후기 바로 아래: 한 어절씩 뜨는 지난해·신년 안내 */}
+      <section className="mt-10 px-5">
+        <TypewriterBlock
+          className="space-y-4 text-center text-[14px] leading-relaxed text-white/75"
+          paragraphs={[
+            [`지나온 ${mainYear - 1}년,`, "유난히 힘들었던 때,", "꽤나 일이 잘 풀리던 때가 있었지?", "그 시기가 네 사주에도 나타나는지 먼저 짚어볼게."],
+            [`${mainYear}년엔`, "돈이 움직이는 달,", "일의 기회가 열리는 때,", "인연의 기회가 열리는 때,", "조심해야 할 시기까지"],
+            ["평생의 큰 흐름부터", "열두 달의 운세까지", "하나씩 펼쳐 보여줄게"],
+          ]}
+        />
+      </section>
+
       <section className="mt-12 px-5">
         <h2 className="font-serif text-[17px] font-semibold">무엇을 알려주나</h2>
       </section>
@@ -98,17 +110,6 @@ export function Landing({ product, character, productTitle, mainYear, onStart }:
         <p className="mt-2 text-center text-[12px] leading-relaxed text-white/55">
           {DELIVERABLES.filter((d) => d.key !== "letter").map((d) => d.title).join(" · ")}까지 함께 받아.
         </p>
-      </section>
-
-      <section className="mt-12 px-5">
-        <TypewriterBlock
-          className="space-y-4 text-center text-[14px] leading-relaxed text-white/75"
-          paragraphs={[
-            [`지나온 ${mainYear - 1}년,`, "유난히 힘들었던 때,", "꽤나 일이 잘 풀리던 때가 있었지?", "그 시기가 네 사주에도 나타나는지 먼저 짚어볼게."],
-            [`${mainYear}년엔`, "돈이 움직이는 달,", "일의 기회가 열리는 때,", "인연의 기회가 열리는 때,", "조심해야 할 시기까지"],
-            ["평생의 큰 흐름부터", "열두 달의 운세까지", "하나씩 펼쳐 보여줄게"],
-          ]}
-        />
       </section>
 
       {/* 화면 아래에 붙어 스크롤 중에도 보인다. fixed는 화면 전환 애니메이션(screen-enter의 transform) 안에서 페이지 끝에 놓이므로 결제 전 화면처럼 sticky */}
