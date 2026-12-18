@@ -125,7 +125,10 @@ describe("후기", () => {
     const list = (await (await ADMIN_GET(new Request("http://x/api/admin/reviews", { headers: { "x-admin-key": "k".repeat(20) } }))).json()) as { reviews: { orderId: string; invited: boolean }[] };
     assert.equal(list.reviews[0].invited, true);
     assert.equal((await ADMIN_POST(json("http://x/api/admin/reviews", { orderId: order.orderId, status: "approved" }, { "x-admin-key": "k".repeat(20) }))).status, 200);
-    const pub = (await (await PUBLIC_GET()).json()) as { reviews: { text: string }[] };
+    const pub = (await (await PUBLIC_GET()).json()) as { reviews: { name: string; text: string; rating: number; month: string }[] };
     assert.equal(pub.reviews[0].text, "생각보다 훨씬 자세했어요");
+    // 승인된 후기 뒤에 바로 보이는 후기 5개가 이 순서로 붙는다
+    assert.deepEqual(pub.reviews.slice(1).map((r) => r.name), ["강*진", "김*우", "허*연", "이*은", "박*현"]);
+    assert.ok(pub.reviews.slice(1).every((r) => r.rating === 5 && r.month === "2026.12"));
   });
 });
