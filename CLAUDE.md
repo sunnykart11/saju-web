@@ -41,7 +41,7 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 | `reviews:index` | 후기 목록(정렬 집합, 점수=처음 쓴 시각) | 없음 | `reviews.ts` |
 | `rl:invite:` / `rl:review:` / `rl:admin:` `{ip}:{YYYYMMDDHHmm}` | 초대 받기(분당 5회)·초대 확인(20회)·후기 쓰기(10회)·관리 화면(30회) 요청 제한 | 2분 | `rate-limit.ts` |
 | `rl:chat:{ip}:{YYYYMMDDHHmm}` | 무료 대화 분당 요청 제한(6회) | 2분 | `rate-limit.ts` |
-| `rl:chatday:{ip}:{YYYYMMDD}` | 무료 대화 같은 IP 하루 호출 수(6회 = 대화 3번, INCR). 서울 날짜 | 2일 | `chat/limits.ts` |
+| `rl:chatday:{ip}:{YYYYMMDD}` | 무료 대화 같은 IP 하루 호출 수(10회 = 대화 5번, INCR). 서울 날짜. 기기당 하루 1번은 브라우저 저장소(Redis 아님) | 2일 | `chat/limits.ts` |
 | `chat:spend:{YYYY-MM-DD}` | 무료 대화 하루 AI 비용 합계(마이크로달러, INCRBY). 상한 `FREE_CHAT_DAILY_USD`(기본 10) | 2일 | `chat/limits.ts` |
 
 ## 작업 방식

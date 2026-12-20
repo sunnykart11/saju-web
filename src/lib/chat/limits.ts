@@ -1,10 +1,11 @@
 /**
- * 무료 대화 비용·악용 막기: 같은 IP 하루 호출 수(대화 3번 = 호출 6회), 하루 전체 비용 상한, 끄기 스위치.
+ * 무료 대화 비용·악용 막기: 같은 IP 하루 호출 수(대화 5번 = 호출 10회), 하루 전체 비용 상한, 끄기 스위치. 기기당 하루 1번은 chat/device.ts.
  * 키: `rl:chatday:{ip}:{YYYYMMDD}`(INCR, 2일), `chat:spend:{YYYY-MM-DD}`(마이크로달러 INCRBY, 2일). IP는 키에만 쓰고 로그에 남기지 않는다.
  */
 import { getRedis } from "../store";
 
-export const CHAT_CALLS_PER_IP_PER_DAY = 6;
+/** 같은 IP 하루 호출 수: 대화 5번(=10회). 같은 와이파이의 여러 사람은 통과시키고 한 곳에서 계속 돌리는 것만 막는다(기기당 1번은 화면이 센다) */
+export const CHAT_CALLS_PER_IP_PER_DAY = 10;
 const TWO_DAYS = 2 * 24 * 60 * 60;
 
 const seoulDay = (at: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(at);

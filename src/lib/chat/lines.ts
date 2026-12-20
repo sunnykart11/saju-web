@@ -48,6 +48,8 @@ export function chatOffTopic(concern: Concern): string {
 export const CHAT_CRISIS = "많이 힘들구나. 이건 사주보다 사람이 먼저야. 지금 바로 자살예방 상담전화 109(24시간)에 연락해 줘. 혼자 버티지 않아도 돼.";
 export const CHAT_UNAVAILABLE = "지금 아씨가 잠깐 자리를 비웠어. 대신 네 전체 풀이를 바로 보여 줄게.";
 export const CHAT_LIMIT = "오늘 무료 상담은 여기까지야. 이어지는 이야기는 전체 풀이에서 다 보여 줄게.";
+/** 이 기기에서 오늘 이미 무료 대화를 했을 때 */
+export const CHAT_DEVICE_USED = "오늘 무료 상담은 이미 한 번 했어. 이어지는 이야기는 전체 풀이에서 다 보여 줄게.";
 export const CHAT_CTA = "응, 알려줘";
 
 /** 두 번째 답 뒤 분야 후보(고른 분야는 뺀다) */

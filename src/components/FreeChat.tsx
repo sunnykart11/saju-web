@@ -5,7 +5,8 @@ import { PROFILE_IMAGE } from "@/config/profile";
 import { QUESTION_EXAMPLES } from "@/config/intake-lines";
 import type { Concern } from "@/lib/birth";
 import { checkQuestion } from "@/lib/chat/topics";
-import { CHAT_CRISIS, CHAT_CTA, CHAT_ERROR_MARK, CHAT_UNAVAILABLE, chatOffer, chatOffTopic, chatOpening, chatTeaser } from "@/lib/chat/lines";
+import { browserStore, chatUsedToday, markChatUsed } from "@/lib/chat/device";
+import { CHAT_CRISIS, CHAT_CTA, CHAT_DEVICE_USED, CHAT_ERROR_MARK, CHAT_UNAVAILABLE, chatOffer, chatOffTopic, chatOpening, chatTeaser } from "@/lib/chat/lines";
 import { splitChatOutput, teaserAreasFrom } from "@/lib/chat/prompt";
 import { WordReveal } from "./WordReveal";
 
@@ -31,10 +32,12 @@ const MAX = 100;
  * 고른 분야 밖 질문·위기 표현은 AI를 부르지 않고 고정 문장으로 답한다(턴으로 세지 않는다).
  */
 export function FreeChat({ name, concern, mainYear, birth, accent, onFinish }: Props) {
-  const [msgs, setMsgs] = useState<Msg[]>(() => [{ id: 1, from: "ai", text: chatOpening(name, concern) }]);
+  // 이 기기에서 오늘 이미 무료 대화를 했으면 바로 안내 + [응, 알려줘](개발 서버에서는 세지 않는다 — 화면 확인용)
+  const [usedToday] = useState(() => process.env.NODE_ENV === "production" && chatUsedToday(browserStore()));
+  const [msgs, setMsgs] = useState<Msg[]>(() => [{ id: 1, from: "ai", text: usedToday ? CHAT_DEVICE_USED : chatOpening(name, concern) }]);
   /** 끝까지 다 나온 아씨 말(앞 아씨 말이 다 나와야 다음 말을 그린다) */
   const [doneIds, setDoneIds] = useState<Set<number>>(() => new Set());
-  const [phase, setPhase] = useState<Phase>("ask1");
+  const [phase, setPhase] = useState<Phase>(usedToday ? "done" : "ask1");
   const [examples, setExamples] = useState<string[]>(QUESTION_EXAMPLES[concern]);
   const [input, setInput] = useState("");
   const [first, setFirst] = useState<{ question: string; answer: string } | null>(null);
@@ -74,6 +77,7 @@ export function FreeChat({ name, concern, mainYear, birth, accent, onFinish }: P
       return;
     }
     setPhase(turn === 1 ? "wait1" : "wait2");
+    if (turn === 1) markChatUsed(browserStore());
     const aiId = push({ from: "ai", text: "", streaming: true });
     let acc = "";
     try {

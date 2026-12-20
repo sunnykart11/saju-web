@@ -92,3 +92,22 @@ describe("무료 대화: MOCK_AI=1이면 AI를 부르지 않는다", () => {
     }
   });
 });
+
+describe("무료 대화: 기기당 하루 1번", () => {
+  it("서울 날짜로 오늘 했는지 적고 읽는다(다음 날은 다시 된다)", async () => {
+    const { chatUsedToday, markChatUsed, CHAT_DEVICE_KEY } = await import("../src/lib/chat/device.ts");
+    const mem = new Map<string, string>();
+    const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
+    const day1 = new Date("2026-12-21T14:00:00Z"); // 서울 12-21 23:00
+    assert.equal(chatUsedToday(store, day1), false);
+    markChatUsed(store, day1);
+    assert.equal(mem.get(CHAT_DEVICE_KEY), "2026-12-21");
+    assert.equal(chatUsedToday(store, day1), true);
+    assert.equal(chatUsedToday(store, new Date("2026-12-21T15:30:00Z")), false, "서울 자정이 지나면 다시 된다");
+    assert.equal(chatUsedToday(null), false);
+  });
+
+  it("IP 한도는 넉넉하게(대화 5번 = 10회)", () => {
+    assert.equal(CHAT_CALLS_PER_IP_PER_DAY, 10);
+  });
+});
