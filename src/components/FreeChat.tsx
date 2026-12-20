@@ -6,7 +6,7 @@ import { QUESTION_EXAMPLES } from "@/config/intake-lines";
 import type { Concern } from "@/lib/birth";
 import { checkQuestion } from "@/lib/chat/topics";
 import { browserStore, chatUsedToday, markChatUsed } from "@/lib/chat/device";
-import { CHAT_CRISIS, CHAT_CTA, CHAT_DEVICE_USED, CHAT_ERROR_MARK, CHAT_UNAVAILABLE, chatOffer, chatOffTopic, chatOpening, chatTeaser } from "@/lib/chat/lines";
+import { CHAT_CONSENT_ITEMS, CHAT_CONSENT_TITLE, CHAT_CRISIS, CHAT_CTA, CHAT_DEVICE_USED, CHAT_ERROR_MARK, CHAT_UNAVAILABLE, chatOffer, chatOffTopic, chatOpening, chatTeaser } from "@/lib/chat/lines";
 import { splitChatOutput, teaserAreasFrom } from "@/lib/chat/prompt";
 import { WordReveal } from "./WordReveal";
 
@@ -40,6 +40,9 @@ export function FreeChat({ name, concern, mainYear, birth, accent, onFinish }: P
   const [phase, setPhase] = useState<Phase>(usedToday ? "done" : "ask1");
   const [examples, setExamples] = useState<string[]>(QUESTION_EXAMPLES[concern]);
   const [input, setInput] = useState("");
+  /** 결제 전 무료 상담 국외 이전 동의(첫 질문 전 필수) */
+  const [consent, setConsent] = useState(false);
+  const [consentNotice, setConsentNotice] = useState(false);
   const [first, setFirst] = useState<{ question: string; answer: string } | null>(null);
   const nextId = useRef(2);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -68,6 +71,10 @@ export function FreeChat({ name, concern, mainYear, birth, accent, onFinish }: P
   async function send(raw: string) {
     const q = raw.trim().slice(0, MAX);
     if (!q || !canAsk) return;
+    if (!consent) {
+      setConsentNotice(true);
+      return;
+    }
     const turn = phase === "ask1" ? 1 : 2;
     setInput("");
     push({ from: "me", text: q });
@@ -84,7 +91,7 @@ export function FreeChat({ name, concern, mainYear, birth, accent, onFinish }: P
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ turn, concern, question: q, birth, prev: turn === 2 ? first : undefined }),
+        body: JSON.stringify({ turn, concern, question: q, birth, prev: turn === 2 ? first : undefined, consent: true }),
       });
       if ((res.headers.get("content-type") ?? "").includes("application/json")) {
         const d = (await res.json()) as { kind?: string; text?: string };
@@ -155,6 +162,20 @@ export function FreeChat({ name, concern, mainYear, birth, accent, onFinish }: P
 
       {canAsk ? (
         <div className="space-y-2 pt-1">
+          {phase === "ask1" ? (
+            <div className={`rounded-xl border px-3 py-2.5 text-[12px] leading-relaxed text-white/75 ${consentNotice && !consent ? "border-red-300/70" : "border-white/15"}`} data-testid="chat-consent">
+              <label className="flex items-start gap-2 font-medium text-white/90">
+                <input type="checkbox" className="mt-0.5" checked={consent} onChange={(e) => { setConsent(e.target.checked); setConsentNotice(false); }} />
+                <span>{CHAT_CONSENT_TITLE}</span>
+              </label>
+              <ul className="mt-1.5 list-disc space-y-0.5 pl-6 marker:text-white/35">
+                {CHAT_CONSENT_ITEMS.map((t) => (
+                  <li key={t}>{t}</li>
+                ))}
+              </ul>
+              {consentNotice && !consent ? <p className="mt-1.5 text-red-300" role="alert">질문을 보내려면 위 동의에 체크해 줘.</p> : null}
+            </div>
+          ) : null}
           <div className="flex flex-wrap gap-1.5">
             {examples.map((q) => (
               <button key={q} type="button" onClick={() => void send(q)} className="rounded-full border border-white/25 px-3 py-1.5 text-left text-[13px] text-white/85">

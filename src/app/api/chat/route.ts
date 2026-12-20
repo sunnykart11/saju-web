@@ -39,6 +39,8 @@ export async function POST(request: Request) {
       ? { question: prevRaw.question.slice(0, 100), answer: prevRaw.answer.slice(0, 1200) }
       : undefined;
   if (!turn || !concern || !question || !input || (turn === 2 && !prev)) return NextResponse.json({ error: "invalid" }, { status: 400 });
+  // 결제 전 무료 상담 국외 이전 동의가 없으면 AI로 보내지 않는다
+  if (body.consent !== true) return NextResponse.json({ error: "consent_required" }, { status: 400 });
 
   const check = checkQuestion(concern, question);
   if (check === "crisis") return fixed("crisis", CHAT_CRISIS);

@@ -65,7 +65,7 @@ describe("무료 대화: 한도·비용 상한·API", () => {
   });
 
   it("API: AI를 부르기 전에 끝나는 경우(위기·다른 분야·끔·한도)는 고정 문장 JSON", async () => {
-    const base = { turn: 1, concern: "사랑", birth };
+    const base = { turn: 1, concern: "사랑", birth, consent: true };
     const j = async (r: Response) => (await r.json()) as { kind: string; text: string };
     assert.deepEqual(await j(await POST(req({ ...base, question: "죽고 싶어" }))), { kind: "crisis", text: CHAT_CRISIS });
     assert.equal((await j(await POST(req({ ...base, question: "이직해도 될까?" })))).kind, "off_topic");
@@ -77,6 +77,7 @@ describe("무료 대화: 한도·비용 상한·API", () => {
     assert.equal((await j(await POST(req({ ...base, question: "그 사람이랑 잘될까?" })))).kind, "off");
     assert.equal((await POST(req({ ...base, question: "" }))).status, 400);
     assert.equal((await POST(req({ ...base, turn: 2, question: "언제?" }))).status, 400, "2턴은 앞선 문답이 있어야 한다");
+    assert.equal((await POST(req({ ...base, consent: undefined, question: "그 사람이랑 잘될까?" }, "3.3.3.3"))).status, 400, "국외 이전 동의 없이는 보내지 않는다");
   });
 });
 
@@ -84,7 +85,7 @@ describe("무료 대화: MOCK_AI=1이면 AI를 부르지 않는다", () => {
   it("같은 형식(답 → --- → 꼬리)의 가짜 답", async () => {
     process.env.MOCK_AI = "1";
     try {
-      const r = await POST(req({ turn: 1, concern: "사랑", birth, question: "그 사람이랑 잘될까?" }, "2.2.2.2"));
+      const r = await POST(req({ turn: 1, concern: "사랑", birth, question: "그 사람이랑 잘될까?", consent: true }, "2.2.2.2"));
       const t = await r.text();
       assert.equal(splitChatOutput(t).tail.length, 3);
       assert.match(splitChatOutput(t).answer, /^\[MOCK\]/);
