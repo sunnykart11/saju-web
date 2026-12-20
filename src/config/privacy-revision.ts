@@ -20,14 +20,13 @@ export function privacyRevisionInEffect(now: Date): boolean {
 }
 
 /**
- * 2차 개정(2026-12-21 시행, 2026-12-20 사용자 결정으로 공지 즉시 시행): 결제 전 무료 상담(AI 대화)의 국외 이전과 처리방침 변경 공지 방식.
- * 시행 전에 무료 상담을 쓰면 대화 화면의 별도 동의(lib/chat/lines.ts CHAT_CONSENT_ITEMS)를 받는다(chatConsentRequired).
+ * 2차 개정(2026-12-20 시행 — 사용자 결정으로 공지 즉시 시행, 무료 상담 별도 동의 칸 없음): 결제 전 무료 상담(AI 대화)의 처리위탁·국외 이전과 처리방침 변경 공지 방식.
  */
 export const PRIVACY_REVISION_2 = {
   /** 이전 처리방침(시행일은 BUSINESS.effectiveDate)이 적용된 마지막 날 */
-  previousEndDate: "2026년 12월 20일",
-  effectiveDate: "2026년 12월 21일",
-  effectiveAt: "2026-12-21T00:00:00+09:00",
+  previousEndDate: "2026년 12월 19일",
+  effectiveDate: "2026년 12월 20일",
+  effectiveAt: "2026-12-20T00:00:00+09:00",
   changes: [
     "제1조·제3조(결제 전 무료 상담): 결제 전 무료 상담(혜안아씨와의 대화)에서 처리하는 정보(생년월일·출생 시각·성별·고민 분야, 상담 질문)와 목적(무료 상담 답변 작성)을 추가하고, 회사 서버에는 대화를 저장하지 않는다는 내용을 명시",
     "제4조·제5조(처리위탁·국외 이전): 무료 상담 답변 작성을 위해 Anthropic, PBC(미국)에 상담 질문 등을 보내는 처리위탁·국외 이전을 추가",
@@ -39,6 +38,3 @@ export const PRIVACY_REVISION_2 = {
 export function privacyRevision2InEffect(now: Date): boolean {
   return now.getTime() >= new Date(PRIVACY_REVISION_2.effectiveAt).getTime();
 }
-
-/** 무료 상담 국외 이전에 대화 화면 별도 동의가 필요한가(2차 개정 시행 전) */
-export const chatConsentRequired = (now: Date): boolean => !privacyRevision2InEffect(now);

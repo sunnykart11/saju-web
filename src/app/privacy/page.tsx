@@ -23,7 +23,7 @@ const ART1_ROWS: ReactNode[][] = [
 const META_ITEMS =
   "쿠키 식별자(_fbp), 방문한 페이지 주소(리포트 화면 제외), 상품 조회·결제창 열기·구매 여부와 상품명·결제 금액·주문번호, 접속 IP 주소, 브라우저·기기 정보";
 const ART1_META_ROW: ReactNode[] = ["광고 쿠키·행태정보(자동 수집)", META_ITEMS, "광고 성과 측정, 맞춤형 광고(제9조)"];
-/** 2차 개정: 결제 전 무료 상담 — 대화 화면 동의 문구(lib/chat/lines.ts CHAT_CONSENT_ITEMS)와 같아야 한다 */
+/** 2차 개정: 결제 전 무료 상담 — 대화 화면 안내 한 줄(FreeChat chat-transfer-note)과 맞아야 한다 */
 const ART1_CHAT_ROW: ReactNode[] = ["결제 전 무료 상담 정보(선택)", "생년월일·출생 시각·성별·고민 분야, 상담 질문", "결제 전 무료 상담(혜안아씨와의 대화) 답변 작성"];
 
 const ART4_ROWS = (anthropic: string): ReactNode[][] => [
@@ -113,7 +113,7 @@ const REVISION_NOTICE = (
 const REVISION_NOTICE_2 = (
   <section className="mt-3 rounded-xl border border-[#E9D08A]/40 bg-[#E9D08A]/10 px-4 py-3" aria-label="개인정보처리방침 개정 안내(무료 상담)">
     <p className="font-semibold text-[#E9D08A]">개인정보처리방침 개정 안내</p>
-    <p className="mt-1">아래 내용이 {R2.effectiveDate}부터 바뀝니다. 그 전에는 결제 전 무료 상담을 대화 화면에서 국외 이전에 별도로 동의한 경우에만 이용할 수 있습니다.</p>
+    <p className="mt-1">아래 내용이 {R2.effectiveDate}부터 바뀝니다.</p>
     <div className="mt-1">{CHANGE_LIST_2}</div>
   </section>
 );

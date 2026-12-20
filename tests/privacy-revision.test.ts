@@ -23,13 +23,11 @@ describe("privacyRevisionInEffect", () => {
 });
 
 describe("2차 개정(무료 상담 국외 이전·변경 공지 방식, 공지 즉시 시행)", () => {
-  it("2차는 12-21 0시부터, 1차(12-22)와 따로 켜진다", async () => {
-    const { privacyRevision2InEffect, chatConsentRequired } = await import("../src/config/privacy-revision.ts");
-    assert.equal(privacyRevision2InEffect(seoul("2026-12-20T23:59:59")), false);
-    assert.equal(privacyRevision2InEffect(seoul("2026-12-21T00:00:00")), true);
+  it("2차는 12-20 0시부터, 1차(12-22)와 따로 켜진다", async () => {
+    const { privacyRevision2InEffect } = await import("../src/config/privacy-revision.ts");
+    assert.equal(privacyRevision2InEffect(seoul("2026-12-19T23:59:59")), false);
+    assert.equal(privacyRevision2InEffect(seoul("2026-12-20T00:00:00")), true);
     assert.equal(privacyRevisionInEffect(seoul("2026-12-21T12:00:00")), false, "1차는 아직");
-    assert.equal(chatConsentRequired(seoul("2026-12-20T12:00:00")), true, "시행 전 무료 상담은 별도 동의");
-    assert.equal(chatConsentRequired(seoul("2026-12-21T00:00:00")), false);
   });
   it("처리방침에서 '7일 전' 공지 약속을 없앤다(2차 시행 뒤 13조)", () => {
     const page = fs.readFileSync("src/app/privacy/page.tsx", "utf8");
@@ -37,9 +35,9 @@ describe("2차 개정(무료 상담 국외 이전·변경 공지 방식, 공지 
     assert.ok(!art13.includes("7일"));
     assert.ok(art13.includes("바뀌기 전과 후를 비교해 볼 수 있게"));
   });
-  it("대화 화면 동의 문구에 법이 정한 알릴 사항이 다 있다(2차 시행 전용)", async () => {
-    const { CHAT_CONSENT_ITEMS } = await import("../src/lib/chat/lines.ts");
-    const all = CHAT_CONSENT_ITEMS.join(" ");
-    for (const k of ["생년월일", "Anthropic, PBC", "미국", "보낼 때", "30일", "동의하지 않아도"]) assert.ok(all.includes(k), k);
+  it("무료 상담 화면에는 동의 칸 없이 국외 전송 안내 한 줄", () => {
+    const chat = fs.readFileSync("src/components/FreeChat.tsx", "utf8");
+    assert.ok(!/type="checkbox"/.test(chat));
+    assert.ok(chat.includes('data-testid="chat-transfer-note"') && chat.includes("Anthropic(미국)"));
   });
 });
