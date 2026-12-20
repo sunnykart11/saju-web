@@ -48,7 +48,7 @@ export async function POST(request: Request) {
 
   const chart = computeChart({ ...input, concern, question: turn === 1 ? question : (prev?.question ?? question) });
   const context = chatContext(buildDataTable(chart, new Date()), concern, chart.yearRoles.main);
-  const user = turnInstruction({ turn, concern, question, prev });
+  const user = turnInstruction({ turn, concern, question, prev, mainYear: chart.yearRoles.main });
   const enc = new TextEncoder();
   // MOCK_AI=1(개발 기본): AI를 부르지 않고 같은 형식의 가짜 답을 흘린다
   if (isMockAi()) {

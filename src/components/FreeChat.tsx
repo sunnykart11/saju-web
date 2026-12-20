@@ -7,7 +7,7 @@ import type { BirthFormValues, Concern } from "@/lib/birth";
 import { checkQuestion } from "@/lib/chat/topics";
 import { browserStore, chatUsedToday, markChatUsed } from "@/lib/chat/device";
 import { CHAT_CRISIS, CHAT_CTA, CHAT_DEVICE_USED, CHAT_ERROR_MARK, CHAT_UNAVAILABLE, chatOffer, chatOffTopic, chatOpening, chatTeaser } from "@/lib/chat/lines";
-import { splitChatOutput, teaserAreasFrom } from "@/lib/chat/prompt";
+import { cleanExamples, splitChatOutput, teaserAreasFrom } from "@/lib/chat/prompt";
 import { loadChatSnapshot, saveChatSnapshot, type ChatPhase } from "@/lib/chat/snapshot";
 import { WordReveal } from "./WordReveal";
 
@@ -133,7 +133,7 @@ export function FreeChat({ name, concern, mainYear, birth, accent, values, onFin
     patchMsg(aiId, { text: answer, streaming: false });
     if (turn === 1) {
       setFirst({ question: q, answer });
-      const ex = tail.map((l) => l.replace(/^[-•\d.)\s]+/, "").trim()).filter((l) => l && l.length <= 40).slice(0, 3);
+      const ex = cleanExamples(tail);
       setExamples(ex.length === 3 ? ex : QUESTION_EXAMPLES[concern]);
       push({ from: "ai", text: chatOffer(name, concern) });
       setPhase(failed ? "done" : "ask2");

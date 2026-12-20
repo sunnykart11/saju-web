@@ -20,7 +20,7 @@ export function chatContext(dataTable: string, concern: Concern, mainYear: numbe
   return ["[명식 데이터 표]", dataTable, "", `[손님이 고른 고민 분야] ${CONCERN_WORD[concern]}`, `[신년] ${mainYear}년`].join("\n");
 }
 
-export function turnInstruction(args: { turn: 1 | 2; concern: Concern; question: string; prev?: { question: string; answer: string } }): string {
+export function turnInstruction(args: { turn: 1 | 2; concern: Concern; question: string; mainYear: number; prev?: { question: string; answer: string } }): string {
   if (args.turn === 1) {
     return [
       `[손님 질문] ${args.question}`,
@@ -28,7 +28,7 @@ export function turnInstruction(args: { turn: 1 | 2; concern: Concern; question:
       "형식(이 순서 그대로):",
       "답변 한 문단",
       "---",
-      `손님이 이어서 물어볼 만한 ${CONCERN_WORD[args.concern]} 질문 3개(한 줄에 하나, 25자 이내, 반말, 번호·기호 없이)`,
+      `손님이 이어서 물어볼 만한 ${CONCERN_WORD[args.concern]} 질문 3개(한 줄에 하나, 25자 이내, 반말, 번호·기호 없이). 때를 묻는 질문은 '내년·올해' 대신 '${args.mainYear}년'으로 쓴다(예: ${args.mainYear}년 몇 월에 와?)`,
     ].join("\n");
   }
   return [
@@ -50,6 +50,14 @@ export function splitChatOutput(text: string): { answer: string; tail: string[] 
   const answer = (i >= 0 ? text.slice(0, i) : text).trim();
   const tail = i >= 0 ? text.slice(i + 4).split("\n").map((l) => l.trim()).filter(Boolean) : [];
   return { answer, tail };
+}
+
+/** 1턴 꼬리 → 예시 질문 3개. 줄머리의 목록 기호·번호(1. 1) - •)만 지운다(2027년·3월처럼 숫자로 시작하는 말은 그대로) */
+export function cleanExamples(tail: string[]): string[] {
+  return tail
+    .map((l) => l.replace(/^(?:[-•*·]\s*|\d{1,2}[.)]\s*)/, "").trim())
+    .filter((l) => l && [...l].length <= 40)
+    .slice(0, 3);
 }
 
 /** 2턴 꼬리에서 분야 두 개(후보에 있는 것만). 모자라면 후보 앞에서 채운다 */

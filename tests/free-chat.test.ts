@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { checkQuestion } from "../src/lib/chat/topics.ts";
 import { chatOffer, chatOffTopic, chatOpening, chatTeaser, CHAT_CRISIS, CHAT_UNAVAILABLE, teaserCandidates } from "../src/lib/chat/lines.ts";
-import { CHAT_SYSTEM, splitChatOutput, teaserAreasFrom, turnInstruction } from "../src/lib/chat/prompt.ts";
+import { CHAT_SYSTEM, cleanExamples, splitChatOutput, teaserAreasFrom, turnInstruction } from "../src/lib/chat/prompt.ts";
 import { CHAT_CALLS_PER_IP_PER_DAY, addSpend, budgetLeft, chatSpendKey, takeChatCall } from "../src/lib/chat/limits.ts";
 import { setRedisForTest } from "../src/lib/store.ts";
 import { POST } from "../src/app/api/chat/route.ts";
@@ -41,13 +41,17 @@ describe("무료 대화: 고정 문장(이름은 코드만 넣는다)", () => {
 
   it("지시문에 이름이 없고, 출력은 '---'로 답과 꼬리를 나눈다", () => {
     assert.ok(!CHAT_SYSTEM.includes("희수"));
-    const t1 = turnInstruction({ turn: 1, concern: "사랑", question: "잘될까?" });
+    const t1 = turnInstruction({ turn: 1, concern: "사랑", question: "잘될까?", mainYear: 2027 });
     assert.match(t1, /\n---\n/);
-    const t2 = turnInstruction({ turn: 2, concern: "사랑", question: "언제?", prev: { question: "잘될까?", answer: "답" } });
+    assert.match(t1, /'내년·올해' 대신 '2027년'으로/);
+    const t2 = turnInstruction({ turn: 2, concern: "사랑", question: "언제?", mainYear: 2027, prev: { question: "잘될까?", answer: "답" } });
     assert.ok(t2.includes("[앞선 대화]") && t2.includes("일, 돈, 건강, 가족, 이동"));
     assert.deepEqual(splitChatOutput("답이야.\n---\n질문1\n질문2\n질문3"), { answer: "답이야.", tail: ["질문1", "질문2", "질문3"] });
     assert.deepEqual(splitChatOutput("아직 쓰는 중"), { answer: "아직 쓰는 중", tail: [] });
     assert.deepEqual(teaserAreasFrom(["일, 돈"], "사랑"), ["일", "돈"]);
+    // 숫자로 시작하는 예시(2027년·3월)는 숫자를 지우지 않는다(지우던 문제), 목록 번호·기호만 지운다
+    assert.deepEqual(cleanExamples(["2027년 몇 월에 와?", "1. 3월에 고백해도 돼?", "- 어디서 만나?"]), ["2027년 몇 월에 와?", "3월에 고백해도 돼?", "어디서 만나?"]);
+    assert.deepEqual(cleanExamples(["1) 12월엔 어때?"]), ["12월엔 어때?"]);
     assert.deepEqual(teaserAreasFrom(["연애, 엉뚱"], "사랑"), ["일", "돈"], "후보 밖·고른 분야는 버리고 앞에서 채운다");
     assert.deepEqual(teaserAreasFrom(["이동, 가족"], "사랑"), ["이동", "가족"], "2차 실생성에서 '이동·변화'가 가운뎃점으로 잘려 버려지던 문제");
   });
