@@ -111,3 +111,25 @@ describe("무료 대화: 기기당 하루 1번", () => {
     assert.equal(CHAT_CALLS_PER_IP_PER_DAY, 10);
   });
 });
+
+describe("무료 대화: 호출 설정", () => {
+  it("생각을 끄고(between_tools) 명식 표는 캐시 지점, 이름은 보내지 않는다", async () => {
+    const { streamChat } = await import("../src/lib/chat/client.ts");
+    let sent: Record<string, unknown> = {};
+    const sse = ['event: message_start\ndata: {"type":"message_start","message":{"model":"claude-sonnet-5-5","usage":{"input_tokens":10}}}', 'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"답\\n---\\n일, 돈"}}', 'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":5}}'].join("\n\n") + "\n\n";
+    const fetchImpl = (async (_u: string, init: { body: string }) => {
+      sent = JSON.parse(init.body);
+      return new Response(sse, { status: 200 });
+    }) as unknown as typeof fetch;
+    process.env.ANTHROPIC_API_KEY = "test";
+    const chunks: string[] = [];
+    const r = await streamChat({ system: "s", context: "표", user: "u", onText: (t) => chunks.push(t), fetchImpl });
+    delete process.env.ANTHROPIC_API_KEY;
+    assert.deepEqual(sent.thinking, { type: "between_tools" });
+    const content = (sent.messages as { content: { cache_control?: unknown }[] }[])[0].content;
+    assert.deepEqual(content[0].cache_control, { type: "ephemeral" });
+    assert.equal(r.text, "답\n---\n일, 돈");
+    assert.equal(r.stopReason, "end_turn");
+    assert.deepEqual(chunks, ["답\n---\n일, 돈"]);
+  });
+});
