@@ -5,6 +5,7 @@
 export const CHAT_DEVICE_KEY = "saju-web:chat-day";
 
 type KV = Pick<Storage, "getItem" | "setItem">;
+type KVFull = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 const seoulDay = (at: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
 
@@ -25,7 +26,7 @@ export function markChatUsed(store: KV | null | undefined, at = new Date()): voi
 }
 
 /** 브라우저 저장소(서버 그림·테스트에서는 없음) */
-export function browserStore(): KV | null {
+export function browserStore(): KVFull | null {
   try {
     return typeof window === "undefined" ? null : window.localStorage;
   } catch {

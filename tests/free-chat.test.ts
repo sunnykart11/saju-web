@@ -134,3 +134,40 @@ describe("무료 대화: 호출 설정", () => {
     assert.deepEqual(chunks, ["답\n---\n일, 돈"]);
   });
 });
+
+describe("무료 대화: 이 기기에 저장·복원(AI를 다시 부르지 않는다)", () => {
+  it("같은 사람·같은 고민이면 복원, 다르면 없음, 7일 지나면 지운다, 끝난 대화만 재접속 복원", async () => {
+    const { saveChatSnapshot, loadChatSnapshot, loadFinishedChat, CHAT_SNAPSHOT_KEY } = await import("../src/lib/chat/snapshot.ts");
+    const { DEFAULT_BIRTH_VALUES } = await import("../src/lib/birth.ts");
+    const mem = new Map<string, string>();
+    const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+    const v = { ...DEFAULT_BIRTH_VALUES, name: "희수", concern: "사랑" as const, agreeAge: true, agreePrivacy: true };
+    const snap = { msgs: [{ id: 1, from: "ai" as const, text: "첫 말" }, { id: 2, from: "me" as const, text: "잘될까?" }, { id: 3, from: "ai" as const, text: "답" }], phase: "ask2" as const, examples: ["a", "b", "c"], first: { question: "잘될까?", answer: "답" } };
+    const t0 = Date.UTC(2026, 11, 20);
+    saveChatSnapshot(store, v, snap, t0);
+    assert.deepEqual(loadChatSnapshot(store, v, t0 + 1000), snap);
+    assert.equal(loadChatSnapshot(store, { ...v, concern: "돈" }, t0), null, "다른 고민");
+    assert.equal(loadChatSnapshot(store, { ...v, day: 2 }, t0), null, "다른 생일");
+    assert.equal(loadFinishedChat(store, t0), null, "끝나지 않은 대화는 재접속 복원하지 않는다");
+    saveChatSnapshot(store, v, { ...snap, phase: "done" }, t0);
+    assert.equal(loadFinishedChat(store, t0)?.name, "희수");
+    assert.equal(loadChatSnapshot(store, v, t0 + 8 * 86_400_000), null, "7일이 지나면 없음");
+    assert.equal(mem.has(CHAT_SNAPSHOT_KEY), false, "지난 것은 지운다");
+  });
+
+  it("화면: 저장본은 바로 보이고(instant), 말풍선은 나온 어절만 그려 글과 함께 늘어난다(reserve=false)", async () => {
+    const fs = await import("node:fs");
+    const chat = fs.readFileSync("src/components/FreeChat.tsx", "utf8");
+    assert.match(chat, /instant=\{restoredIds\.has\(m\.id\)\} reserve=\{false\}/);
+    assert.match(chat, /loadChatSnapshot\(browserStore\(\), values\)/);
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { createElement } = await import("react");
+    const { WordReveal } = await import("../src/components/WordReveal.tsx");
+    const spans = (html: string) => (html.match(/<span/g) ?? []).length;
+    assert.equal(spans(renderToStaticMarkup(createElement(WordReveal, { text: "가 나 다", reserve: false }))), 0, "처음에는 어절 칸을 그리지 않는다(말풍선이 미리 커지지 않는다)");
+    assert.equal(spans(renderToStaticMarkup(createElement(WordReveal, { text: "가 나 다" }))), 3, "기본(reserve)은 자리를 미리 잡는다");
+    assert.equal(spans(renderToStaticMarkup(createElement(WordReveal, { text: "가 나 다", reserve: false, instant: true }))), 3);
+    const flow = fs.readFileSync("src/components/ProductFlow.tsx", "utf8");
+    assert.match(flow, /loadFinishedChat\(browserStore\(\)\)/);
+  });
+});

@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { PROFILE_IMAGE } from "@/config/profile";
 import { QUESTION_EXAMPLES } from "@/config/intake-lines";
-import type { Concern } from "@/lib/birth";
+import type { BirthFormValues, Concern } from "@/lib/birth";
 import { checkQuestion } from "@/lib/chat/topics";
 import { browserStore, chatUsedToday, markChatUsed } from "@/lib/chat/device";
 import { CHAT_CRISIS, CHAT_CTA, CHAT_DEVICE_USED, CHAT_ERROR_MARK, CHAT_UNAVAILABLE, chatOffer, chatOffTopic, chatOpening, chatTeaser } from "@/lib/chat/lines";
 import { splitChatOutput, teaserAreasFrom } from "@/lib/chat/prompt";
+import { loadChatSnapshot, saveChatSnapshot, type ChatPhase } from "@/lib/chat/snapshot";
 import { WordReveal } from "./WordReveal";
 
 type Msg = { id: number; from: "ai" | "me"; text: string; streaming?: boolean };
@@ -20,6 +21,8 @@ type Props = {
   /** /api/chat에 보낼 생년월일 등(미리보기 요청 본문과 같은 모양) */
   birth: Record<string, unknown>;
   accent: string;
+  /** 대화를 이 기기에 저장·복원할 때 쓰는 입력값(같은 사람·같은 고민인지) */
+  values: BirthFormValues;
   /** "응, 알려줘" 또는 건너뛰기: 첫 질문(없으면 빈 문자열)을 넘긴다 */
   onFinish: (firstQuestion: string) => void;
 };
@@ -31,17 +34,21 @@ const MAX = 100;
  * 1턴: 고정 첫 말 → 질문 → AI 답(스트리밍) → 고정 제안 + AI 예시 3개. 2턴: 질문 → AI 답 → 고정 궁금증 문장 + [응, 알려줘].
  * 고른 분야 밖 질문·위기 표현은 AI를 부르지 않고 고정 문장으로 답한다(턴으로 세지 않는다).
  */
-export function FreeChat({ name, concern, mainYear, birth, accent, onFinish }: Props) {
-  // 이 기기에서 오늘 이미 무료 대화를 했으면 바로 안내 + [응, 알려줘](개발 서버에서는 세지 않는다 — 화면 확인용)
-  const [usedToday] = useState(() => process.env.NODE_ENV === "production" && chatUsedToday(browserStore()));
-  const [msgs, setMsgs] = useState<Msg[]>(() => [{ id: 1, from: "ai", text: usedToday ? CHAT_DEVICE_USED : chatOpening(name, concern) }]);
-  /** 끝까지 다 나온 아씨 말(앞 아씨 말이 다 나와야 다음 말을 그린다) */
-  const [doneIds, setDoneIds] = useState<Set<number>>(() => new Set());
-  const [phase, setPhase] = useState<Phase>(usedToday ? "done" : "ask1");
-  const [examples, setExamples] = useState<string[]>(QUESTION_EXAMPLES[concern]);
+export function FreeChat({ name, concern, mainYear, birth, accent, values, onFinish }: Props) {
+  // 이 사람·이 고민으로 이 기기에서 나눈 대화가 있으면 그대로 다시 보여 준다(AI를 다시 부르지 않는다, 뒤로 가기·다시 접속)
+  const [saved] = useState(() => loadChatSnapshot(browserStore(), values));
+  // 저장된 대화가 없고 이 기기에서 오늘 이미 무료 대화를 했으면 바로 안내 + [응, 알려줘](개발 서버에서는 세지 않는다 — 화면 확인용)
+  const [usedToday] = useState(() => !saved && process.env.NODE_ENV === "production" && chatUsedToday(browserStore()));
+  const [msgs, setMsgs] = useState<Msg[]>(() => saved?.msgs ?? [{ id: 1, from: "ai", text: usedToday ? CHAT_DEVICE_USED : chatOpening(name, concern) }]);
+  /** 끝까지 다 나온 아씨 말(앞 아씨 말이 다 나와야 다음 말을 그린다). 저장된 말은 처음부터 다 나온 것으로 */
+  const [doneIds, setDoneIds] = useState<Set<number>>(() => new Set(saved ? saved.msgs.map((m) => m.id) : []));
+  /** 저장본에서 가져온 말(애니메이션 없이 바로 보인다) */
+  const [restoredIds] = useState<Set<number>>(() => new Set(saved ? saved.msgs.map((m) => m.id) : []));
+  const [phase, setPhase] = useState<Phase>(saved?.phase ?? (usedToday ? "done" : "ask1"));
+  const [examples, setExamples] = useState<string[]>(saved?.examples ?? QUESTION_EXAMPLES[concern]);
   const [input, setInput] = useState("");
-  const [first, setFirst] = useState<{ question: string; answer: string } | null>(null);
-  const nextId = useRef(2);
+  const [first, setFirst] = useState<{ question: string; answer: string } | null>(saved?.first ?? null);
+  const nextId = useRef(saved ? Math.max(...saved.msgs.map((m) => m.id)) + 1 : 2);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const push = (m: Omit<Msg, "id">) => {
@@ -64,6 +71,17 @@ export function FreeChat({ name, concern, mainYear, birth, accent, onFinish }: P
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [msgs, doneIds, canAsk]);
+
+  // 대화가 한 번이라도 오가면, 답을 기다리는 중이 아닐 때마다 이 기기에 저장한다(뒤로 가기·다시 접속 때 그대로 복원)
+  useEffect(() => {
+    if (usedToday || msgs.length < 2 || msgs.some((m) => m.streaming) || phase === "wait1" || phase === "wait2") return;
+    saveChatSnapshot(browserStore(), values, {
+      msgs: msgs.map(({ id, from, text }) => ({ id, from, text })),
+      phase: phase as ChatPhase,
+      examples,
+      first,
+    });
+  }, [msgs, phase, examples, first, usedToday, values]);
 
   async function send(raw: string) {
     const q = raw.trim().slice(0, MAX);
@@ -134,7 +152,7 @@ export function FreeChat({ name, concern, mainYear, birth, accent, onFinish }: P
             <img src={PROFILE_IMAGE} alt="" width={32} height={32} className="mt-0.5 h-8 w-8 shrink-0 rounded-full object-cover" />
             <div className="max-w-[82%] rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-[14.5px] leading-relaxed" style={{ background: "rgba(247,239,220,0.96)", color: "#2B1E3F" }}>
               {m.text ? (
-                <WordReveal text={m.text} msPerWord={90} hold={Boolean(m.streaming)} onDone={() => markDone(m.id)} />
+                <WordReveal text={m.text} msPerWord={90} hold={Boolean(m.streaming)} instant={restoredIds.has(m.id)} reserve={false} onDone={() => markDone(m.id)} />
               ) : (
                 <span className="inline-flex gap-1 py-1" aria-label="아씨가 사주를 보는 중">
                   {[0, 1, 2].map((d) => (

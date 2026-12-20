@@ -1,0 +1,60 @@
+/**
+ * 무료 대화 장면 저장(이 기기 브라우저 저장소, 서버 저장 없음, 7일). 뒤로 가기·새로고침·다시 접속해도 AI를 다시 부르지 않고 같은 대화를 그대로 보여 준다.
+ * 같은 사람·같은 고민(생년월일·시간·성별·호칭·분야가 같을 때)만 복원한다.
+ */
+import type { BirthFormValues, Concern } from "../birth";
+
+export const CHAT_SNAPSHOT_KEY = "saju-web:chat";
+const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+
+export type ChatMsg = { id: number; from: "ai" | "me"; text: string };
+export type ChatPhase = "ask1" | "ask2" | "done";
+export type ChatSnapshot = {
+  msgs: ChatMsg[];
+  phase: ChatPhase;
+  examples: string[];
+  first: { question: string; answer: string } | null;
+};
+type Record_ = { key: string; savedAt: number; values: BirthFormValues; snapshot: ChatSnapshot };
+
+type KV = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+/** 대화 주인 열쇠: 같은 사람·같은 고민인지 */
+export function chatKey(v: Pick<BirthFormValues, "name" | "gender" | "calendar" | "year" | "month" | "day" | "isLeapMonth" | "hour" | "minute" | "timeUnknown"> & { concern: Concern }): string {
+  return [v.name.trim(), v.gender, v.calendar, v.year, v.month, v.day, v.isLeapMonth ? 1 : 0, v.timeUnknown ? "-" : `${v.hour}:${v.minute}`, v.concern].join("|");
+}
+
+function read(store: KV | null, now: number): Record_ | null {
+  try {
+    const raw = store?.getItem(CHAT_SNAPSHOT_KEY);
+    if (!raw) return null;
+    const r = JSON.parse(raw) as Record_;
+    if (!r?.snapshot || now - r.savedAt > KEEP_MS) {
+      store?.removeItem(CHAT_SNAPSHOT_KEY);
+      return null;
+    }
+    return r;
+  } catch {
+    return null;
+  }
+}
+
+export function saveChatSnapshot(store: KV | null, values: BirthFormValues, snapshot: ChatSnapshot, now = Date.now()): void {
+  try {
+    store?.setItem(CHAT_SNAPSHOT_KEY, JSON.stringify({ key: chatKey(values), savedAt: now, values, snapshot } satisfies Record_));
+  } catch {
+    /* 저장 못 하면 복원만 안 된다 */
+  }
+}
+
+/** 이 사람·이 고민의 저장된 대화(없으면 null) */
+export function loadChatSnapshot(store: KV | null, values: BirthFormValues, now = Date.now()): ChatSnapshot | null {
+  const r = read(store, now);
+  return r && r.key === chatKey(values) ? r.snapshot : null;
+}
+
+/** 다시 접속했을 때: 끝난 대화가 있으면 그 입력값(대화 끝 화면으로 바로 보낸다) */
+export function loadFinishedChat(store: KV | null, now = Date.now()): BirthFormValues | null {
+  const r = read(store, now);
+  return r && r.snapshot.phase === "done" ? r.values : null;
+}

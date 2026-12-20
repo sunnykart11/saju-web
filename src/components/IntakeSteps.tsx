@@ -226,6 +226,7 @@ export function IntakeSteps({ product, character, productTitle, mainYear, initia
             mainYear={mainYear}
             birth={toPreviewPayload(values, new Date())}
             accent={accent}
+            values={values}
             onFinish={(q) => finish({ ...values, question: q })}
           />
         ) : null}

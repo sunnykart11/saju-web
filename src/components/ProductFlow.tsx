@@ -26,6 +26,8 @@ import {
   type PreviewResponse,
 } from "@/lib/prepay-cache";
 import type { ReportYears } from "@/lib/years";
+import { browserStore } from "@/lib/chat/device";
+import { loadFinishedChat } from "@/lib/chat/snapshot";
 import { AnalyzingLoader } from "./AnalyzingLoader";
 import { INTAKE_ORDER, IntakeSteps, type IntakeStep } from "./IntakeSteps";
 import { Landing } from "./Landing";
@@ -150,6 +152,14 @@ export function ProductFlow({ productId, years }: Props) {
           if (mid?.values && (INTAKE_ORDER as readonly string[]).includes(mid.step)) {
             setFormValues({ ...DEFAULT_BIRTH_VALUES, ...mid.values });
             setIntakeStart(mid.step);
+            setStep("form");
+            return;
+          }
+          // 같은 폰으로 다시 접속: 이 기기에서 끝낸 무료 대화가 있으면 그 대화의 [응, 알려줘] 화면으로(AI를 다시 부르지 않는다)
+          const finished = loadFinishedChat(browserStore());
+          if (finished) {
+            setFormValues({ ...DEFAULT_BIRTH_VALUES, ...finished });
+            setIntakeStart("question");
             setStep("form");
           }
           return;
