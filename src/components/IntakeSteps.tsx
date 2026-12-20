@@ -3,10 +3,10 @@
 import { useState } from "react";
 import type { Character } from "@/config/characters";
 import type { Product } from "@/config/products";
-import { PROFILE_IMAGE } from "@/config/profile";
 import { intakeLine, QUESTION_EXAMPLES } from "@/config/intake-lines";
 import { HOUR_OPTIONS, MINUTE_OPTIONS, type BirthFormValues } from "@/lib/birth";
 import { trackFormSubmit, trackIntakeStep } from "@/lib/analytics-events";
+import { HeroStill } from "./HeroStill";
 import { WordReveal } from "./WordReveal";
 
 /** 입력 단계(고민은 첫 화면에서 이미 골랐다) */
@@ -39,7 +39,7 @@ export function canPassName(v: Pick<BirthFormValues, "name" | "agreeAge" | "agre
 
 /**
  * 한 화면 한 액션 입력: 생년월일 → 시간 → 성별 → 호칭(+필수 동의) → 질문(선택, 건너뛰기).
- * 화면마다 아씨 말풍선이 한 어절씩 나타나고, 진행 점과 뒤로 버튼이 있다. 성별·'몰라'·건너뛰기는 누르면 바로 넘어간다.
+ * 화면마다 첫 화면과 같은 아씨 이미지 아래 말풍선이 한 어절씩 나타나고(입력칸·버튼은 바로 아래, 빈 공간 없이), 진행 점과 뒤로 버튼이 있다. 성별·'몰라'·건너뛰기는 누르면 바로 넘어간다.
  */
 export function IntakeSteps({ product, character, productTitle, initial, startStep = "birth", onProgress, onSubmit, onBack }: Props) {
   const [values, setValues] = useState<BirthFormValues>(initial);
@@ -78,7 +78,7 @@ export function IntakeSteps({ product, character, productTitle, initial, startSt
   const ghost = "pressable w-full rounded-xl border border-white/20 py-3.5 text-[15px] text-white/85";
 
   return (
-    <div className="flex min-h-dvh flex-col px-5 pt-4 pb-8" style={{ color: "#F5F0E8" }} data-testid="intake" data-step={step}>
+    <div className="flex min-h-dvh flex-col px-5 pt-4 pb-10" style={{ color: "#F5F0E8" }} data-testid="intake" data-step={step}>
       <header className="flex items-center gap-2">
         <button type="button" onClick={back} className="pressable rounded-full px-2 py-1 text-[14px] text-white/70" aria-label="뒤로">
           ←
@@ -93,15 +93,14 @@ export function IntakeSteps({ product, character, productTitle, initial, startSt
         ))}
       </div>
 
-      <div className="mt-6 flex items-start gap-3">
-        {/* eslint-disable-next-line @next/next/no-img-element -- 정적 얼굴 이미지 */}
-        <img src={PROFILE_IMAGE} alt={character.name} width={48} height={48} className="h-12 w-12 shrink-0 rounded-full object-cover ring-2" style={{ ["--tw-ring-color" as string]: `${accent}99` }} />
-        <div className="rounded-2xl rounded-tl-sm px-4 py-3 text-[15.5px] leading-relaxed" style={{ background: "rgba(255,255,255,0.08)" }}>
-          <WordReveal key={`${step}-${line}`} text={line} msPerWord={110} />
-        </div>
+      {/* 첫 화면과 같은 아씨 이미지 + 아씨가 말하는 말풍선(꼬리가 아씨 쪽) */}
+      <HeroStill alt={character.name} className="mt-1" />
+      <div className="relative -mt-3 rounded-2xl px-4 py-3 text-center text-[16px] leading-relaxed" style={{ background: "rgba(247,239,220,0.96)", color: "#2B1E3F" }} data-testid="intake-bubble">
+        <span className="absolute -top-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45" style={{ background: "rgba(247,239,220,0.96)" }} aria-hidden />
+        <WordReveal key={`${step}-${line}`} text={line} msPerWord={110} className="relative" />
       </div>
 
-      <div className="mt-8 flex-1">
+      <div className="mt-4">
         {step === "birth" ? (
           <div className="space-y-3">
             <div className="flex justify-center gap-1.5 text-[13px]">
@@ -211,9 +210,6 @@ export function IntakeSteps({ product, character, productTitle, initial, startSt
                 </span>
               </label>
             </div>
-            <p className="text-center text-[11.5px] leading-relaxed text-white/50" data-testid="ai-notice">
-              결제 후 리포트를 만들 때 입력하신 정보가 AI 서비스(미국)로 전송돼요. 결제 전 미리보기는 AI로 보내지 않아요.
-            </p>
           </div>
         ) : null}
 
@@ -232,8 +228,8 @@ export function IntakeSteps({ product, character, productTitle, initial, startSt
         ) : null}
       </div>
 
-      {notice ? <p className="mb-2 text-center text-[13px] text-red-300" role="alert">{notice}</p> : null}
-      <div className="space-y-2.5">
+      {notice ? <p className="mt-3 text-center text-[13px] text-red-300" role="alert">{notice}</p> : null}
+      <div className="mt-4 space-y-2.5">
         {step === "birth" ? (
           <button type="button" className={primary} style={{ background: accent }} onClick={() => {
               trackIntakeStep("step_birth");

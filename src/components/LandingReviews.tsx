@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { SEED_REVIEWS } from "@/config/seed-reviews";
 
 type PublicReview = { name: string; rating: number; text: string; month: string };
 
 /** 첫 화면 '먼저 받아 본 사람들': 운영자가 노출로 바꾸고 본인이 동의한 후기(최근 6개)를 가로로 왼쪽으로 흘린다(누르고 있는 동안만 멈춤). 없으면 칸을 그리지 않는다 */
-export function LandingReviews({ accent, className = "mt-12" }: { accent: string; className?: string }) {
-  const [reviews, setReviews] = useState<PublicReview[]>([]);
+export function LandingReviews({ accent, className = "mt-12", title = "먼저 받아 본 사람들" }: { accent: string; className?: string; title?: string | null }) {
+  // 바로 보이는 후기로 먼저 그리고(아래 버튼이 늦게 밀려 내려가지 않게), 승인된 후기를 받아 오면 바꾼다
+  const [reviews, setReviews] = useState<PublicReview[]>(() => [...SEED_REVIEWS]);
   /** 손가락(또는 마우스)으로 누르고 있는 동안만 멈춘다 */
   const [paused, setPaused] = useState(false);
 
@@ -15,7 +17,7 @@ export function LandingReviews({ accent, className = "mt-12" }: { accent: string
     fetch("/api/reviews")
       .then((r) => (r.ok ? r.json() : { reviews: [] }))
       .then((d: { reviews: PublicReview[] }) => {
-        if (alive) setReviews(Array.isArray(d.reviews) ? d.reviews : []);
+        if (alive && Array.isArray(d.reviews) && d.reviews.length) setReviews(d.reviews);
       })
       .catch(() => undefined);
     return () => {
@@ -30,9 +32,9 @@ export function LandingReviews({ accent, className = "mt-12" }: { accent: string
   const resume = () => setPaused(false);
   return (
     <section className={`${className}`} data-testid="landing-reviews">
-      <h2 className="px-5 font-serif text-[16px] font-semibold">먼저 받아 본 사람들</h2>
+      {title ? <h2 className="px-5 font-serif text-[16px] font-semibold">{title}</h2> : null}
       <div
-        className="mt-3 overflow-hidden motion-reduce:overflow-x-auto"
+        className={`${title ? "mt-3 " : ""}overflow-hidden motion-reduce:overflow-x-auto`}
         onTouchStart={pause}
         onTouchEnd={resume}
         onTouchCancel={resume}

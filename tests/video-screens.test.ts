@@ -24,7 +24,8 @@ describe("혜안아씨 영상", () => {
 
   it("배치: 첫 화면은 정지 이미지(영상 없음, 2026-12-20), 작성 중 writing(반복), 편지 letter(화면 진입 1회)", () => {
     const landing = read("src/components/Landing.tsx");
-    assert.ok(landing.includes("/characters/hyean/hanbok-still.webp"));
+    assert.ok(landing.includes("<HeroStill"));
+    assert.ok(read("src/components/HeroStill.tsx").includes("/characters/hyean/hanbok-still.webp"));
     assert.ok(!landing.includes("HyeanVideo"), "첫 화면에서 영상을 받지 않는다");
     assert.ok(fs.statSync("public/characters/hyean/hanbok-still.webp").size < 100_000);
     const rv = read("src/components/ReportView.tsx");

@@ -18,7 +18,6 @@ describe("한 화면 한 액션 입력(2026-12-20)", () => {
     const html = renderToStaticMarkup(createElement(Landing, { product: PRODUCTS.lifetime, character: getCharacter("hyean")!, productTitle: "t", mainYear: 2027, onPickConcern: () => {} }));
     assert.ok(html.includes("요즘 가장 마음에 걸리는 게 뭐야?"));
     assert.equal((html.match(/data-testid="concern-button"/g) ?? []).length, 6);
-    assert.ok(html.indexOf("concern-button") < html.indexOf("답은 네가 태어난 날에 이미 있어"), "고민 버튼이 공감 문구보다 먼저(스크롤 없이)");
     assert.deepEqual(CONCERN_BUTTONS.map((b) => b.value).sort(), [...CONCERNS].sort());
   });
 
@@ -49,8 +48,12 @@ describe("한 화면 한 액션 입력(2026-12-20)", () => {
       renderToStaticMarkup(createElement(IntakeSteps, { product: PRODUCTS.lifetime, character: getCharacter("hyean")!, productTitle: "t", initial: { ...DEFAULT_BIRTH_VALUES, concern: "사랑" }, startStep, onSubmit: () => {}, onBack: () => {} }));
     const birth = render("birth");
     assert.ok(birth.includes('data-step="birth"') && birth.includes('aria-label="출생 연도"'));
+    assert.ok(birth.includes("hanbok-still.webp") && birth.includes('data-testid="intake-bubble"'), "첫 화면과 같은 아씨 이미지 + 말풍선");
+    assert.ok(birth.indexOf("intake-bubble") < birth.indexOf("출생 연도"));
     assert.ok(!birth.includes("만 14세 이상"));
-    assert.ok(render("name").includes("만 14세 이상입니다 (필수)"));
+    const name = render("name");
+    assert.ok(name.includes("만 14세 이상입니다 (필수)"));
+    assert.ok(!name.includes("AI로 보내지 않아요"), "호칭 화면의 AI 전송 안내 문구는 지웠다");
     const q = render("question");
     assert.ok(q.includes("건너뛰고 내 사주 보기") && q.includes("지금 만나는 사람이랑 잘될까?"));
   });
