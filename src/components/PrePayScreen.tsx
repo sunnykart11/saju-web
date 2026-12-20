@@ -137,6 +137,8 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
   const [notice, setNotice] = useState<string | null>(null);
   const [devAsOf, setDevAsOf] = useState("");
   const emailBoxRef = useRef<HTMLElement | null>(null);
+  /** 가격 칸: 결제 버튼을 눌렀는데 이메일이 없으면 여기(가격 → 후기 → 선택 항목 → 이메일)가 화면 맨 위에 오게 한다 */
+  const priceRef = useRef<HTMLElement | null>(null);
   const emailsMatch = email.trim() === emailConfirm.trim();
   const [agree, setAgree] = useState<Record<AgreeKey, boolean>>({ age: false, terms: false });
   const agreedAll = AGREE_ITEMS.every((it) => agree[it.key]);
@@ -147,7 +149,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
   function checkReady(): boolean {
     if (!canPay) {
       setNotice("리포트를 받을 이메일을 먼저 적어 줘.");
-      emailBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      (priceRef.current ?? emailBoxRef.current)?.scrollIntoView({ behavior: "smooth", block: "start" });
       return false;
     }
     if (!agreedAll) {
@@ -374,8 +376,8 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
       </section>
       <p className="mt-6 px-5 text-[12px] leading-relaxed text-white/55">{EXTRA_LINE}</p>
 
-      {/* i. 가격·이메일·약관·결제 */}
-      <section className="mt-8 px-5">
+      {/* i. 가격·이메일·약관·결제. 결제 버튼을 눌렀는데 이메일이 없으면 가격이 화면 맨 위로 온다 */}
+      <section className="mt-8 scroll-mt-4 px-5" ref={priceRef} data-testid="price">
         <p className="font-serif text-[28px] font-semibold tracking-tight">
           {won(product.price)}
           <span className="ml-1 text-[16px] font-medium text-white/70">원</span>

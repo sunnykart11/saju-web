@@ -73,6 +73,9 @@ describe("한 화면 한 액션 입력(2026-12-20)", () => {
     // 결제 직전 화면: '리포트를 더 정확하게' 바로 위에 첫 화면과 같은 흐르는 후기
     assert.ok(prepay.indexOf('<LandingReviews accent={accent} className="mt-8" title={null} />') >= 0);
     assert.ok(prepay.indexOf("<LandingReviews") < prepay.indexOf('data-testid="report-extras"'));
+    // 결제 버튼 → 이메일이 없으면 가격 칸이 화면 맨 위(그 아래 후기)
+    assert.ok(prepay.indexOf('data-testid="price"') < prepay.indexOf("<LandingReviews"));
+    assert.match(prepay, /\(priceRef\.current \?\? emailBoxRef\.current\)\?\.scrollIntoView\(\{ behavior: "smooth", block: "start" \}\)/);
     assert.ok(prepay.indexOf('data-testid="first-words"') < prepay.indexOf('data-testid="pillars"'), "첫마디가 명식표보다 먼저");
     const flow = read("src/components/ProductFlow.tsx");
     assert.equal((flow.match(/withExtras\(/g) ?? []).length, 3, "결제·초대·개발 시작 모두 선택 항목을 합친다");
