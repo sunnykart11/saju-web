@@ -8,6 +8,7 @@ import { sectionTitle } from "@/lib/report-v2/outline";
 import { asksLoveStatus, CHILDREN_LABEL, JOB_LABEL, LOVE_LABEL, MARITAL_LABEL, type ChildrenStatus, type JobStatus, type LoveStatus, type MaritalStatus } from "@/lib/saju/marital";
 import type { ReportExtras } from "@/lib/birth";
 import { WordReveal } from "./WordReveal";
+import { LandingReviews } from "./LandingReviews";
 import type { FirstWords } from "@/lib/saju/first-words";
 import { devAsOfLocalToIso } from "@/lib/dev-asof";
 import { fetchFirstWords, loadPrepay, trackOnce, type PreviewResponse } from "@/lib/prepay-cache";
@@ -380,6 +381,9 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
           <span className="ml-1 text-[16px] font-medium text-white/70">원</span>
         </p>
       </section>
+
+      {/* 흐르는 후기: 첫 화면과 같은 칸·같은 모양(2026-12-20) — '리포트를 더 정확하게' 바로 위 */}
+      <LandingReviews accent={accent} className="mt-8" title={null} />
 
       {/* 리포트를 더 정확하게(선택): 입력 단계에서 빼고 여기서 고른다(2026-12-20). 고르면 장 제목이 바로 바뀐다 */}
       <section className="mt-8 px-5" data-testid="report-extras">
