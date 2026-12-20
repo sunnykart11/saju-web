@@ -22,8 +22,11 @@ describe("혜안아씨 영상", () => {
     }
   });
 
-  it("배치: 첫 화면 hanbok(1회), 작성 중 writing(반복), 편지 letter(화면 진입 1회)", () => {
-    assert.match(read("src/components/Landing.tsx"), /name="hanbok"\s+mode="once"/);
+  it("배치: 첫 화면은 정지 이미지(영상 없음, 2026-12-20), 작성 중 writing(반복), 편지 letter(화면 진입 1회)", () => {
+    const landing = read("src/components/Landing.tsx");
+    assert.ok(landing.includes("/characters/hyean/hanbok-still.webp"));
+    assert.ok(!landing.includes("HyeanVideo"), "첫 화면에서 영상을 받지 않는다");
+    assert.ok(fs.statSync("public/characters/hyean/hanbok-still.webp").size < 100_000);
     const rv = read("src/components/ReportView.tsx");
     assert.ok(rv.includes("<WaitingPanel"));
     assert.match(read("src/components/WaitingPanel.tsx"), /name="writing"\s+mode="loop"/);
@@ -31,9 +34,9 @@ describe("혜안아씨 영상", () => {
     assert.match(read("src/components/LetterVideo.tsx"), /name="letter"\s+mode="viewport"/);
   });
 
-  it("시작 버튼은 영상과 상관없이 처음부터 보인다(영상 상태를 보지 않는다)", () => {
+  it("첫 질문(고민 버튼)은 처음부터 보인다(영상 상태를 보지 않는다)", () => {
     const src = read("src/components/Landing.tsx");
-    assert.ok(src.includes("onStart"));
+    assert.ok(src.includes("onPickConcern"));
     assert.ok(!/ended|onEnded/.test(src));
   });
 

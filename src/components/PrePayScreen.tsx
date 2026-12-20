@@ -5,7 +5,9 @@ import type { Character } from "@/config/characters";
 import type { Product } from "@/config/products";
 import { DELIVERABLES } from "@/config/chapter-guide";
 import { sectionTitle } from "@/lib/report-v2/outline";
-import type { MaritalStatus } from "@/lib/saju/marital";
+import { asksLoveStatus, CHILDREN_LABEL, JOB_LABEL, LOVE_LABEL, MARITAL_LABEL, type ChildrenStatus, type JobStatus, type LoveStatus, type MaritalStatus } from "@/lib/saju/marital";
+import type { ReportExtras } from "@/lib/birth";
+import { WordReveal } from "./WordReveal";
 import type { FirstWords } from "@/lib/saju/first-words";
 import { devAsOfLocalToIso } from "@/lib/dev-asof";
 import { fetchFirstWords, loadPrepay, trackOnce, type PreviewResponse } from "@/lib/prepay-cache";
@@ -42,8 +44,9 @@ type Props = {
   requestBody: unknown;
   /** 질문을 쓰지 않았으면 질문 장 제목이 달라진다 */
   noQuestion?: boolean;
-  /** 혼인 상태(장 제목이 상태별로 다르다) */
-  marital?: MaritalStatus;
+  /** 리포트를 더 정확하게(선택): 결혼 여부·자녀·연애·직업. 혼인 상태에 따라 장 제목이 바뀐다 */
+  extras: ReportExtras;
+  onExtrasChange: (next: ReportExtras) => void;
   onBack: () => void;
   /** 결제: 주문을 만들고 결제 시트를 연다(이메일·필수 동의를 확인한 뒤 부른다) */
   onPay?: (email: string) => void | Promise<void>;
@@ -68,7 +71,23 @@ function LockIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
   );
 }
 
-export function PrePayScreen({ product, character, productTitle, preview, hash, requestBody, noQuestion = false, marital = "unknown", onBack, onPay, onInvite, onDevPay, payError }: Props) {
+/** 선택 칩 한 줄 */
+function ExtraChips({ label, value, options, accent, onPick }: { label: string; value: string; options: Record<string, string>; accent: string; onPick: (v: string) => void }) {
+  return (
+    <div className="mt-3">
+      <p className="mb-1.5 text-[12px] text-white/60">{label}</p>
+      <div className="flex flex-wrap gap-1.5">
+        {Object.entries(options).map(([code, text]) => (
+          <button key={code} type="button" onClick={() => onPick(code)} className={`rounded-full border px-3 py-1.5 text-[12.5px] ${value === code ? "border-transparent text-[#2B1E3F]" : "border-white/20 text-white/80"}`} style={value === code ? { background: accent } : undefined}>
+            {text}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function PrePayScreen({ product, character, productTitle, preview, hash, requestBody, noQuestion = false, extras, onExtrasChange, onBack, onPay, onInvite, onDevPay, payError }: Props) {
   const { theme } = product;
   const { prepay } = preview;
   const years = preview.years;
@@ -76,6 +95,8 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
 
   // ----- 첫마디(한 번 받으면 해시와 함께 저장 → 새로고침·뒤로 가기에서 다시 요청하지 않는다)
   const [first, setFirst] = useState<FirstWords | null>(() => loadPrepay(hash)?.firstWords ?? null);
+  /** 첫마디가 끝까지 나왔는가(다리 문장·후킹 카드를 그 뒤에 보인다) */
+  const [firstShown, setFirstShown] = useState(false);
   const [firstFailed, setFirstFailed] = useState(false);
   useEffect(() => {
     if (first) return;
@@ -185,6 +206,41 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
         <p className="mt-2 text-[12px] text-white/50">네 명식에서 먼저 눈에 들어온 한 줄이야.</p>
       </section>
 
+      {/* e. 혜안아씨의 첫마디: 후킹 한 줄 바로 아래(2026-12-20 — 명식표보다 먼저 아씨가 말을 건다) */}
+      <section className="mt-6 px-5" data-testid="first-words">
+        <h2 className="font-serif text-[16px] font-semibold">혜안아씨의 첫마디</h2>
+        {first ? (
+          <div className="fade-up mt-3 flex items-start gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={PROFILE_IMAGE} alt={character.name} width={40} height={40} className="h-10 w-10 shrink-0 rounded-full object-cover ring-2" style={{ ["--tw-ring-color" as string]: accent }} />
+            <div className="min-w-0 flex-1">
+              <div className="rounded-2xl rounded-tl-sm px-4 py-3.5 text-[14.5px] leading-[1.75]" style={{ background: cardBg }}>
+                {/* 첫마디는 한 어절씩(0.15초), 다 나오면 노란 다리 문장과 후킹 카드가 이어진다 */}
+                <WordReveal text={first.sentences.join(" ")} msPerWord={150} onDone={() => setFirstShown(true)} />
+                <p className="mt-3 font-semibold transition-opacity duration-500" style={{ color: accent, opacity: firstShown ? 1 : 0 }}>{first.bridge}</p>
+              </div>
+              {(firstShown ? (prepay.hookCards ?? []) : []).map((t, i) => (
+                <div key={i} className="mt-2 rounded-2xl rounded-tl-sm px-4 py-3 text-[13.5px] leading-[1.7]" style={{ background: cardBg }} data-testid="hook-card">
+                  <TeaserText text={t} accent={accent} />
+                </div>
+              ))}
+              <div className="mt-2 rounded-2xl rounded-tl-sm px-4 py-3" style={{ background: "rgba(255,255,255,.035)" }}>
+                <p className="flex items-center gap-1.5 text-[12px] text-white/75"><LockIcon /> 첫마디의 이어지는 이야기는 결제하면 열려요</p>
+              </div>
+            </div>
+          </div>
+        ) : firstFailed ? (
+          <p className="mt-3 rounded-2xl px-4 py-3.5 text-[13.5px] leading-relaxed text-white/70" style={{ background: cardBg }}>
+            첫마디를 불러오지 못했어. 아래 풀이 구성은 그대로 볼 수 있어.
+          </p>
+        ) : (
+          <div className="mt-3 flex items-center gap-3 rounded-2xl px-4 py-3" style={{ background: cardBg }} role="status" aria-live="polite">
+            <HyeanVideo name="writing" mode="loop" background="#1b1229" feather alt="" className="h-auto w-[56px] shrink-0" style={{ aspectRatio: "3 / 4" }} />
+            <p className="text-[13.5px] text-white/80">아씨가 네 명식을 읽는 중…</p>
+          </div>
+        )}
+      </section>
+
       {/* b. 아씨 영상 */}
       <div className="relative mt-3">
         <HyeanVideo name="greet" mode="once" background={theme.main} feather alt={character.name} className="h-auto w-full" style={{ aspectRatio: "3 / 4" }} />
@@ -240,42 +296,6 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
         </div>
       </section>
 
-      {/* e. 혜안아씨의 첫마디 */}
-      <section className="mt-8 px-5" data-testid="first-words">
-        <h2 className="font-serif text-[16px] font-semibold">혜안아씨의 첫마디</h2>
-        {first ? (
-          <div className="fade-up mt-3 flex items-start gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={PROFILE_IMAGE} alt={character.name} width={40} height={40} className="h-10 w-10 shrink-0 rounded-full object-cover ring-2" style={{ ["--tw-ring-color" as string]: accent }} />
-            <div className="min-w-0 flex-1">
-              <div className="rounded-2xl rounded-tl-sm px-4 py-3.5 text-[14.5px] leading-[1.75]" style={{ background: cardBg }}>
-                {first.sentences.map((s, i) => (
-                  <p key={i} className={i ? "mt-2" : ""}>{s}</p>
-                ))}
-                <p className="mt-3 font-semibold" style={{ color: accent }}>{first.bridge}</p>
-              </div>
-              {(prepay.hookCards ?? []).map((t, i) => (
-                <div key={i} className="mt-2 rounded-2xl rounded-tl-sm px-4 py-3 text-[13.5px] leading-[1.7]" style={{ background: cardBg }} data-testid="hook-card">
-                  <TeaserText text={t} accent={accent} />
-                </div>
-              ))}
-              <div className="mt-2 rounded-2xl rounded-tl-sm px-4 py-3" style={{ background: "rgba(255,255,255,.035)" }}>
-                <p className="flex items-center gap-1.5 text-[12px] text-white/75"><LockIcon /> 첫마디의 이어지는 이야기는 결제하면 열려요</p>
-              </div>
-            </div>
-          </div>
-        ) : firstFailed ? (
-          <p className="mt-3 rounded-2xl px-4 py-3.5 text-[13.5px] leading-relaxed text-white/70" style={{ background: cardBg }}>
-            첫마디를 불러오지 못했어. 아래 풀이 구성은 그대로 볼 수 있어.
-          </p>
-        ) : (
-          <div className="mt-3 flex items-center gap-3 rounded-2xl px-4 py-3" style={{ background: cardBg }} role="status" aria-live="polite">
-            <HyeanVideo name="writing" mode="loop" background="#1b1229" feather alt="" className="h-auto w-[56px] shrink-0" style={{ aspectRatio: "3 / 4" }} />
-            <p className="text-[13.5px] text-white/80">아씨가 네 명식을 읽는 중…</p>
-          </div>
-        )}
-      </section>
-
       {/* f. 13개 장 */}
       <section className="mt-10 px-5" ref={chaptersRef}>
         <h2 className="font-serif text-[16px] font-semibold">풀이 {prepay.chapters.length}개 장</h2>
@@ -285,7 +305,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
             <li key={c.id} className="rounded-2xl px-4 py-4" style={{ background: cardBg }}>
               <div className="flex items-baseline gap-2.5">
                 <span className="w-5 shrink-0 text-right text-[12px]" style={{ color: accent }}>{i + 1}</span>
-                <h3 className="font-serif text-[15px] leading-snug font-semibold">{sectionTitle(c.id, years.main, marital, noQuestion)}</h3>
+                <h3 className="font-serif text-[15px] leading-snug font-semibold">{sectionTitle(c.id, years.main, extras.maritalStatus, noQuestion)}</h3>
               </div>
               <p className="mt-1.5 pl-[30px] text-[12.5px] leading-relaxed text-white/60">{c.what}</p>
               <p className="mt-2.5 pl-[30px] text-[13.5px] leading-[1.75] text-white/90" data-testid="teaser"><TeaserText text={c.teaser} accent={accent} /></p>
@@ -359,6 +379,16 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
           {won(product.price)}
           <span className="ml-1 text-[16px] font-medium text-white/70">원</span>
         </p>
+      </section>
+
+      {/* 리포트를 더 정확하게(선택): 입력 단계에서 빼고 여기서 고른다(2026-12-20). 고르면 장 제목이 바로 바뀐다 */}
+      <section className="mt-8 px-5" data-testid="report-extras">
+        <h2 className="font-serif text-[15px] font-semibold">리포트를 더 정확하게 (선택)</h2>
+        <p className="mt-1 text-[12px] text-white/55">골라 주면 연애·결혼·일 장을 네 상황에 맞춰 써. 안 골라도 돼.</p>
+        <ExtraChips label="결혼 여부" value={extras.maritalStatus} options={MARITAL_LABEL} accent={accent} onPick={(v) => onExtrasChange({ ...extras, maritalStatus: v as MaritalStatus })} />
+        <ExtraChips label="자녀" value={extras.children} options={CHILDREN_LABEL} accent={accent} onPick={(v) => onExtrasChange({ ...extras, children: v as ChildrenStatus })} />
+        {asksLoveStatus(extras.maritalStatus) ? <ExtraChips label="연애 상태" value={extras.loveStatus} options={LOVE_LABEL} accent={accent} onPick={(v) => onExtrasChange({ ...extras, loveStatus: v as LoveStatus })} /> : null}
+        <ExtraChips label="지금 하는 일" value={extras.jobStatus} options={JOB_LABEL} accent={accent} onPick={(v) => onExtrasChange({ ...extras, jobStatus: v as JobStatus })} />
       </section>
 
       <section className="mt-6 space-y-3 px-5" ref={emailBoxRef}>

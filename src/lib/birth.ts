@@ -27,6 +27,45 @@ export type BirthFormValues = {
 };
 
 export const INPUT_STORAGE_KEY = "saju-web:input";
+
+/** 입력 기본값(결혼 여부·자녀·연애·직업은 입력 단계에서 묻지 않고 결제 전 화면에서 고른다) */
+export const DEFAULT_BIRTH_VALUES: BirthFormValues = {
+  name: "",
+  gender: "F",
+  calendar: "solar",
+  year: 1995,
+  month: 1,
+  day: 1,
+  isLeapMonth: false,
+  hour: 12,
+  minute: 0,
+  timeUnknown: false,
+  maritalStatus: "unknown",
+  children: "unknown",
+  loveStatus: "unknown",
+  jobStatus: "unknown",
+  concern: "방향",
+  question: "",
+  agreeAge: false,
+  agreePrivacy: false,
+};
+
+/** 결제 전 화면에서 고르는 선택 항목(리포트를 더 정확하게) */
+export type ReportExtras = Pick<BirthFormValues, "maritalStatus" | "children" | "loveStatus" | "jobStatus">;
+export const DEFAULT_EXTRAS: ReportExtras = { maritalStatus: "unknown", children: "unknown", loveStatus: "unknown", jobStatus: "unknown" };
+
+/** 주문 본문에 선택 항목을 합친다(연애 상태는 미혼·이혼·사별일 때만) */
+export function withExtras<T extends Record<string, unknown>>(body: T, extras: ReportExtras): T & Record<string, unknown> {
+  const { loveStatus: _drop, ...rest } = body as Record<string, unknown>;
+  void _drop;
+  return {
+    ...(rest as T),
+    maritalStatus: extras.maritalStatus,
+    children: extras.children,
+    ...(asksLoveStatus(extras.maritalStatus) ? { loveStatus: extras.loveStatus } : {}),
+    jobStatus: extras.jobStatus,
+  };
+}
 export const HOUR_OPTIONS = Array.from({ length: 24 }, (_, i) => i);
 export const MINUTE_OPTIONS = Array.from({ length: 60 }, (_, i) => i);
 

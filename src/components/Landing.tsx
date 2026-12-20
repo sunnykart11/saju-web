@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Character } from "@/config/characters";
 import type { Product } from "@/config/products";
 import { DELIVERABLES } from "@/config/chapter-guide";
-import { trackCtaClick } from "@/lib/analytics-events";
+import { CONCERN_BUTTONS, INTAKE_ASK, INTAKE_ASK_SUB } from "@/config/intake-lines";
+import type { Concern } from "@/lib/birth";
+import { trackCtaClick, trackFormStart, trackIntakeStep } from "@/lib/analytics-events";
 import { trackMeta } from "@/lib/metaPixel";
 import { SECTION_ORDER, sectionTitle } from "@/lib/report-v2/outline";
 import { A4Gallery } from "./A4Gallery";
-import { HyeanVideo } from "./HyeanVideo";
 import { LandingReviews } from "./LandingReviews";
 import { TypewriterBlock } from "./TypewriterBlock";
 import { WallpaperExample } from "./WallpaperExample";
@@ -24,12 +25,33 @@ type Props = {
   character: Character;
   productTitle: string;
   mainYear: number;
-  onStart: () => void;
+  /** 첫 화면에서 고민을 고르면 바로 입력 단계로 */
+  onPickConcern: (concern: Concern) => void;
 };
 
-export function Landing({ product, character, productTitle, mainYear, onStart }: Props) {
+/** 첫 화면 아씨 정지 이미지(영상 마지막 장면, 흰 바탕을 지운 WebP 약 22KB — scripts/make-hero-still.py) */
+const HERO_STILL = "/characters/hyean/hanbok-still.webp";
+
+export function Landing({ product, character, productTitle, mainYear, onPickConcern }: Props) {
   const { theme } = product;
   const viewSent = useRef(false);
+  const askRef = useRef<HTMLDivElement>(null);
+  /** 첫 질문(고민 버튼)이 화면에 보이는 동안은 하단 버튼을 숨긴다(같은 행동이 두 번 보이지 않게) */
+  const [askVisible, setAskVisible] = useState(true);
+
+  useEffect(() => {
+    const el = askRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((entries) => setAskVisible(entries.some((e) => e.isIntersecting)));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  function pick(c: Concern) {
+    trackFormStart();
+    trackIntakeStep("step_concern");
+    onPickConcern(c);
+  }
 
   // 상품 소개 화면 진입(Meta ViewContent). 값은 상품명·가격만
   useEffect(() => {
@@ -42,20 +64,20 @@ export function Landing({ product, character, productTitle, mainYear, onStart }:
     <div className="relative flex min-h-dvh flex-col" style={{ color: "#F5F0E8" }}>
       <header className="px-5 pt-5 text-center text-[11px] tracking-wide text-white/55">{productTitle}</header>
 
-      <section className="flex flex-1 flex-col items-center px-5 pt-6 text-center">
-        <HyeanVideo
-          name="hanbok"
-          mode="once"
-          background={product.theme.main}
-          keyOutWhite
-          alt={character.name}
-          className="h-auto w-full"
-          style={{ aspectRatio: "4 / 3", maskImage: "linear-gradient(to bottom, #000 86%, transparent)", WebkitMaskImage: "linear-gradient(to bottom, #000 86%, transparent)" }}
-        />
-        <h1 className="whitespace-pre-line mt-6 font-serif text-[22px] leading-snug font-semibold tracking-tight">
-          {product.landing.hook}
-        </h1>
-        <p className="mt-3 text-[14px] leading-relaxed text-white/75">{product.landing.sub}</p>
+      {/* 첫 화면: 아씨 + 첫 질문 + 고민 버튼(한 번 누르면 바로 입력 단계). 스크롤 없이 보이게 */}
+      <section className="flex flex-col items-center px-5 pt-2 text-center" data-testid="landing-ask">
+        {/* eslint-disable-next-line @next/next/no-img-element -- 첫 화면 정지 이미지(가볍게) */}
+        <img src={HERO_STILL} alt={character.name} width={576} height={432} fetchPriority="high" className="h-auto w-full max-w-[300px]" style={{ maskImage: "linear-gradient(to bottom, #000 82%, transparent)", WebkitMaskImage: "linear-gradient(to bottom, #000 82%, transparent)" }} />
+        <h1 className="-mt-2 font-serif text-[22px] leading-snug font-semibold tracking-tight">{INTAKE_ASK}</h1>
+        <p className="mt-2 text-[13.5px] text-white/70">{INTAKE_ASK_SUB}</p>
+        <div ref={askRef} className="mt-5 grid w-full grid-cols-2 gap-2.5">
+          {CONCERN_BUTTONS.map((b) => (
+            <button key={b.value} type="button" onClick={() => pick(b.value)} className="pressable rounded-2xl border border-white/15 py-3.5 text-[15px] font-medium" style={{ background: "rgba(255,255,255,0.06)" }} data-testid="concern-button">
+              {b.label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-3 text-[12px] text-white/50">무료로 먼저 맛보기 · 1분이면 돼</p>
       </section>
 
       <section className="mt-10 space-y-3 px-5">
@@ -112,9 +134,10 @@ export function Landing({ product, character, productTitle, mainYear, onStart }:
         </p>
       </section>
 
-      {/* 화면 아래에 붙어 스크롤 중에도 보인다. fixed는 화면 전환 애니메이션(screen-enter의 transform) 안에서 페이지 끝에 놓이므로 결제 전 화면처럼 sticky */}
+      {/* 첫 질문이 화면 밖으로 나가면 나타나는 하단 버튼: 누르면 첫 질문으로 올라간다. fixed는 화면 전환 애니메이션(screen-enter의 transform) 안에서 페이지 끝에 놓이므로 결제 전 화면처럼 sticky */}
       <div
-        className="sticky bottom-0 z-20 mt-10"
+        className={`sticky bottom-0 z-20 mt-10 transition-opacity ${askVisible ? "pointer-events-none opacity-0" : "opacity-100"}`}
+        aria-hidden={askVisible}
         style={{ background: `linear-gradient(to top, ${theme.main} 70%, transparent)` }}
       >
         <div className="w-full px-5 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
@@ -122,7 +145,8 @@ export function Landing({ product, character, productTitle, mainYear, onStart }:
             type="button"
             onClick={() => {
               trackCtaClick();
-              onStart();
+              // 첫 질문으로 올라간다(고민을 고르면 입력이 시작된다)
+              askRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
             }}
             className="w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F] pressable"
             style={{ background: theme.accent }}

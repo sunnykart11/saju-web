@@ -5,7 +5,11 @@
  */
 import { track } from "@vercel/analytics";
 
-export type AnalyticsEvent = "cta_click" | "form_start" | "form_submit" | "checkout_open" | "payment_success" | "payment_fail";
+/** 입력 단계(한 화면 한 액션, 2026-12-20): 각 화면을 마치고 다음으로 넘어갈 때 */
+export const INTAKE_STEPS = ["step_concern", "step_birth", "step_time", "step_gender", "step_name", "step_question"] as const;
+export type IntakeStepEvent = (typeof INTAKE_STEPS)[number];
+
+export type AnalyticsEvent = "cta_click" | "form_start" | "form_submit" | "checkout_open" | "payment_success" | "payment_fail" | IntakeStepEvent;
 
 const FORM_START_KEY = "va:form_start";
 const CTA_CLICK_KEY = "va:cta_click";
@@ -38,6 +42,9 @@ function sendOncePerSession(name: AnalyticsEvent, key: string): void {
 export const trackCtaClick = (): void => sendOncePerSession("cta_click", CTA_CLICK_KEY);
 /** 정보 입력 필드에 처음 포커스할 때. 세션당 1회 */
 export const trackFormStart = (): void => sendOncePerSession("form_start", FORM_START_KEY);
+
+/** 입력 단계를 마칠 때. 단계마다 세션당 1회(뒤로 갔다 다시 넘어가도 한 번) */
+export const trackIntakeStep = (step: IntakeStepEvent): void => sendOncePerSession(step, `va:${step}`);
 
 export const trackFormSubmit = (): void => send("form_submit");
 export const trackCheckoutOpen = (): void => send("checkout_open");

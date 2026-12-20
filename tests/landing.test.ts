@@ -14,7 +14,7 @@ describe("랜딩 '무엇을 알려주나'", () => {
       character: getCharacter("hyean")!,
       productTitle: "t",
       mainYear: 2027,
-      onStart: () => {},
+      onPickConcern: () => {},
     }),
   );
 

@@ -8,9 +8,14 @@ import {
   type ProductId,
 } from "@/config/products";
 import {
+  DEFAULT_BIRTH_VALUES,
+  DEFAULT_EXTRAS,
   INPUT_STORAGE_KEY,
   toPreviewPayload,
+  withExtras,
   type BirthFormValues,
+  type Concern,
+  type ReportExtras,
 } from "@/lib/birth";
 import {
   inputHash,
@@ -22,7 +27,7 @@ import {
 } from "@/lib/prepay-cache";
 import type { ReportYears } from "@/lib/years";
 import { AnalyzingLoader } from "./AnalyzingLoader";
-import { BirthForm } from "./BirthForm";
+import { INTAKE_ORDER, IntakeSteps, type IntakeStep } from "./IntakeSteps";
 import { Landing } from "./Landing";
 import { PaySheet, type PayOrder } from "./PaySheet";
 import { PrePayScreen } from "./PrePayScreen";
@@ -30,6 +35,26 @@ import { ReportView } from "./ReportView";
 
 /** 초대 링크 코드(이 탭에서만 기억) */
 const INVITE_STORAGE_KEY = "saju-web:invite";
+/** 입력 단계 중간 저장(새로고침하면 그 단계부터 이어 간다) */
+const INTAKE_STORAGE_KEY = "saju-web:intake";
+/** 결제 전 화면의 선택 항목(결혼 여부·자녀·연애·직업). 미리보기 해시와 따로 둔다 */
+const EXTRAS_STORAGE_KEY = "saju-web:extras";
+
+function loadJson<T>(key: string): T | null {
+  try {
+    const raw = sessionStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+function saveJson(key: string, value: unknown) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* ignore quota / private mode */
+  }
+}
 
 type Step = "landing" | "form" | "analyzing" | "prepay" | "report";
 
@@ -72,6 +97,10 @@ export function ProductFlow({ productId, years }: Props) {
   } | null>(null);
   const [payOrder, setPayOrder] = useState<PayOrder | null>(null);
   const [paying, setPaying] = useState(false);
+  /** 입력 단계를 어디서부터 보여 줄지(새로고침·결제 전 화면에서 뒤로) */
+  const [intakeStart, setIntakeStart] = useState<IntakeStep>("birth");
+  /** 결제 전 화면에서 고른 선택 항목. 주문을 만들 때 합친다 */
+  const [extras, setExtras] = useState<ReportExtras>(DEFAULT_EXTRAS);
   /** 초대 링크(?invite=코드)로 들어왔고 아직 쓸 수 있는 코드. 있으면 결제 버튼 대신 '초대받아 무료로 받기' */
   const [invite, setInvite] = useState<string | null>(null);
 
@@ -115,7 +144,16 @@ export function ProductFlow({ productId, years }: Props) {
       try {
         const last = loadLastPrepay();
         const raw = sessionStorage.getItem(INPUT_STORAGE_KEY);
-        if (!last?.onPrepay || !raw) return;
+        if (!last?.onPrepay || !raw) {
+          // 입력 단계 중간이었으면 그 단계부터 이어 간다
+          const mid = loadJson<{ values: BirthFormValues; step: IntakeStep }>(INTAKE_STORAGE_KEY);
+          if (mid?.values && (INTAKE_ORDER as readonly string[]).includes(mid.step)) {
+            setFormValues({ ...DEFAULT_BIRTH_VALUES, ...mid.values });
+            setIntakeStart(mid.step);
+            setStep("form");
+          }
+          return;
+        }
         const values = JSON.parse(raw) as BirthFormValues;
         const body = toPreviewPayload(values, new Date());
         const h = inputHash(body);
@@ -124,6 +162,7 @@ export function ProductFlow({ productId, years }: Props) {
         setPreviewBody(body);
         setHash(h);
         setPreview(last.preview);
+        setExtras({ ...DEFAULT_EXTRAS, ...(loadJson<ReportExtras>(EXTRAS_STORAGE_KEY) ?? {}) });
         setStep("prepay");
       } catch {
         /* ignore: 복원 실패는 처음 화면으로 */
@@ -146,6 +185,20 @@ export function ProductFlow({ productId, years }: Props) {
     ["--accent" as string]: product.theme.accent,
     background: product.theme.main,
   };
+
+  /** 첫 화면에서 고민을 고르면 입력 단계(생년월일)로 */
+  function startIntake(concern: Concern) {
+    const values = { ...(formValues ?? DEFAULT_BIRTH_VALUES), concern };
+    setFormValues(values);
+    setIntakeStart("birth");
+    saveJson(INTAKE_STORAGE_KEY, { values, step: "birth" });
+    setStep("form");
+  }
+
+  function changeExtras(next: ReportExtras) {
+    setExtras(next);
+    saveJson(EXTRAS_STORAGE_KEY, next);
+  }
 
   function handleFormSubmit(values: BirthFormValues) {
     const body = toPreviewPayload(values, new Date());
@@ -177,7 +230,8 @@ export function ProductFlow({ productId, years }: Props) {
     // asOf: 개발 입력칸 값이 있으면 그 시각, 없으면 서버가 정한다(DEV_NOW가 있으면 그 시각)
     const { asOf: _omit, ...base } = previewBody as Record<string, unknown>;
     void _omit;
-    const rest = devAsOf ? { ...base, asOf: devAsOf } : base;
+    const withSel = withExtras(base, extras);
+    const rest = devAsOf ? { ...withSel, asOf: devAsOf } : withSel;
     try {
       const res = await fetch("/api/dev/start", {
         method: "POST",
@@ -210,7 +264,7 @@ export function ProductFlow({ productId, years }: Props) {
       const res = await fetch("/api/order/create", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...base, productId, email, agreed: true }),
+        body: JSON.stringify({ ...withExtras(base, extras), productId, email, agreed: true }),
       });
       if (res.status === 429) throw new Error("rate");
       if (!res.ok) throw new Error("create failed");
@@ -234,7 +288,7 @@ export function ProductFlow({ productId, years }: Props) {
       const res = await fetch("/api/order/invite", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...base, productId, email, agreed: true, invite }),
+        body: JSON.stringify({ ...withExtras(base, extras), productId, email, agreed: true, invite }),
       });
       if (res.status === 409) {
         setInvite(null);
@@ -288,17 +342,22 @@ export function ProductFlow({ productId, years }: Props) {
             character={character}
             productTitle={productTitle}
             mainYear={years.main}
-            onStart={() => setStep("form")}
+            onPickConcern={startIntake}
           />
         )}
 
         {step === "form" && (
           <>
-            <BirthForm
+            <IntakeSteps
               product={product}
               character={character}
               productTitle={productTitle}
-              initial={formValues ?? undefined}
+              initial={formValues ?? DEFAULT_BIRTH_VALUES}
+              startStep={intakeStart}
+              onProgress={(values, s) => {
+                setFormValues(values);
+                saveJson(INTAKE_STORAGE_KEY, { values, step: s });
+              }}
               onSubmit={handleFormSubmit}
               onBack={() => setStep("landing")}
             />
@@ -333,9 +392,11 @@ export function ProductFlow({ productId, years }: Props) {
             requestBody={previewBody}
             onBack={() => {
               savePrepay({ hash, onPrepay: false });
+              setIntakeStart("question");
               setStep("form");
             }}
-            marital={formValues?.maritalStatus}
+            extras={extras}
+            onExtrasChange={changeExtras}
             noQuestion={!formValues?.question?.trim()}
             onPay={handlePay}
             onInvite={invite ? handleInvite : undefined}

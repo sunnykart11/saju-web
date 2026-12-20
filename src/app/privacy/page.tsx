@@ -7,7 +7,7 @@ import { PRIVACY_REVISION as R, privacyRevisionInEffect } from "@/config/privacy
 
 export const metadata: Metadata = { title: "개인정보처리방침 · 혜안아씨" };
 
-/** 리포트 작성에 쓰는 입력 항목 — 입력 화면(BirthForm)과 같아야 한다 */
+/** 리포트 작성에 쓰는 입력 항목 — 입력 단계(IntakeSteps)·결제 전 화면 선택 항목과 같아야 한다 */
 const INPUT_ITEMS =
   "이름 또는 호칭, 성별, 생년월일과 양력·음력 구분, 출생 시각(모르면 미입력), 혼인 상태, 연애 상태(미혼·이혼·사별인 경우), 자녀 유무, 직업 상태, 고민 분야";
 
