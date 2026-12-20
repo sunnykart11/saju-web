@@ -61,6 +61,12 @@ export class MemoryRedis {
     return next;
   }
 
+  async incrby(key: string, by: number): Promise<number> {
+    const cur = Number(this.map.get(key)?.value ?? 0);
+    this.map.set(key, { value: cur + by, expiresAt: this.map.get(key)?.expiresAt ?? null });
+    return cur + by;
+  }
+
   async decr(key: string): Promise<number> {
     const cur = Number(this.map.get(key)?.value ?? 0);
     this.map.set(key, { value: cur - 1, expiresAt: this.map.get(key)?.expiresAt ?? null });

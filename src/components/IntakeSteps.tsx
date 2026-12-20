@@ -3,9 +3,10 @@
 import { useState } from "react";
 import type { Character } from "@/config/characters";
 import type { Product } from "@/config/products";
-import { intakeLine, QUESTION_EXAMPLES } from "@/config/intake-lines";
-import { HOUR_OPTIONS, MINUTE_OPTIONS, type BirthFormValues } from "@/lib/birth";
+import { intakeLine } from "@/config/intake-lines";
+import { HOUR_OPTIONS, MINUTE_OPTIONS, toPreviewPayload, type BirthFormValues } from "@/lib/birth";
 import { trackFormSubmit, trackIntakeStep } from "@/lib/analytics-events";
+import { FreeChat } from "./FreeChat";
 import { HeroStill } from "./HeroStill";
 import { WordReveal } from "./WordReveal";
 
@@ -17,6 +18,8 @@ type Props = {
   product: Product;
   character: Character;
   productTitle: string;
+  /** 신년 연도(무료 대화 끝 궁금증 문장) */
+  mainYear: number;
   /** 첫 화면에서 고른 고민이 들어 있다. 새로고침이면 이전 입력값 */
   initial: BirthFormValues;
   /** 새로고침 뒤 이어서 시작할 단계 */
@@ -41,7 +44,7 @@ export function canPassName(v: Pick<BirthFormValues, "name" | "agreeAge" | "agre
  * 한 화면 한 액션 입력: 생년월일 → 시간 → 성별 → 호칭(+필수 동의) → 질문(선택, 건너뛰기).
  * 화면마다 첫 화면과 같은 아씨 이미지 아래 말풍선이 한 어절씩 나타나고(입력칸·버튼은 바로 아래, 빈 공간 없이), 진행 점과 뒤로 버튼이 있다. 성별·'몰라'·건너뛰기는 누르면 바로 넘어간다.
  */
-export function IntakeSteps({ product, character, productTitle, initial, startStep = "birth", onProgress, onSubmit, onBack }: Props) {
+export function IntakeSteps({ product, character, productTitle, mainYear, initial, startStep = "birth", onProgress, onSubmit, onBack }: Props) {
   const [values, setValues] = useState<BirthFormValues>(initial);
   const [step, setStep] = useState<IntakeStep>(startStep);
   const [notice, setNotice] = useState<string | null>(null);
@@ -95,10 +98,13 @@ export function IntakeSteps({ product, character, productTitle, initial, startSt
 
       {/* 첫 화면과 같은 아씨 이미지 + 아씨가 말하는 말풍선(꼬리가 아씨 쪽) */}
       <HeroStill alt={character.name} className="mt-1" />
-      <div className="relative -mt-3 rounded-2xl px-4 py-3 text-center text-[16px] leading-relaxed" style={{ background: "rgba(247,239,220,0.96)", color: "#2B1E3F" }} data-testid="intake-bubble">
-        <span className="absolute -top-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45" style={{ background: "rgba(247,239,220,0.96)" }} aria-hidden />
-        <WordReveal key={`${step}-${line}`} text={line} msPerWord={110} className="relative" />
-      </div>
+      {/* 질문 단계는 메신저 모양 무료 대화(FreeChat)가 말풍선을 대신한다 */}
+      {step !== "question" ? (
+        <div className="relative -mt-3 rounded-2xl px-4 py-3 text-center text-[16px] leading-relaxed" style={{ background: "rgba(247,239,220,0.96)", color: "#2B1E3F" }} data-testid="intake-bubble">
+          <span className="absolute -top-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45" style={{ background: "rgba(247,239,220,0.96)" }} aria-hidden />
+          <WordReveal key={`${step}-${line}`} text={line} msPerWord={110} className="relative" />
+        </div>
+      ) : null}
 
       <div className="mt-4">
         {step === "birth" ? (
@@ -214,17 +220,14 @@ export function IntakeSteps({ product, character, productTitle, initial, startSt
         ) : null}
 
         {step === "question" ? (
-          <div className="space-y-3">
-            <div className="flex flex-wrap gap-2">
-              {QUESTION_EXAMPLES[values.concern].map((q) => (
-                <button key={q} type="button" onClick={() => patch("question", q)} className="rounded-full border border-white/20 px-3 py-1.5 text-[13px] text-white/80">
-                  {q}
-                </button>
-              ))}
-            </div>
-            <textarea className={`${field} min-h-[96px] resize-none`} value={values.question} onChange={(e) => patch("question", e.target.value.slice(0, 100))} maxLength={100} placeholder="묻고 싶은 것 한 가지" aria-label="아씨에게 묻고 싶은 한 가지" />
-            <p className="text-right text-[11px] text-white/40">{values.question.length}/100</p>
-          </div>
+          <FreeChat
+            name={values.name}
+            concern={values.concern}
+            mainYear={mainYear}
+            birth={toPreviewPayload(values, new Date())}
+            accent={accent}
+            onFinish={(q) => finish({ ...values, question: q })}
+          />
         ) : null}
       </div>
 
@@ -262,16 +265,6 @@ export function IntakeSteps({ product, character, productTitle, initial, startSt
           >
             다음
           </button>
-        ) : null}
-        {step === "question" ? (
-          <>
-            <button type="button" className={primary} style={{ background: accent }} disabled={!values.question.trim()} onClick={() => finish(values)}>
-              이걸로 볼래
-            </button>
-            <button type="button" className={ghost} onClick={() => finish({ ...values, question: "" })}>
-              건너뛰고 내 사주 보기
-            </button>
-          </>
         ) : null}
       </div>
     </div>

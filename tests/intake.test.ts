@@ -45,7 +45,7 @@ describe("한 화면 한 액션 입력(2026-12-20)", () => {
 
   it("단계마다 그 화면만 그린다(첫 단계는 생년월일, 동의는 호칭 단계에만)", () => {
     const render = (startStep: (typeof INTAKE_ORDER)[number]) =>
-      renderToStaticMarkup(createElement(IntakeSteps, { product: PRODUCTS.lifetime, character: getCharacter("hyean")!, productTitle: "t", initial: { ...DEFAULT_BIRTH_VALUES, concern: "사랑" }, startStep, onSubmit: () => {}, onBack: () => {} }));
+      renderToStaticMarkup(createElement(IntakeSteps, { product: PRODUCTS.lifetime, character: getCharacter("hyean")!, productTitle: "t", mainYear: 2027, initial: { ...DEFAULT_BIRTH_VALUES, concern: "사랑", name: "희수" }, startStep, onSubmit: () => {}, onBack: () => {} }));
     const birth = render("birth");
     assert.ok(birth.includes('data-step="birth"') && birth.includes('aria-label="출생 연도"'));
     assert.ok(birth.includes("hanbok-still.webp") && birth.includes('data-testid="intake-bubble"'), "첫 화면과 같은 아씨 이미지 + 말풍선");
@@ -55,7 +55,9 @@ describe("한 화면 한 액션 입력(2026-12-20)", () => {
     assert.ok(name.includes("만 14세 이상입니다 (필수)"));
     assert.ok(!name.includes("AI로 보내지 않아요"), "호칭 화면의 AI 전송 안내 문구는 지웠다");
     const q = render("question");
-    assert.ok(q.includes("건너뛰고 내 사주 보기") && q.includes("지금 만나는 사람이랑 잘될까?"));
+    assert.ok(q.includes('data-testid="free-chat"'), "질문 단계는 메신저 모양 무료 대화");
+    assert.ok(!q.includes('data-testid="intake-bubble"'));
+    assert.ok(q.includes("건너뛰고 내 사주 보기"));
   });
 
   it("결혼 여부·자녀·연애·직업은 결제 전 화면에서 골라 주문에 합친다(연애 상태는 미혼·이혼·사별만)", () => {

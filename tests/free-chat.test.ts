@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { checkQuestion } from "../src/lib/chat/topics.ts";
+import { chatOffer, chatOffTopic, chatOpening, chatTeaser, CHAT_CRISIS, CHAT_UNAVAILABLE, teaserCandidates } from "../src/lib/chat/lines.ts";
+import { CHAT_SYSTEM, splitChatOutput, teaserAreasFrom, turnInstruction } from "../src/lib/chat/prompt.ts";
+import { CHAT_CALLS_PER_IP_PER_DAY, addSpend, budgetLeft, chatSpendKey, takeChatCall } from "../src/lib/chat/limits.ts";
+import { setRedisForTest } from "../src/lib/store.ts";
+import { POST } from "../src/app/api/chat/route.ts";
+import { MemoryRedis } from "./helpers/memory-redis.ts";
+
+const birth = { name: "희수", gender: "F", calendar: "solar", year: 1995, month: 3, day: 7, hour: 9, minute: 0, concern: "사랑", question: null, maritalStatus: "unknown" };
+const req = (body: unknown, ip = "1.1.1.1") => new Request("http://x/api/chat", { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ip }, body: JSON.stringify(body) });
+
+beforeEach(() => setRedisForTest(new MemoryRedis() as never));
+afterEach(() => {
+  setRedisForTest(null);
+  delete process.env.FREE_CHAT;
+  delete process.env.FREE_CHAT_DAILY_USD;
+});
+
+describe("무료 대화: 질문 거르기(AI 없이)", () => {
+  it("고른 분야 낱말이 있으면 통과, 다른 분야 낱말만 있으면 막는다, 애매하면 통과", () => {
+    assert.equal(checkQuestion("사랑", "지금 만나는 사람이랑 잘될까?"), "ok");
+    assert.equal(checkQuestion("사랑", "이직하기 좋은 때는 언제야?"), "off_topic");
+    assert.equal(checkQuestion("돈", "주식 투자는 언제 시작할까"), "ok");
+    assert.equal(checkQuestion("돈", "내 사주 어때?"), "ok");
+    assert.equal(checkQuestion("일", "무슨 일이 생길까?"), "ok", "'일'은 한 글자 낱말로 막지 않는다");
+    assert.equal(checkQuestion("건강", "요즘 너무 지쳐서 죽고 싶어"), "crisis");
+  });
+});
+
+describe("무료 대화: 고정 문장(이름은 코드만 넣는다)", () => {
+  it("첫 말·제안·궁금증·다른 분야", () => {
+    assert.equal(chatOpening("희수", "사랑"), "희수야, 특별히 첫 질문은 복비 없이 무료로 봐 줄게. 연애 쪽에서 가장 고민되는 게 뭐야?");
+    assert.match(chatOffer("희수", "사랑"), /^아니 그런데 원래는 여기까지 하려고 했는데, 희수 사주가 굉장히 흥미롭네\? 이어서 좀 더 알려줄게\. 운명의 상대/);
+    assert.equal(chatTeaser("희수", 2027, ["일", "돈"]), "그런데 희수는 2027년에 일·돈 쪽으로 큰 변화가 들어오는데? 그쪽도 알려줄까?");
+    assert.equal(chatTeaser("민준", 2027, ["연애"]), "그런데 민준은 2027년에 연애 쪽으로 큰 변화가 들어오는데? 그쪽도 알려줄까?");
+    assert.match(chatOffTopic("사랑"), /^아까 고른 연애 얘기만 물어봐 줘\./);
+    assert.ok(!teaserCandidates("돈").includes("돈"));
+  });
+
+  it("지시문에 이름이 없고, 출력은 '---'로 답과 꼬리를 나눈다", () => {
+    assert.ok(!CHAT_SYSTEM.includes("희수"));
+    const t1 = turnInstruction({ turn: 1, concern: "사랑", question: "잘될까?" });
+    assert.match(t1, /\n---\n/);
+    const t2 = turnInstruction({ turn: 2, concern: "사랑", question: "언제?", prev: { question: "잘될까?", answer: "답" } });
+    assert.ok(t2.includes("[앞선 대화]") && t2.includes("일, 돈, 건강, 가족, 이동·변화"));
+    assert.deepEqual(splitChatOutput("답이야.\n---\n질문1\n질문2\n질문3"), { answer: "답이야.", tail: ["질문1", "질문2", "질문3"] });
+    assert.deepEqual(splitChatOutput("아직 쓰는 중"), { answer: "아직 쓰는 중", tail: [] });
+    assert.deepEqual(teaserAreasFrom(["일, 돈"], "사랑"), ["일", "돈"]);
+    assert.deepEqual(teaserAreasFrom(["연애, 엉뚱"], "사랑"), ["일", "돈"], "후보 밖·고른 분야는 버리고 앞에서 채운다");
+  });
+});
+
+describe("무료 대화: 한도·비용 상한·API", () => {
+  it("같은 IP 하루 6회, 하루 비용 상한", async () => {
+    for (let i = 0; i < CHAT_CALLS_PER_IP_PER_DAY; i++) assert.equal(await takeChatCall("9.9.9.9"), true);
+    assert.equal(await takeChatCall("9.9.9.9"), false);
+    process.env.FREE_CHAT_DAILY_USD = "0.05";
+    assert.equal(await budgetLeft(), true);
+    await addSpend(0.06);
+    assert.equal(await budgetLeft(), false);
+    assert.match(chatSpendKey(new Date("2026-12-21T00:00:00Z")), /^chat:spend:2026-12-21$/);
+  });
+
+  it("API: AI를 부르기 전에 끝나는 경우(위기·다른 분야·끔·한도)는 고정 문장 JSON", async () => {
+    const base = { turn: 1, concern: "사랑", birth };
+    const j = async (r: Response) => (await r.json()) as { kind: string; text: string };
+    assert.deepEqual(await j(await POST(req({ ...base, question: "죽고 싶어" }))), { kind: "crisis", text: CHAT_CRISIS });
+    assert.equal((await j(await POST(req({ ...base, question: "이직해도 될까?" })))).kind, "off_topic");
+    process.env.FREE_CHAT = "0";
+    assert.deepEqual(await j(await POST(req({ ...base, question: "그 사람이랑 잘될까?" }))), { kind: "off", text: CHAT_UNAVAILABLE });
+    delete process.env.FREE_CHAT;
+    process.env.FREE_CHAT_DAILY_USD = "0.01";
+    await addSpend(0.02);
+    assert.equal((await j(await POST(req({ ...base, question: "그 사람이랑 잘될까?" })))).kind, "off");
+    assert.equal((await POST(req({ ...base, question: "" }))).status, 400);
+    assert.equal((await POST(req({ ...base, turn: 2, question: "언제?" }))).status, 400, "2턴은 앞선 문답이 있어야 한다");
+  });
+});
+
+describe("무료 대화: MOCK_AI=1이면 AI를 부르지 않는다", () => {
+  it("같은 형식(답 → --- → 꼬리)의 가짜 답", async () => {
+    process.env.MOCK_AI = "1";
+    try {
+      const r = await POST(req({ turn: 1, concern: "사랑", birth, question: "그 사람이랑 잘될까?" }, "2.2.2.2"));
+      const t = await r.text();
+      assert.equal(splitChatOutput(t).tail.length, 3);
+      assert.match(splitChatOutput(t).answer, /^\[MOCK\]/);
+    } finally {
+      delete process.env.MOCK_AI;
+    }
+  });
+});
