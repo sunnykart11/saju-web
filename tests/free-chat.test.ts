@@ -77,7 +77,9 @@ describe("무료 대화: 한도·비용 상한·API", () => {
     assert.equal((await j(await POST(req({ ...base, question: "그 사람이랑 잘될까?" })))).kind, "off");
     assert.equal((await POST(req({ ...base, question: "" }))).status, 400);
     assert.equal((await POST(req({ ...base, turn: 2, question: "언제?" }))).status, 400, "2턴은 앞선 문답이 있어야 한다");
-    assert.equal((await POST(req({ ...base, consent: undefined, question: "그 사람이랑 잘될까?" }, "3.3.3.3"))).status, 400, "국외 이전 동의 없이는 보내지 않는다");
+    // 처리방침 2차 개정 시행 전에만 별도 동의가 필요하다(시행 뒤에는 처리방침 공개로 보낸다)
+    const { chatConsentRequired } = await import("../src/config/privacy-revision.ts");
+    if (chatConsentRequired(new Date())) assert.equal((await POST(req({ ...base, consent: undefined, question: "그 사람이랑 잘될까?" }, "3.3.3.3"))).status, 400, "시행 전에는 국외 이전 동의 없이 보내지 않는다");
   });
 });
 

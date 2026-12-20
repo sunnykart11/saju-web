@@ -3,7 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { connection } from "next/server";
 import { Art, LegalPage, Ol, Table } from "@/components/legal/LegalPage";
 import { BUSINESS as B } from "@/config/business";
-import { PRIVACY_REVISION as R, PRIVACY_REVISION_2 as R2, privacyStage } from "@/config/privacy-revision";
+import { PRIVACY_REVISION as R, PRIVACY_REVISION_2 as R2, privacyRevision2InEffect, privacyRevisionInEffect } from "@/config/privacy-revision";
 
 export const metadata: Metadata = { title: "개인정보처리방침 · 혜안아씨" };
 
@@ -82,18 +82,19 @@ const ART5_NOTE_AFTER = (
 );
 
 /**
- * 개정 단계별 문구: 1차 개정 전 before, 1차 시행부터 after, 2차 시행부터 r2(없으면 after).
+ * 개정별 문구: r1 = 1차 개정(Meta 픽셀 등) 시행 여부, r2 = 2차 개정(무료 상담·변경 공지 방식) 시행 여부. 두 개정은 따로 켜진다.
  * 요청 시각으로 고르므로 시행일에 다시 배포하지 않아도 바뀐다
  */
-async function ByRevisionBody({ before, after, r2 }: { before: ReactNode; after: ReactNode; r2?: ReactNode }) {
+type Pick = (r1: boolean, r2: boolean) => ReactNode;
+async function RevBody({ pick }: { pick: Pick }) {
   await connection();
-  const stage = privacyStage(new Date());
-  return <>{stage === 0 ? before : stage === 1 ? after : r2 === undefined ? after : r2}</>;
+  const now = new Date();
+  return <>{pick(privacyRevisionInEffect(now), privacyRevision2InEffect(now))}</>;
 }
-function ByRevision({ before, after, r2 }: { before: ReactNode; after: ReactNode; r2?: ReactNode }) {
+function Rev({ pick }: { pick: Pick }) {
   return (
-    <Suspense fallback={before}>
-      <ByRevisionBody before={before} after={after} r2={r2} />
+    <Suspense fallback={pick(false, false)}>
+      <RevBody pick={pick} />
     </Suspense>
   );
 }
@@ -112,7 +113,7 @@ const REVISION_NOTICE = (
 const REVISION_NOTICE_2 = (
   <section className="mt-3 rounded-xl border border-[#E9D08A]/40 bg-[#E9D08A]/10 px-4 py-3" aria-label="개인정보처리방침 개정 안내(무료 상담)">
     <p className="font-semibold text-[#E9D08A]">개인정보처리방침 개정 안내</p>
-    <p className="mt-1">아래 내용이 {R2.effectiveDate}부터 바뀝니다. 그 전에도 결제 전 무료 상담은 대화 화면에서 국외 이전에 별도로 동의한 경우에만 이용할 수 있습니다.</p>
+    <p className="mt-1">아래 내용이 {R2.effectiveDate}부터 바뀝니다. 그 전에는 결제 전 무료 상담을 대화 화면에서 국외 이전에 별도로 동의한 경우에만 이용할 수 있습니다.</p>
     <div className="mt-1">{CHANGE_LIST_2}</div>
   </section>
 );
@@ -149,40 +150,30 @@ const ART9_AFTER = (
 );
 
 /** 2차 개정: 무료 상담 하루 한 번(기기별 이용 날짜를 브라우저 저장소에) */
-const ART9_R2 = (
-  <>
-    {ART9_AFTER}
-    <p className="mt-2">결제 전 무료 상담을 기기마다 하루 한 번 제공하기 위해 이용한 날짜만 이용자 브라우저 저장소에 보관하며, 회사 서버로 보내지 않습니다.</p>
-  </>
-);
+const ART9_R2_LINE = <p className="mt-2">결제 전 무료 상담을 기기마다 하루 한 번 제공하기 위해 이용한 날짜만 이용자 브라우저 저장소에 보관하며, 회사 서버로 보내지 않습니다.</p>;
 
 const ART13_BEFORE = <p>이 처리방침은 {B.effectiveDate}부터 적용됩니다. 내용이 바뀌면 시행 7일 전부터 사이트에 공지합니다.</p>;
 
-const ART13_AFTER = (
+/** 2차 개정부터: 7일 전 공지 문구를 없애고 공지·비교 공개만 약속한다. 변경 이력은 시행된 개정만 */
+const art13New = (r1: boolean) => (
   <>
     <p>
-      이 처리방침은 {R.effectiveDate}부터 적용됩니다. 처리하는 개인정보 항목이나 목적이 늘어나는 등 이용자에게 중요한 변경은 시행 7일 전부터, 그 밖의 변경은 시행일에 사이트에
-      공지합니다.
+      이 처리방침은 {r1 ? R.effectiveDate : R2.effectiveDate}부터 적용됩니다. 처리방침이 바뀌면 바뀌는 내용과 시행일을 사이트에 공지하고, 바뀌기 전과 후를 비교해 볼 수 있게
+      합니다.
     </p>
+    {r1 ? (
+      <>
+        <p className="mt-2">
+          변경 이력: {R.effectiveDate} 개정(이전 처리방침 적용 기간 {R2.effectiveDate} ~ {R.previousEndDate})
+        </p>
+        <div className="mt-1">{CHANGE_LIST}</div>
+      </>
+    ) : null}
     <p className="mt-2">
-      변경 이력: {R.effectiveDate} 개정(이전 처리방침 적용 기간 {B.effectiveDate} ~ {R.previousEndDate})
+      {r1 ? "" : "변경 이력: "}
+      {R2.effectiveDate} 개정(이전 처리방침 적용 기간 {B.effectiveDate} ~ {R2.previousEndDate})
     </p>
-    <div className="mt-1">{CHANGE_LIST}</div>
-  </>
-);
-
-const ART13_R2 = (
-  <>
-    <p>
-      이 처리방침은 {R2.effectiveDate}부터 적용됩니다. 처리하는 개인정보 항목이나 목적이 늘어나는 등 이용자에게 중요한 변경은 시행 7일 전부터, 그 밖의 변경은 시행일에 사이트에
-      공지합니다.
-    </p>
-    <p className="mt-2">변경 이력: {R2.effectiveDate} 개정(이전 처리방침 적용 기간 {R.effectiveDate} ~ {R2.previousEndDate})</p>
     <div className="mt-1">{CHANGE_LIST_2}</div>
-    <p className="mt-2">
-      {R.effectiveDate} 개정(이전 처리방침 적용 기간 {B.effectiveDate} ~ {R.previousEndDate})
-    </p>
-    <div className="mt-1">{CHANGE_LIST}</div>
   </>
 );
 
@@ -193,15 +184,11 @@ export default function PrivacyPage() {
         {B.name}(이하 &quot;회사&quot;)는 「개인정보 보호법」에 따라 이용자의 개인정보를 보호하고 관련 고충을 신속하게 처리하기 위해 다음과 같이 개인정보처리방침을 정합니다.
       </p>
 
-      <ByRevision before={<>{REVISION_NOTICE}{REVISION_NOTICE_2}</>} after={REVISION_NOTICE_2} r2={null} />
+      <Rev pick={(r1, r2) => (r1 && r2 ? null : <>{r1 ? null : REVISION_NOTICE}{r2 ? null : REVISION_NOTICE_2}</>)} />
 
       <Art n={1} title="처리하는 개인정보와 목적">
         <p className="mb-2">회사는 리포트 작성과 발송, 결제 처리에 필요한 최소한의 개인정보만 처리합니다.</p>
-        <ByRevision
-          before={<Table head={ART1_HEAD} rows={ART1_ROWS} />}
-          after={<Table head={ART1_HEAD} rows={[...ART1_ROWS, ART1_META_ROW]} />}
-          r2={<Table head={ART1_HEAD} rows={[...ART1_ROWS, ART1_CHAT_ROW, ART1_META_ROW]} />}
-        />
+        <Rev pick={(r1, r2) => <Table head={ART1_HEAD} rows={[...ART1_ROWS, ...(r2 ? [ART1_CHAT_ROW] : []), ...(r1 ? [ART1_META_ROW] : [])]} />} />
         <p className="mt-2">카드번호 등 결제 수단 정보는 결제대행사(토스페이먼츠)가 직접 처리하며, 회사는 이를 저장하지 않습니다.</p>
       </Art>
 
@@ -210,7 +197,7 @@ export default function PrivacyPage() {
           회사는 이용자와의 계약 이행을 위해 위 정보를 처리합니다(「개인정보 보호법」 제15조 제1항 제4호). 결제 기록 보관은 「전자상거래 등에서의 소비자보호에 관한 법률」에 따른
           의무입니다.
         </p>
-        <ByRevision before={null} after={null} r2={<p className="mt-2">결제 전 무료 상담을 위한 국외 이전은 이용자가 상담 질문을 보내기 전에 받은 별도 동의에 따릅니다(「개인정보 보호법」 제28조의8 제1항 제1호).</p>} />
+        <Rev pick={(_r1, r2) => (r2 ? <p className="mt-2">결제 전 무료 상담은 이용자가 요청한 상담을 제공하기 위해 처리합니다(「개인정보 보호법」 제15조 제1항 제4호).</p> : null)} />
       </Art>
 
       <Art n={3} title="보유 기간과 파기">
@@ -224,7 +211,7 @@ export default function PrivacyPage() {
             ["접속 기록", "3개월(「통신비밀보호법」)"],
           ]}
         />
-        <ByRevision before={null} after={null} r2={<p className="mt-2">결제 전 무료 상담의 대화(상담 질문과 답)는 회사 서버에 저장하지 않고 이용자 화면에만 보입니다. 첫 질문은 이용자가 결제하면 리포트 입력 정보(질문)로 함께 처리합니다.</p>} />
+        <Rev pick={(_r1, r2) => (r2 ? <p className="mt-2">결제 전 무료 상담의 대화(상담 질문과 답)는 회사 서버에 저장하지 않고 이용자 화면에만 보입니다. 첫 질문은 이용자가 결제하면 리포트 입력 정보(질문)로 함께 처리합니다.</p> : null)} />
         <p className="mt-2">
           파기는 전자 파일을 복구할 수 없는 방법으로 삭제하는 방식으로 합니다. 법령에 따라 보관하는 정보는 다른 정보와 분리해 보관하며, 보관 목적 외에는 이용하지 않습니다.
         </p>
@@ -235,7 +222,7 @@ export default function PrivacyPage() {
           회사는 서비스 제공을 위해 다음과 같이 개인정보 처리 업무를 위탁합니다. 위탁 계약 시 위탁업무 수행 목적 외 처리 금지, 안전성 확보 조치, 재위탁 제한 등을 정하고 수탁자를
           관리·감독합니다.
         </p>
-        <ByRevision before={ART4_TABLE} after={ART4_TABLE} r2={ART4_TABLE_R2} />
+        <Rev pick={(_r1, r2) => (r2 ? ART4_TABLE_R2 : ART4_TABLE)} />
       </Art>
 
       <Art n={5} title="개인정보의 국외 이전">
@@ -243,20 +230,16 @@ export default function PrivacyPage() {
           회사는 이용자와의 계약 이행을 위해 다음과 같이 개인정보 처리를 국외에 위탁·보관합니다(「개인정보 보호법」 제28조의8 제1항 제3호). 이전은 주문 처리 시점에 암호화된
           네트워크로 전송하는 방식입니다.
         </p>
-        <ByRevision
-          before={<Table head={ART5_HEAD} rows={ART5_ROWS} />}
-          after={<Table head={ART5_HEAD} rows={[...ART5_ROWS, ART5_META_ROW]} />}
-          r2={<Table head={ART5_HEAD} rows={[ART5_ANTHROPIC_ROW_2, ...ART5_ROWS.slice(1), ART5_META_ROW]} />}
-        />
-        <ByRevision before={ART5_NOTE_BEFORE} after={ART5_NOTE_AFTER} />
-        <ByRevision
-          before={null}
-          after={null}
-          r2={
-            <p className="mt-2">
-              결제 전 무료 상담을 위한 Anthropic, PBC로의 이전은 이용자가 대화 화면에서 별도로 동의한 경우에만, 상담 질문을 보낼 때마다 암호화된 네트워크로 전송합니다. 동의하지
-              않아도 무료 상담 없이 서비스를 구매·이용할 수 있습니다.
-            </p>
+        <Rev pick={(r1, r2) => <Table head={ART5_HEAD} rows={[r2 ? ART5_ANTHROPIC_ROW_2 : ART5_ROWS[0], ...ART5_ROWS.slice(1), ...(r1 ? [ART5_META_ROW] : [])]} />} />
+        <Rev pick={(r1) => (r1 ? ART5_NOTE_AFTER : ART5_NOTE_BEFORE)} />
+        <Rev
+          pick={(_r1, r2) =>
+            r2 ? (
+              <p className="mt-2">
+                결제 전 무료 상담을 위한 Anthropic, PBC로의 이전은 이용자가 상담 질문을 보낼 때마다 암호화된 네트워크로 전송합니다. 무료 상담을 이용하지 않아도 서비스를
+                구매·이용할 수 있습니다.
+              </p>
+            ) : null
           }
         />
       </Art>
@@ -289,7 +272,7 @@ export default function PrivacyPage() {
       </Art>
 
       <Art n={9} title="자동 수집 장치">
-        <ByRevision before={ART9_BEFORE} after={ART9_AFTER} r2={ART9_R2} />
+        <Rev pick={(r1, r2) => (<>{r1 ? ART9_AFTER : ART9_BEFORE}{r2 ? ART9_R2_LINE : null}</>)} />
       </Art>
 
       <Art n={10} title="만 14세 미만 아동">
@@ -317,7 +300,7 @@ export default function PrivacyPage() {
       </Art>
 
       <Art n={13} title="처리방침의 변경">
-        <ByRevision before={ART13_BEFORE} after={ART13_AFTER} r2={ART13_R2} />
+        <Rev pick={(r1, r2) => (r2 ? art13New(r1) : ART13_BEFORE)} />
       </Art>
     </LegalPage>
   );

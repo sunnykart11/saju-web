@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { describe, it } from "node:test";
 import { PRIVACY_REVISION, privacyRevisionInEffect } from "../src/config/privacy-revision.ts";
 import { BUSINESS } from "../src/config/business.ts";
@@ -21,23 +22,24 @@ describe("privacyRevisionInEffect", () => {
   });
 });
 
-describe("2차 개정(결제 전 무료 상담 국외 이전)", () => {
-  it("단계: 12-22 전 0, 12-22부터 1, 12-28부터 2(한국 시간)", async () => {
-    const { privacyStage } = await import("../src/config/privacy-revision.ts");
-    assert.equal(privacyStage(seoul("2026-12-21T23:59:59")), 0);
-    assert.equal(privacyStage(seoul("2026-12-22T00:00:00")), 1);
-    assert.equal(privacyStage(seoul("2026-12-27T23:59:59")), 1);
-    assert.equal(privacyStage(seoul("2026-12-28T00:00:00")), 2);
+describe("2차 개정(무료 상담 국외 이전·변경 공지 방식, 공지 즉시 시행)", () => {
+  it("2차는 12-21 0시부터, 1차(12-22)와 따로 켜진다", async () => {
+    const { privacyRevision2InEffect, chatConsentRequired } = await import("../src/config/privacy-revision.ts");
+    assert.equal(privacyRevision2InEffect(seoul("2026-12-20T23:59:59")), false);
+    assert.equal(privacyRevision2InEffect(seoul("2026-12-21T00:00:00")), true);
+    assert.equal(privacyRevisionInEffect(seoul("2026-12-21T12:00:00")), false, "1차는 아직");
+    assert.equal(chatConsentRequired(seoul("2026-12-20T12:00:00")), true, "시행 전 무료 상담은 별도 동의");
+    assert.equal(chatConsentRequired(seoul("2026-12-21T00:00:00")), false);
   });
-  it("공지(늦어도 2026-12-21 배포)부터 시행까지 7일 이상", async () => {
-    const { PRIVACY_REVISION_2 } = await import("../src/config/privacy-revision.ts");
-    const days = (new Date(PRIVACY_REVISION_2.effectiveAt).getTime() - seoul("2026-12-21T00:00:00").getTime()) / 86_400_000;
-    assert.ok(days >= 7, `공지 기간 ${days}일`);
+  it("처리방침에서 '7일 전' 공지 약속을 없앤다(2차 시행 뒤 13조)", () => {
+    const page = fs.readFileSync("src/app/privacy/page.tsx", "utf8");
+    const art13 = page.slice(page.indexOf("const art13New"), page.indexOf("export default function PrivacyPage"));
+    assert.ok(!art13.includes("7일"));
+    assert.ok(art13.includes("바뀌기 전과 후를 비교해 볼 수 있게"));
   });
-  it("대화 화면 동의 문구에 법이 정한 알릴 사항(항목·받는 곳과 국가·시기와 방법·보관·거부)이 다 있다", async () => {
+  it("대화 화면 동의 문구에 법이 정한 알릴 사항이 다 있다(2차 시행 전용)", async () => {
     const { CHAT_CONSENT_ITEMS } = await import("../src/lib/chat/lines.ts");
     const all = CHAT_CONSENT_ITEMS.join(" ");
     for (const k of ["생년월일", "Anthropic, PBC", "미국", "보낼 때", "30일", "동의하지 않아도"]) assert.ok(all.includes(k), k);
-    assert.ok(all.includes("이름·이메일은 보내지 않아요"));
   });
 });

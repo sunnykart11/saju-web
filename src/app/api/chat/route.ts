@@ -11,6 +11,7 @@ import { streamChat } from "@/lib/chat/client";
 import { addSpend, budgetLeft, chatEnabled, takeChatCall } from "@/lib/chat/limits";
 import { allowPerMinute, clientIp } from "@/lib/rate-limit";
 import { isMockAi } from "@/lib/report-v2/mock";
+import { chatConsentRequired } from "@/config/privacy-revision";
 
 export const maxDuration = 60;
 
@@ -39,8 +40,8 @@ export async function POST(request: Request) {
       ? { question: prevRaw.question.slice(0, 100), answer: prevRaw.answer.slice(0, 1200) }
       : undefined;
   if (!turn || !concern || !question || !input || (turn === 2 && !prev)) return NextResponse.json({ error: "invalid" }, { status: 400 });
-  // 결제 전 무료 상담 국외 이전 동의가 없으면 AI로 보내지 않는다
-  if (body.consent !== true) return NextResponse.json({ error: "consent_required" }, { status: 400 });
+  // 처리방침 2차 개정 시행 전에는 대화 화면의 별도 동의가 있어야 AI로 보낸다(시행 뒤에는 처리방침 공개로 처리위탁)
+  if (chatConsentRequired(new Date()) && body.consent !== true) return NextResponse.json({ error: "consent_required" }, { status: 400 });
 
   const check = checkQuestion(concern, question);
   if (check === "crisis") return fixed("crisis", CHAT_CRISIS);

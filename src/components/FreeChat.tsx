@@ -6,6 +6,7 @@ import { QUESTION_EXAMPLES } from "@/config/intake-lines";
 import type { Concern } from "@/lib/birth";
 import { checkQuestion } from "@/lib/chat/topics";
 import { browserStore, chatUsedToday, markChatUsed } from "@/lib/chat/device";
+import { chatConsentRequired } from "@/config/privacy-revision";
 import { CHAT_CONSENT_ITEMS, CHAT_CONSENT_TITLE, CHAT_CRISIS, CHAT_CTA, CHAT_DEVICE_USED, CHAT_ERROR_MARK, CHAT_UNAVAILABLE, chatOffer, chatOffTopic, chatOpening, chatTeaser } from "@/lib/chat/lines";
 import { splitChatOutput, teaserAreasFrom } from "@/lib/chat/prompt";
 import { WordReveal } from "./WordReveal";
@@ -40,7 +41,8 @@ export function FreeChat({ name, concern, mainYear, birth, accent, onFinish }: P
   const [phase, setPhase] = useState<Phase>(usedToday ? "done" : "ask1");
   const [examples, setExamples] = useState<string[]>(QUESTION_EXAMPLES[concern]);
   const [input, setInput] = useState("");
-  /** 결제 전 무료 상담 국외 이전 동의(첫 질문 전 필수) */
+  /** 결제 전 무료 상담 국외 이전 동의: 처리방침 2차 개정 시행 전에만 받는다(시행 뒤에는 안내 한 줄) */
+  const [needConsent] = useState(() => chatConsentRequired(new Date()));
   const [consent, setConsent] = useState(false);
   const [consentNotice, setConsentNotice] = useState(false);
   const [first, setFirst] = useState<{ question: string; answer: string } | null>(null);
@@ -71,7 +73,7 @@ export function FreeChat({ name, concern, mainYear, birth, accent, onFinish }: P
   async function send(raw: string) {
     const q = raw.trim().slice(0, MAX);
     if (!q || !canAsk) return;
-    if (!consent) {
+    if (needConsent && !consent) {
       setConsentNotice(true);
       return;
     }
@@ -162,7 +164,7 @@ export function FreeChat({ name, concern, mainYear, birth, accent, onFinish }: P
 
       {canAsk ? (
         <div className="space-y-2 pt-1">
-          {phase === "ask1" ? (
+          {phase === "ask1" && needConsent ? (
             <div className={`rounded-xl border px-3 py-2.5 text-[12px] leading-relaxed text-white/75 ${consentNotice && !consent ? "border-red-300/70" : "border-white/15"}`} data-testid="chat-consent">
               <label className="flex items-start gap-2 font-medium text-white/90">
                 <input type="checkbox" className="mt-0.5" checked={consent} onChange={(e) => { setConsent(e.target.checked); setConsentNotice(false); }} />
@@ -197,7 +199,17 @@ export function FreeChat({ name, concern, mainYear, birth, accent, onFinish }: P
               보내기
             </button>
           </div>
-          <p className="text-right text-[11px] text-white/40">{input.length}/{MAX}</p>
+          <p className="flex justify-between gap-2 text-[11px] text-white/40">
+            <span data-testid="chat-transfer-note">
+              질문은 답변 작성을 위해 Anthropic(미국)으로 보내져요(이름·이메일 제외).{" "}
+              <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+                자세히
+              </a>
+            </span>
+            <span className="shrink-0">
+              {input.length}/{MAX}
+            </span>
+          </p>
         </div>
       ) : null}
 
