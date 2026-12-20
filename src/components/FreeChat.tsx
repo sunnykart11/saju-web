@@ -176,16 +176,8 @@ export function FreeChat({ name, concern, mainYear, birth, accent, onFinish }: P
               보내기
             </button>
           </div>
-          <p className="flex justify-between gap-2 text-[11px] text-white/40">
-            <span data-testid="chat-transfer-note">
-              질문은 답변 작성을 위해 Anthropic(미국)으로 보내져요(이름·이메일 제외).{" "}
-              <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
-                자세히
-              </a>
-            </span>
-            <span className="shrink-0">
-              {input.length}/{MAX}
-            </span>
+          <p className="text-right text-[11px] text-white/40">
+            {input.length}/{MAX}
           </p>
         </div>
       ) : null}

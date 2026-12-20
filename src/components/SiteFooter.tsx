@@ -5,7 +5,14 @@ import { BUSINESS as B } from "@/config/business";
 export function SiteFooter() {
   return (
     <footer className="mx-auto w-full max-w-[420px] border-t border-white/10 px-5 pt-6 pb-28 text-[11px] leading-[1.75] text-white/45" data-site-footer>
-      <p>
+      {/* 결제 전 무료 상담의 국외 전송 안내(처리방침 2차 개정 제5조) — 서비스 고지 바로 위 */}
+      <p data-testid="chat-transfer-note">
+        무료 상담 질문은 답변 작성을 위해 Anthropic(미국)으로 보내져요(이름·이메일 제외).{" "}
+        <Link href="/privacy" className="underline underline-offset-2">
+          자세히
+        </Link>
+      </p>
+      <p className="mt-2">
         혜안아씨 리포트는 전통 명리학으로 계산한 사주를 바탕으로 생성형 AI가 풀어 쓴 참고용 콘텐츠예요. 특정 결과를 보장하지 않으며, 건강·법률·재정 문제는 전문가와 상의해 주세요.
       </p>
       <p className="mt-2">만 14세 미만은 이용할 수 없고, 만 19세 미만은 보호자(법정대리인)의 동의를 받아 이용해 주세요. 보호자 동의 없이 결제한 경우 전액 환불해 드려요.</p>

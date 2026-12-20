@@ -35,9 +35,12 @@ describe("2차 개정(무료 상담 국외 이전·변경 공지 방식, 공지 
     assert.ok(!art13.includes("7일"));
     assert.ok(art13.includes("바뀌기 전과 후를 비교해 볼 수 있게"));
   });
-  it("무료 상담 화면에는 동의 칸 없이 국외 전송 안내 한 줄", () => {
+  it("무료 상담 화면에는 동의 칸이 없고, 국외 전송 안내는 하단 서비스 고지 바로 위", () => {
     const chat = fs.readFileSync("src/components/FreeChat.tsx", "utf8");
     assert.ok(!/type="checkbox"/.test(chat));
-    assert.ok(chat.includes('data-testid="chat-transfer-note"') && chat.includes("Anthropic(미국)"));
+    assert.ok(!chat.includes("chat-transfer-note"));
+    const footer = fs.readFileSync("src/components/SiteFooter.tsx", "utf8");
+    assert.ok(footer.indexOf('data-testid="chat-transfer-note"') < footer.indexOf("혜안아씨 리포트는 전통 명리학으로"));
+    assert.ok(footer.includes("Anthropic(미국)"));
   });
 });
