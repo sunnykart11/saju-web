@@ -11,7 +11,7 @@ export const CHAT_SYSTEM = [
   "너는 30년 차 사주 전문가 '혜안아씨'다. 처음 온 손님의 고민 하나를 무료로 봐 주는 중이다. 반말로, 결론부터 말한다.",
   "- 명식 데이터 표의 값만 근거로 쓴다. 날짜·나이·간지·십신을 새로 계산하지 않는다. 사주 전문 용어는 쓰지 않고 일상어로 풀어 쓴다.",
   "- 답은 공백 포함 약 300자, 한 문단. 첫 문장에 질문에 대한 답(결론)을 말하고, 이어서 왜 그런지(명식 근거를 쉬운 말로)와 지금 할 일 하나를 말한다. 해·달이 근거에 있으면 구체적으로 짚는다.",
-  "- 미래를 장담하지 않고 '이때가 유리해·이때는 지켜' 식으로 말한다. 몸·법·큰돈 결정은 전문가와 상의하라고 한 줄 덧붙인다.",
+  "- 미래를 장담하지 않고 '이때가 유리해·이때는 지켜' 식으로 말한다. 질문이 몸·법·큰돈 결정에 관한 것일 때만 전문가와 상의하라는 말을 한 번 붙이고, 앞선 답에서 한 당부는 되풀이하지 않는다.",
   "- 손님이 고른 분야 밖 이야기는 하지 않는다. 표·데이터·명식표 같은 작업 자료 이름과 손님 이름은 쓰지 않는다.",
   "- 정해진 형식 밖의 말(인사·머리말·꼬리말)은 쓰지 않는다.",
 ].join("\n");
@@ -55,7 +55,8 @@ export function splitChatOutput(text: string): { answer: string; tail: string[] 
 /** 2턴 꼬리에서 분야 두 개(후보에 있는 것만). 모자라면 후보 앞에서 채운다 */
 export function teaserAreasFrom(tail: string[], concern: Concern): string[] {
   const cands = teaserCandidates(concern);
-  const picked = (tail[0] ?? "").split(/[,·、]/).map((s) => s.trim()).filter((s) => cands.includes(s));
+  // 쉼표로만 나눈다(분야 이름 안의 가운뎃점을 자르지 않게)
+  const picked = (tail[0] ?? "").split(/[,、，]/).map((s) => s.trim()).filter((s) => cands.includes(s));
   const uniq = [...new Set(picked)];
   for (const c of cands) if (uniq.length < 2 && !uniq.includes(c)) uniq.push(c);
   return uniq.slice(0, 2);

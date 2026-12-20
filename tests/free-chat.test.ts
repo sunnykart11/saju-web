@@ -44,11 +44,12 @@ describe("무료 대화: 고정 문장(이름은 코드만 넣는다)", () => {
     const t1 = turnInstruction({ turn: 1, concern: "사랑", question: "잘될까?" });
     assert.match(t1, /\n---\n/);
     const t2 = turnInstruction({ turn: 2, concern: "사랑", question: "언제?", prev: { question: "잘될까?", answer: "답" } });
-    assert.ok(t2.includes("[앞선 대화]") && t2.includes("일, 돈, 건강, 가족, 이동·변화"));
+    assert.ok(t2.includes("[앞선 대화]") && t2.includes("일, 돈, 건강, 가족, 이동"));
     assert.deepEqual(splitChatOutput("답이야.\n---\n질문1\n질문2\n질문3"), { answer: "답이야.", tail: ["질문1", "질문2", "질문3"] });
     assert.deepEqual(splitChatOutput("아직 쓰는 중"), { answer: "아직 쓰는 중", tail: [] });
     assert.deepEqual(teaserAreasFrom(["일, 돈"], "사랑"), ["일", "돈"]);
     assert.deepEqual(teaserAreasFrom(["연애, 엉뚱"], "사랑"), ["일", "돈"], "후보 밖·고른 분야는 버리고 앞에서 채운다");
+    assert.deepEqual(teaserAreasFrom(["이동, 가족"], "사랑"), ["이동", "가족"], "2차 실생성에서 '이동·변화'가 가운뎃점으로 잘려 버려지던 문제");
   });
 });
 

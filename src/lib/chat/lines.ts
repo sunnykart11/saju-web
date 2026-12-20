@@ -53,7 +53,7 @@ export const CHAT_DEVICE_USED = "오늘 무료 상담은 이미 한 번 했어. 
 export const CHAT_CTA = "응, 알려줘";
 
 /** 두 번째 답 뒤 분야 후보(고른 분야는 뺀다) */
-export const TEASER_AREAS = ["연애", "일", "돈", "건강", "가족", "이동·변화"] as const;
+export const TEASER_AREAS = ["연애", "일", "돈", "건강", "가족", "이동"] as const;
 export function teaserCandidates(concern: Concern): string[] {
   return TEASER_AREAS.filter((a) => a !== CONCERN_WORD[concern]);
 }
