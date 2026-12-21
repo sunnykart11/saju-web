@@ -6,6 +6,7 @@ import type { Product } from "@/config/products";
 import { intakeLine } from "@/config/intake-lines";
 import { HOUR_OPTIONS, MINUTE_OPTIONS, toPreviewPayload, type BirthFormValues } from "@/lib/birth";
 import { trackFormSubmit, trackIntakeStep } from "@/lib/analytics-events";
+import { trackMetaLeadOnce } from "@/lib/metaPixel";
 import { FreeChat } from "./FreeChat";
 import { HeroStill } from "./HeroStill";
 import { WordReveal } from "./WordReveal";
@@ -72,6 +73,7 @@ export function IntakeSteps({ product, character, productTitle, mainYear, initia
   function finish(v: BirthFormValues) {
     trackIntakeStep("step_question");
     trackFormSubmit();
+    trackMetaLeadOnce(productTitle);
     onSubmit({ ...v, name: v.name.trim(), question: v.question.trim().slice(0, 100) });
   }
 

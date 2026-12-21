@@ -93,3 +93,28 @@ describe("Purchase 주문당 1회", () => {
     assert.equal(store.size, 0);
   });
 });
+
+describe("Meta Lead(정보 입력 완료)", () => {
+  afterEach(() => {
+    delete (globalThis as Record<string, unknown>).window;
+    delete (globalThis as Record<string, unknown>).sessionStorage;
+  });
+  it("세션당 한 번, 상품명·분류만(금액·입력값 없음), 픽셀이 꺼져 있으면 보내지 않고 기록도 안 한다", async () => {
+    const { trackMetaLeadOnce } = await import("../src/lib/metaPixel.ts");
+    const off = fakeBrowser();
+    (globalThis as Record<string, unknown>).window = {};
+    assert.equal(trackMetaLeadOnce("혜안아씨의 2027 신년운세"), false);
+    assert.equal(off.store.size, 0, "픽셀이 꺼져 있으면(12-22 전·ID 없음) 기록하지 않는다");
+    const { calls } = fakeBrowser();
+    assert.equal(trackMetaLeadOnce("혜안아씨의 2027 신년운세"), true);
+    assert.equal(trackMetaLeadOnce("혜안아씨의 2027 신년운세"), false);
+    assert.deepEqual(calls, [["track", "Lead", { content_name: "혜안아씨의 2027 신년운세", content_category: "saju" }]]);
+  });
+
+  it("입력을 마칠 때(무료 상담 [응, 알려줘]·건너뛰기) 보낸다", async () => {
+    const fs = await import("node:fs");
+    const src = fs.readFileSync("src/components/IntakeSteps.tsx", "utf8");
+    const finish = src.slice(src.indexOf("function finish"), src.indexOf("const line ="));
+    assert.ok(finish.includes("trackMetaLeadOnce(productTitle)"));
+  });
+});

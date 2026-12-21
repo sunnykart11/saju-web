@@ -23,7 +23,10 @@ export type MetaContentParams = {
   content_category?: "saju";
 };
 
-export type MetaEvent = "PageView" | "ViewContent" | "InitiateCheckout" | "Purchase";
+export type MetaEvent = "PageView" | "ViewContent" | "InitiateCheckout" | "Purchase" | "Lead";
+
+/** Lead(정보 입력 완료) 값: 상품명·분류만(금액 없음) */
+export type MetaLeadParams = { content_name: string; content_category: "saju" };
 
 /** 픽셀을 아예 불러오지 않는 경로 */
 const NO_PIXEL_PATH = /^\/(report|dev)(\/|$)/;
@@ -56,8 +59,9 @@ export function metaPixelBaseCode(id: string): string {
 
 /** 보냈으면 true. fbq가 없으면 조용히 false */
 export function trackMeta(event: "PageView"): boolean;
-export function trackMeta(event: Exclude<MetaEvent, "PageView">, params: MetaContentParams, opts?: { eventID: string }): boolean;
-export function trackMeta(event: MetaEvent, params?: MetaContentParams, opts?: { eventID: string }): boolean {
+export function trackMeta(event: "Lead", params: MetaLeadParams): boolean;
+export function trackMeta(event: Exclude<MetaEvent, "PageView" | "Lead">, params: MetaContentParams, opts?: { eventID: string }): boolean;
+export function trackMeta(event: MetaEvent, params?: MetaContentParams | MetaLeadParams, opts?: { eventID: string }): boolean {
   try {
     if (typeof window === "undefined" || typeof window.fbq !== "function") return false;
     if (!params) window.fbq("track", event);
@@ -105,4 +109,27 @@ export async function trackMetaPurchaseOnce(args: { orderId: string; contentName
   }
   trackMeta("PageView");
   return trackMeta("Purchase", { content_name: args.contentName, value: args.value, currency: "KRW" }, { eventID: args.orderId });
+}
+
+const LEAD_KEY = "meta:lead";
+
+/**
+ * 정보 입력 완료 Lead(2026-12-21): 입력 단계를 마치고(무료 상담 [응, 알려줘] 또는 건너뛰기) 결제 전 화면으로 넘어갈 때, 브라우저 세션당 한 번.
+ * 결제가 적어 구매 전환만으로는 광고 학습이 안 되므로 그 앞 단계를 알린다. 상품명·분류만 보낸다.
+ */
+export function trackMetaLeadOnce(contentName: string): boolean {
+  try {
+    if (sessionStorage.getItem(LEAD_KEY)) return false;
+  } catch {
+    // 못 쓰면 그냥 보낸다(중복 가능)
+  }
+  const sent = trackMeta("Lead", { content_name: contentName, content_category: "saju" });
+  if (sent) {
+    try {
+      sessionStorage.setItem(LEAD_KEY, "1");
+    } catch {
+      // 무시
+    }
+  }
+  return sent;
 }
