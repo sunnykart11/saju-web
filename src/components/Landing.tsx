@@ -48,7 +48,8 @@ export function Landing({ product, character, productTitle, onPickConcern }: Pro
 
       {/* 아씨 바로 아래: 첫 질문 + 고민 버튼 6개(한 번 누르면 바로 입력 단계). 폰 첫 화면 안에 다 보이게(2026-12-22: 후기를 사이에 두면 버튼 4개가 화면 밖으로 밀렸다) */}
       <section className="-mt-1 px-5 text-center" data-testid="landing-ask">
-        <h1 className="font-serif text-[21px] leading-snug font-semibold tracking-tight">{INTAKE_ASK}</h1>
+        {/* 한 줄로 끝나게: 폰 폭에 맞춰 글자 크기를 줄이고 줄을 넘기지 않는다(2026-12-22: 21px에서 '야?'가 다음 줄로 넘어갔다) */}
+        <h1 className="font-serif text-[clamp(15px,4.6vw,19px)] leading-snug font-semibold tracking-tight whitespace-nowrap">{INTAKE_ASK}</h1>
         <p className="mt-1.5 text-[13px] text-white/65">{INTAKE_ASK_SUB}</p>
         <div className="mt-4 grid grid-cols-2 gap-2.5">
           {CONCERN_BUTTONS.map((b) => (

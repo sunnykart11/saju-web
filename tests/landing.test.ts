@@ -23,6 +23,7 @@ describe("첫 화면(2026-12-21)", () => {
     assert.ok(at("hanbok-still.webp") < at("요즘 가장 마음에 걸리는 게 뭐야?"));
     assert.ok(!html.includes('data-testid="landing-reviews"'), "후기는 첫 화면에서 뺐다");
     assert.equal((html.match(/data-testid="concern-button"/g) ?? []).length, 6);
+    assert.match(html, /<h1 class="[^"]*whitespace-nowrap[^"]*">요즘 가장 마음에 걸리는 게 뭐야\?<\/h1>/, "첫 질문은 한 줄");
   });
 
   it("그 밖의 소개·미리보기는 없다", () => {
