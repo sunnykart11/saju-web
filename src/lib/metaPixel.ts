@@ -89,10 +89,24 @@ export async function waitMetaPixelReady(timeoutMs = 2000, absentMs = 500): Prom
   return metaPixelReady();
 }
 
+/**
+ * 픽셀 기본 코드(next/script afterInteractive)가 실행돼 fbq가 생길 때까지 기다렸다 보낸다(최대 timeoutMs).
+ * 첫 화면이 그려지자마자 보내면 fbq가 아직 없어 버려졌다(2026-12-22: ViewContent가 PageView의 18%뿐이던 원인).
+ * fbq가 생기면 fbevents.js가 다 받아지기 전이어도 대기열에 쌓였다가 나간다.
+ */
+export async function trackMetaWhenLoaded(event: "ViewContent", params: MetaContentParams, timeoutMs = 5000): Promise<boolean> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    if (typeof window !== "undefined" && typeof window.fbq === "function") return trackMeta(event, params);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return false;
+}
+
 const PURCHASE_KEY = (orderId: string) => `meta:purchase:${orderId}`;
 
 /**
- * 결제 완료 Purchase를 주문마다 한 번만 보낸다(sessionStorage에 주문번호 기록).
+ * 결제 완료 Purchase를 주문마다 한 번만 보낸다(sessionStorage에 주문번호 기록). 픽셀 준비를 최대 5초 기다린다.
  * 픽셀이 준비되지 않았으면 보내지 않는다: 대기열에 쌓인 채 리포트 화면(주소에 열람 토큰)으로 넘어가면 그 주소가 함께 전송되기 때문.
  */
 export async function trackMetaPurchaseOnce(args: { orderId: string; contentName: string; value: number }): Promise<boolean> {
@@ -101,7 +115,8 @@ export async function trackMetaPurchaseOnce(args: { orderId: string; contentName
   } catch {
     // sessionStorage를 못 쓰면 아래 confirm의 already 검사에만 맡긴다
   }
-  if (!(await waitMetaPixelReady())) return false;
+  // 느린 폰에서도 놓치지 않게 5초까지 기다린다(2026-12-22, 이전 2초)
+  if (!(await waitMetaPixelReady(5000))) return false;
   try {
     sessionStorage.setItem(PURCHASE_KEY(args.orderId), "1");
   } catch {

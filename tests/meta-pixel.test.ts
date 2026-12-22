@@ -118,3 +118,24 @@ describe("Meta Lead(정보 입력 완료)", () => {
     assert.ok(finish.includes("trackMetaLeadOnce(productTitle)"));
   });
 });
+
+describe("ViewContent는 픽셀이 뜰 때까지 기다렸다 보낸다", () => {
+  afterEach(() => {
+    delete (globalThis as Record<string, unknown>).window;
+  });
+  it("fbq가 늦게 생겨도 보내고, 끝내 없으면 false", async () => {
+    const { trackMetaWhenLoaded } = await import("../src/lib/metaPixel.ts");
+    const calls: unknown[][] = [];
+    const w: Record<string, unknown> = {};
+    (globalThis as Record<string, unknown>).window = w;
+    setTimeout(() => (w.fbq = (...a: unknown[]) => void calls.push(a)), 250);
+    const params = { content_name: "t", content_category: "saju" as const, value: 34900, currency: "KRW" as const };
+    assert.equal(await trackMetaWhenLoaded("ViewContent", params, 2000), true);
+    assert.deepEqual(calls, [["track", "ViewContent", params]]);
+    (globalThis as Record<string, unknown>).window = {};
+    assert.equal(await trackMetaWhenLoaded("ViewContent", params, 300), false);
+    const fs = await import("node:fs");
+    assert.match(fs.readFileSync("src/components/Landing.tsx", "utf8"), /trackMetaWhenLoaded\("ViewContent"/);
+    assert.match(fs.readFileSync("src/lib/metaPixel.ts", "utf8"), /waitMetaPixelReady\(5000\)/);
+  });
+});

@@ -66,7 +66,7 @@ export function PaySuccess() {
           // 새로고침 등으로 이미 승인된 주문을 다시 확인한 경우는 세지 않는다
           if (!data.already) {
             trackPaymentSuccess();
-            // Meta Purchase: 서버가 확인한 결제 금액, 주문번호로 중복 제거. 픽셀이 준비될 때까지(최대 2초) 리포트로 넘어가지 않는다
+            // Meta Purchase: 서버가 확인한 결제 금액, 주문번호로 중복 제거. 픽셀이 준비될 때까지(최대 5초) 리포트로 넘어가지 않는다
             await trackMetaPurchaseOnce({ orderId, contentName: data.orderName ?? "", value: typeof data.amount === "number" ? data.amount : amount });
           }
           const last = loadLastPrepay();

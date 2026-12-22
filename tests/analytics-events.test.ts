@@ -34,3 +34,36 @@ describe("cta_click", () => {
     }
   });
 });
+
+describe("입력 완료·무료 대화 단계(2026-12-22)", () => {
+  it("form_submit은 세션당 한 번(뒤로 와서 [응, 알려줘]를 다시 눌러도), 대화 단계도 세션당 한 번", async () => {
+    const { trackFormSubmit, trackChatStep, CHAT_STEPS } = await import("../src/lib/analytics-events.ts");
+    const sent: unknown[][] = [];
+    const store = new Map<string, string>();
+    const g = globalThis as Record<string, unknown>;
+    g.window = { va: (...args: unknown[]) => void sent.push(args) };
+    g.sessionStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    try {
+      trackFormSubmit();
+      trackFormSubmit();
+      trackChatStep("chat_turn1");
+      trackChatStep("chat_turn1");
+      trackChatStep("chat_turn2");
+      assert.deepEqual(
+        sent.map((a) => (a[1] as { name: string }).name),
+        ["form_submit", "chat_turn1", "chat_turn2"],
+      );
+      assert.deepEqual([...CHAT_STEPS], ["chat_turn1", "chat_turn2", "chat_skip"]);
+    } finally {
+      delete g.window;
+      delete g.sessionStorage;
+    }
+  });
+
+  it("대화 화면: AI 답을 받았을 때 turn1·turn2, 첫 답 전에 건너뛰면 skip", async () => {
+    const fs = await import("node:fs");
+    const chat = fs.readFileSync("src/components/FreeChat.tsx", "utf8");
+    assert.match(chat, /trackChatStep\(turn === 1 \? "chat_turn1" : "chat_turn2"\)/);
+    assert.match(chat, /if \(!first\) trackChatStep\("chat_skip"\)/);
+  });
+});

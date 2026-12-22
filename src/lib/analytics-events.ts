@@ -9,7 +9,11 @@ import { track } from "@vercel/analytics";
 export const INTAKE_STEPS = ["step_concern", "step_birth", "step_time", "step_gender", "step_name", "step_question"] as const;
 export type IntakeStepEvent = (typeof INTAKE_STEPS)[number];
 
-export type AnalyticsEvent = "cta_click" | "form_start" | "form_submit" | "checkout_open" | "payment_success" | "payment_fail" | IntakeStepEvent;
+/** 무료 대화 단계(2026-12-22): 첫 답을 받음·두 번째 답을 받음·대화 없이 건너뜀 */
+export const CHAT_STEPS = ["chat_turn1", "chat_turn2", "chat_skip"] as const;
+export type ChatStepEvent = (typeof CHAT_STEPS)[number];
+
+export type AnalyticsEvent = "cta_click" | "form_start" | "form_submit" | "checkout_open" | "payment_success" | "payment_fail" | IntakeStepEvent | ChatStepEvent;
 
 const FORM_START_KEY = "va:form_start";
 const CTA_CLICK_KEY = "va:cta_click";
@@ -46,7 +50,11 @@ export const trackFormStart = (): void => sendOncePerSession("form_start", FORM_
 /** 입력 단계를 마칠 때. 단계마다 세션당 1회(뒤로 갔다 다시 넘어가도 한 번) */
 export const trackIntakeStep = (step: IntakeStepEvent): void => sendOncePerSession(step, `va:${step}`);
 
-export const trackFormSubmit = (): void => send("form_submit");
+/** 무료 대화 단계. 세션당 1회(저장된 대화를 다시 보여 줄 때는 부르지 않는다) */
+export const trackChatStep = (step: ChatStepEvent): void => sendOncePerSession(step, `va:${step}`);
+
+/** 입력 완료(결제 전 화면으로). 세션당 1회 — 결제 전 화면에서 뒤로 와 [응, 알려줘]를 다시 눌러도 두 번 세지 않는다(2026-12-22) */
+export const trackFormSubmit = (): void => sendOncePerSession("form_submit", "va:form_submit");
 export const trackCheckoutOpen = (): void => send("checkout_open");
 export const trackPaymentSuccess = (): void => send("payment_success");
 export const trackPaymentFail = (code: unknown): void => send("payment_fail", { code: safeErrorCode(code) });

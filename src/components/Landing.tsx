@@ -6,7 +6,7 @@ import type { Product } from "@/config/products";
 import { CONCERN_BUTTONS, INTAKE_ASK, INTAKE_ASK_SUB } from "@/config/intake-lines";
 import type { Concern } from "@/lib/birth";
 import { trackFormStart, trackIntakeStep } from "@/lib/analytics-events";
-import { trackMeta } from "@/lib/metaPixel";
+import { trackMetaWhenLoaded } from "@/lib/metaPixel";
 import { HeroStill } from "./HeroStill";
 import { LandingReviews } from "./LandingReviews";
 
@@ -30,7 +30,8 @@ export function Landing({ product, character, productTitle, onPickConcern }: Pro
   useEffect(() => {
     if (viewSent.current) return;
     viewSent.current = true;
-    trackMeta("ViewContent", { content_name: productTitle, content_category: "saju", value: product.price, currency: "KRW" });
+    // 픽셀 코드가 실행될 때까지 기다렸다 보낸다(바로 보내면 fbq가 없어 버려졌다)
+    void trackMetaWhenLoaded("ViewContent", { content_name: productTitle, content_category: "saju", value: product.price, currency: "KRW" });
   }, [productTitle, product.price]);
 
   function pick(c: Concern) {

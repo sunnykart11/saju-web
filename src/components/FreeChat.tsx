@@ -6,6 +6,7 @@ import { QUESTION_EXAMPLES } from "@/config/intake-lines";
 import type { BirthFormValues, Concern } from "@/lib/birth";
 import { checkQuestion } from "@/lib/chat/topics";
 import { browserStore, chatUsedToday, markChatUsed } from "@/lib/chat/device";
+import { trackChatStep } from "@/lib/analytics-events";
 import { CHAT_CRISIS, CHAT_CTA, CHAT_DEVICE_USED, CHAT_ERROR_MARK, CHAT_UNAVAILABLE, chatOffer, chatOffTopic, chatOpening, chatTeaser } from "@/lib/chat/lines";
 import { cleanExamples, splitChatOutput, teaserAreasFrom } from "@/lib/chat/prompt";
 import { loadChatSnapshot, saveChatSnapshot, type ChatPhase } from "@/lib/chat/snapshot";
@@ -131,6 +132,8 @@ export function FreeChat({ name, concern, mainYear, birth, accent, values, onFin
       return;
     }
     patchMsg(aiId, { text: answer, streaming: false });
+    // 대화 단계 집계(AI 답을 실제로 받았을 때만, 질문 내용은 보내지 않는다)
+    trackChatStep(turn === 1 ? "chat_turn1" : "chat_turn2");
     if (turn === 1) {
       setFirst({ question: q, answer });
       const ex = cleanExamples(tail);
@@ -206,7 +209,15 @@ export function FreeChat({ name, concern, mainYear, birth, accent, values, onFin
         </button>
       ) : null}
       {phase !== "done" ? (
-        <button type="button" onClick={() => onFinish(first?.question ?? "")} className="block w-full pt-1 text-center text-[12px] text-white/45 underline underline-offset-2">
+        <button
+          type="button"
+          onClick={() => {
+            // 첫 답을 받기 전에 건너뛰면 '대화 없이 건너뜀'
+            if (!first) trackChatStep("chat_skip");
+            onFinish(first?.question ?? "");
+          }}
+          className="block w-full pt-1 text-center text-[12px] text-white/45 underline underline-offset-2"
+        >
           건너뛰고 내 사주 보기
         </button>
       ) : null}
