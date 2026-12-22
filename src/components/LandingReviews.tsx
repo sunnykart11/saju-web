@@ -54,7 +54,8 @@ export function LandingReviews({ accent, className = "mt-12", title = "먼저 �
                 <span>{r.name}</span>
                 <span className="ml-auto">{r.month}</span>
               </div>
-              <p className="mt-1.5 text-[14px] leading-relaxed whitespace-pre-line text-white/85">{r.text}</p>
+              {/* 3줄까지만 보이고 나머지는 "…"(2026-12-22: 긴 후기 하나가 카드 높이를 다 키웠다) */}
+              <p className="mt-1.5 line-clamp-3 text-[14px] leading-relaxed whitespace-pre-line text-white/85">{r.text}</p>
             </li>
           ))}
         </ul>
