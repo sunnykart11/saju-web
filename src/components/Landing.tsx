@@ -8,7 +8,6 @@ import type { Concern } from "@/lib/birth";
 import { trackFormStart, trackIntakeStep } from "@/lib/analytics-events";
 import { trackMetaWhenLoaded } from "@/lib/metaPixel";
 import { HeroStill } from "./HeroStill";
-import { LandingReviews } from "./LandingReviews";
 
 type Props = {
   product: Product;
@@ -20,10 +19,9 @@ type Props = {
 };
 
 /**
- * 첫 화면(2026-12-21 개편): 아씨 정지 이미지 → 흐르는 후기 → 첫 질문 + 고민 버튼 6개. 그 밖의 소개·미리보기는 두지 않는다.
+ * 첫 화면(2026-12-22): 아씨 정지 이미지 → 첫 질문 + 고민 버튼 6개(폰 첫 화면 안에). 후기·소개·미리보기는 두지 않는다(후기는 결제 직전 화면에).
  */
 export function Landing({ product, character, productTitle, onPickConcern }: Props) {
-  const { theme } = product;
   const viewSent = useRef(false);
 
   // 상품 소개 화면 진입(Meta ViewContent). 값은 상품명·가격만
@@ -48,11 +46,8 @@ export function Landing({ product, character, productTitle, onPickConcern }: Pro
         <HeroStill alt={character.name} />
       </div>
 
-      {/* 아씨 바로 아래: 흐르는 후기 */}
-      <LandingReviews accent={theme.accent} className="-mt-1" title={null} />
-
-      {/* 첫 질문 + 고민 버튼(한 번 누르면 바로 입력 단계) */}
-      <section className="mt-5 px-5 text-center" data-testid="landing-ask">
+      {/* 아씨 바로 아래: 첫 질문 + 고민 버튼 6개(한 번 누르면 바로 입력 단계). 폰 첫 화면 안에 다 보이게(2026-12-22: 후기를 사이에 두면 버튼 4개가 화면 밖으로 밀렸다) */}
+      <section className="-mt-1 px-5 text-center" data-testid="landing-ask">
         <h1 className="font-serif text-[21px] leading-snug font-semibold tracking-tight">{INTAKE_ASK}</h1>
         <p className="mt-1.5 text-[13px] text-white/65">{INTAKE_ASK_SUB}</p>
         <div className="mt-4 grid grid-cols-2 gap-2.5">
