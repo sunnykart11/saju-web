@@ -67,3 +67,24 @@ describe("입력 완료·무료 대화 단계(2026-12-22)", () => {
     assert.match(chat, /if \(!first\) trackChatStep\("chat_skip"\)/);
   });
 });
+
+describe("결제 직전 화면 이메일 입력(email_entered)", () => {
+  it("세션당 한 번, 속성(이메일 값) 없이", async () => {
+    const { trackEmailEntered } = await import("../src/lib/analytics-events.ts");
+    const sent: unknown[][] = [];
+    const store = new Map<string, string>();
+    const g = globalThis as Record<string, unknown>;
+    g.window = { va: (...args: unknown[]) => void sent.push(args) };
+    g.sessionStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    try {
+      trackEmailEntered();
+      trackEmailEntered();
+      assert.deepEqual(sent, [["event", { name: "email_entered", options: undefined }]]);
+    } finally {
+      delete g.window;
+      delete g.sessionStorage;
+    }
+    const fs = await import("node:fs");
+    assert.match(fs.readFileSync("src/components/PrePayScreen.tsx", "utf8"), /if \(canPay\) trackEmailEntered\(\)/);
+  });
+});

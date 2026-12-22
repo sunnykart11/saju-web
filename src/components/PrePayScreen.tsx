@@ -12,6 +12,7 @@ import { LandingReviews } from "./LandingReviews";
 import type { FirstWords } from "@/lib/saju/first-words";
 import { devAsOfLocalToIso } from "@/lib/dev-asof";
 import { fetchFirstWords, loadPrepay, trackOnce, type PreviewResponse } from "@/lib/prepay-cache";
+import { trackEmailEntered } from "@/lib/analytics-events";
 import { A4Gallery } from "./A4Gallery";
 import { WallpaperExample } from "./WallpaperExample";
 import { Faq } from "./Faq";
@@ -144,6 +145,10 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
   const agreedAll = AGREE_ITEMS.every((it) => agree[it.key]);
   const agreeBoxRef = useRef<HTMLDivElement | null>(null);
   const canPay = useMemo(() => isValidEmail(email.trim()) && emailsMatch, [email, emailsMatch]);
+  // 이메일을 올바르게 두 번 다 적으면 한 번 센다(값은 보내지 않는다)
+  useEffect(() => {
+    if (canPay) trackEmailEntered();
+  }, [canPay]);
 
   /** 이메일·필수 동의 확인. 통과하면 true */
   function checkReady(): boolean {

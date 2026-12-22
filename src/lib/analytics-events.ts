@@ -13,7 +13,7 @@ export type IntakeStepEvent = (typeof INTAKE_STEPS)[number];
 export const CHAT_STEPS = ["chat_turn1", "chat_turn2", "chat_skip"] as const;
 export type ChatStepEvent = (typeof CHAT_STEPS)[number];
 
-export type AnalyticsEvent = "cta_click" | "form_start" | "form_submit" | "checkout_open" | "payment_success" | "payment_fail" | IntakeStepEvent | ChatStepEvent;
+export type AnalyticsEvent = "cta_click" | "form_start" | "form_submit" | "email_entered" | "checkout_open" | "payment_success" | "payment_fail" | IntakeStepEvent | ChatStepEvent;
 
 const FORM_START_KEY = "va:form_start";
 const CTA_CLICK_KEY = "va:cta_click";
@@ -55,6 +55,8 @@ export const trackChatStep = (step: ChatStepEvent): void => sendOncePerSession(s
 
 /** 입력 완료(결제 전 화면으로). 세션당 1회 — 결제 전 화면에서 뒤로 와 [응, 알려줘]를 다시 눌러도 두 번 세지 않는다(2026-12-22) */
 export const trackFormSubmit = (): void => sendOncePerSession("form_submit", "va:form_submit");
+/** 결제 직전 화면에서 이메일을 올바르게 두 번 다 적었을 때(2026-12-22). 세션당 1회, 이메일 값은 보내지 않는다 */
+export const trackEmailEntered = (): void => sendOncePerSession("email_entered", "va:email_entered");
 export const trackCheckoutOpen = (): void => send("checkout_open");
 export const trackPaymentSuccess = (): void => send("payment_success");
 export const trackPaymentFail = (code: unknown): void => send("payment_fail", { code: safeErrorCode(code) });
