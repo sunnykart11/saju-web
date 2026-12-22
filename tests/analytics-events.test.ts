@@ -53,7 +53,7 @@ describe("입력 완료·무료 대화 단계(2026-12-22)", () => {
         sent.map((a) => (a[1] as { name: string }).name),
         ["form_submit", "chat_turn1", "chat_turn2"],
       );
-      assert.deepEqual([...CHAT_STEPS], ["chat_turn1", "chat_turn2", "chat_skip"]);
+      assert.deepEqual([...CHAT_STEPS], ["chat_turn1", "chat_turn2", "chat_skip", "chat_cta"]);
     } finally {
       delete g.window;
       delete g.sessionStorage;
@@ -65,6 +65,8 @@ describe("입력 완료·무료 대화 단계(2026-12-22)", () => {
     const chat = fs.readFileSync("src/components/FreeChat.tsx", "utf8");
     assert.match(chat, /trackChatStep\(turn === 1 \? "chat_turn1" : "chat_turn2"\)/);
     assert.match(chat, /if \(!first\) trackChatStep\("chat_skip"\)/);
+    const cta = chat.slice(chat.indexOf('trackChatStep("chat_cta")') - 200, chat.indexOf('data-testid="chat-cta"'));
+    assert.ok(cta.includes('trackChatStep("chat_cta")'), "[응, 알려줘] 버튼에서 chat_cta");
   });
 });
 

@@ -9,8 +9,8 @@ import { track } from "@vercel/analytics";
 export const INTAKE_STEPS = ["step_concern", "step_birth", "step_time", "step_gender", "step_name", "step_question"] as const;
 export type IntakeStepEvent = (typeof INTAKE_STEPS)[number];
 
-/** 무료 대화 단계(2026-12-22): 첫 답을 받음·두 번째 답을 받음·대화 없이 건너뜀 */
-export const CHAT_STEPS = ["chat_turn1", "chat_turn2", "chat_skip"] as const;
+/** 무료 대화 단계(2026-12-22): 첫 답을 받음·두 번째 답을 받음·대화 없이 건너뜀·[응, 알려줘]를 누름 */
+export const CHAT_STEPS = ["chat_turn1", "chat_turn2", "chat_skip", "chat_cta"] as const;
 export type ChatStepEvent = (typeof CHAT_STEPS)[number];
 
 export type AnalyticsEvent = "cta_click" | "form_start" | "form_submit" | "email_entered" | "checkout_open" | "payment_success" | "payment_fail" | IntakeStepEvent | ChatStepEvent;

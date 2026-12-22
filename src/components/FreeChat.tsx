@@ -204,7 +204,17 @@ export function FreeChat({ name, concern, mainYear, birth, accent, values, onFin
       ) : null}
 
       {phase === "done" && allShown ? (
-        <button type="button" onClick={() => onFinish(first?.question ?? "")} className="pressable mt-2 w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F]" style={{ background: accent }} data-testid="chat-cta">
+        <button
+          type="button"
+          onClick={() => {
+            // [응, 알려줘]를 누름(세션당 1회). 대화가 끝난 뒤나 한도·오류 안내 뒤에 나오는 같은 버튼
+            trackChatStep("chat_cta");
+            onFinish(first?.question ?? "");
+          }}
+          className="pressable mt-2 w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F]"
+          style={{ background: accent }}
+          data-testid="chat-cta"
+        >
           {CHAT_CTA}
         </button>
       ) : null}
