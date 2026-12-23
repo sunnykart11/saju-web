@@ -132,3 +132,24 @@ describe("후기", () => {
     assert.ok(pub.reviews.slice(1).every((r) => r.rating === 5 && r.month === "2026.12"));
   });
 });
+
+describe("관리: 오늘 무료 대화 비용·상한(2026-12-24)", () => {
+  it("열쇠가 있어야 보이고, 오늘 비용·지금 상한·환경변수 여부·알림 여부를 준다", async () => {
+    const { GET } = await import("../src/app/api/admin/chat-budget/route.ts");
+    const { addSpend } = await import("../src/lib/chat/limits.ts");
+    assert.equal((await GET(new Request("http://x/api/admin/chat-budget"))).status, 404, "ADMIN_KEY 없으면 없음");
+    process.env.ADMIN_KEY = "k".repeat(20);
+    assert.equal((await GET(new Request("http://x/api/admin/chat-budget", { headers: { "x-admin-key": "no" } }))).status, 403);
+    process.env.FREE_CHAT_DAILY_USD = "20";
+    await addSpend(4.8);
+    const b = (await (await GET(new Request("http://x/api/admin/chat-budget", { headers: { "x-admin-key": "k".repeat(20) } }))).json()) as Record<string, unknown>;
+    assert.equal(b.spentUsd, 4.8);
+    assert.equal(b.budgetUsd, 20);
+    assert.equal(b.budgetFromEnv, true);
+    assert.equal(b.percent, 24);
+    assert.equal(b.enabled, true);
+    assert.deepEqual(b.alerted, { 80: false, 100: false });
+    assert.equal(b.approxChats, 150);
+    delete process.env.FREE_CHAT_DAILY_USD;
+  });
+});

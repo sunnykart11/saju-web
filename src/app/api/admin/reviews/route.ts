@@ -1,15 +1,8 @@
 import { NextResponse } from "next/server";
-import { adminCheck } from "@/lib/admin-auth";
+import { adminGuard } from "@/lib/admin-auth";
 import { listReviews, setReviewStatus, type ReviewStatus } from "@/lib/reviews";
-import { allowPerMinute, clientIp } from "@/lib/rate-limit";
 
-async function guard(request: Request): Promise<NextResponse | null> {
-  if (!(await allowPerMinute("admin", clientIp(request), 30))) return NextResponse.json({ error: "too_many_requests" }, { status: 429 });
-  const c = adminCheck(request);
-  if (c === "off") return NextResponse.json({ error: "not_found" }, { status: 404 });
-  if (c === "forbidden") return NextResponse.json({ error: "forbidden" }, { status: 403 });
-  return null;
-}
+const guard = adminGuard;
 
 /** 관리: 후기 전체(최근 것부터) */
 export async function GET(request: Request) {

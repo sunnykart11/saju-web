@@ -15,6 +15,17 @@ type Review = {
 };
 
 const KEY_STORAGE = "saju-web:admin-key";
+
+type Budget = {
+  date: string;
+  spentUsd: number;
+  budgetUsd: number;
+  budgetFromEnv: boolean;
+  percent: number;
+  enabled: boolean;
+  alerted: { 80: boolean; 100: boolean };
+  approxChats: number;
+};
 const STATUS_KO: Record<Review["status"], string> = { pending: "확인 대기", approved: "노출 중", hidden: "숨김" };
 
 /** 후기 관리: 노출·숨김. 열쇠는 이 탭에만 기억한다(Vercel 환경변수 ADMIN_KEY) */
@@ -23,6 +34,8 @@ export default function AdminReviewsPage() {
   const [input, setInput] = useState("");
   const [reviews, setReviews] = useState<Review[] | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  /** 오늘 무료 대화 AI 비용 / 지금 적용된 하루 상한(2026-12-24) */
+  const [budget, setBudget] = useState<Budget | null>(null);
 
   const load = useCallback(async (k: string) => {
     setMsg(null);
@@ -34,6 +47,8 @@ export default function AdminReviewsPage() {
     }
     if (!res.ok) return setMsg("불러오지 못했어요.");
     setReviews(((await res.json()) as { reviews: Review[] }).reviews);
+    const b = await fetch("/api/admin/chat-budget", { headers: { "x-admin-key": k } }).catch(() => null);
+    setBudget(b?.ok ? ((await b.json()) as Budget) : null);
     try {
       sessionStorage.setItem(KEY_STORAGE, k);
     } catch {
@@ -79,6 +94,21 @@ export default function AdminReviewsPage() {
 
   return (
     <main className="mx-auto max-w-[720px] p-6 text-[#F5F0E8]">
+      {budget ? (
+        <section className="mb-6 rounded-xl border border-white/15 bg-white/5 p-4 text-[13px]" data-testid="chat-budget">
+          <p className="font-semibold">무료 대화 AI 비용 · {budget.date}(한국 시간)</p>
+          <p className="mt-1">
+            오늘 <b>${budget.spentUsd.toFixed(2)}</b> / 하루 상한 <b>${budget.budgetUsd}</b>{" "}
+            <span className={budget.percent >= 100 ? "text-red-300" : budget.percent >= 80 ? "text-[#E9D08A]" : "text-white/60"}>({budget.percent}%)</span> · 대화 약 {budget.approxChats}번
+          </p>
+          <p className="mt-1 text-[12px] text-white/55">
+            상한은 {budget.budgetFromEnv ? "Vercel 환경변수 FREE_CHAT_DAILY_USD 값" : "환경변수가 없어 코드 기본값($10)"}이에요.
+            {budget.enabled ? "" : " 지금 무료 대화가 꺼져 있어요(FREE_CHAT=0)."}
+            {budget.percent >= 100 ? " 지금 상한에 닿아 무료 대화가 멈춰 있어요(상한을 올리면 바로 다시 열려요)." : ""}
+            {budget.alerted[100] ? " 오늘 100% 알림 메일을 보냈어요." : budget.alerted[80] ? " 오늘 80% 알림 메일을 보냈어요." : ""}
+          </p>
+        </section>
+      ) : null}
       <h1 className="text-lg font-semibold">후기 관리 ({reviews?.length ?? 0})</h1>
       <p className="mt-1 text-[12px] text-white/55">노출 중이고 본인이 동의한 후기 중 최근 6개가 첫 화면에 보여요(5분 안에 반영).</p>
       {msg ? <p className="mt-3 text-sm text-red-300">{msg}</p> : null}

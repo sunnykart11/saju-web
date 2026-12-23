@@ -76,3 +76,38 @@ async function alertBudget(spentUsd: number, at: Date, env: NodeJS.ProcessEnv): 
     );
   }
 }
+
+export type ChatBudgetStatus = {
+  /** 한국 날짜 */
+  date: string;
+  spentUsd: number;
+  /** 지금 적용된 하루 상한(FREE_CHAT_DAILY_USD, 없으면 10) */
+  budgetUsd: number;
+  /** 환경변수로 정한 값인지(아니면 코드 기본값) */
+  budgetFromEnv: boolean;
+  percent: number;
+  /** FREE_CHAT=0이면 false */
+  enabled: boolean;
+  /** 오늘 80%·100% 알림 메일을 보냈는지 */
+  alerted: { 80: boolean; 100: boolean };
+  /** 대화 1번 약 $0.032 기준 어림 */
+  approxChats: number;
+};
+
+/** 관리 화면용: 오늘 무료 대화 비용과 지금 적용된 상한 */
+export async function chatBudgetStatus(at = new Date(), env = process.env): Promise<ChatBudgetStatus> {
+  const spentUsd = Number((await getRedis().get<number>(chatSpendKey(at))) ?? 0) / 1_000_000;
+  const budgetUsd = dailyBudgetUsd(env);
+  const [a80, a100] = await Promise.all([getRedis().get(chatAlertKey(80, at)), getRedis().get(chatAlertKey(100, at))]);
+  const n = Number(env.FREE_CHAT_DAILY_USD);
+  return {
+    date: seoulDay(at),
+    spentUsd: Math.round(spentUsd * 1000) / 1000,
+    budgetUsd,
+    budgetFromEnv: Number.isFinite(n) && n > 0,
+    percent: Math.round((spentUsd / budgetUsd) * 100),
+    enabled: chatEnabled(env),
+    alerted: { 80: a80 != null, 100: a100 != null },
+    approxChats: Math.round(spentUsd / 0.032),
+  };
+}
