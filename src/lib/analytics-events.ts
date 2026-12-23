@@ -13,7 +13,7 @@ export type IntakeStepEvent = (typeof INTAKE_STEPS)[number];
 export const CHAT_STEPS = ["chat_turn1", "chat_turn2", "chat_skip", "chat_cta"] as const;
 export type ChatStepEvent = (typeof CHAT_STEPS)[number];
 
-export type AnalyticsEvent = "cta_click" | "form_start" | "form_submit" | "email_entered" | "checkout_open" | "payment_success" | "payment_fail" | IntakeStepEvent | ChatStepEvent;
+export type AnalyticsEvent = "cta_click" | "form_start" | "form_submit" | "email_entered" | "pay_click" | "checkout_open" | "payment_success" | "payment_fail" | IntakeStepEvent | ChatStepEvent;
 
 const FORM_START_KEY = "va:form_start";
 const CTA_CLICK_KEY = "va:cta_click";
@@ -57,6 +57,11 @@ export const trackChatStep = (step: ChatStepEvent): void => sendOncePerSession(s
 export const trackFormSubmit = (): void => sendOncePerSession("form_submit", "va:form_submit");
 /** 결제 직전 화면에서 이메일을 올바르게 두 번 다 적었을 때(2026-12-22). 세션당 1회, 이메일 값은 보내지 않는다 */
 export const trackEmailEntered = (): void => sendOncePerSession("email_entered", "va:email_entered");
+/**
+ * 결제 직전 화면 '내 {신년}년 전체 풀이 받기'를 누름(2026-12-23). 이메일을 안 적었어도 센다(눌렀는데 이메일 안내에서 멈췄는지 가르려고). 세션당 1회.
+ * 이메일 안 씀 → pay_click은 있고 email_entered 없음 / 금액에서 멈춤 → pay_click 자체가 없음
+ */
+export const trackPayClick = (): void => sendOncePerSession("pay_click", "va:pay_click");
 export const trackCheckoutOpen = (): void => send("checkout_open");
 export const trackPaymentSuccess = (): void => send("payment_success");
 export const trackPaymentFail = (code: unknown): void => send("payment_fail", { code: safeErrorCode(code) });

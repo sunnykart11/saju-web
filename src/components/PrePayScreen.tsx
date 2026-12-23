@@ -12,7 +12,7 @@ import { LandingReviews } from "./LandingReviews";
 import type { FirstWords } from "@/lib/saju/first-words";
 import { devAsOfLocalToIso } from "@/lib/dev-asof";
 import { fetchFirstWords, loadPrepay, trackOnce, type PreviewResponse } from "@/lib/prepay-cache";
-import { trackEmailEntered } from "@/lib/analytics-events";
+import { trackEmailEntered, trackPayClick } from "@/lib/analytics-events";
 import { A4Gallery } from "./A4Gallery";
 import { WallpaperExample } from "./WallpaperExample";
 import { Faq } from "./Faq";
@@ -166,6 +166,8 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
   }
 
   function handlePay() {
+    // 버튼을 누른 것 자체를 센다(이메일·동의 확인보다 먼저)
+    trackPayClick();
     if (onInvite) {
       if (!checkReady()) return;
       setNotice(null);

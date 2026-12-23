@@ -90,3 +90,26 @@ describe("결제 직전 화면 이메일 입력(email_entered)", () => {
     assert.match(fs.readFileSync("src/components/PrePayScreen.tsx", "utf8"), /if \(canPay\) trackEmailEntered\(\)/);
   });
 });
+
+describe("결제 버튼 누름(pay_click)", () => {
+  it("세션당 한 번, 값 없이, 이메일·동의 확인보다 먼저", async () => {
+    const { trackPayClick } = await import("../src/lib/analytics-events.ts");
+    const sent: unknown[][] = [];
+    const store = new Map<string, string>();
+    const g = globalThis as Record<string, unknown>;
+    g.window = { va: (...args: unknown[]) => void sent.push(args) };
+    g.sessionStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    try {
+      trackPayClick();
+      trackPayClick();
+      assert.deepEqual(sent, [["event", { name: "pay_click", options: undefined }]]);
+    } finally {
+      delete g.window;
+      delete g.sessionStorage;
+    }
+    const fs = await import("node:fs");
+    const src = fs.readFileSync("src/components/PrePayScreen.tsx", "utf8");
+    const pay = src.slice(src.indexOf("function handlePay()"), src.indexOf("function handlePay()") + 400);
+    assert.ok(pay.indexOf("trackPayClick()") < pay.indexOf("checkReady()"));
+  });
+});
