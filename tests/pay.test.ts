@@ -45,7 +45,8 @@ describe("토스 결제: 주문 → 승인 → 환불", () => {
   });
 
   async function pending() {
-    const { order, orderName } = await createPendingOrder({ productId: "lifetime", input, email: "a@b.c" });
+    // 특가 기간 밖(정가 34,900원) 시각으로 고정 — 특가는 tests/pricing.test.ts에서 따로 본다
+    const { order, orderName } = await createPendingOrder({ productId: "lifetime", input, email: "a@b.c", now: new Date("2027-01-05T12:00:00+09:00") });
     return { order, orderName };
   }
 

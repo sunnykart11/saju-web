@@ -1,4 +1,5 @@
 import { formatProductTitle, getProduct } from "@/config/products";
+import { priceInfo } from "@/config/pricing";
 import type { ReportCore } from "../report-v2/types";
 import type { ChartFacts } from "../saju/compute";
 import { profileOf } from "../saju/profile-line";
@@ -37,7 +38,14 @@ type SummaryArgs = {
   wallpapers?: boolean;
   /** 메일 머리 그림 주소(cid:… 또는 https://…). 없으면 그림을 넣지 않는다 */
   headerSrc?: string;
+  /** 이 주문의 결제 금액(주문에 저장된 금액 — 특가로 산 사람에게 정가를 보여 주지 않게). 0(초대 주문)이면 금액을 쓰지 않는다 */
+  amount?: number;
 };
+
+/** 메일 끝 서명 줄의 금액: 주문 금액. 없으면 지금 가격(config/pricing.ts) */
+function amountOf(args: SummaryArgs): number {
+  return typeof args.amount === "number" ? args.amount : (priceInfo(args.productId ?? "lifetime") ?? priceInfo("lifetime")!).amount;
+}
 
 function titleOf(args: SummaryArgs): string {
   const product = getProduct(args.productId ?? "lifetime");
@@ -66,7 +74,7 @@ function attachmentLines(args: SummaryArgs): string[] {
  * 가격·상품명은 products.ts 기준.
  */
 export function buildMailSummaryBody(args: SummaryArgs): string {
-  const price = getProduct(args.productId ?? "lifetime")?.price ?? getProduct("lifetime")!.price;
+  const price = amountOf(args);
   const gaewoon = args.chart.gaewoon;
   return [
     `${nameWithAYa(args.name)}, ${titleOf(args)}이 도착했어.`,
@@ -85,7 +93,7 @@ export function buildMailSummaryBody(args: SummaryArgs): string {
     "",
     "이 메일을 지우면 다시 볼 수 없어. 보관함에 넣어두렴.",
     "",
-    `— 혜안아씨 · ${formatPrice(price)}원`,
+    price > 0 ? `— 혜안아씨 · ${formatPrice(price)}원` : "— 혜안아씨",
   ].join("\n");
 }
 
@@ -146,7 +154,7 @@ export function buildMailSummaryHtml(args: SummaryArgs): string {
   const e = escapeHtml;
   const font = "-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif";
   const serif = "'Noto Serif KR','Apple SD Gothic Neo',serif";
-  const price = getProduct(args.productId ?? "lifetime")?.price ?? getProduct("lifetime")!.price;
+  const price = amountOf(args);
   const gaewoon = args.chart.gaewoon;
   const label = (t: string) => `<p style="margin:0 0 8px;font-size:12px;letter-spacing:.08em;color:#C9A35B">${e(t)}</p>`;
   const card = (inner: string) =>
@@ -171,7 +179,7 @@ export function buildMailSummaryHtml(args: SummaryArgs): string {
     );
   rows.push(card(`${label("개운")}${[...gaewoon.colors, ...gaewoon.directions, gaewoon.season].map(chip).join("")}`));
   rows.push(
-    `<tr><td style="padding:6px 4px 0;text-align:center"><p style="margin:0 0 6px;font-size:13px;color:rgba(245,240,232,.7)">이 메일을 지우면 다시 볼 수 없어. 보관함에 넣어두렴.</p><p style="margin:0;font-size:12px;color:#C9A35B">— 혜안아씨 · ${formatPrice(price)}원</p></td></tr>`,
+    `<tr><td style="padding:6px 4px 0;text-align:center"><p style="margin:0 0 6px;font-size:13px;color:rgba(245,240,232,.7)">이 메일을 지우면 다시 볼 수 없어. 보관함에 넣어두렴.</p><p style="margin:0;font-size:12px;color:#C9A35B">— 혜안아씨${price > 0 ? ` · ${formatPrice(price)}원` : ""}</p></td></tr>`,
   );
   return [
     "<!doctype html>",

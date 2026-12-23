@@ -1,3 +1,4 @@
+import type { PriceInfo } from "@/config/pricing";
 /**
  * 결제 직전 화면 데이터 캐시(브라우저 sessionStorage). 입력값 해시와 함께 저장해
  * 새로고침·뒤로 가기·결제 화면 이동에서 다시 요청하지 않고, 입력값이 바뀌면(해시가 다르면) 이전 값을 쓰지 않는다.
@@ -7,7 +8,7 @@ import type { PreviewResult } from "./saju/preview";
 import type { PrePay } from "./saju/pre-pay";
 import type { FirstWords } from "./saju/first-words";
 
-export type PreviewResponse = PreviewResult & { prepay: PrePay };
+export type PreviewResponse = PreviewResult & { prepay: PrePay; /** 서버가 정한 가격(config/pricing.ts). 예전 캐시에는 없을 수 있다 */ price?: PriceInfo };
 
 const KEY = "saju-web:prepay";
 /** 이 시간이 지난 캐시는 버린다(결제 시각 기준 시제가 낡지 않게) */

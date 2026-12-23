@@ -120,6 +120,8 @@ export async function composeOrderMail(
     viewUrl,
     wallpapers: Boolean(wallpapers),
     headerSrc: header ? `cid:${HEADER_CID}` : undefined,
+    // 메일에 적는 금액은 이 주문이 실제로 낸 금액
+    amount: order.amount,
   };
   // 리포트 첨부: A4 PDF가 기본. 만들지 못하면(브라우저 실행 실패·시간 초과) 예전 HTML 첨부로 되돌아간다
   const htmlName = reportAttachmentName(name, report.chart.yearRoles.main);

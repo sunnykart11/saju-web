@@ -7,6 +7,7 @@ import { CONCERN_BUTTONS, INTAKE_ASK, INTAKE_ASK_SUB } from "@/config/intake-lin
 import type { Concern } from "@/lib/birth";
 import { trackFormStart, trackIntakeStep } from "@/lib/analytics-events";
 import { trackMetaWhenLoaded } from "@/lib/metaPixel";
+import { priceInfo } from "@/config/pricing";
 import { HeroStill } from "./HeroStill";
 
 type Props = {
@@ -29,8 +30,8 @@ export function Landing({ product, character, productTitle, onPickConcern }: Pro
     if (viewSent.current) return;
     viewSent.current = true;
     // 픽셀 코드가 실행될 때까지 기다렸다 보낸다(바로 보내면 fbq가 없어 버려졌다)
-    void trackMetaWhenLoaded("ViewContent", { content_name: productTitle, content_category: "saju", value: product.price, currency: "KRW" });
-  }, [productTitle, product.price]);
+    void trackMetaWhenLoaded("ViewContent", { content_name: productTitle, content_category: "saju", value: (priceInfo(product.id) ?? { amount: product.price }).amount, currency: "KRW" });
+  }, [productTitle, product.id, product.price]);
 
   function pick(c: Concern) {
     trackFormStart();

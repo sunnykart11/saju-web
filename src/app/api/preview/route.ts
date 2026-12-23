@@ -5,6 +5,7 @@ import { buildPreview } from "@/lib/saju/preview";
 import { inputHash } from "@/lib/prepay-cache";
 import { buildPrePay } from "@/lib/saju/pre-pay";
 import { resolveAsOf } from "@/lib/dev-asof";
+import { priceInfo } from "@/config/pricing";
 
 export async function POST(request: Request) {
   let raw: unknown;
@@ -22,7 +23,9 @@ export async function POST(request: Request) {
   try {
     const chart = computeChart(input);
     const preview = buildPreview(chart);
-    return NextResponse.json({ ...preview, prepay: buildPrePay(chart, inputHash(raw)) });
+    // 결제 직전 화면의 가격도 서버가 정한다(특가 기간이면 특가 + 취소선 정가)
+    const productId = typeof (raw as { productId?: unknown })?.productId === "string" ? String((raw as { productId: string }).productId) : "lifetime";
+    return NextResponse.json({ ...preview, prepay: buildPrePay(chart, inputHash(raw)), price: priceInfo(productId) ?? priceInfo("lifetime") });
   } catch (err) {
     // 이름·생년월일·질문 등 PII는 로그에 남기지 않는다. 원인만 남긴다.
     const cause = err instanceof Error ? err.message : "unknown";

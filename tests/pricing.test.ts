@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { displayPrice, priceInfo, PROMO, promoActive } from "../src/config/pricing.ts";
+import { PRODUCTS } from "../src/config/products.ts";
+import { confirmOrder, createPendingOrder, payDeps } from "../src/lib/pay/orders.ts";
+import { setQstashForTest } from "../src/lib/queue.ts";
+import { setRedisForTest } from "../src/lib/store.ts";
+import { buildMailSummaryBody, buildMailSummaryHtml } from "../src/lib/mail/template.ts";
+import { computeChart, type ComputeInput } from "../src/lib/saju/compute.ts";
+import type { Client } from "@upstash/qstash";
+import { MemoryRedis } from "./helpers/memory-redis.ts";
+
+const kst = (s: string) => new Date(`${s}+09:00`);
+
+describe("가격 한 곳(config/pricing.ts): 연말 특가 14,900원 → 1/1 0시 34,900원 자동 복귀", () => {
+  it("12/31 23:59:59(KST)까지 특가, 1/1 00:00(KST)부터 정가", () => {
+    assert.equal(PRODUCTS.lifetime.price, 34900, "정가는 products.ts");
+    const last = priceInfo("lifetime", kst("2026-12-31T23:59:59"))!;
+    assert.deepEqual(last, { amount: 14900, listPrice: 34900, promoLabel: "12/31까지 한정 특가", promoEndsAt: "2027-01-01T00:00:00+09:00" });
+    assert.equal(priceInfo("lifetime", kst("2026-12-31T23:59:59.999"))!.amount, 14900);
+    const first = priceInfo("lifetime", kst("2027-01-01T00:00:00"))!;
+    assert.deepEqual(first, { amount: 34900, listPrice: null, promoLabel: null, promoEndsAt: null });
+    assert.equal(promoActive("lifetime", new Date("2026-12-31T14:59:59Z")), true, "UTC로 봐도 같은 경계");
+    assert.equal(promoActive("lifetime", new Date("2026-12-31T15:00:00Z")), false);
+    assert.equal(promoActive("love", kst("2026-12-25T12:00:00")), false, "다른 상품은 특가 아님");
+    assert.equal(PROMO.price, 14900);
+  });
+
+  it("화면: 서버가 준 특가라도 끝 시각이 지나면 정가로(자정을 넘긴 화면), 취소선·문구도 사라진다", () => {
+    const served = priceInfo("lifetime", kst("2026-12-31T23:00:00"))!;
+    assert.equal(displayPrice(served, kst("2026-12-31T23:59:59")).amount, 14900);
+    assert.deepEqual(displayPrice(served, kst("2027-01-01T00:00:00")), { amount: 34900, listPrice: null, promoLabel: null, promoEndsAt: null });
+  });
+});
+
+describe("주문 금액은 서버가 정하고, 승인은 저장 금액과 대조(기존 미결제 주문은 그 금액 유지)", () => {
+  const input: ComputeInput = { name: "가명", gender: "F", calendar: "solar", year: 1991, month: 3, day: 9, hour: 21, minute: 10, concern: "일", question: null, maritalStatus: "single", asOf: "2026-12-31T12:00:00+09:00" };
+  const realConfirm = payDeps.confirm;
+  const tossAmounts: number[] = [];
+  beforeEach(() => {
+    setRedisForTest(new MemoryRedis() as never);
+    process.env.PAYLOAD_ENCRYPTION_KEY = "0".repeat(64);
+    process.env.MOCK_AI = "1";
+    tossAmounts.length = 0;
+    payDeps.confirm = async (args) => (tossAmounts.push(args.amount), { ok: true, approvedAt: "2027-01-01T00:00:30+09:00" });
+    setQstashForTest({ publishJSON: async () => ({ messageId: "m" }) } as unknown as Client);
+  });
+  afterEach(() => {
+    setRedisForTest(null);
+    setQstashForTest(null);
+    payDeps.confirm = realConfirm;
+    delete process.env.MOCK_AI;
+  });
+
+  it("12/31 23:59:59 주문은 14,900원, 1/1 0시 주문은 34,900원", async () => {
+    const a = await createPendingOrder({ productId: "lifetime", input, email: "a@b.c", now: kst("2026-12-31T23:59:59") });
+    const b = await createPendingOrder({ productId: "lifetime", input, email: "a@b.c", now: kst("2027-01-01T00:00:00") });
+    assert.equal(a.order.amount, 14900);
+    assert.equal(b.order.amount, 34900);
+  });
+
+  it("특가 때 만든 주문을 1/1 0시 넘어 승인해도 저장된 14,900원 그대로, 다른 금액은 거절", async () => {
+    const { order } = await createPendingOrder({ productId: "lifetime", input, email: "a@b.c", now: kst("2026-12-31T23:59:00") });
+    assert.deepEqual(await confirmOrder({ orderId: order.orderId, paymentKey: "pk", amount: 34900 }), { ok: false, reason: "amount_mismatch" });
+    const ok = await confirmOrder({ orderId: order.orderId, paymentKey: "pk", amount: 14900 });
+    assert.equal(ok.ok, true);
+    assert.equal(ok.ok && ok.amount, 14900, "결제 완료 화면(Meta Purchase value)이 받는 금액");
+    assert.deepEqual(tossAmounts, [14900], "토스 승인 금액");
+  });
+});
+
+describe("화면·토스·메일·Meta 값이 같은 금액을 쓰는지", () => {
+  it("결제 직전 화면·버튼은 서버 가격, 결제 시트·InitiateCheckout은 주문 금액, Purchase는 승인 응답 금액", () => {
+    const prepay = fs.readFileSync("src/components/PrePayScreen.tsx", "utf8");
+    assert.ok(!prepay.includes("product.price"), "결제 직전 화면은 products.ts 가격을 직접 쓰지 않는다");
+    assert.match(prepay, /won\(price\.amount\)/);
+    assert.match(prepay, /data-testid="list-price"/);
+    assert.match(fs.readFileSync("src/app/api/preview/route.ts", "utf8"), /price: priceInfo\(/);
+    const sheet = fs.readFileSync("src/components/PaySheet.tsx", "utf8");
+    assert.match(sheet, /setAmount\(\{ currency: "KRW", value: amount \}\)/);
+    assert.match(sheet, /trackMeta\("InitiateCheckout", \{ content_name: order\.orderName, value: order\.amount/);
+    assert.match(fs.readFileSync("src/app/pay/success/PaySuccess.tsx", "utf8"), /value: typeof data\.amount === "number" \? data\.amount : amount/);
+    assert.match(fs.readFileSync("src/lib/mail/send.ts", "utf8"), /amount: order\.amount/);
+  });
+
+  it("메일 서명 줄은 이 주문이 낸 금액(특가 14,900원), 초대 주문(0원)은 금액 없이", () => {
+    const chart = computeChart({ name: "가명", gender: "F", calendar: "solar", year: 1991, month: 3, day: 9, hour: 21, minute: 10, concern: "일", question: null, maritalStatus: "single", asOf: "2026-12-31T12:00:00+09:00" });
+    const core = { months: [], oneLine: "한 줄", keywords: [] } as never;
+    const promo = { name: "가명", chart, core, amount: 14900 };
+    assert.match(buildMailSummaryBody(promo), /혜안아씨 · 14,900원/);
+    assert.match(buildMailSummaryHtml(promo), /혜안아씨 · 14,900원/);
+    assert.doesNotMatch(buildMailSummaryBody({ ...promo, amount: 0 }), /0원/);
+  });
+});

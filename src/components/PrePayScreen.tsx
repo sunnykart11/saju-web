@@ -13,6 +13,7 @@ import type { FirstWords } from "@/lib/saju/first-words";
 import { devAsOfLocalToIso } from "@/lib/dev-asof";
 import { fetchFirstWords, loadPrepay, trackOnce, type PreviewResponse } from "@/lib/prepay-cache";
 import { trackEmailEntered, trackPayClick } from "@/lib/analytics-events";
+import { displayPrice, priceInfo } from "@/config/pricing";
 import { A4Gallery } from "./A4Gallery";
 import { WallpaperExample } from "./WallpaperExample";
 import { Faq } from "./Faq";
@@ -144,6 +145,17 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
   const [agree, setAgree] = useState<Record<AgreeKey, boolean>>({ age: false, terms: false });
   const agreedAll = AGREE_ITEMS.every((it) => agree[it.key]);
   const agreeBoxRef = useRef<HTMLDivElement | null>(null);
+  // 가격: 서버가 준 값(미리보기 응답). 특가가 끝나는 시각이 지나면 화면에서도 정가로 바꾼다(이 화면을 연 채 자정을 넘긴 경우)
+  const [priceNow, setPriceNow] = useState(() => Date.now());
+  const serverPrice = preview.price ?? priceInfo(product.id)!;
+  const price = displayPrice(serverPrice, new Date(priceNow));
+  useEffect(() => {
+    if (!serverPrice.promoEndsAt) return;
+    const ms = new Date(serverPrice.promoEndsAt).getTime() - Date.now();
+    if (ms <= 0 || ms > 2_147_000_000) return;
+    const t = setTimeout(() => setPriceNow(Date.now()), ms + 50);
+    return () => clearTimeout(t);
+  }, [serverPrice.promoEndsAt]);
   const canPay = useMemo(() => isValidEmail(email.trim()) && emailsMatch, [email, emailsMatch]);
   // 이메일을 올바르게 두 번 다 적으면 한 번 센다(값은 보내지 않는다)
   useEffect(() => {
@@ -385,8 +397,18 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
 
       {/* i. 가격·이메일·약관·결제. 결제 버튼을 눌렀는데 이메일이 없으면 가격이 화면 맨 위로 온다 */}
       <section className="mt-8 scroll-mt-4 px-5" ref={priceRef} data-testid="price">
-        <p className="font-serif text-[28px] font-semibold tracking-tight">
-          {won(product.price)}
+        {price.listPrice != null && price.promoLabel ? (
+          <div className="flex items-center gap-2">
+            <span className="rounded-full px-2.5 py-0.5 text-[12px] font-semibold text-[#2B1E3F]" style={{ background: accent }} data-testid="promo-label">
+              {price.promoLabel}
+            </span>
+            <s className="text-[15px] text-white/50" data-testid="list-price">
+              {won(price.listPrice)}원
+            </s>
+          </div>
+        ) : null}
+        <p className={`font-serif font-semibold tracking-tight ${price.listPrice != null ? "mt-1 text-[34px]" : "text-[28px]"}`} data-testid="price-amount">
+          {won(price.amount)}
           <span className="ml-1 text-[16px] font-medium text-white/70">원</span>
         </p>
       </section>
@@ -470,7 +492,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
       <div className="sticky bottom-0 z-20 mt-6 px-4 pt-3 pb-4" style={{ background: `linear-gradient(to top, ${theme.main} 70%, transparent)` }}>
         {payError ? <p className="mb-2 text-center text-[12.5px] text-red-300" role="alert">{payError} 잠시 뒤 다시 눌러 줘.</p> : notice ? <p className="mb-2 text-center text-[12.5px]" style={{ color: accent }} role="status">{notice}</p> : null}
         <button type="button" onClick={handlePay} className="pressable w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F] shadow-lg" style={{ background: accent }} data-testid="pay-button">
-          {onInvite ? `초대받아 무료로 받기 · ${years.main}년 전체 풀이` : `내 ${years.main}년 전체 풀이 받기 · ${won(product.price)}원`}
+          {onInvite ? `초대받아 무료로 받기 · ${years.main}년 전체 풀이` : `내 ${years.main}년 전체 풀이 받기 · ${won(price.amount)}원`}
         </button>
       </div>
 
