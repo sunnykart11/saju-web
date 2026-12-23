@@ -43,6 +43,7 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 | `rl:chat:{ip}:{YYYYMMDDHHmm}` | 무료 대화 분당 요청 제한(6회) | 2분 | `rate-limit.ts` |
 | `rl:chatday:{ip}:{YYYYMMDD}` | 무료 대화 같은 IP 하루 호출 수(10회 = 대화 5번, INCR). 서울 날짜. 기기당 하루 1번은 브라우저 저장소(Redis 아님) | 2일 | `chat/limits.ts` |
 | `chat:spend:{YYYY-MM-DD}` | 무료 대화 하루 AI 비용 합계(마이크로달러, INCRBY). 상한 `FREE_CHAT_DAILY_USD`(기본 10) | 2일 | `chat/limits.ts` |
+| `chat:alert:{YYYY-MM-DD}:{80|100}` | 무료 대화 하루 상한 80%·100% 운영자 알림 메일을 하루 한 번씩만 보내기(SET NX) | 2일 | `chat/limits.ts` |
 
 ## 작업 방식
 

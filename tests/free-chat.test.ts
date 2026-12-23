@@ -175,3 +175,44 @@ describe("무료 대화: 이 기기에 저장·복원(AI를 다시 부르지 않
     assert.match(flow, /loadFinishedChat\(browserStore\(\)\)/);
   });
 });
+
+describe("무료 대화 하루 상한 알림(80%·100%, 하루 한 번씩)", () => {
+  it("80%와 100%에 닿을 때 운영자 메일을 한 번씩만 보낸다", async () => {
+    const sent: string[] = [];
+    const realFetch = globalThis.fetch;
+    process.env.OPS_EMAIL = "ops@example.test";
+    process.env.RESEND_API_KEY = "test";
+    process.env.MAIL_FROM = "혜안아씨 <a@example.test>";
+    globalThis.fetch = (async (_u: string, init: { body: string }) => {
+      sent.push((JSON.parse(init.body) as { subject: string }).subject);
+      return new Response(JSON.stringify({ id: "m" }), { status: 200 });
+    }) as unknown as typeof fetch;
+    try {
+      const at = new Date("2026-12-24T03:00:00Z");
+      const env = { ...process.env, FREE_CHAT_DAILY_USD: "10" };
+      await addSpend(7.9, at, env);
+      assert.equal(sent.length, 0, "79%: 아직");
+      await addSpend(0.2, at, env);
+      assert.equal(sent.length, 1);
+      assert.match(sent[0], /80%/);
+      await addSpend(0.5, at, env);
+      assert.equal(sent.length, 1, "80% 메일은 한 번만");
+      await addSpend(1.5, at, env);
+      assert.equal(sent.length, 2);
+      assert.match(sent[1], /100%/);
+      await addSpend(1, at, env);
+      assert.equal(sent.length, 2, "100% 메일도 한 번만");
+    } finally {
+      globalThis.fetch = realFetch;
+      delete process.env.OPS_EMAIL;
+      delete process.env.RESEND_API_KEY;
+      delete process.env.MAIL_FROM;
+    }
+  });
+
+  it("하루 상한 기본값은 $10, 환경변수로 바꾼다", async () => {
+    const { dailyBudgetUsd } = await import("../src/lib/chat/limits.ts");
+    assert.equal(dailyBudgetUsd({} as NodeJS.ProcessEnv), 10);
+    assert.equal(dailyBudgetUsd({ FREE_CHAT_DAILY_USD: "5" } as unknown as NodeJS.ProcessEnv), 5);
+  });
+});

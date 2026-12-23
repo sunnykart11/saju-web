@@ -40,8 +40,39 @@ export async function budgetLeft(at = new Date(), env = process.env): Promise<bo
   return spent < dailyBudgetUsd(env);
 }
 
-export async function addSpend(usd: number, at = new Date()): Promise<void> {
+export async function addSpend(usd: number, at = new Date(), env = process.env): Promise<void> {
   const key = chatSpendKey(at);
-  await getRedis().incrby(key, Math.max(0, Math.round(usd * 1_000_000)));
+  const totalMicro = await getRedis().incrby(key, Math.max(0, Math.round(usd * 1_000_000)));
   await getRedis().expire(key, TWO_DAYS);
+  await alertBudget(Number(totalMicro) / 1_000_000, at, env);
+}
+
+export const chatAlertKey = (pct: 80 | 100, at = new Date()) => `chat:alert:${seoulDay(at)}:${pct}`;
+
+/**
+ * 하루 상한의 80%·100%에 닿으면 운영자(OPS_EMAIL)에게 메일을 하루 한 번씩 보낸다(2026-12-24).
+ * 한 번만 보내려고 `chat:alert:{날짜}:{80|100}`을 SET NX로 잡는다. 메일에는 날짜·금액만(고객 정보 없음).
+ */
+async function alertBudget(spentUsd: number, at: Date, env: NodeJS.ProcessEnv): Promise<void> {
+  const budget = dailyBudgetUsd(env);
+  for (const pct of [80, 100] as const) {
+    if (spentUsd < (budget * pct) / 100) continue;
+    const got = await getRedis().set(chatAlertKey(pct, at), "1", { nx: true, ex: TWO_DAYS });
+    if (got !== "OK") continue;
+    const day = seoulDay(at);
+    const { opsMail } = await import("../ops-mail");
+    await opsMail(
+      `chat-${day}`,
+      `[무료 대화] 오늘 AI 비용이 하루 상한의 ${pct}%에 닿았어요 (${day})`,
+      [
+        `날짜(한국 시간): ${day}`,
+        `오늘 무료 대화 AI 비용: $${spentUsd.toFixed(3)}`,
+        `하루 상한(FREE_CHAT_DAILY_USD): $${budget}`,
+        pct === 100
+          ? "상한에 닿아 오늘 남은 시간 동안 무료 대화는 AI 없이 '지금 아씨가 잠깐 자리를 비웠어' 안내 + [응, 알려줘]로 결제 직전 화면에 넘어갑니다. 상한을 올리려면 Vercel 환경변수 FREE_CHAT_DAILY_USD를 바꾸고 다시 배포하세요."
+          : "이 속도면 오늘 상한에 닿을 수 있어요. 필요하면 Vercel 환경변수 FREE_CHAT_DAILY_USD를 올리세요.",
+      ],
+      `chatbudget${pct}`,
+    );
+  }
 }
