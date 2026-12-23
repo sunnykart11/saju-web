@@ -76,6 +76,10 @@ describe("화면·토스·메일·Meta 값이 같은 금액을 쓰는지", () =>
     assert.ok(!prepay.includes("product.price"), "결제 직전 화면은 products.ts 가격을 직접 쓰지 않는다");
     assert.match(prepay, /won\(price\.amount\)/);
     assert.match(prepay, /data-testid="list-price"/);
+    // 결제 버튼에도 특가 문구 + 정가 취소선 + 특가(크게, 흰색)
+    const btn = prepay.slice(prepay.indexOf('data-testid="pay-button"'), prepay.indexOf("</button>", prepay.indexOf('data-testid="pay-button"')));
+    assert.ok(btn.includes("{price.promoLabel}") && btn.includes("<s ") && btn.includes("{won(price.listPrice)}원"));
+    assert.match(btn, /text-\[20px\] font-bold text-white/);
     assert.match(fs.readFileSync("src/app/api/preview/route.ts", "utf8"), /price: priceInfo\(/);
     const sheet = fs.readFileSync("src/components/PaySheet.tsx", "utf8");
     assert.match(sheet, /setAmount\(\{ currency: "KRW", value: amount \}\)/);

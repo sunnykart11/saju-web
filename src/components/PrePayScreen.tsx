@@ -491,8 +491,24 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
       {/* 결제 버튼: 화면 아래에 붙어 스크롤 중에도 보인다. 필수 동의는 바로 위 이메일 칸 아래에 있다 */}
       <div className="sticky bottom-0 z-20 mt-6 px-4 pt-3 pb-4" style={{ background: `linear-gradient(to top, ${theme.main} 70%, transparent)` }}>
         {payError ? <p className="mb-2 text-center text-[12.5px] text-red-300" role="alert">{payError} 잠시 뒤 다시 눌러 줘.</p> : notice ? <p className="mb-2 text-center text-[12.5px]" style={{ color: accent }} role="status">{notice}</p> : null}
-        <button type="button" onClick={handlePay} className="pressable w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F] shadow-lg" style={{ background: accent }} data-testid="pay-button">
-          {onInvite ? `초대받아 무료로 받기 · ${years.main}년 전체 풀이` : `내 ${years.main}년 전체 풀이 받기 · ${won(price.amount)}원`}
+        <button type="button" onClick={handlePay} className="pressable w-full rounded-xl py-3 text-[15px] font-semibold text-[#2B1E3F] shadow-lg" style={{ background: accent }} data-testid="pay-button">
+          {onInvite ? (
+            `초대받아 무료로 받기 · ${years.main}년 전체 풀이`
+          ) : price.listPrice != null && price.promoLabel ? (
+            // 특가 중: 위 줄 문구, 아래 줄 [특가 문구] 정가 취소선 → 특가(크게, 흰색). 1/1부터는 아래 한 줄 버튼으로 자동 복귀
+            <span className="flex flex-col items-center leading-tight">
+              <span>내 {years.main}년 전체 풀이 받기</span>
+              <span className="mt-1 flex items-center gap-1.5" data-testid="pay-button-promo">
+                <span className="rounded-full bg-[#2B1E3F]/85 px-2 py-0.5 text-[11px] font-semibold text-[#E9D08A]">{price.promoLabel}</span>
+                <s className="text-[13px] font-medium text-[#2B1E3F]/60">{won(price.listPrice)}원</s>
+                <span className="text-[20px] font-bold text-white" style={{ textShadow: "0 1px 2px rgba(43,30,63,.45)" }}>
+                  {won(price.amount)}원
+                </span>
+              </span>
+            </span>
+          ) : (
+            `내 ${years.main}년 전체 풀이 받기 · ${won(price.amount)}원`
+          )}
         </button>
       </div>
 
