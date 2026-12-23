@@ -17,20 +17,30 @@ describe("가격 한 곳(config/pricing.ts): 연말 특가 14,900원 → 1/1 0�
   it("12/31 23:59:59(KST)까지 특가, 1/1 00:00(KST)부터 정가", () => {
     assert.equal(PRODUCTS.lifetime.price, 34900, "정가는 products.ts");
     const last = priceInfo("lifetime", kst("2026-12-31T23:59:59"))!;
-    assert.deepEqual(last, { amount: 14900, listPrice: 34900, promoLabel: "12/31까지 한정 특가", promoEndsAt: "2027-01-01T00:00:00+09:00" });
+    assert.deepEqual(last, { amount: 14900, listPrice: 34900, promoLabel: "12/31까지 한정 특가", promoEndsAt: "2027-01-01T00:00:00+09:00", discountPercent: 57 });
     assert.equal(priceInfo("lifetime", kst("2026-12-31T23:59:59.999"))!.amount, 14900);
     const first = priceInfo("lifetime", kst("2027-01-01T00:00:00"))!;
-    assert.deepEqual(first, { amount: 34900, listPrice: null, promoLabel: null, promoEndsAt: null });
+    assert.deepEqual(first, { amount: 34900, listPrice: null, promoLabel: null, promoEndsAt: null, discountPercent: null });
     assert.equal(promoActive("lifetime", new Date("2026-12-31T14:59:59Z")), true, "UTC로 봐도 같은 경계");
     assert.equal(promoActive("lifetime", new Date("2026-12-31T15:00:00Z")), false);
     assert.equal(promoActive("love", kst("2026-12-25T12:00:00")), false, "다른 상품은 특가 아님");
     assert.equal(PROMO.price, 14900);
   });
 
+  it("할인율은 내림(실제보다 크게 쓰지 않는다): 34,900 → 14,900 = 57.3% → 57%", async () => {
+    const { discountPercentOf } = await import("../src/config/pricing.ts");
+    assert.equal(discountPercentOf(34900, 14900), 57);
+    assert.equal(discountPercentOf(10000, 6650), 33);
+    const prepay = fs.readFileSync("src/components/PrePayScreen.tsx", "utf8");
+    assert.match(prepay, /\{price\.discountPercent\}% 할인/);
+    const btn = prepay.slice(prepay.indexOf('data-testid="pay-button"'), prepay.indexOf("</button>", prepay.indexOf('data-testid="pay-button"')));
+    assert.ok(btn.includes("{price.discountPercent}%"), "결제 버튼에도 할인율");
+  });
+
   it("화면: 서버가 준 특가라도 끝 시각이 지나면 정가로(자정을 넘긴 화면), 취소선·문구도 사라진다", () => {
     const served = priceInfo("lifetime", kst("2026-12-31T23:00:00"))!;
     assert.equal(displayPrice(served, kst("2026-12-31T23:59:59")).amount, 14900);
-    assert.deepEqual(displayPrice(served, kst("2027-01-01T00:00:00")), { amount: 34900, listPrice: null, promoLabel: null, promoEndsAt: null });
+    assert.deepEqual(displayPrice(served, kst("2027-01-01T00:00:00")), { amount: 34900, listPrice: null, promoLabel: null, promoEndsAt: null, discountPercent: null });
   });
 });
 

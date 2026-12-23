@@ -405,6 +405,11 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
             <s className="text-[15px] text-white/50" data-testid="list-price">
               {won(price.listPrice)}원
             </s>
+            {price.discountPercent != null ? (
+              <span className="text-[15px] font-bold text-[#FF8A7A]" data-testid="discount-percent">
+                {price.discountPercent}% 할인
+              </span>
+            ) : null}
           </div>
         ) : null}
         <p className={`font-serif font-semibold tracking-tight ${price.listPrice != null ? "mt-1 text-[34px]" : "text-[28px]"}`} data-testid="price-amount">
@@ -501,6 +506,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
               <span className="mt-1 flex items-center gap-1.5" data-testid="pay-button-promo">
                 <span className="rounded-full bg-[#2B1E3F]/85 px-2 py-0.5 text-[11px] font-semibold text-[#E9D08A]">{price.promoLabel}</span>
                 <s className="text-[13px] font-medium text-[#2B1E3F]/60">{won(price.listPrice)}원</s>
+                {price.discountPercent != null ? <span className="text-[13px] font-bold text-[#B3261E]">{price.discountPercent}%</span> : null}
                 <span className="text-[20px] font-bold text-white" style={{ textShadow: "0 1px 2px rgba(43,30,63,.45)" }}>
                   {won(price.amount)}원
                 </span>

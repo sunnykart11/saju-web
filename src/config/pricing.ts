@@ -26,7 +26,14 @@ export type PriceInfo = {
   promoLabel: string | null;
   /** 특가가 끝나는 시각(ISO, 특가 중일 때만) — 화면이 이 시각이 지나면 특가 표시를 스스로 감춘다 */
   promoEndsAt: string | null;
+  /** 할인율(%, 내림 — 실제보다 크게 쓰지 않게). 특가 중일 때만 */
+  discountPercent: number | null;
 };
+
+/** 할인율(%): (정가 − 특가) ÷ 정가, 소수점 아래 버림 */
+export function discountPercentOf(listPrice: number, amount: number): number {
+  return Math.floor(((listPrice - amount) / listPrice) * 100);
+}
 
 export function promoActive(productId: string, now: Date = new Date()): boolean {
   const t = now.getTime();
@@ -38,15 +45,15 @@ export function priceInfo(productId: string, now: Date = new Date()): PriceInfo 
   const product = getProduct(productId);
   if (!product) return null;
   if (promoActive(productId, now) && PROMO.price < product.price) {
-    return { amount: PROMO.price, listPrice: product.price, promoLabel: PROMO.label, promoEndsAt: PROMO.endsAt };
+    return { amount: PROMO.price, listPrice: product.price, promoLabel: PROMO.label, promoEndsAt: PROMO.endsAt, discountPercent: discountPercentOf(product.price, PROMO.price) };
   }
-  return { amount: product.price, listPrice: null, promoLabel: null, promoEndsAt: null };
+  return { amount: product.price, listPrice: null, promoLabel: null, promoEndsAt: null, discountPercent: null };
 }
 
 /** 화면에서 쓴다: 서버가 준 가격이라도 특가 끝 시각이 지났으면 정가로 바꿔 보여 준다(캐시된 화면이 자정을 넘긴 경우) */
 export function displayPrice(info: PriceInfo, now: Date = new Date()): PriceInfo {
   if (info.promoEndsAt && now.getTime() >= new Date(info.promoEndsAt).getTime() && info.listPrice != null) {
-    return { amount: info.listPrice, listPrice: null, promoLabel: null, promoEndsAt: null };
+    return { amount: info.listPrice, listPrice: null, promoLabel: null, promoEndsAt: null, discountPercent: null };
   }
   return info;
 }
