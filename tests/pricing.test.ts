@@ -89,7 +89,9 @@ describe("화면·토스·메일·Meta 값이 같은 금액을 쓰는지", () =>
     // 결제 버튼에도 특가 문구 + 정가 취소선 + 특가(크게, 흰색)
     const btn = prepay.slice(prepay.indexOf('data-testid="pay-button"'), prepay.indexOf("</button>", prepay.indexOf('data-testid="pay-button"')));
     assert.ok(btn.includes("{price.promoLabel}") && btn.includes("<s ") && btn.includes("{won(price.listPrice)}원"));
-    assert.match(btn, /text-\[20px\] font-bold text-white/);
+    // 특가 금액은 크게·흰색(폭이 좁으면 20px에서 줄어든다), 특가 줄은 줄바꿈 없이 한 줄(2026-12-24)
+    assert.match(btn, /text-\[clamp\(15px,4\.8vw,20px\)\] font-bold text-white/);
+    assert.match(btn, /flex-nowrap items-center [^"]*whitespace-nowrap" data-testid="pay-button-promo"/);
     assert.match(fs.readFileSync("src/app/api/preview/route.ts", "utf8"), /price: priceInfo\(/);
     const sheet = fs.readFileSync("src/components/PaySheet.tsx", "utf8");
     assert.match(sheet, /setAmount\(\{ currency: "KRW", value: amount \}\)/);
