@@ -30,7 +30,7 @@ export const orderNameOf = (o: Pick<OrderRecord, "productId" | "yearRoles">): st
 export const reportUrlOf = (o: Pick<OrderRecord, "orderId" | "viewToken">): string => `/report/${encodeURIComponent(o.orderId)}?t=${encodeURIComponent(o.viewToken)}`;
 
 /** 결제 전: 주문을 pending으로 만들고 입력값을 암호화해 job:에 둔다. 금액은 이 시각의 서버 가격으로 저장해 두고, 이미 만든 주문은 그 금액을 그대로 쓴다 */
-export async function createPendingOrder(args: { productId: string; input: ComputeInput; email: string; now?: Date }): Promise<{ order: OrderRecord; orderName: string }> {
+export async function createPendingOrder(args: { productId: string; input: ComputeInput; email?: string; now?: Date }): Promise<{ order: OrderRecord; orderName: string }> {
   const product = getProduct(args.productId);
   if (!product || !product.enabled) throw new Error("unknown product");
   const now = args.now ?? new Date();
@@ -40,14 +40,15 @@ export async function createPendingOrder(args: { productId: string; input: Compu
     productId: product.id,
     // 금액은 서버가 주문을 만드는 시각의 가격(config/pricing.ts — 특가 기간이면 특가). 승인 때는 이 저장 금액과 대조한다
     amount: priceInfo(product.id, now)!.amount,
-    email: args.email,
+    // 이메일은 결제 뒤에 받는다(2026-12-24). 예전 화면이 보낸 값이 있으면 그대로 둔다
+    email: args.email ?? "",
     status: "pending",
     viewToken: createViewToken(),
     yearRoles,
     createdAt: now.toISOString(),
   };
   await saveOrder(order);
-  await saveJob({ orderId: order.orderId, productId: product.id, input: args.input, email: args.email });
+  await saveJob({ orderId: order.orderId, productId: product.id, input: args.input, email: args.email ?? "" });
   return { order, orderName: formatProductTitle(product.title, yearRoles) };
 }
 

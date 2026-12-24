@@ -21,13 +21,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "invalid_json" }, { status: 400 });
   }
   if (body.agreed !== true) return NextResponse.json({ error: "agreement_required" }, { status: 400 });
-  if (!isEmail(body.email)) return NextResponse.json({ error: "invalid_email" }, { status: 400 });
+  // 이메일은 결제 뒤(결제 완료 화면)에 받는다(2026-12-24). 예전 화면이 보내면 형식이 맞을 때만 쓴다
+  const email = isEmail(body.email) ? body.email.trim() : undefined;
   const input = parseBirthInput(body, resolveAsOf);
   if (!input) return NextResponse.json({ error: "invalid_input" }, { status: 400 });
   const clientKey = process.env.TOSS_CLIENT_KEY;
   if (!clientKey) return NextResponse.json({ error: "payment_not_configured" }, { status: 503 });
   try {
-    const { order, orderName } = await createPendingOrder({ productId: typeof body.productId === "string" ? body.productId : "lifetime", input, email: body.email.trim() });
+    const { order, orderName } = await createPendingOrder({ productId: typeof body.productId === "string" ? body.productId : "lifetime", input, email });
     console.log("order created", order.orderId);
     return NextResponse.json({ orderId: order.orderId, amount: order.amount, orderName, clientKey });
   } catch (err) {

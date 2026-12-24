@@ -4,7 +4,9 @@
  */
 import { renderSections } from "../report-v2/render";
 import { SECTION_ORDER, sectionTitle } from "../report-v2/outline";
-import { getJob, getOrder, getReport } from "../store";
+import { getJob, getOrder, getOrderEmail, getReport, type OrderRecord } from "../store";
+import type { ChartFacts } from "../saju/compute";
+import type { ReportContent, ReportCore } from "../report-v2/types";
 import { renderReportA4Html } from "../report-a4/a4-html";
 import { analysisOf } from "../saju/analysis";
 import { formatProductTitle, getProduct } from "@/config/products";
@@ -78,6 +80,46 @@ export async function sendViaResend(args: SendMailArgs, fetchImpl: typeof fetch 
   return { id: json.id ?? null };
 }
 
+type ReadyReport = { chart: ChartFacts; core: ReportCore; content: ReportContent };
+
+/**
+ * 리포트 A4 PDF(메일 첨부와 웹 [PDF로 받기]가 이 함수 하나를 쓴다 — 양식·파일 이름이 같다).
+ * 브라우저를 띄우지 못하면 null. 로그에는 주문번호·시간·크기만
+ */
+export async function renderReportPdf(args: { orderId: string; productId: string; name: string; report: ReadyReport }): Promise<{ filename: string; pdf: Buffer } | null> {
+  const { chart, core, content } = args.report;
+  const sections = renderSections(chart, content);
+  const married = chart.maritalStatus;
+  const product = getProduct(args.productId ?? "lifetime");
+  const a4 = renderReportA4Html({
+    docTitle: product ? formatProductTitle(product.title, chart.yearRoles) : `혜안아씨의 ${chart.yearRoles.main} 신년운세 · 평생사주 총운`,
+    name: args.name,
+    chart,
+    oneLine: core.oneLine,
+    toc: SECTION_ORDER.filter((id) => sections[id]?.trim()).map((id) => ({ id, title: sectionTitle(id, chart.yearRoles.main, married, !chart.question?.trim()) })),
+    sections,
+    sinsalNames: [...new Set(analysisOf(chart).sinsal.map((s) => s.name))],
+  }, { webFonts: true });
+  const made = await renderPdfFromHtml(a4);
+  if (!made) return null;
+  console.log("report pdf ok", args.orderId, `${made.ms}ms`, `${Math.round(made.pdf.length / 1024)}KB`);
+  return { filename: reportAttachmentName(args.name, chart.yearRoles.main).replace(/\.html$/, ".pdf"), pdf: made.pdf };
+}
+
+/** 리포트에 쓰는 이름: 입력값(job) → 없으면(발송 뒤 job 삭제) 명식에 남은 이름 → "고객" */
+export async function reportNameOf(orderId: string, chart: ChartFacts | null): Promise<string> {
+  const job = await getJob(orderId).catch(() => null);
+  return job?.input.name || chart?.name || "고객";
+}
+
+/** 웹 [PDF로 받기]: 공개된 주문의 리포트 PDF */
+export async function orderPdf(order: Pick<OrderRecord, "orderId" | "productId">): Promise<{ filename: string; pdf: Buffer } | null> {
+  const report = await getReport(order.orderId);
+  if (!report?.chart || !report.core || !report.content) return null;
+  const name = await reportNameOf(order.orderId, report.chart);
+  return renderReportPdf({ orderId: order.orderId, productId: order.productId, name, report: { chart: report.chart, core: report.core, content: report.content } });
+}
+
 /** 주문 하나의 메일 구성(발송하지 않음). 테스트·미리보기에도 쓴다. */
 export async function composeOrderMail(
   orderId: string,
@@ -86,13 +128,12 @@ export async function composeOrderMail(
   const order = await getOrder(orderId);
   if (!order) return { skipReason: "no order" };
   // opts.to: 개발용 시험 발송(scripts/send-test-mail.ts)에서만 쓴다 — 주문 이메일 대신 그 주소로 만든다
-  const to = opts.to ?? order.email;
+  const to = opts.to ?? (await getOrderEmail(order));
   if (!isDeliverableEmail(to)) return { skipReason: "no deliverable email (dev order)" };
   const report = await getReport(orderId);
-  const job = await getJob(orderId);
   // 완성 전에는 메일을 만들지 않는다 — 고객 화면이 "쓰는 중"인 채로 링크가 가지 않게
   if (!report?.chart || !report.core || !report.content) return { skipReason: "report not complete" };
-  const name = job?.input.name ?? "고객";
+  const name = await reportNameOf(orderId, report.chart);
   const married = report.chart.maritalStatus;
   const sections = renderSections(report.chart, report.content);
 
@@ -127,23 +168,9 @@ export async function composeOrderMail(
   const htmlName = reportAttachmentName(name, report.chart.yearRoles.main);
   let reportAttachment: MailAttachment = { filename: htmlName, content: Buffer.from(html, "utf8").toString("base64") };
   if (pdfAttachmentEnabled()) {
-    const product = getProduct(order.productId ?? "lifetime");
-    const a4 = renderReportA4Html({
-      docTitle: product ? formatProductTitle(product.title, report.chart.yearRoles) : `혜안아씨의 ${report.chart.yearRoles.main} 신년운세 · 평생사주 총운`,
-      name,
-      chart: report.chart,
-      oneLine: report.core.oneLine,
-      toc: SECTION_ORDER.filter((id) => sections[id]?.trim()).map((id) => ({ id, title: sectionTitle(id, report.chart!.yearRoles.main, married, !report.chart!.question?.trim()) })),
-      sections,
-      sinsalNames: [...new Set(analysisOf(report.chart).sinsal.map((s) => s.name))],
-    }, { webFonts: true });
-    const made = await renderPdfFromHtml(a4);
-    if (made) {
-      console.log("mail pdf ok", orderId, `${made.ms}ms`, `${Math.round(made.pdf.length / 1024)}KB`);
-      reportAttachment = { filename: htmlName.replace(/\.html$/, ".pdf"), content: made.pdf.toString("base64"), contentType: "application/pdf" };
-    } else {
-      console.log("mail pdf fallback to html", orderId);
-    }
+    const made = await renderReportPdf({ orderId, productId: order.productId, name, report: { chart: report.chart, core: report.core, content: report.content } });
+    if (made) reportAttachment = { filename: made.filename, content: made.pdf.toString("base64"), contentType: "application/pdf" };
+    else console.log("mail pdf fallback to html", orderId);
   }
   const attachments: MailAttachment[] = [reportAttachment];
   // 운세 달력(.ics)은 메일에 붙이지 않는다(2026-12-11): text/calendar면 네이버가 초대장으로 그리고, application/octet-stream이면

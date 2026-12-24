@@ -21,6 +21,8 @@ const nextConfig: NextConfig = {
     // 키는 글롭이라 [step]을 그대로 쓰면 글자 묶음으로 읽혀 맞지 않는다
     "/api/jobs/*": ["./public/mail/mail-header.jpg", "./node_modules/@sparticuz/chromium/bin/**"],
     "/api/cron/watchdog": ["./public/mail/mail-header.jpg", "./node_modules/@sparticuz/chromium/bin/**"],
+    // 웹 [PDF로 받기](메일 첨부와 같은 A4 PDF)
+    "/api/report/*/pdf": ["./node_modules/@sparticuz/chromium/bin/**"],
   },
   /* config options here */
   cacheComponents: true,

@@ -20,7 +20,7 @@
 - 받은 문장은 **고치지 않는다.** 코드 후처리·문장 교정·자동 감사를 덧대지 않는다. 품질은 실제 생성본을 사람이 읽고 프롬프트·데이터 표·스키마를 고쳐서 올린다.
 - 실패한 호출(JSON 깨짐·형식 안 맞음)만 1회 다시 부르고, 그래도 실패하면 생성 실패(환불 대상)로 둔다. AI 글을 코드로 검사·수정하는 후처리·감사는 만들지 않는다.
 - 사주 계산은 `computeChart`와 해석 엔진(`src/lib/saju/analysis/`)만 한다. 엔진은 계산만 하고 해석 문장을 만들지 않는다. AI는 계산하지 않는다.
-- QStash 작업은 `generate` → `send` 두 단계. 작업 라우트 `maxDuration = 800`(Vercel Pro). `MANUAL_APPROVAL=true`면 send에서 held로 두고 `npx tsx scripts/release-held.ts <주문번호>`로 발송한다.
+- QStash 작업은 `generate` → `send` 두 단계(send: 화면 공개 `ready` → 이메일이 있으면 메일 → `sent`. 이메일은 결제 뒤 받는다, 2026-12-24). 작업 라우트 `maxDuration = 800`(Vercel Pro). `MANUAL_APPROVAL=true`면 send에서 held로 두고 `npx tsx scripts/release-held.ts <주문번호>`로 발송한다.
 - 결제 전 화면: 첫마디는 문장 은행(`src/config/first-words-bank.json`) + 코드가 만든 노란 다리 문장(고민 분야, 질문이 있으면 "네가 물어본 것"). 다리 아래 후킹 카드 2~3개는 엔진 사실만 고정 문장으로 보여 준다(`saju/hook-cards.ts`, 고민 달은 가림). 신년·달 평가는 결제 전 화면에서 미리 말하지 않는다(열두 달 표는 전부 잠금).
 
 ## Redis 키 목록
@@ -30,16 +30,19 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 | 접두어 | 용도 | TTL | 출처 |
 | --- | --- | --- | --- |
 | `order:{orderId}` | 주문 기록(상태·금액·yearRoles·결제 키·승인 시각·held/환불 시각·초대 코드). 미결제(pending) 주문은 24시간 뒤 자동 삭제, 결제되면 TTL 없음 | 미결제 24시간 / 결제 후 법정 보존 | PRD 7-2 |
+| `order:{orderId}:email` | 결제 뒤 받은 리포트 PDF 이메일과 받은 시각(2026-12-24, 주문 기록과 따로 둬 동시 쓰기에 지워지지 않게). 로그에 남기지 않는다 | 없음(주문 기록과 같이 법정 보존) | `store.ts` |
 | `job:{orderId}` | 암호화한 사주 입력값 | 72시간 | PRD 7-2 |
 | `report:{orderId}` | 리포트(차트·AI JSON·핵심 값·진행률·생성 시각) | 72시간 / 발송 후 30일 | PRD 7-2, `store.ts` |
 | `report:{orderId}:ledger` | API 호출 원장(RPUSH 리스트, 토큰·캐시 토큰·모델) | `report:`와 동일 | `store.ts` |
 | `rl:order:{ip}:{YYYYMMDDHHmm}` | 주문 만들기 요청 제한(같은 IP 분당 10회, INCR). IP는 키에만 쓰고 로그에 남기지 않는다 | 2분 | `rate-limit.ts` |
 | `lock:confirm:{orderId}` | 결제 승인 중복 실행 방지(SET NX) | 1분 | `pay/orders.ts` |
+| `lock:mail:{orderId}` | 리포트 메일 동시 발송 방지(SET NX, 보낸 뒤·실패 뒤 지움) | 10분 | `jobs/handlers.ts` |
 | `metric:{YYYY-MM-DD}` | 전환 카운터(해시, 필드 `{이벤트}:{mode}`, HINCRBY). 개인정보 없음 | 400일 | `metrics.ts` |
 | `invite:used:{code}` | 초대 링크 코드 사용 횟수(INCR). 코드와 최대 횟수는 환경변수 `INVITE_CODES`(예 `mom:1,friends:10`) | 없음 | `invite.ts` |
 | `review:{orderId}` | 후기 1건(별점·보여 줄 이름·글·노출 동의·노출 상태·초대 주문 여부·시각). 로그에 글·이름을 남기지 않는다 | 없음 | `reviews.ts` |
 | `reviews:index` | 후기 목록(정렬 집합, 점수=처음 쓴 시각) | 없음 | `reviews.ts` |
 | `rl:invite:` / `rl:review:` / `rl:admin:` `{ip}:{YYYYMMDDHHmm}` | 초대 받기(분당 5회)·초대 확인(20회)·후기 쓰기(10회)·관리 화면(30회) 요청 제한 | 2분 | `rate-limit.ts` |
+| `rl:email:` / `rl:pdf:` `{ip}:{YYYYMMDDHHmm}` | 결제 뒤 이메일 저장(분당 10회)·웹 PDF 받기(3회) 요청 제한 | 2분 | `rate-limit.ts` |
 | `rl:chat:{ip}:{YYYYMMDDHHmm}` | 무료 대화 분당 요청 제한(6회) | 2분 | `rate-limit.ts` |
 | `rl:chatday:{ip}:{YYYYMMDD}` | 무료 대화 같은 IP 하루 호출 수(10회 = 대화 5번, INCR). 서울 날짜. 기기당 하루 1번은 브라우저 저장소(Redis 아님) | 2일 | `chat/limits.ts` |
 | `chat:spend:{YYYY-MM-DD}` | 무료 대화 하루 AI 비용 합계(마이크로달러, INCRBY). 상한 `FREE_CHAT_DAILY_USD`(기본 10) | 2일 | `chat/limits.ts` |

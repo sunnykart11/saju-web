@@ -8,7 +8,8 @@ import { buildWaitingMessage } from "@/lib/saju/waiting-message";
 import { buildOrderIcs } from "@/lib/mail/ics";
 import { buildLuckyCalendar } from "@/lib/saju/lucky-days";
 import { profileOf } from "@/lib/saju/profile-line";
-import { getOrder, getReport } from "@/lib/store";
+import { getOrder, getOrderEmail, getReport, isReleased } from "@/lib/store";
+import { maskEmail } from "@/lib/mask-name";
 
 type RouteCtx = { params: Promise<{ orderId: string }> };
 
@@ -41,10 +42,12 @@ export async function GET(request: Request, ctx: RouteCtx) {
   const total = PROGRESS_TOTAL;
   const done = report?.content ? total : Math.min(report?.progress.done ?? 0, total);
 
-  // 발송(sent) 전에는 본문을 고객 화면으로 내보내지 않는다(held 중에도). 첫마디(결제 전 화면에 보인 글)는 작성 중에도 보여 준다
-  // 환불된 주문은 개발 환경에서도 본문·첫마디를 내보내지 않는다(화면은 "환불된 주문"만 보인다)
+  // 공개(ready·sent) 전에는 본문을 고객 화면으로 내보내지 않는다(held 중에도). 메일과 상관없이 완성되면 공개된다(2026-12-24).
+  // 첫마디(결제 전 화면에 보인 글)는 작성 중에도 보여 준다. 환불된 주문은 개발 환경에서도 본문·첫마디를 내보내지 않는다
   const refunded = order.status === "refunded";
-  const withheld = refunded || order.status === "held" || (!isDev && order.status !== "sent");
+  const released = isReleased(order.status);
+  const withheld = refunded || order.status === "held" || (!isDev && !released);
+  const email = await getOrderEmail(order);
   return NextResponse.json({
     orderId,
     status: order.status,
@@ -60,7 +63,7 @@ export async function GET(request: Request, ctx: RouteCtx) {
     waitingMessage: chart && !refunded && !report?.content ? buildWaitingMessage(chart) : null,
     // 배경화면 달력(좋은 날·조심할 날, 메일 첨부·.ics와 같은 날): 본문이 열릴 때만
     wallpaper: !withheld && chart && report?.content ? buildLuckyCalendar(chart) : null,
-    calendar: order.status === "sent" && chart && report?.core ? buildOrderIcs({ orderId, chart, asOfYmd: chart.asOf.slice(0, 10) }) : null,
+    calendar: released && chart && report?.core ? buildOrderIcs({ orderId, chart, asOfYmd: chart.asOf.slice(0, 10) }) : null,
     core: withheld ? null : (report?.core ?? null),
     chart: chart && !refunded
       ? { pillars: chart.pillars, elementCount: chart.elementCount, ilju: chart.ilju, dayMaster: chart.dayMaster, daewoon: chart.daewoon, birthTimeKnown: chart.birthTimeKnown, profile: profileOf(chart) }
@@ -69,6 +72,12 @@ export async function GET(request: Request, ctx: RouteCtx) {
     toc: refunded ? [] : toc,
     ...(isDev ? { generation: report?.generation ?? null } : {}),
     usage: { totalInputTokens: inTok, totalOutputTokens: outTok, estimatedUsd: usd, callCount: report?.usageLedger.length ?? 0 },
+    // 결제 뒤 이메일 칸: 받아 둔 이메일(가린 주소)과 발송 여부
+    // 초대 링크(0원) 주문이면 결제 완료 대신 "준비 완료"
+    free: order.amount === 0,
+    mail: { email: email ? maskEmail(email) : null, sent: order.status === "sent" },
+    // 웹 [PDF로 받기]: 공개된 주문만
+    pdfUrl: released ? `/api/report/${encodeURIComponent(orderId)}/pdf?t=${encodeURIComponent(token)}` : null,
     createdAt: order.createdAt,
     sentAt: order.sentAt ?? null,
     failReason: isDev ? (order.failReason ?? null) : null,

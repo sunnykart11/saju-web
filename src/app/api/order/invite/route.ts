@@ -20,12 +20,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "invalid_json" }, { status: 400 });
   }
   if (body.agreed !== true) return NextResponse.json({ error: "agreement_required" }, { status: 400 });
-  if (!isEmail(body.email)) return NextResponse.json({ error: "invalid_email" }, { status: 400 });
+  // 이메일은 결제 뒤(결제 완료 화면)에 받는다(2026-12-24). 예전 화면이 보내면 형식이 맞을 때만 쓴다
+  const email = isEmail(body.email) ? body.email.trim() : undefined;
   if (typeof body.invite !== "string" || !body.invite) return NextResponse.json({ error: "invite_required" }, { status: 400 });
   const input = parseBirthInput(body, resolveAsOf);
   if (!input) return NextResponse.json({ error: "invalid_input" }, { status: 400 });
   try {
-    const r = await createInviteOrder({ code: body.invite, productId: typeof body.productId === "string" ? body.productId : "lifetime", input, email: body.email.trim() });
+    const r = await createInviteOrder({ code: body.invite, productId: typeof body.productId === "string" ? body.productId : "lifetime", input, email });
     if (!r.ok) return NextResponse.json({ error: r.reason === "failed" ? "invite_failed" : "invite_invalid" }, { status: r.reason === "failed" ? 500 : 409 });
     await recordMetric("invite_start", "code");
     return NextResponse.json({ reportUrl: r.reportUrl });

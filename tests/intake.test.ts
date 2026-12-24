@@ -74,11 +74,10 @@ describe("한 화면 한 액션 입력(2026-12-20)", () => {
     assert.ok(prepay.indexOf('<LandingReviews accent={accent} className="mt-8" title={null} />') >= 0);
     assert.ok(prepay.indexOf("<LandingReviews") < prepay.indexOf('data-testid="report-extras"'));
     assert.match(fs.readFileSync("src/components/LandingReviews.tsx", "utf8"), /line-clamp-3/, "후기 글은 3줄까지(나머지 …)");
-    // 결제 버튼 → 이메일이 없으면 이메일 칸으로(커서, 칸 바로 아래 이유), 이메일 칸 아래 '결제 계속하기'(2026-12-24)
-    assert.match(prepay, /target\?\.focus\(\{ preventScroll: true \}\)/);
-    assert.ok(prepay.includes('setNotice("리포트 받을 이메일을 적어줘")'));
-    assert.ok(prepay.indexOf('data-testid="email-input"') < prepay.indexOf('data-testid="pay-continue"'));
-    assert.match(prepay, /\$\{won\(price\.amount\)\}원 결제 계속하기/);
+    // 이메일은 결제 뒤에 받는다(2026-12-24): 결제 직전 화면에는 이메일 칸이 없고 필수 동의만 있다
+    assert.ok(!prepay.includes('type="email"'));
+    assert.ok(prepay.includes('data-testid="agree-box"'));
+    assert.ok(!prepay.includes("결제 계속하기"));
     assert.ok(prepay.indexOf('data-testid="first-words"') < prepay.indexOf('data-testid="pillars"'), "첫마디가 명식표보다 먼저");
     const flow = read("src/components/ProductFlow.tsx");
     assert.equal((flow.match(/withExtras\(/g) ?? []).length, 3, "결제·초대·개발 시작 모두 선택 항목을 합친다");

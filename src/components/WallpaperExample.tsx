@@ -43,7 +43,7 @@ export function WallpaperExample({ year, accent }: { year: number; accent: strin
     <section className="mt-10 px-5" data-testid="wallpaper-example">
       <h2 className="font-serif text-[16px] font-semibold">{year}년 배경화면 달력</h2>
       <p className="mt-1 text-[12px] leading-relaxed text-white/55">
-        {year}년 열두 달을 이런 잠금화면 이미지 12장으로 줘. 달마다 연애·재물·일·공부가 잘 풀리는 날 네 개와 조심할 날 하나를 표시해. 리포트 화면에서 바로 저장하고, 메일로도 받아. 아래는 다른 사람 예시 화면이야.
+        {year}년 열두 달을 이런 잠금화면 이미지 12장으로 줘. 달마다 연애·재물·일·공부가 잘 풀리는 날 네 개와 조심할 날 하나를 표시해. 리포트 화면에서 바로 저장해. 아래는 다른 사람 예시 화면이야.
       </p>
       <div className="mt-4 flex justify-center">
         <div className="relative w-[210px] rounded-[34px] p-[7px]" style={{ background: "#0b0812", boxShadow: `0 0 0 1px ${accent}55, 0 18px 40px rgba(0,0,0,0.45)` }}>

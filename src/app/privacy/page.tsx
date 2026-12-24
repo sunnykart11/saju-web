@@ -3,7 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { connection } from "next/server";
 import { Art, LegalPage, Ol, Table } from "@/components/legal/LegalPage";
 import { BUSINESS as B } from "@/config/business";
-import { PRIVACY_REVISION as R, PRIVACY_REVISION_2 as R2, privacyRevision2InEffect, privacyRevisionInEffect } from "@/config/privacy-revision";
+import { PRIVACY_REVISION as R, PRIVACY_REVISION_2 as R2, PRIVACY_REVISION_3 as R3, privacyRevision2InEffect, privacyRevisionInEffect } from "@/config/privacy-revision";
 
 export const metadata: Metadata = { title: "개인정보처리방침 · 혜안아씨" };
 
@@ -15,7 +15,8 @@ const ART1_HEAD = ["구분", "항목", "목적"];
 const ART1_ROWS: ReactNode[][] = [
   ["리포트 입력 정보(필수)", INPUT_ITEMS, "사주 계산과 개인 맞춤 리포트 작성"],
   ["리포트 입력 정보(선택)", "이용자가 적은 질문", "질문에 대한 답변 작성"],
-  ["연락 정보(필수)", "이메일 주소", "리포트 발송(첨부 파일·열람 링크), 문의 응대"],
+  // 3차 개정(2026-12-24): 결제 뒤 선택으로 받는다
+  ["연락 정보(선택)", "이메일 주소(결제 뒤 이용자가 적은 경우)", "리포트 PDF 발송(첨부 파일·열람 링크), 문의 응대"],
   ["결제 정보", "주문번호, 결제 금액, 결제 일시, 결제 수단 종류, 승인 정보", "결제 확인, 환불, 법정 기록 보관"],
   ["자동 수집 정보", "접속 IP 주소, 접속 일시, 브라우저·기기 정보", "부정 이용 방지, 장애 대응"],
 ];
@@ -101,6 +102,7 @@ function Rev({ pick }: { pick: Pick }) {
 
 const CHANGE_LIST = <Ol items={[...R.changes]} />;
 const CHANGE_LIST_2 = <Ol items={[...R2.changes]} />;
+const CHANGE_LIST_3 = <Ol items={[...R3.changes]} />;
 
 const REVISION_NOTICE = (
   <section className="rounded-xl border border-[#E9D08A]/40 bg-[#E9D08A]/10 px-4 py-3" aria-label="개인정보처리방침 개정 안내">
@@ -151,6 +153,8 @@ const ART9_AFTER = (
 
 /** 2차 개정: 무료 상담 하루 한 번(기기별 이용 날짜를 브라우저 저장소에) */
 const ART9_R2_LINE = <p className="mt-2">결제 전 무료 상담을 기기마다 하루 한 번 제공하기 위해 이용한 날짜만 이용자 브라우저 저장소에 보관하며, 회사 서버로 보내지 않습니다.</p>;
+/** 3차 개정: 마지막으로 연 리포트 주소(lib/last-report.ts) */
+const ART9_R3_LINE = <p className="mt-2">이메일 없이 화면을 닫아도 리포트로 돌아올 수 있게 마지막으로 연 리포트 화면 주소를 이용자 브라우저 저장소에 30일 동안 보관하며, 회사 서버로 보내지 않습니다.</p>;
 
 const ART13_BEFORE = <p>이 처리방침은 {B.effectiveDate}부터 적용됩니다. 내용이 바뀌면 시행 7일 전부터 사이트에 공지합니다.</p>;
 
@@ -158,19 +162,22 @@ const ART13_BEFORE = <p>이 처리방침은 {B.effectiveDate}부터 적용됩니
 const art13New = (r1: boolean) => (
   <>
     <p>
-      이 처리방침은 {r1 ? R.effectiveDate : R2.effectiveDate}부터 적용됩니다. 처리방침이 바뀌면 바뀌는 내용과 시행일을 사이트에 공지하고, 바뀌기 전과 후를 비교해 볼 수 있게
+      이 처리방침은 {R3.effectiveDate}부터 적용됩니다. 처리방침이 바뀌면 바뀌는 내용과 시행일을 사이트에 공지하고, 바뀌기 전과 후를 비교해 볼 수 있게
       합니다.
     </p>
+    <p className="mt-2">
+      변경 이력: {R3.effectiveDate} 개정(이전 처리방침 적용 기간 {r1 ? R.effectiveDate : R2.effectiveDate} ~ {R3.previousEndDate})
+    </p>
+    <div className="mt-1">{CHANGE_LIST_3}</div>
     {r1 ? (
       <>
         <p className="mt-2">
-          변경 이력: {R.effectiveDate} 개정(이전 처리방침 적용 기간 {R2.effectiveDate} ~ {R.previousEndDate})
+          {R.effectiveDate} 개정(이전 처리방침 적용 기간 {R2.effectiveDate} ~ {R.previousEndDate})
         </p>
         <div className="mt-1">{CHANGE_LIST}</div>
       </>
     ) : null}
     <p className="mt-2">
-      {r1 ? "" : "변경 이력: "}
       {R2.effectiveDate} 개정(이전 처리방침 적용 기간 {B.effectiveDate} ~ {R2.previousEndDate})
     </p>
     <div className="mt-1">{CHANGE_LIST_2}</div>
@@ -204,8 +211,8 @@ export default function PrivacyPage() {
         <Table
           head={["정보", "보유 기간"]}
           rows={[
-            ["리포트 입력 정보", "리포트 발송 완료 즉시 파기. 발송되지 않은 경우 결제 후 72시간 안에 파기"],
-            ["작성된 리포트", "발송일로부터 30일(열람 기간). 기간이 끝나면 자동 파기"],
+            ["리포트 입력 정보", "리포트 발송 완료 즉시 파기. 발송되지 않은 경우(이메일을 적지 않은 경우 포함) 결제 후 72시간 안에 파기"],
+            ["작성된 리포트", "완성일(화면 공개일)로부터 30일(열람 기간). 기간이 끝나면 자동 파기"],
             ["이메일 주소와 결제 기록", "계약 또는 청약철회 등에 관한 기록, 대금결제와 재화 등의 공급에 관한 기록 5년"],
             ["소비자 불만·분쟁 처리 기록", "3년"],
             ["접속 기록", "3개월(「통신비밀보호법」)"],
@@ -272,7 +279,7 @@ export default function PrivacyPage() {
       </Art>
 
       <Art n={9} title="자동 수집 장치">
-        <Rev pick={(r1, r2) => (<>{r1 ? ART9_AFTER : ART9_BEFORE}{r2 ? ART9_R2_LINE : null}</>)} />
+        <Rev pick={(r1, r2) => (<>{r1 ? ART9_AFTER : ART9_BEFORE}{r2 ? ART9_R2_LINE : null}{ART9_R3_LINE}</>)} />
       </Art>
 
       <Art n={10} title="만 14세 미만 아동">

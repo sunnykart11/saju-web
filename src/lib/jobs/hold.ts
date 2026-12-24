@@ -7,7 +7,7 @@
 import { deliverReportMail } from "../mail/send";
 import { opsMail } from "../ops-mail";
 import { refundOrder } from "../pay/orders";
-import { getOrder, listOrderIds, markSent, updateOrderStatus } from "../store";
+import { getOrder, getOrderEmail, listOrderIds, markReleased, markSent, updateOrderStatus } from "../store";
 
 export const isManualApproval = (): boolean => process.env.MANUAL_APPROVAL === "true";
 
@@ -37,8 +37,13 @@ export async function releaseHeldOrder(orderId: string): Promise<{ ok: boolean; 
   if (!order) return { ok: false, reason: "주문 없음" };
   if (order.status === "refunded") return { ok: false, reason: "환불된 주문이라 발송하지 않음" };
   if (order.status !== "held") return { ok: false, reason: `held 아님(현재 ${order.status})` };
-  await deliverReportMail(orderId);
-  await markSent(orderId);
+  // 화면에 공개하고, 이메일을 받아 둔 주문이면 메일도 보낸다(아직 없으면 고객이 이메일을 적을 때 보낸다)
+  await markReleased(orderId);
+  const email = await getOrderEmail(order);
+  if (email) {
+    await deliverReportMail(orderId);
+    await markSent(orderId);
+  }
   return { ok: true };
 }
 

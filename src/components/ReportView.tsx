@@ -10,6 +10,8 @@ import { LetterVideo } from "./LetterVideo";
 import { WaitingPanel } from "./WaitingPanel";
 import { WaitingMessageCard } from "./WaitingMessageCard";
 import { ReviewForm } from "./ReviewForm";
+import { MailBox, PdfDownload } from "./report/MailBox";
+import { saveLastReport } from "@/lib/last-report";
 import { maskName } from "@/lib/mask-name";
 import {
   createReportPoller,
@@ -67,6 +69,12 @@ export type ReportPollResponse = {
   createdAt: string;
   sentAt: string | null;
   failReason?: string | null;
+  /** 초대 링크(0원) 주문 */
+  free?: boolean;
+  /** 결제 뒤 받은 이메일(가린 주소)과 발송 여부(2026-12-24) */
+  mail?: { email: string | null; sent: boolean };
+  /** 웹 [PDF로 받기] 주소(공개된 주문만) */
+  pdfUrl?: string | null;
 };
 
 type Props = {
@@ -110,6 +118,10 @@ export function ReportView({ orderId, viewToken, showTimings = false, showDevDia
   const started = useRef(0);
   // 문서가 나중에 그려져도 동작하도록 처음 한 번 문서 전체에 붙인다(요소는 누를 때 찾는다)
   useEffect(() => installReportDocBehavior(document), []);
+  // 이메일을 안 적고 닫아도 첫 화면의 "만들던 리포트 보기"로 돌아오게 이 브라우저에만 주소를 기억한다
+  useEffect(() => {
+    if (!showDevDiagnostics) saveLastReport(`/report/${encodeURIComponent(orderId)}?t=${encodeURIComponent(viewToken)}`);
+  }, [orderId, viewToken, showDevDiagnostics]);
   const clockRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
   useEffect(() => {
@@ -161,8 +173,9 @@ export function ReportView({ orderId, viewToken, showTimings = false, showDevDia
   const failed = data?.status === "failed" || data?.reportStatus === "failed";
   const tocAllReady = data?.tocTotal != null && data.tocTotal > 0 && (data.tocReadyCount ?? 0) >= data.tocTotal;
   const held = data?.status === "held";
+  const released = data?.status === "sent" || data?.status === "ready";
   const done =
-    data?.status === "sent" ||
+    released ||
     data?.reportStatus === "sent" ||
     (Boolean(data) && data!.totalJobs > 0 && data!.completedJobs >= data!.totalJobs && (data?.tocTotal == null || tocAllReady) && !data?.withheld && !failed);
   const late = !terminal && elapsedSec >= 900;
@@ -188,12 +201,14 @@ export function ReportView({ orderId, viewToken, showTimings = false, showDevDia
             {failed
               ? "리포트 생성을 끝내지 못했어. 문의가 필요하면 주문 번호를 알려줘."
               : held
-                ? "꼼꼼히 확인하는 중이야. 늦어도 24시간 안에 메일로 보내 줄게."
+                ? "꼼꼼히 확인하는 중이야. 늦어도 24시간 안에 이 화면에 열어 줄게."
                 : done
                   ? "완성됐어"
                   : late
-                    ? "조금 늦어지고 있어. 완성되면 바로 메일로 보낼게."
-                    : "아씨가 네 리포트를 쓰는 중이야"}
+                    ? "조금 늦어지고 있어. 완성되면 이 화면에 바로 보여 줄게."
+                    : data?.free
+                      ? "준비 완료. 리포트를 만들고 있어"
+                      : "결제 완료. 리포트를 만들고 있어"}
           </p>
           {/* 소요 시간은 고객 화면에 보이지 않는다(dev 화면에서만) */}
           {(showTimings || showDevDiagnostics) && (
@@ -208,6 +223,14 @@ export function ReportView({ orderId, viewToken, showTimings = false, showDevDia
       </header>
 
       {error && <p className="px-4 py-2 text-sm text-red-300">{error}</p>}
+
+      {/* 결제 뒤 이메일(2026-12-24): 만드는 동안 적으면 다 만든 직후, 다 만든 뒤 적으면 바로 PDF를 보낸다. 리포트는 이메일과 상관없이 완성되면 바로 아래에 열린다 */}
+      {data && !failed ? <MailBox orderId={orderId} viewToken={viewToken} initial={data.mail} done={released} /> : null}
+      {released && data?.pdfUrl ? (
+        <div className="border-b border-white/10 px-4">
+          <PdfDownload href={data.pdfUrl} />
+        </div>
+      ) : null}
 
       {!done && !failed && !late && !held && (
         <WaitingPanel
@@ -256,9 +279,10 @@ export function ReportView({ orderId, viewToken, showTimings = false, showDevDia
             done && !failed ? (
               <>
                 {data.wallpaper ? <WallpaperCalendar year={data.wallpaper.year} months={data.wallpaper.months} /> : null}
-                <p>이 화면은 메일로도 보냈어. 메일을 지우면 다시 볼 수 없으니 보관함에 넣어 둬.</p>
+                {data.pdfUrl ? <PdfDownload href={data.pdfUrl} /> : null}
+                <p>{data.status === "sent" ? "이 화면은 메일로도 보냈어. 메일을 지우면 다시 볼 수 없으니 보관함에 넣어 둬." : "이 화면은 30일 동안 열 수 있어. PDF로 받아 두면 계속 볼 수 있어."}</p>
                 {data.calendar ? <CalendarAdd fileName={data.calendar.fileName} ics={data.calendar.ics} href={`/api/report/${orderId}/calendar?t=${encodeURIComponent(viewToken)}`} /> : null}
-                {data.status === "sent" ? <ReviewForm orderId={orderId} viewToken={viewToken} defaultName={maskName(data.chart?.profile?.name ?? "")} /> : null}
+                {released ? <ReviewForm orderId={orderId} viewToken={viewToken} defaultName={maskName(data.chart?.profile?.name ?? "")} /> : null}
               </>
             ) : null
           }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Character } from "@/config/characters";
 import type { Product } from "@/config/products";
 import { DELIVERABLES } from "@/config/chapter-guide";
@@ -12,7 +12,7 @@ import { LandingReviews } from "./LandingReviews";
 import type { FirstWords } from "@/lib/saju/first-words";
 import { devAsOfLocalToIso } from "@/lib/dev-asof";
 import { fetchFirstWords, loadPrepay, trackOnce, type PreviewResponse } from "@/lib/prepay-cache";
-import { trackEmailEntered, trackPayClick } from "@/lib/analytics-events";
+import { trackPayClick } from "@/lib/analytics-events";
 import { displayPrice, priceInfo } from "@/config/pricing";
 import { A4Gallery } from "./A4Gallery";
 import { WallpaperExample } from "./WallpaperExample";
@@ -30,7 +30,7 @@ const AGREE_ITEMS = [
   { key: "terms", label: "(필수) 이용약관에 동의해요. 결제 즉시 제작이 시작되어 단순 변심 환불은 안 돼요.", href: "/terms" },
 ] as const;
 type AgreeKey = (typeof AGREE_ITEMS)[number]["key"];
-const EXTRA_LINE = "보통 3분 안에 완성돼(늦어지면 완성 즉시 메일로 보내줄게). 화면과 메일 둘 다로 받아.";
+const EXTRA_LINE = "결제하면 바로 만들기 시작해서 보통 3분 안에 화면에 떠. 결제 뒤 이메일을 적어 두면 PDF도 보내줄게.";
 
 /** 오행 색(어두운 바탕에서 잘 보이는 값). 한글 한 글자(목·화·토·금·수)로 찾는다 */
 const EL_COLOR: Record<string, string> = { 목: "#7BC99A", 화: "#EE7B6E", 토: "#DDB964", 금: "#D5DAE4", 수: "#6FA8EA" };
@@ -51,34 +51,16 @@ type Props = {
   extras: ReportExtras;
   onExtrasChange: (next: ReportExtras) => void;
   onBack: () => void;
-  /** 결제: 주문을 만들고 결제 시트를 연다(이메일·필수 동의를 확인한 뒤 부른다) */
-  onPay?: (email: string) => void | Promise<void>;
+  /** 결제: 주문을 만들고 결제 시트를 연다(필수 동의를 확인한 뒤 부른다). 이메일은 결제 뒤 결제 완료 화면에서 받는다(2026-12-24) */
+  onPay?: () => void | Promise<void>;
   /** 초대 링크로 들어왔을 때만: 결제 대신 무료로 받기 */
-  onInvite?: (email: string) => void | Promise<void>;
+  onInvite?: () => void | Promise<void>;
   /** 개발 환경 전용: 결제 대신 바로 리포트 생성을 시작한다 */
   onDevPay?: (devAsOf?: string) => void | Promise<void>;
   /** 결제·생성 시작 실패 메시지 */
   payError?: string | null;
 };
 
-function isValidEmail(v: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
-}
-
-/** 이메일 형식이 틀린 이유(칸 바로 아래 표시). show가 false면(아직 안 건드림) 표시하지 않는다 */
-export function emailProblem(raw: string, show: boolean): string | null {
-  if (!show) return null;
-  const v = raw.trim();
-  if (!v) return "리포트 받을 이메일을 적어줘.";
-  if (/\s/.test(v)) return "이메일에 띄어쓰기가 들어 있어. 빼고 적어 줘.";
-  const at = (v.match(/@/g) ?? []).length;
-  if (at === 0) return "'@'가 빠졌어. 예: name@gmail.com";
-  if (at > 1) return "'@'는 한 번만 들어가야 해.";
-  const [local, domain] = v.split("@");
-  if (!local) return "'@' 앞에 아이디가 빠졌어. 예: name@gmail.com";
-  if (!domain || !/\.[^.]+$/.test(domain) || domain.startsWith(".")) return "'@' 뒤 주소가 덜 적혔어. 예: gmail.com, naver.com";
-  return isValidEmail(v) ? null : "이메일 형식이 맞지 않아. 예: name@gmail.com";
-}
 const won = (n: number) => n.toLocaleString("ko-KR");
 
 function LockIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
@@ -149,20 +131,8 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
   }, [hash, mode]);
 
   // ----- 결제
-  const [email, setEmail] = useState("");
-  const [emailConfirm, setEmailConfirm] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
-  /** 이메일 칸: 커서 넣기, 형식 오류 표시(칸을 떠났거나 결제 버튼을 누른 뒤), 키보드가 올라오면 하단 고정 버튼을 숨긴다 */
-  const emailInputRef = useRef<HTMLInputElement | null>(null);
-  const emailConfirmRef = useRef<HTMLInputElement | null>(null);
-  const [emailTouched, setEmailTouched] = useState(false);
-  const [payTried, setPayTried] = useState(false);
-  const [emailFocused, setEmailFocused] = useState(false);
   const [devAsOf, setDevAsOf] = useState("");
-  const emailBoxRef = useRef<HTMLElement | null>(null);
-  /** 가격 칸: 결제 버튼을 눌렀는데 이메일이 없으면 여기(가격 → 후기 → 선택 항목 → 이메일)가 화면 맨 위에 오게 한다 */
-  const priceRef = useRef<HTMLElement | null>(null);
-  const emailsMatch = email.trim() === emailConfirm.trim();
   const [agree, setAgree] = useState<Record<AgreeKey, boolean>>({ age: false, terms: false });
   const agreedAll = AGREE_ITEMS.every((it) => agree[it.key]);
   const agreeBoxRef = useRef<HTMLDivElement | null>(null);
@@ -177,32 +147,11 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
     const t = setTimeout(() => setPriceNow(Date.now()), ms + 50);
     return () => clearTimeout(t);
   }, [serverPrice.promoEndsAt]);
-  const canPay = useMemo(() => isValidEmail(email.trim()) && emailsMatch, [email, emailsMatch]);
-  const emailError = emailProblem(email, emailTouched || payTried);
-  const confirmError = !emailError && payTried && isValidEmail(email.trim()) && !emailConfirm.trim() ? "확인 칸에 이메일을 한 번 더 적어 줘." : null;
-  // 이메일을 올바르게 두 번 다 적으면 한 번 센다(값은 보내지 않는다)
-  useEffect(() => {
-    if (canPay) trackEmailEntered();
-  }, [canPay]);
 
-  /** 이메일·필수 동의 확인. 통과하면 true */
-  /** 이메일 칸 묶음(이메일 → 확인 → 필수 동의 → '결제 계속하기')의 맨 위를 화면 위쪽에 둔다. 키보드가 올라온 뒤(약 0.3초)에도 한 번 더 맞춘다 */
-  function showEmailBox() {
-    emailBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    setTimeout(() => emailBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 350);
-  }
-
+  /** 필수 동의 확인. 통과하면 true(이메일은 결제 뒤에 받는다) */
   function checkReady(): boolean {
-    if (!canPay) {
-      // 이메일 칸으로 옮겨 커서를 넣는다(누른 순간 바로 넣어야 폰 키보드가 올라온다). 형식 이유는 칸 바로 아래에
-      setNotice("리포트 받을 이메일을 적어줘");
-      setPayTried(true);
-      const target = !isValidEmail(email.trim()) ? emailInputRef.current : emailConfirmRef.current;
-      target?.focus({ preventScroll: true });
-      showEmailBox();
-      return false;
-    }
     if (!agreedAll) {
+
       setNotice(onInvite ? "받기 전에 아래 동의 항목에 모두 체크해 줘." : "결제 전에 아래 동의 항목에 모두 체크해 줘.");
       agreeBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       return false;
@@ -216,7 +165,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
     if (onInvite) {
       if (!checkReady()) return;
       setNotice(null);
-      void onInvite(email.trim());
+      void onInvite();
       return;
     }
     trackOnce(hash, "pay_click", mode);
@@ -226,7 +175,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
       return;
     }
     setNotice(null);
-    void onPay(email.trim());
+    void onPay();
   }
 
   /** 개발 환경 전용: 결제 없이 바로 리포트 생성을 시작한다 */
@@ -404,7 +353,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
             </div>
             <div>
               <h3 className="font-serif text-[15px] font-semibold">{d.title}</h3>
-              <p className="mt-1 text-[12.5px] leading-relaxed text-white/60">{d.key === "keep" ? "메일로 받은 링크를 30일 동안 다시 열어 볼 수 있어. HTML·PDF 파일은 저장해 두면 계속 볼 수 있고." : d.what}</p>
+              <p className="mt-1 text-[12.5px] leading-relaxed text-white/60">{d.key === "keep" ? "리포트 화면은 30일 동안 다시 열어 볼 수 있어. PDF로 받아 두면 계속 볼 수 있고." : d.what}</p>
             </div>
           </div>
         ))}
@@ -428,8 +377,8 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
       </section>
       <p className="mt-6 px-5 text-[12px] leading-relaxed text-white/55">{EXTRA_LINE}</p>
 
-      {/* i. 가격·이메일·약관·결제. 결제 버튼을 눌렀는데 이메일이 없으면 가격이 화면 맨 위로 온다 */}
-      <section className="mt-8 scroll-mt-4 px-5" ref={priceRef} data-testid="price">
+      {/* i. 가격·약관·결제(이메일은 결제 뒤에 받는다) */}
+      <section className="mt-8 px-5" data-testid="price">
         {price.listPrice != null && price.promoLabel ? (
           <div className="flex items-center gap-2">
             <span className="rounded-full px-2.5 py-0.5 text-[12px] font-semibold text-[#2B1E3F]" style={{ background: accent }} data-testid="promo-label">
@@ -464,61 +413,8 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
         <ExtraChips label="지금 하는 일" value={extras.jobStatus} options={JOB_LABEL} accent={accent} onPick={(v) => onExtrasChange({ ...extras, jobStatus: v as JobStatus })} />
       </section>
 
-      <section className="mt-6 scroll-mt-1 space-y-2.5 px-5" ref={emailBoxRef} data-testid="email-box">
-        <label className="block">
-          <span className="text-[12px] text-white/55">리포트 받을 이메일</span>
-          <input
-            ref={emailInputRef}
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value);
-              setNotice(null);
-            }}
-            onFocus={() => {
-              setEmailFocused(true);
-              showEmailBox();
-            }}
-            onBlur={() => {
-              setEmailFocused(false);
-              if (email.trim()) setEmailTouched(true);
-            }}
-            aria-invalid={Boolean(emailError)}
-            className={`mt-1.5 w-full scroll-mt-24 rounded-xl border bg-white/5 px-3 py-3 text-[14px] outline-none focus:border-white/35 ${emailError ? "border-red-300/70" : "border-white/15"}`}
-            placeholder="you@example.com"
-            data-testid="email-input"
-          />
-        </label>
-        {emailError ? (
-          <p className="-mt-1.5 text-[12px] text-red-300" role="alert" data-testid="email-error">
-            {emailError}
-          </p>
-        ) : null}
-        <label className="block">
-          <span className="text-[12px] text-white/55">이메일 확인</span>
-          <input
-            ref={emailConfirmRef}
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            value={emailConfirm}
-            onChange={(e) => {
-              setEmailConfirm(e.target.value);
-              setNotice(null);
-            }}
-            onFocus={() => setEmailFocused(true)}
-            onBlur={() => setEmailFocused(false)}
-            className="mt-1.5 w-full rounded-xl border border-white/15 bg-white/5 px-3 py-3 text-[14px] outline-none focus:border-white/35"
-            placeholder="한 번 더 입력"
-          />
-        </label>
-        {confirmError ? (
-          <p className="-mt-1.5 text-[12px] text-red-300" role="alert">
-            {confirmError}
-          </p>
-        ) : null}
+      {/* 필수 동의(결제 전에 꼭 받는다). 이메일은 결제 뒤 결제 완료 화면에서 받는다(2026-12-24) */}
+      <section className="mt-6 space-y-2.5 px-5" data-testid="agree-box">
         {onDevPay && process.env.NODE_ENV !== "production" ? (
           <label className="block rounded-xl border border-dashed border-white/25 p-3" data-dev-only="asof">
             <span className="text-[12px] text-white/55">[개발 전용] 결제 시각(한국 시간, 비우면 서버 기준)</span>
@@ -528,7 +424,6 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
             </button>
           </label>
         ) : null}
-        {emailConfirm.trim() && !emailsMatch ? <p className="text-[12px] text-red-300" role="alert">두 이메일이 달라. 다시 확인해 줘.</p> : null}
         <div ref={agreeBoxRef} className="rounded-xl border border-white/12 px-3 py-2" data-slot="terms-agreement">
           <label className="flex items-center gap-2 border-b border-white/10 pb-1.5 text-[13.5px] font-semibold">
             <input
@@ -570,14 +465,10 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
             ))}
           </ul>
         </div>
-        {/* 이메일·필수 동의 바로 아래 '결제 계속하기': 누르면 바로 결제 시트(토스)를 연다. 금액은 가격 한 곳(config/pricing.ts) */}
-        <button type="button" onClick={handlePay} className="pressable w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F]" style={{ background: accent }} data-testid="pay-continue">
-          {onInvite ? "초대받아 무료로 받기" : `${won(price.amount)}원 결제 계속하기`}
-        </button>
       </section>
 
-      {/* 결제 버튼: 화면 아래에 붙어 스크롤 중에도 보인다. 이메일 칸에 커서가 있으면(키보드가 올라오면) 칸·'결제 계속하기'를 가리지 않게 숨긴다. 필수 동의는 바로 위 이메일 칸 아래에 있다 */}
-      <div className={`sticky bottom-0 z-20 mt-6 px-4 pt-3 pb-4 ${emailFocused ? "hidden" : ""}`} style={{ background: `linear-gradient(to top, ${theme.main} 70%, transparent)` }}>
+      {/* 결제 버튼: 화면 아래에 붙어 스크롤 중에도 보인다. 필수 동의는 바로 위에 있다 */}
+      <div className="sticky bottom-0 z-20 mt-6 px-4 pt-3 pb-4" style={{ background: `linear-gradient(to top, ${theme.main} 70%, transparent)` }}>
         {payError ? <p className="mb-2 text-center text-[12.5px] text-red-300" role="alert">{payError} 잠시 뒤 다시 눌러 줘.</p> : notice ? <p className="mb-2 text-center text-[12.5px]" style={{ color: accent }} role="status">{notice}</p> : null}
         <button type="button" onClick={handlePay} className="pressable w-full rounded-xl py-3 text-[15px] font-semibold text-[#2B1E3F] shadow-lg" style={{ background: accent }} data-testid="pay-button">
           {onInvite ? (

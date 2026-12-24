@@ -70,7 +70,7 @@ describe("입력 완료·무료 대화 단계(2026-12-22)", () => {
   });
 });
 
-describe("결제 직전 화면 이메일 입력(email_entered)", () => {
+describe("결제 뒤 이메일 저장(email_entered)", () => {
   it("세션당 한 번, 속성(이메일 값) 없이", async () => {
     const { trackEmailEntered } = await import("../src/lib/analytics-events.ts");
     const sent: unknown[][] = [];
@@ -87,7 +87,9 @@ describe("결제 직전 화면 이메일 입력(email_entered)", () => {
       delete g.sessionStorage;
     }
     const fs = await import("node:fs");
-    assert.match(fs.readFileSync("src/components/PrePayScreen.tsx", "utf8"), /if \(canPay\) trackEmailEntered\(\)/);
+    // 2026-12-24: 이메일은 결제 뒤 리포트 화면의 이메일 칸에서 저장에 성공했을 때 센다
+    assert.match(fs.readFileSync("src/components/report/MailBox.tsx", "utf8"), /trackEmailEntered\(\);\s*setSaved/);
+    assert.ok(!fs.readFileSync("src/components/PrePayScreen.tsx", "utf8").includes("trackEmailEntered"));
   });
 });
 

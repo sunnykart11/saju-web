@@ -264,7 +264,7 @@ export function ProductFlow({ productId, years }: Props) {
   }
 
   /** 결제: 서버에 주문(pending)을 만들고 결제 시트를 연다. 금액·주문번호는 서버가 정한다 */
-  async function handlePay(email: string) {
+  async function handlePay() {
     if (paying || !previewBody || typeof previewBody !== "object") return;
     setError(null);
     setPaying(true);
@@ -274,7 +274,7 @@ export function ProductFlow({ productId, years }: Props) {
       const res = await fetch("/api/order/create", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...withExtras(base, extras), productId, email, agreed: true }),
+        body: JSON.stringify({ ...withExtras(base, extras), productId, agreed: true }),
       });
       if (res.status === 429) throw new Error("rate");
       if (!res.ok) throw new Error("create failed");
@@ -288,7 +288,7 @@ export function ProductFlow({ productId, years }: Props) {
   }
 
   /** 초대 링크로 받기: 결제 없이 주문을 만들고 바로 리포트 화면으로 간다. 코드를 다 썼으면 결제 버튼으로 돌아간다 */
-  async function handleInvite(email: string) {
+  async function handleInvite() {
     if (paying || !invite || !previewBody || typeof previewBody !== "object") return;
     setError(null);
     setPaying(true);
@@ -298,7 +298,7 @@ export function ProductFlow({ productId, years }: Props) {
       const res = await fetch("/api/order/invite", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...withExtras(base, extras), productId, email, agreed: true, invite }),
+        body: JSON.stringify({ ...withExtras(base, extras), productId, agreed: true, invite }),
       });
       if (res.status === 409) {
         setInvite(null);

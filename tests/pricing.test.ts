@@ -110,9 +110,9 @@ describe("화면·토스·메일·Meta 값이 같은 금액을 쓰는지", () =>
 
 describe("결제 직전 화면 이메일 칸(2026-12-24)", () => {
   it("형식이 틀린 이유를 알려 준다(건드리기 전에는 표시하지 않음)", async () => {
-    const { emailProblem } = await import("../src/components/PrePayScreen.tsx");
+    const { emailProblem } = await import("../src/lib/email-check.ts");
     assert.equal(emailProblem("abc", false), null);
-    assert.equal(emailProblem("", true), "리포트 받을 이메일을 적어줘.");
+    assert.equal(emailProblem("", true), "PDF 받을 이메일을 적어줘.");
     assert.match(emailProblem("abc", true)!, /'@'가 빠졌어/);
     assert.match(emailProblem("a@b@c.com", true)!, /'@'는 한 번만/);
     assert.match(emailProblem("@gmail.com", true)!, /'@' 앞에 아이디가 빠졌어/);

@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { getReview, parseReviewInput, saveReview } from "@/lib/reviews";
 import { allowPerMinute, clientIp } from "@/lib/rate-limit";
-import { getOrder } from "@/lib/store";
+import { getOrder, isReleased } from "@/lib/store";
 
-/** 보기 토큰이 맞고 리포트가 발송된 주문만 후기를 쓴다 */
+/** 보기 토큰이 맞고 리포트가 화면에 공개된(ready·sent) 주문만 후기를 쓴다 */
 async function orderFor(orderId: unknown, token: unknown) {
   if (typeof orderId !== "string" || typeof token !== "string" || !orderId || !token) return null;
   const order = await getOrder(orderId);
-  return order && order.viewToken === token && order.status === "sent" ? order : null;
+  return order && order.viewToken === token && isReleased(order.status) ? order : null;
 }
 
 /** 이 주문의 후기(다시 쓰기용). 없으면 null */

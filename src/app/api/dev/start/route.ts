@@ -38,7 +38,7 @@ export async function POST(request: Request) {
     const yearRoles = getReportYears(asOf);
     const orderId = randomUUID();
     const viewToken = createViewToken();
-    const order: OrderRecord = { orderId, productId: "lifetime", amount: 0, email: "dev@localhost", status: "paid", viewToken, yearRoles, createdAt: new Date().toISOString() };
+    const order: OrderRecord = { orderId, productId: "lifetime", amount: 0, email: "", status: "paid", viewToken, yearRoles, createdAt: new Date().toISOString() };
     await saveOrder(order);
     const job: JobPayload = { orderId, productId: "lifetime", input, email: order.email };
     await saveJob(job);

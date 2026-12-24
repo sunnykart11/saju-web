@@ -55,7 +55,7 @@ export const trackChatStep = (step: ChatStepEvent): void => sendOncePerSession(s
 
 /** 입력 완료(결제 전 화면으로). 세션당 1회 — 결제 전 화면에서 뒤로 와 [응, 알려줘]를 다시 눌러도 두 번 세지 않는다(2026-12-22) */
 export const trackFormSubmit = (): void => sendOncePerSession("form_submit", "va:form_submit");
-/** 결제 직전 화면에서 이메일을 올바르게 두 번 다 적었을 때(2026-12-22). 세션당 1회, 이메일 값은 보내지 않는다 */
+/** 이메일을 저장했을 때(2026-12-24부터 결제 뒤 결제 완료·리포트 화면, 그 전에는 결제 직전 화면). 세션당 1회, 이메일 값은 보내지 않는다 */
 export const trackEmailEntered = (): void => sendOncePerSession("email_entered", "va:email_entered");
 /**
  * 결제 직전 화면 '내 {신년}년 전체 풀이 받기'를 누름(2026-12-23). 이메일을 안 적었어도 센다(눌렀는데 이메일 안내에서 멈췄는지 가르려고). 세션당 1회.

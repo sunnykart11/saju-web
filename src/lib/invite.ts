@@ -48,7 +48,7 @@ export async function claimInvite(code: string, env = process.env): Promise<Invi
 export type InviteOrderResult = { ok: true; orderId: string; reportUrl: string } | { ok: false; reason: "unknown" | "used_up" | "failed" };
 
 /** 초대 주문: 코드 한 번 쓰기 → 0원 paid 주문 → 생성 시작. 시작하지 못하면 실패로 두고 코드 횟수를 돌려준다(환불할 결제는 없다) */
-export async function createInviteOrder(args: { code: string; productId: string; input: ComputeInput; email: string; now?: Date }): Promise<InviteOrderResult> {
+export async function createInviteOrder(args: { code: string; productId: string; input: ComputeInput; email?: string; now?: Date }): Promise<InviteOrderResult> {
   if (!getProduct(args.productId)?.enabled) return { ok: false, reason: "failed" };
   const claim = await claimInvite(args.code);
   if (!claim.ok) return claim;

@@ -23,8 +23,12 @@ export const WATCHDOG_AGE_MS = 15 * 60 * 1000;
  * pending: 주문만 만들고 아직 결제 승인 전(24시간 뒤 자동 삭제)
  * held: MANUAL_APPROVAL=true라 발송을 멈춘 주문(운영자가 확인 뒤 scripts/release-held.ts로 발송)
  * refunded: 토스 결제 취소(환불)까지 끝난 주문
+ * ready: 리포트가 완성돼 화면에 공개됐고 메일은 아직(이메일이 없거나 보내는 중). 메일을 보내면 sent(2026-12-24)
  */
-export type OrderStatus = "pending" | "paid" | "generating" | "sent" | "failed" | "held" | "refunded";
+export type OrderStatus = "pending" | "paid" | "generating" | "ready" | "sent" | "failed" | "held" | "refunded";
+
+/** 고객 화면에 본문을 보여 줘도 되는 상태(완성·공개 또는 메일 발송 끝) */
+export const isReleased = (status: OrderStatus | string | undefined): boolean => status === "ready" || status === "sent";
 
 /** 미결제 주문 보관 시간(초) — 24시간 */
 export const PENDING_ORDER_TTL_SECONDS = 24 * 60 * 60;
@@ -33,12 +37,17 @@ export type OrderRecord = {
   orderId: string;
   productId: string;
   amount: number;
+  /** 결제 전에 이메일을 받던 시절(~2026-12-24)의 주문만 값이 있다. 지금은 ""이고 결제 뒤 받은 이메일은 order:{id}:email(getOrderEmail) */
   email: string;
   status: OrderStatus;
   viewToken: string;
   yearRoles: ReportYears;
   createdAt: string;
   sentAt?: string;
+  /** 리포트를 화면에 공개한(ready) 시각 */
+  releasedAt?: string;
+  /** watchdog가 메일 발송을 다시 건 시각(이메일은 있는데 ready에 멈춘 주문, 한 번만) */
+  mailRetryAt?: string;
   paymentKey?: string;
   /** 토스 승인 시각(리포트 연도·시제 기준 asOf) */
   approvedAt?: string;
@@ -134,13 +143,29 @@ export async function getOrder(orderId: string): Promise<OrderRecord | null> {
 
 export async function updateOrderStatus(
   orderId: string,
-  patch: Partial<Pick<OrderRecord, "status" | "sentAt" | "failReason" | "heldReason" | "heldAt" | "heldReminderAt" | "refundNeededAt" | "watchdogAt" | "paymentKey" | "approvedAt" | "refundedAt" | "refundReason" | "yearRoles">>,
+  patch: Partial<Pick<OrderRecord, "status" | "releasedAt" | "mailRetryAt" | "sentAt" | "failReason" | "heldReason" | "heldAt" | "heldReminderAt" | "refundNeededAt" | "watchdogAt" | "paymentKey" | "approvedAt" | "refundedAt" | "refundReason" | "yearRoles">>,
 ): Promise<OrderRecord | null> {
   const order = await getOrder(orderId);
   if (!order) return null;
   const next = { ...order, ...patch };
   await saveOrder(next);
   return next;
+}
+
+/**
+ * 결제 뒤 받은 이메일(결제 완료·리포트 화면). 주문 기록과 따로 둔다 — 생성 작업이 주문 기록을 고쳐 쓰는 순간에 이메일이 들어와도 덮어써지지 않게.
+ * 보관은 주문 기록과 같다(TTL 없음, 결제 기록과 함께 법정 보존)
+ */
+const orderEmailKey = (orderId: string) => `${ORDER_PREFIX}${orderId}:email`;
+
+export async function setOrderEmail(orderId: string, email: string): Promise<void> {
+  await getRedis().set(orderEmailKey(orderId), { email, at: new Date().toISOString() });
+}
+
+/** 보낼 이메일: 결제 뒤 받은 것 → 없으면 예전 주문의 결제 전 이메일 → 없으면 "" */
+export async function getOrderEmail(order: Pick<OrderRecord, "orderId" | "email">): Promise<string> {
+  const v = await getRedis().get<{ email?: string }>(orderEmailKey(order.orderId));
+  return v?.email || order.email || "";
 }
 
 /** order:* 키에서 orderId 목록 (watchdog용) */
@@ -227,6 +252,14 @@ export async function markOrderFailed(orderId: string, failReason: string, opts:
     ...(opts.refundNeeded ? { refundNeededAt: new Date().toISOString() } : {}),
   });
   await patchReport(orderId, { status: "failed" });
+}
+
+/** 완성·공개(ready): 메일과 상관없이 화면에서 본문이 열린다. report 보관은 발송 뒤와 같다(운영 30일, 개발 24시간). job은 메일을 보낼 때까지 남긴다(72시간) */
+export async function markReleased(orderId: string): Promise<void> {
+  const ttl = reportSentTtlSeconds();
+  await patchReport(orderId, {}, ttl);
+  await getRedis().expire(ledgerKey(orderId), ttl);
+  await updateOrderStatus(orderId, { status: "ready", releasedAt: new Date().toISOString() });
 }
 
 /** 발송 후: 운영은 job 삭제·report TTL 30일, 개발은 job 72시간 유지·report TTL 24시간 */

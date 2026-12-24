@@ -323,7 +323,7 @@ describe("MOCK 전체 흐름: 결제 → 작성 중(첫마디 즉시) → 리포
   }
   const call = async (order: OrderRecord) => (await GET(new Request(`http://x/api/report/${order.orderId}?t=${order.viewToken}`), { params: Promise.resolve({ orderId: order.orderId }) })).json();
 
-  it("작성 중에도 첫마디가 오고, 생성이 끝나면 모든 장이 열리고 send 뒤 sent", async () => {
+  it("작성 중에도 첫마디가 오고, 생성이 끝나면 모든 장이 열리고 send 뒤 공개(ready, 이메일이 없으면 메일 없이)", async () => {
     const order = await seed("o-1", base);
     const before = await call(order);
     assert.equal(before.status, "paid");
@@ -339,14 +339,15 @@ describe("MOCK 전체 흐름: 결제 → 작성 중(첫마디 즉시) → 리포
     assert.equal(mid.tocTotal, 12);
 
     await handleSend("o-1");
-    assert.equal((await getOrder("o-1"))?.status, "sent");
+    assert.equal((await getOrder("o-1"))?.status, "ready", "보낼 이메일이 없으면(dev@localhost) 공개만");
     const after = await call(order);
-    assert.equal(after.status, "sent");
+    assert.equal(after.status, "ready");
+    assert.match(after.pdfUrl, /^\/api\/report\/o-1\/pdf\?t=/);
     assert.ok(after.calendar === null || typeof after.calendar.ics === "string");
     assert.equal(after.core.months.length, 12);
   });
 
-  it("운세 달력(.ics)은 서버 주소로 내려받는다: 토큰 필요, 발송 뒤에만, text/calendar + 첨부 이름", async () => {
+  it("운세 달력(.ics)은 서버 주소로 내려받는다: 토큰 필요, 공개 뒤에만, text/calendar + 첨부 이름", async () => {
     const order = await seed("o-cal", base);
     const cal = (t: string) => GET_CAL(new Request(`http://x/api/report/o-cal/calendar?t=${t}`), { params: Promise.resolve({ orderId: "o-cal" }) });
     assert.equal((await cal("wrong")).status, 403);
