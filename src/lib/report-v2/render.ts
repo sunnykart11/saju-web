@@ -69,8 +69,15 @@ export function renderSections(chart: ChartFacts, c: ReportContent): Record<stri
   const out: Record<string, string> = {};
   const join = (parts: string[]) => parts.filter(Boolean).join("\n\n");
 
-  // 첫마디 = 고정 멘트 + 은행 본문 + 다리 문장(AI 글 없음). 다리 문장 바로 다음에 답변 장이 시작된다
-  out.intro = join([title("intro"), `${FIXED_LEAD} ${bankEntryOf(chart).body.join(" ")}`, bridgeOf(chart)]);
+  // 리포트 맨 위(2026-12-25): 질문 결론 2~3문장(뼈대 verdict) + 고정 마무리. 그 아래 첫마디 = 고정 멘트 + 은행 본문 + 다리 문장(AI 글 없음)
+  const verdict = !noQ ? flat(c.skeleton?.verdict) : "";
+  out.intro = join([
+    title("intro"),
+    verdict ? `**먼저, 네가 물어본 것부터.** ${verdict}` : "",
+    verdict ? "왜 그런지는 아래에서 차근차근 풀어 줄게." : "",
+    `${FIXED_LEAD} ${bankEntryOf(chart).body.join(" ")}`,
+    bridgeOf(chart),
+  ]);
   for (const spec of chapterSpecs(chart)) {
     const ch = c[spec.key] as ChapterContent;
     if (!ch) continue;

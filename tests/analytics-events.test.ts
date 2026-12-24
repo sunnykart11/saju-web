@@ -60,13 +60,13 @@ describe("입력 완료·무료 대화 단계(2026-12-22)", () => {
     }
   });
 
-  it("대화 화면: AI 답을 받았을 때 turn1·turn2, 첫 답 전에 건너뛰면 skip", async () => {
+  it("대화 화면(1턴, 2026-12-25): 답을 받으면 turn1, 두 번째 질문을 적으면 turn2, 떠날 때 cta, 첫 답 전에 건너뛰면 skip", async () => {
     const fs = await import("node:fs");
     const chat = fs.readFileSync("src/components/FreeChat.tsx", "utf8");
-    assert.match(chat, /trackChatStep\(turn === 1 \? "chat_turn1" : "chat_turn2"\)/);
+    assert.match(chat, /trackChatStep\("chat_turn1"\)/);
+    assert.match(chat, /trackChatStep\("chat_turn2"\)/, "두 번째 질문 입력(답변은 결제 후)");
     assert.match(chat, /if \(!first\) trackChatStep\("chat_skip"\)/);
-    const cta = chat.slice(chat.indexOf('trackChatStep("chat_cta")') - 200, chat.indexOf('data-testid="chat-cta"'));
-    assert.ok(cta.includes('trackChatStep("chat_cta")'), "[응, 알려줘] 버튼에서 chat_cta");
+    assert.match(chat, /const leaveToPrepay = \(question: string\) => \{\s*\n\s*trackChatStep\("chat_cta"\)/, "'아씨의 답변 보기'·[응, 알려줘] 공용 chat_cta");
   });
 });
 

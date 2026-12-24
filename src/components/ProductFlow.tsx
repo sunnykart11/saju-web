@@ -362,7 +362,6 @@ export function ProductFlow({ productId, years }: Props) {
               product={product}
               character={character}
               productTitle={productTitle}
-              mainYear={years.main}
               initial={formValues ?? DEFAULT_BIRTH_VALUES}
               startStep={intakeStart}
               onProgress={(values, s) => {

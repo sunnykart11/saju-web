@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { checkQuestion } from "../src/lib/chat/topics.ts";
-import { chatOffer, chatOffTopic, chatOpening, chatTeaser, CHAT_CRISIS, CHAT_UNAVAILABLE, teaserCandidates } from "../src/lib/chat/lines.ts";
-import { CHAT_SYSTEM, cleanExamples, splitChatOutput, teaserAreasFrom, turnInstruction } from "../src/lib/chat/prompt.ts";
+import { CHAT_ANSWER_CTA, CHAT_HOLD, chatOffTopic, chatOpening, CHAT_CRISIS, CHAT_UNAVAILABLE } from "../src/lib/chat/lines.ts";
+import { CHAT_SYSTEM, cleanExamples, splitChatOutput, turnInstruction } from "../src/lib/chat/prompt.ts";
 import { CHAT_CALLS_PER_IP_PER_DAY, addSpend, budgetLeft, chatSpendKey, takeChatCall } from "../src/lib/chat/limits.ts";
 import { setRedisForTest } from "../src/lib/store.ts";
 import { POST } from "../src/app/api/chat/route.ts";
@@ -30,30 +30,29 @@ describe("무료 대화: 질문 거르기(AI 없이)", () => {
 });
 
 describe("무료 대화: 고정 문장(이름은 코드만 넣는다)", () => {
-  it("첫 말·제안·궁금증·다른 분야", () => {
+  it("첫 말·두 번째 질문 뒤 한마디·다른 분야", () => {
     assert.equal(chatOpening("희수", "사랑"), "희수야, 특별히 첫 질문은 복비 없이 무료로 봐 줄게. 연애 쪽에서 가장 고민되는 게 뭐야?");
-    assert.match(chatOffer("희수", "사랑"), /^아니 그런데 원래는 여기까지 하려고 했는데, 희수 사주가 굉장히 흥미롭네\? 이어서 좀 더 알려줄게\. 운명의 상대/);
-    assert.equal(chatTeaser("희수", 2027, ["일", "돈"]), "그런데 희수는 2027년에 일·돈 쪽으로 큰 변화가 들어오는데? 그쪽도 알려줄까?");
-    assert.equal(chatTeaser("민준", 2027, ["연애"]), "그런데 민준은 2027년에 연애 쪽으로 큰 변화가 들어오는데? 그쪽도 알려줄까?");
+    assert.match(CHAT_HOLD, /전체 풀이에 바로 적어 줄게/);
+    assert.equal(CHAT_ANSWER_CTA, "아씨의 답변 보기");
     assert.match(chatOffTopic("사랑"), /^아까 고른 연애 얘기만 물어봐 줘\./);
-    assert.ok(!teaserCandidates("돈").includes("돈"));
   });
 
-  it("지시문에 이름이 없고, 출력은 '---'로 답과 꼬리를 나눈다", () => {
+  it("지시문(1턴)에 이름이 없고 때(몇 월·횟수)를 아끼며, 출력은 '---'로 답과 꼬리를 나눈다", () => {
     assert.ok(!CHAT_SYSTEM.includes("희수"));
-    const t1 = turnInstruction({ turn: 1, concern: "사랑", question: "잘될까?", mainYear: 2027 });
+    // 1턴 대원칙(2026-12-25): 400~500자, 일상 장면 묘사, 끝은 되묻는 질문 하나, 몇 월·횟수는 말하지 않음, 건강만 아껴 말함
+    assert.match(CHAT_SYSTEM, /400~500자/);
+    assert.match(CHAT_SYSTEM, /일상 장면/);
+    assert.match(CHAT_SYSTEM, /되묻는 질문 하나/);
+    assert.match(CHAT_SYSTEM, /몇 월·계절·분기·상반기\/하반기·날짜·횟수를 말하지 않는다/);
+    assert.match(CHAT_SYSTEM, /건강 분야만은 병명·증상·시기를 짚지 않고/);
+    const t1 = turnInstruction({ concern: "사랑", question: "잘될까?", mainYear: 2027 });
     assert.match(t1, /\n---\n/);
     assert.match(t1, /'내년·올해' 대신 '2027년'으로/);
-    const t2 = turnInstruction({ turn: 2, concern: "사랑", question: "언제?", mainYear: 2027, prev: { question: "잘될까?", answer: "답" } });
-    assert.ok(t2.includes("[앞선 대화]") && t2.includes("일, 돈, 건강, 가족, 이동"));
     assert.deepEqual(splitChatOutput("답이야.\n---\n질문1\n질문2\n질문3"), { answer: "답이야.", tail: ["질문1", "질문2", "질문3"] });
     assert.deepEqual(splitChatOutput("아직 쓰는 중"), { answer: "아직 쓰는 중", tail: [] });
-    assert.deepEqual(teaserAreasFrom(["일, 돈"], "사랑"), ["일", "돈"]);
     // 숫자로 시작하는 예시(2027년·3월)는 숫자를 지우지 않는다(지우던 문제), 목록 번호·기호만 지운다
     assert.deepEqual(cleanExamples(["2027년 몇 월에 와?", "1. 3월에 고백해도 돼?", "- 어디서 만나?"]), ["2027년 몇 월에 와?", "3월에 고백해도 돼?", "어디서 만나?"]);
     assert.deepEqual(cleanExamples(["1) 12월엔 어때?"]), ["12월엔 어때?"]);
-    assert.deepEqual(teaserAreasFrom(["연애, 엉뚱"], "사랑"), ["일", "돈"], "후보 밖·고른 분야는 버리고 앞에서 채운다");
-    assert.deepEqual(teaserAreasFrom(["이동, 가족"], "사랑"), ["이동", "가족"], "2차 실생성에서 '이동·변화'가 가운뎃점으로 잘려 버려지던 문제");
   });
 });
 
@@ -80,7 +79,8 @@ describe("무료 대화: 한도·비용 상한·API", () => {
     await addSpend(0.02);
     assert.equal((await j(await POST(req({ ...base, question: "그 사람이랑 잘될까?" })))).kind, "off");
     assert.equal((await POST(req({ ...base, question: "" }))).status, 400);
-    assert.equal((await POST(req({ ...base, turn: 2, question: "언제?" }))).status, 400, "2턴은 앞선 문답이 있어야 한다");
+    // 1턴 전환(2026-12-25): 배포 전 화면이 보내는 2턴 요청은 고정 문장으로 부드럽게 끝낸다
+    assert.equal((await j(await POST(req({ ...base, turn: 2, question: "언제?" })))).kind, "off");
   });
 });
 
@@ -112,7 +112,7 @@ describe("무료 대화: 기기당 하루 1번", () => {
     assert.equal(chatUsedToday(null), false);
   });
 
-  it("IP 한도는 넉넉하게(대화 5번 = 10회)", () => {
+  it("IP 한도는 넉넉하게(1턴 전환 뒤 대화 10번 = 10회)", () => {
     assert.equal(CHAT_CALLS_PER_IP_PER_DAY, 10);
   });
 });
@@ -146,7 +146,7 @@ describe("무료 대화: 이 기기에 저장·복원(AI를 다시 부르지 않
     const mem = new Map<string, string>();
     const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
     const v = { ...DEFAULT_BIRTH_VALUES, name: "희수", concern: "사랑" as const, agreeAge: true, agreePrivacy: true };
-    const snap = { msgs: [{ id: 1, from: "ai" as const, text: "첫 말" }, { id: 2, from: "me" as const, text: "잘될까?" }, { id: 3, from: "ai" as const, text: "답" }], phase: "ask2" as const, examples: ["a", "b", "c"], first: { question: "잘될까?", answer: "답" } };
+    const snap = { msgs: [{ id: 1, from: "ai" as const, text: "첫 말" }, { id: 2, from: "me" as const, text: "잘될까?" }, { id: 3, from: "ai" as const, text: "답" }], phase: "ask2" as const, examples: ["a", "b", "c"], first: { question: "잘될까?", answer: "답" }, question2: null };
     const t0 = Date.UTC(2026, 11, 20);
     saveChatSnapshot(store, v, snap, t0);
     assert.deepEqual(loadChatSnapshot(store, v, t0 + 1000), snap);
@@ -155,6 +155,9 @@ describe("무료 대화: 이 기기에 저장·복원(AI를 다시 부르지 않
     assert.equal(loadFinishedChat(store, t0), null, "끝나지 않은 대화는 재접속 복원하지 않는다");
     saveChatSnapshot(store, v, { ...snap, phase: "done" }, t0);
     assert.equal(loadFinishedChat(store, t0)?.name, "희수");
+    saveChatSnapshot(store, v, { ...snap, phase: "hold", question2: "그 사람이 먼저 연락 올까?" }, t0);
+    assert.equal(loadFinishedChat(store, t0)?.name, "희수", "두 번째 질문까지 간 대화도 재접속 복원");
+    assert.equal(mem.has("saju-web:chat"), false, "옛 2턴 저장본 키는 지운다");
     assert.equal(loadChatSnapshot(store, v, t0 + 8 * 86_400_000), null, "7일이 지나면 없음");
     assert.equal(mem.has(CHAT_SNAPSHOT_KEY), false, "지난 것은 지운다");
   });
@@ -214,5 +217,53 @@ describe("무료 대화 하루 상한 알림(80%·100%, 하루 한 번씩)", () 
     const { dailyBudgetUsd } = await import("../src/lib/chat/limits.ts");
     assert.equal(dailyBudgetUsd({} as NodeJS.ProcessEnv), 10);
     assert.equal(dailyBudgetUsd({ FREE_CHAT_DAILY_USD: "5" } as unknown as NodeJS.ProcessEnv), 5);
+  });
+});
+
+describe("무료 대화 1턴 전환(2026-12-25): 두 번째 질문은 결제 후", () => {
+  it("두 번째 질문은 AI를 부르지 않고 '아씨의 답변 보기'(가격)로 결제 직전 화면에 간다", async () => {
+    const fs = await import("node:fs");
+    const chat = fs.readFileSync("src/components/FreeChat.tsx", "utf8");
+    assert.match(chat, /if \(phase === "ask2"\) \{\s*\n\s*\/\/ 두 번째 질문: AI를 부르지 않는다/);
+    assert.match(chat, /setQuestion2\(q\);/);
+    assert.match(chat, /trackChatStep\("chat_turn2"\)/, "두 번째 질문 입력을 센다(답은 결제 후)");
+    assert.match(chat, /leaveToPrepay\(question2\)/);
+    assert.match(chat, /trackMetaAddToCartOnce\(productTitle, price\.amount\)/, "전체 풀이 선택을 Meta 장바구니 담기로 센다");
+    assert.ok(!chat.includes("turn: 2"), "화면에서 2턴 호출이 없다");
+  });
+
+  it("'아씨의 답변 보기' 버튼: 특가 중엔 정가 취소선 + 특가 금액(한 줄)", async () => {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { createElement } = await import("react");
+    const { ChatAnswerButton } = await import("../src/components/FreeChat.tsx");
+    const html = renderToStaticMarkup(
+      createElement(ChatAnswerButton, { accent: "#C9A35B", price: { amount: 14900, listPrice: 34900, promoLabel: "12/31까지 한정 특가", promoEndsAt: "2027-01-01T00:00:00+09:00", discountPercent: 57 }, onClick: () => undefined }),
+    );
+    assert.match(html, /아씨의 답변 보기/);
+    assert.match(html, /<s[^>]*>34,900원<\/s>/);
+    assert.match(html, /14,900원/);
+    assert.match(html, /whitespace-nowrap/);
+    const plain = renderToStaticMarkup(
+      createElement(ChatAnswerButton, { accent: "#C9A35B", price: { amount: 34900, listPrice: null, promoLabel: null, promoEndsAt: null, discountPercent: null }, onClick: () => undefined }),
+    );
+    assert.match(plain, /34,900원/);
+    assert.ok(!plain.includes("</s>"), "특가가 아니면 취소선이 없다");
+  });
+
+  it("Meta AddToCart는 세션당 한 번, 상품명·금액·통화만", async () => {
+    const { trackMetaAddToCartOnce } = await import("../src/lib/metaPixel.ts");
+    const sent: unknown[][] = [];
+    const store = new Map<string, string>();
+    const g = globalThis as Record<string, unknown>;
+    g.window = { fbq: (...args: unknown[]) => void sent.push(args) };
+    g.sessionStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    try {
+      trackMetaAddToCartOnce("혜안아씨", 14900);
+      trackMetaAddToCartOnce("혜안아씨", 14900);
+      assert.deepEqual(sent, [["track", "AddToCart", { content_name: "혜안아씨", content_category: "saju", value: 14900, currency: "KRW" }]]);
+    } finally {
+      delete g.window;
+      delete g.sessionStorage;
+    }
   });
 });

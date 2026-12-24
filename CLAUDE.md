@@ -16,12 +16,12 @@
 ## 리포트 생성 구조 (2026-12-07 변경)
 
 - 계산된 명식을 프롬프트에 넣어 **AI가 JSON으로 쓴 글을 화면 양식에 끼워 넣기만** 한다. 호출은 **뼈대 1회 → 본문 3개(A·B·C) 동시**이다(프롬프트 캐시 지점은 두지 않는다: 호출마다 출력 스키마가 달라 캐시가 읽히지 않았다). 코드는 `src/lib/report-v2/`: 명식 데이터 표(`data-table.ts`) → 프롬프트(`prompt.ts`, `SYSTEM_PROMPT` 7줄 이하 — 줄을 더하지 않고 고친다) → 구조화 출력 스키마(`schema.ts`) → 스트리밍 호출(`client.ts`·`generate.ts`) → 합치기(`assemble.ts`) → 화면 양식(`render.ts`).
-- 장 순서·제목·소제목·본문 호출 배정은 `outline.ts` 하나(리포트 화면·결제 전 구성 보기·PDF·메일·A4 썸네일이 같은 순서표를 쓴다). 첫마디는 AI 글 없이 고정 멘트 + 은행 본문 + 다리 문장이고, 그 바로 뒤에 답변 장이 온다. 기혼이면 연애·결혼 장이 "부부·가정운" 한 장으로 합쳐진다(`sectionOrderOf`).
+- 장 순서·제목·소제목·본문 호출 배정은 `outline.ts` 하나(리포트 화면·결제 전 구성 보기·PDF·메일·A4 썸네일이 같은 순서표를 쓴다). 첫 장 맨 위에 뼈대의 질문 결론(verdict) 2~3문장 + 고정 문장 "왜 그런지는 아래에서 차근차근 풀어 줄게."(질문 있을 때만, 2026-12-25). 그 아래 첫마디는 AI 글 없이 고정 멘트 + 은행 본문 + 다리 문장이고, 그 바로 뒤에 답변 장이 온다. 기혼이면 연애·결혼 장이 "부부·가정운" 한 장으로 합쳐진다(`sectionOrderOf`).
 - 받은 문장은 **고치지 않는다.** 코드 후처리·문장 교정·자동 감사를 덧대지 않는다. 품질은 실제 생성본을 사람이 읽고 프롬프트·데이터 표·스키마를 고쳐서 올린다.
 - 실패한 호출(JSON 깨짐·형식 안 맞음)만 1회 다시 부르고, 그래도 실패하면 생성 실패(환불 대상)로 둔다. AI 글을 코드로 검사·수정하는 후처리·감사는 만들지 않는다.
 - 사주 계산은 `computeChart`와 해석 엔진(`src/lib/saju/analysis/`)만 한다. 엔진은 계산만 하고 해석 문장을 만들지 않는다. AI는 계산하지 않는다.
 - QStash 작업은 `generate` → `send` 두 단계(send: 화면 공개 `ready` → 이메일이 있으면 메일 → `sent`. 이메일은 결제 뒤 받는다, 2026-12-24). 작업 라우트 `maxDuration = 800`(Vercel Pro). `MANUAL_APPROVAL=true`면 send에서 held로 두고 `npx tsx scripts/release-held.ts <주문번호>`로 발송한다.
-- 결제 전 화면: 첫마디는 문장 은행(`src/config/first-words-bank.json`) + 코드가 만든 노란 다리 문장(고민 분야, 질문이 있으면 "네가 물어본 것"). 다리 아래 후킹 카드 2~3개는 엔진 사실만 고정 문장으로 보여 준다(`saju/hook-cards.ts`, 고민 달은 가림). 신년·달 평가는 결제 전 화면에서 미리 말하지 않는다(열두 달 표는 전부 잠금).
+- 결제 전 화면: 맨 위 질문 카드(무료 대화의 마지막 질문 + 엔진 사실, `saju/pre-pay.ts chatCardOf` — 달이 움직이는 횟수는 말하고 몇 월인지는 가림, 2026-12-25). 첫마디는 문장 은행(`src/config/first-words-bank.json`) + 코드가 만든 노란 다리 문장(고민 분야, 질문이 있으면 "네가 물어본 것"). 다리 아래 후킹 카드 2~3개는 엔진 사실만 고정 문장으로 보여 준다(`saju/hook-cards.ts`, 고민 달은 가림). 신년·달 평가는 결제 전 화면에서 미리 말하지 않는다(열두 달 표는 전부 잠금).
 
 ## Redis 키 목록
 
@@ -44,7 +44,7 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 | `rl:invite:` / `rl:review:` / `rl:admin:` `{ip}:{YYYYMMDDHHmm}` | 초대 받기(분당 5회)·초대 확인(20회)·후기 쓰기(10회)·관리 화면(30회) 요청 제한 | 2분 | `rate-limit.ts` |
 | `rl:email:` / `rl:pdf:` `{ip}:{YYYYMMDDHHmm}` | 결제 뒤 이메일 저장(분당 10회)·웹 PDF 받기(3회) 요청 제한 | 2분 | `rate-limit.ts` |
 | `rl:chat:{ip}:{YYYYMMDDHHmm}` | 무료 대화 분당 요청 제한(6회) | 2분 | `rate-limit.ts` |
-| `rl:chatday:{ip}:{YYYYMMDD}` | 무료 대화 같은 IP 하루 호출 수(10회 = 대화 5번, INCR). 서울 날짜. 기기당 하루 1번은 브라우저 저장소(Redis 아님) | 2일 | `chat/limits.ts` |
+| `rl:chatday:{ip}:{YYYYMMDD}` | 무료 대화 같은 IP 하루 호출 수(10회 — 2026-12-25 1턴 전환 뒤 대화 10번, INCR). 서울 날짜. 기기당 하루 1번은 브라우저 저장소(Redis 아님) | 2일 | `chat/limits.ts` |
 | `chat:spend:{YYYY-MM-DD}` | 무료 대화 하루 AI 비용 합계(마이크로달러, INCRBY). 상한 `FREE_CHAT_DAILY_USD`(기본 10) | 2일 | `chat/limits.ts` |
 | `chat:alert:{YYYY-MM-DD}:{80|100}` | 무료 대화 하루 상한 80%·100% 운영자 알림 메일을 하루 한 번씩만 보내기(SET NX) | 2일 | `chat/limits.ts` |
 

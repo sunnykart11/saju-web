@@ -3,7 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { connection } from "next/server";
 import { Art, LegalPage, Ol, Table } from "@/components/legal/LegalPage";
 import { BUSINESS as B } from "@/config/business";
-import { PRIVACY_REVISION as R, PRIVACY_REVISION_2 as R2, PRIVACY_REVISION_3 as R3, privacyRevision2InEffect, privacyRevisionInEffect } from "@/config/privacy-revision";
+import { PRIVACY_REVISION as R, PRIVACY_REVISION_2 as R2, PRIVACY_REVISION_3 as R3, PRIVACY_REVISION_4 as R4, privacyRevision2InEffect, privacyRevisionInEffect } from "@/config/privacy-revision";
 
 export const metadata: Metadata = { title: "개인정보처리방침 · 혜안아씨" };
 
@@ -22,7 +22,7 @@ const ART1_ROWS: ReactNode[][] = [
 ];
 /** Meta 픽셀 — 이벤트 값은 src/lib/metaPixel.ts와 같아야 한다 */
 const META_ITEMS =
-  "쿠키 식별자(_fbp), 방문한 페이지 주소(리포트 화면 제외), 상품 조회·정보 입력 완료·결제창 열기·구매 여부와 상품명·결제 금액·주문번호, 접속 IP 주소, 브라우저·기기 정보";
+  "쿠키 식별자(_fbp), 방문한 페이지 주소(리포트 화면 제외), 상품 조회·정보 입력 완료·전체 풀이 선택(장바구니 담기)·결제창 열기·구매 여부와 상품명·결제 금액·주문번호, 접속 IP 주소, 브라우저·기기 정보";
 const ART1_META_ROW: ReactNode[] = ["광고 쿠키·행태정보(자동 수집)", META_ITEMS, "광고 성과 측정, 맞춤형 광고(제9조)"];
 /** 2차 개정: 결제 전 무료 상담 — 대화 화면 안내 한 줄(FreeChat chat-transfer-note)과 맞아야 한다 */
 const ART1_CHAT_ROW: ReactNode[] = ["결제 전 무료 상담 정보(선택)", "생년월일·출생 시각·성별·고민 분야, 상담 질문", "결제 전 무료 상담(혜안아씨와의 대화) 답변 작성"];
@@ -103,6 +103,7 @@ function Rev({ pick }: { pick: Pick }) {
 const CHANGE_LIST = <Ol items={[...R.changes]} />;
 const CHANGE_LIST_2 = <Ol items={[...R2.changes]} />;
 const CHANGE_LIST_3 = <Ol items={[...R3.changes]} />;
+const CHANGE_LIST_4 = <Ol items={[...R4.changes]} />;
 
 const REVISION_NOTICE = (
   <section className="rounded-xl border border-[#E9D08A]/40 bg-[#E9D08A]/10 px-4 py-3" aria-label="개인정보처리방침 개정 안내">
@@ -139,7 +140,7 @@ const ART9_AFTER = (
     <Ol
       items={[
         `수집 항목: ${META_ITEMS}`,
-        "수집 방법: 이용자가 사이트를 방문하거나 상품을 보고, 사주 정보 입력을 마치고, 결제할 때 브라우저의 쿠키와 스크립트로 자동 수집합니다. 정보 입력 완료는 완료 여부만 보내고 입력한 내용은 보내지 않습니다. 리포트 화면에서는 Meta 픽셀을 불러오지 않습니다.",
+        "수집 방법: 이용자가 사이트를 방문하거나 상품을 보고, 사주 정보 입력을 마치고, 전체 풀이 보기를 선택하고, 결제할 때 브라우저의 쿠키와 스크립트로 자동 수집합니다. 정보 입력 완료·전체 풀이 선택은 그 사실만 보내고 입력한 내용·대화 내용은 보내지 않습니다. 리포트 화면에서는 Meta 픽셀을 불러오지 않습니다.",
         "보내지 않는 정보: 이름, 생년월일, 태어난 시각, 이메일, 질문, 사주 계산 결과와 리포트 내용",
         "이용 목적: 광고를 본 사람의 방문·구매 측정, 광고 효율 개선, Meta 서비스에서의 맞춤형 광고",
         "보유 기간: 쿠키(_fbp)는 마지막 방문 후 90일 동안 이용자 기기에 보관되고, Meta에 전송된 정보는 Meta의 데이터 보관 정책에 따라 보관·삭제됩니다.",
@@ -156,17 +157,29 @@ const ART9_R2_LINE = <p className="mt-2">결제 전 무료 상담을 기기마�
 /** 3차 개정: 마지막으로 연 리포트 주소(lib/last-report.ts) */
 const ART9_R3_LINE = <p className="mt-2">이메일 없이 화면을 닫아도 리포트로 돌아올 수 있게 마지막으로 연 리포트 화면 주소를 이용자 브라우저 저장소에 30일 동안 보관하며, 회사 서버로 보내지 않습니다.</p>;
 
+/** 4차 개정: 무료 상담 대화 내용의 브라우저 저장(chat/snapshot.ts, 7일 — 결제 전 화면 질문 카드 포함) */
+const ART9_R4_LINE = (
+  <p className="mt-2">
+    결제 전 무료 상담의 대화 내용(질문과 답)은 같은 기기에서 대화를 이어서 보여 주고 결제 전 화면에 마지막 질문을 보여 주기 위해 이용자 브라우저 저장소에 7일 동안 보관하며, 회사
+    서버로 보내지 않습니다.
+  </p>
+);
+
 const ART13_BEFORE = <p>이 처리방침은 {B.effectiveDate}부터 적용됩니다. 내용이 바뀌면 시행 7일 전부터 사이트에 공지합니다.</p>;
 
 /** 2차 개정부터: 7일 전 공지 문구를 없애고 공지·비교 공개만 약속한다. 변경 이력은 시행된 개정만 */
 const art13New = (r1: boolean) => (
   <>
     <p>
-      이 처리방침은 {R3.effectiveDate}부터 적용됩니다. 처리방침이 바뀌면 바뀌는 내용과 시행일을 사이트에 공지하고, 바뀌기 전과 후를 비교해 볼 수 있게
+      이 처리방침은 {R4.effectiveDate}부터 적용됩니다. 처리방침이 바뀌면 바뀌는 내용과 시행일을 사이트에 공지하고, 바뀌기 전과 후를 비교해 볼 수 있게
       합니다.
     </p>
     <p className="mt-2">
-      변경 이력: {R3.effectiveDate} 개정(이전 처리방침 적용 기간 {r1 ? R.effectiveDate : R2.effectiveDate} ~ {R3.previousEndDate})
+      변경 이력: {R4.effectiveDate} 개정(이전 처리방침 적용 기간 {R3.effectiveDate} ~ {R4.previousEndDate})
+    </p>
+    <div className="mt-1">{CHANGE_LIST_4}</div>
+    <p className="mt-2">
+      {R3.effectiveDate} 개정(이전 처리방침 적용 기간 {r1 ? R.effectiveDate : R2.effectiveDate} ~ {R3.previousEndDate})
     </p>
     <div className="mt-1">{CHANGE_LIST_3}</div>
     {r1 ? (
@@ -279,7 +292,7 @@ export default function PrivacyPage() {
       </Art>
 
       <Art n={9} title="자동 수집 장치">
-        <Rev pick={(r1, r2) => (<>{r1 ? ART9_AFTER : ART9_BEFORE}{r2 ? ART9_R2_LINE : null}{ART9_R3_LINE}</>)} />
+        <Rev pick={(r1, r2) => (<>{r1 ? ART9_AFTER : ART9_BEFORE}{r2 ? ART9_R2_LINE : null}{ART9_R4_LINE}{ART9_R3_LINE}</>)} />
       </Art>
 
       <Art n={10} title="만 14세 미만 아동">

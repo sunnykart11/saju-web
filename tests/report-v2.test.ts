@@ -187,7 +187,7 @@ describe("프롬프트·스키마", () => {
     const t = partInstruction(chart, "B", "{}");
     assert.match(t, /이 부분이 쓰는 장: 복기·신년운, 재물운, 직업·성취운/);
     assert.match(t, /다른 부분이 맡는 장: .*사주명식풀이.*편지/);
-    assert.match(t, /뼈대의 성향·장별 메시지·달 평가·답 해·달을 그대로 따른다/);
+    assert.match(t, /뼈대의 성향·장별 메시지·달 평가·답 해·달·질문 결론\(verdict\)을 그대로 따른다/);
     assert.ok(SKELETON_INSTRUCTION.includes("고민 달 목록의 달은 분야별 달과 답변 장에서 다룬다"));
     assert.match(t, /다른 부분이 맡는 장: .*\. 개운 색·방향·숫자·계절은 개운법 장만 쓴다\./);
   });
@@ -398,5 +398,27 @@ describe("MOCK 안전장치", () => {
     assert.equal(isMockAi({ MOCK_AI: "1", VERCEL_ENV: "preview" }), true);
     assert.equal(isMockAi({ MOCK_AI: "1", VERCEL_ENV: "production" }), false);
     assert.equal(isMockAi({}), false);
+  });
+});
+
+describe("리포트 맨 위 질문 결론(verdict, 2026-12-25)", () => {
+  it("뼈대 스키마·검사에 verdict가 있고, 첫 장 맨 위에 결론 + 고정 마무리 문장이 온다", () => {
+    const schema = buildSkeletonSchema(computeChart(asked)) as { properties: Record<string, { description?: string }> };
+    assert.match(schema.properties.verdict.description ?? "", /결론 2~3문장/);
+    const noQ = buildSkeletonSchema(computeChart(base)) as { properties: Record<string, { description?: string }> };
+    assert.match(noQ.properties.verdict.description ?? "", /빈 문자열/);
+
+    const chart = computeChart(asked);
+    const content = mockReportContent(chart);
+    const intro = renderSections(chart, content).intro;
+    assert.match(intro, /\*\*먼저, 네가 물어본 것부터\.\*\*/);
+    assert.match(intro, /왜 그런지는 아래에서 차근차근 풀어 줄게\./);
+    assert.ok(intro.indexOf("먼저, 네가 물어본 것부터") < intro.indexOf("진짜 이야기는"), "결론이 첫마디보다 먼저");
+
+    // 질문 없는 주문·verdict 없는 옛 리포트는 결론 칸이 없다
+    const old = { ...content, skeleton: { ...content.skeleton, verdict: undefined } };
+    assert.ok(!renderSections(chart, old as never).intro.includes("먼저, 네가 물어본 것부터"));
+    const noQChart = computeChart(base);
+    assert.ok(!renderSections(noQChart, mockReportContent(noQChart)).intro.includes("먼저, 네가 물어본 것부터"));
   });
 });

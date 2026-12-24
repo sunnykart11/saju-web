@@ -112,3 +112,30 @@ describe("장별 맛보기 문장", () => {
     assert.ok(sets.size >= 10, `서로 다른 조합 ${sets.size}/20`);
   });
 });
+
+describe("결제 직전 질문 카드(2026-12-25): 마지막 질문 + 엔진 사실, 달은 가림", () => {
+  it("사실 문장: 횟수는 엔진 값, 몇 월인지는 없음, '전체 풀이에서'로 끝난다", async () => {
+    const { chatCardOf } = await import("../src/lib/saju/pre-pay.ts");
+    const { hookFacts } = await import("../src/lib/saju/hook-cards.ts");
+    for (const c of cases) {
+      const chart = computeChart({ ...c, question: "그 사람이 먼저 연락 올까?" });
+      const lines = chatCardOf(chart);
+      assert.ok(lines.length >= 1 && lines.length <= 3);
+      assert.match(lines[lines.length - 1], /전체 풀이에서 바로 짚어 줄게\.$/);
+      const joined = lines.join(" ");
+      assert.ok(!/\d{1,2}월/.test(joined), "몇 월인지는 말하지 않는다");
+      assert.ok(!joined.includes(chart.question ?? "질문"), "질문 원문은 서버 값에 넣지 않는다(화면이 붙인다)");
+      const f = hookFacts(chart);
+      if (f.concernMonths) assert.ok(joined.includes(`움직이는 달이 ${f.concernMonths.months.length}번`), "횟수는 엔진 값 그대로");
+      assert.deepEqual(buildPrePay(chart).chatCard, lines);
+    }
+  });
+
+  it("화면: 카드가 아씨의 말(후킹 한 줄) 위에 있고, 질문이 없으면 고른 고민을 보여 준다", async () => {
+    const fs = await import("node:fs");
+    const prepay = fs.readFileSync("src/components/PrePayScreen.tsx", "utf8");
+    assert.ok(prepay.indexOf('data-testid="chat-card"') < prepay.indexOf('data-testid="hook-line"'));
+    assert.match(prepay, /lastQuestion \? "방금 네가 물은 것" : "네가 고른 고민"/);
+    assert.match(prepay, /CONCERN_WORD\[concernOf\(requestBody\)\]/);
+  });
+});

@@ -45,7 +45,7 @@ describe("한 화면 한 액션 입력(2026-12-20)", () => {
 
   it("단계마다 그 화면만 그린다(첫 단계는 생년월일, 동의는 호칭 단계에만)", () => {
     const render = (startStep: (typeof INTAKE_ORDER)[number]) =>
-      renderToStaticMarkup(createElement(IntakeSteps, { product: PRODUCTS.lifetime, character: getCharacter("hyean")!, productTitle: "t", mainYear: 2027, initial: { ...DEFAULT_BIRTH_VALUES, concern: "사랑", name: "희수" }, startStep, onSubmit: () => {}, onBack: () => {} }));
+      renderToStaticMarkup(createElement(IntakeSteps, { product: PRODUCTS.lifetime, character: getCharacter("hyean")!, productTitle: "t", initial: { ...DEFAULT_BIRTH_VALUES, concern: "사랑", name: "희수" }, startStep, onSubmit: () => {}, onBack: () => {} }));
     const birth = render("birth");
     assert.ok(birth.includes('data-step="birth"') && birth.includes('aria-label="출생 연도"'));
     assert.ok(birth.includes("hanbok-still.webp") && birth.includes('data-testid="intake-bubble"'), "첫 화면과 같은 아씨 이미지 + 말풍선");

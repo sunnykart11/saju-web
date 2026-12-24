@@ -19,8 +19,6 @@ type Props = {
   product: Product;
   character: Character;
   productTitle: string;
-  /** 신년 연도(무료 대화 끝 궁금증 문장) */
-  mainYear: number;
   /** 첫 화면에서 고른 고민이 들어 있다. 새로고침이면 이전 입력값 */
   initial: BirthFormValues;
   /** 새로고침 뒤 이어서 시작할 단계 */
@@ -45,7 +43,7 @@ export function canPassName(v: Pick<BirthFormValues, "name" | "agreeAge" | "agre
  * 한 화면 한 액션 입력: 생년월일 → 시간 → 성별 → 호칭(+필수 동의) → 질문(선택, 건너뛰기).
  * 화면마다 첫 화면과 같은 아씨 이미지 아래 말풍선이 한 어절씩 나타나고(입력칸·버튼은 바로 아래, 빈 공간 없이), 진행 점과 뒤로 버튼이 있다. 성별·'몰라'·건너뛰기는 누르면 바로 넘어간다.
  */
-export function IntakeSteps({ product, character, productTitle, mainYear, initial, startStep = "birth", onProgress, onSubmit, onBack }: Props) {
+export function IntakeSteps({ product, character, productTitle, initial, startStep = "birth", onProgress, onSubmit, onBack }: Props) {
   const [values, setValues] = useState<BirthFormValues>(initial);
   const [step, setStep] = useState<IntakeStep>(startStep);
   const [notice, setNotice] = useState<string | null>(null);
@@ -225,7 +223,8 @@ export function IntakeSteps({ product, character, productTitle, mainYear, initia
           <FreeChat
             name={values.name}
             concern={values.concern}
-            mainYear={mainYear}
+            product={product}
+            productTitle={productTitle}
             birth={toPreviewPayload(values, new Date())}
             accent={accent}
             values={values}

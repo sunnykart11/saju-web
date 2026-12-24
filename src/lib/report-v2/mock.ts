@@ -15,6 +15,7 @@ export function mockSkeleton(chart: ChartFacts): Skeleton {
   const main = chart.yearRoles.main;
   return {
     oneLine: `[MOCK] ${chart.ilju}일주의 한 줄`,
+    verdict: chart.question?.trim() ? `[MOCK] 질문 결론 두세 줄. ${chart.yearRoles.main}년에 길이 열려.` : "",
     keywords: ["[MOCK]단어1", "[MOCK]단어2", "[MOCK]단어3"],
     traits: ["[MOCK] 성향 1", "[MOCK] 성향 2", "[MOCK] 성향 3"],
     chapterMessages: chapterSpecs(chart).map((s) => ({ chapter: s.key, message: `[MOCK] ${s.key} 메시지` })),

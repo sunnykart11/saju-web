@@ -23,7 +23,7 @@ export type MetaContentParams = {
   content_category?: "saju";
 };
 
-export type MetaEvent = "PageView" | "ViewContent" | "InitiateCheckout" | "Purchase" | "Lead";
+export type MetaEvent = "PageView" | "ViewContent" | "AddToCart" | "InitiateCheckout" | "Purchase" | "Lead";
 
 /** Lead(정보 입력 완료) 값: 상품명·분류만(금액 없음) */
 export type MetaLeadParams = { content_name: string; content_category: "saju" };
@@ -142,6 +142,29 @@ export function trackMetaLeadOnce(contentName: string): boolean {
   if (sent) {
     try {
       sessionStorage.setItem(LEAD_KEY, "1");
+    } catch {
+      // 무시
+    }
+  }
+  return sent;
+}
+
+const ATC_KEY = "meta:atc";
+
+/**
+ * 전체 풀이 선택 AddToCart(2026-12-25): 무료 대화의 '아씨의 답변 보기' 또는 [응, 알려줘]를 눌러 결제 전 화면으로 갈 때,
+ * 브라우저 세션당 한 번. 상품명·금액·통화만 보낸다(질문·대화 내용은 보내지 않는다). 처리방침 4차 개정에 반영.
+ */
+export function trackMetaAddToCartOnce(contentName: string, value: number): boolean {
+  try {
+    if (sessionStorage.getItem(ATC_KEY)) return false;
+  } catch {
+    // 못 쓰면 그냥 보낸다(중복 가능)
+  }
+  const sent = trackMeta("AddToCart", { content_name: contentName, content_category: "saju", value, currency: "KRW" });
+  if (sent) {
+    try {
+      sessionStorage.setItem(ATC_KEY, "1");
     } catch {
       // 무시
     }

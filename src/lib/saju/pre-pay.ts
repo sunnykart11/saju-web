@@ -11,7 +11,9 @@ import { chapterWhat, type ChapterCardData } from "../../config/chapter-guide";
 import { pickTeaser, type AgeBand, type Marital, type TeaserCtx } from "../../config/chapter-teasers";
 import type { ChartFacts } from "./compute";
 import { sectionOrderOf } from "../report-v2/outline";
-import { hookCards } from "./hook-cards";
+import { hookCards, hookFacts } from "./hook-cards";
+import { analysisOf } from "./analysis";
+import type { SinsalName } from "./analysis/types";
 
 export type PrePay = {
   /** 후킹 한 줄 */
@@ -23,8 +25,53 @@ export type PrePay = {
   months: number[];
   /** 다리 문장 아래 후킹 카드(엔진 사실, 달은 [월] 가림 자리) */
   hookCards: string[];
+  /**
+   * 화면 맨 위 질문 카드의 사실 문장(2026-12-25): 신살 한 줄 + 때 예고 + "전체 풀이에서" 마무리(달은 가림, 횟수는 엔진 값).
+   * 질문 줄("방금 네가 물은 것")은 화면이 입력값에서 붙인다 — 이 값에는 질문 원문이 들어가지 않는다.
+   * 결제 전 캐시(같은 세션)의 옛 값에는 없어서 선택 항목이다
+   */
+  chatCard?: string[];
   chapters: ChapterCardData[];
 };
+
+/** 질문 카드용 신살 한 줄(원인 서술, 작성 중 화면의 신살 순서와 같은 우선순위, 문장은 다르다) */
+const CARD_SINSAL: { name: SinsalName; line: string }[] = [
+  { name: "도화", line: "네 사주엔 도화가 있어서 마음을 흔드는 사람과 유혹이 유난히 자주 찾아오는 편이야." },
+  { name: "홍염", line: "네 사주엔 홍염이 있어서 은근한 끌림이 끊이지 않는 편이야." },
+  { name: "역마", line: "네 사주엔 역마가 있어서 자리를 옮기고 싶은 마음이 주기적으로 올라와." },
+  { name: "화개", line: "네 사주엔 화개가 있어서 생각이 깊어질수록 혼자 끙끙 앓기 쉬워." },
+  { name: "천을귀인", line: "네 사주엔 천을귀인이 있어서 막힌 일도 사람 덕에 풀리곤 해." },
+  { name: "문창귀인", line: "네 사주엔 문창귀인이 있어서 따져 보고 배우면서 답을 찾는 편이야." },
+  { name: "귀문관살", line: "네 사주엔 귀문관살이 있어서 촉이 좋은 만큼 생각도 많아지기 쉬워." },
+  { name: "양인", line: "네 사주엔 양인이 있어서 한번 마음먹으면 세게 밀어붙이는 편이야." },
+  { name: "괴강", line: "네 사주엔 괴강이 있어서 네가 끌고 가야 직성이 풀리는 편이야." },
+];
+
+/**
+ * 질문 카드의 사실 문장(AI 0회): 마지막 질문(화면이 붙인다)을 엔진 사실과 엮는다.
+ * 횟수는 엔진이 계산한 값 그대로, 몇 월인지는 가린다(사용자 결정 2026-12-25). 문장이 가리킨 것은 리포트가 실제로 다룬다
+ * (고민 달은 명식표의 [결제 전 화면에 보인 사실]로 AI에 들어간다).
+ */
+export function chatCardOf(chart: ChartFacts): string[] {
+  const f = hookFacts(chart);
+  const main = chart.yearRoles.main;
+  const owned = new Set(analysisOf(chart).sinsal.map((s) => s.name));
+  const sin = CARD_SINSAL.find((s) => owned.has(s.name));
+  const lines: string[] = [];
+  if (sin) lines.push(sin.line);
+  const lead = sin ? "게다가" : "마침";
+  if (f.concernMonths) {
+    lines.push(`${lead} ${main}년엔 네 ${chart.concern} 자리가 움직이는 달이 ${f.concernMonths.months.length}번 있거든.`);
+    lines.push("몇 월인지, 그래서 어떻게 하면 좋을지는 전체 풀이에서 바로 짚어 줄게.");
+  } else if (f.dayBranch) {
+    const word = f.dayBranch.kind === "합·충" ? "묶이고 부딪치는" : f.dayBranch.kind === "합" ? "묶이는" : "부딪치는";
+    lines.push(`${lead} ${main}년은 네 일지(태어난 날의 땅 글자)가 ${word} 해거든.`);
+    lines.push("무엇이 그렇고 어떻게 하면 좋을지는 전체 풀이에서 바로 짚어 줄게.");
+  } else {
+    lines.push(`${main}년 네 흐름이 어디서 풀리고 어디서 막히는지, 어떻게 하면 좋을지는 전체 풀이에서 바로 짚어 줄게.`);
+  }
+  return lines;
+}
 
 /** 오행 한글 이름과 여덟 글자(시간 모름이면 여섯 글자) 안의 개수 */
 function elementDistribution(chart: ChartFacts): { name: string; n: number }[] {
@@ -89,6 +136,7 @@ export function buildPrePay(chart: ChartFacts, seed = "0"): PrePay {
     elementLine: elementLineOf(chart),
     months: Array.from({ length: 12 }, (_, i) => i + 1),
     hookCards: hookCards(chart),
+    chatCard: chatCardOf(chart),
     chapters,
   };
 }

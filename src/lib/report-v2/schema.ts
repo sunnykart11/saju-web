@@ -42,6 +42,11 @@ export function buildSkeletonSchema(chart: ChartFacts): JsonSchema {
   const chapters = chapterSpecs(chart).map((s) => sectionTitle(s.key, main, chart.maritalStatus, !hasQuestion(chart)));
   return obj({
     oneLine: str("표지에 올릴 이 사람의 한 줄(40자 안팎)"),
+    verdict: str(
+      hasQuestion(chart)
+        ? "리포트 맨 위에 먼저 보여 줄, 질문에 대한 결론 2~3문장. 결론(무엇을 어떻게 하면 되는지와 그때)만 말하고 왜 그런지는 쓰지 않는다. answerWhen의 해·달과 같은 결론"
+        : "빈 문자열(질문이 없다)",
+    ),
     keywords: arr(str(), "이 사람을 나타내는 핵심 단어 3개"),
     traits: arr(str(), "핵심 성향 3가지(한 줄씩). 모든 장이 이 성향으로 사람을 말한다"),
     chapterMessages: arr(obj({ chapter: str(), message: str() }), `장마다 핵심 메시지 한 줄: ${[...chapters, sectionTitle("futureLetters", main)].join(", ")}`),
@@ -77,6 +82,7 @@ export function validateSkeleton(c: unknown): string[] {
   if (!s || typeof s !== "object") return ["not an object"];
   const issues: string[] = [];
   if (typeof s.oneLine !== "string") issues.push("oneLine");
+  if (typeof s.verdict !== "string") issues.push("verdict");
   if (!twelve(s.months)) issues.push("months(12)");
   if (!s.answerWhen || typeof s.answerWhen.year !== "number") issues.push("answerWhen");
   return issues;

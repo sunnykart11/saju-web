@@ -4,16 +4,20 @@
  */
 import type { BirthFormValues, Concern } from "../birth";
 
-export const CHAT_SNAPSHOT_KEY = "saju-web:chat";
+export const CHAT_SNAPSHOT_KEY = "saju-web:chat:v2";
+/** 2턴 시절(~2026-12-24) 저장본 키: 모양이 달라 복원하지 않고 지운다 */
+const LEGACY_KEY = "saju-web:chat";
 const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type ChatMsg = { id: number; from: "ai" | "me"; text: string };
-export type ChatPhase = "ask1" | "ask2" | "done";
+export type ChatPhase = "ask1" | "ask2" | "hold" | "done";
 export type ChatSnapshot = {
   msgs: ChatMsg[];
   phase: ChatPhase;
   examples: string[];
   first: { question: string; answer: string } | null;
+  /** 두 번째 질문(답은 결제 후 리포트에서). hold 상태의 '아씨의 답변 보기'가 넘긴다 */
+  question2: string | null;
 };
 type Record_ = { key: string; savedAt: number; values: BirthFormValues; snapshot: ChatSnapshot };
 
@@ -26,6 +30,7 @@ export function chatKey(v: Pick<BirthFormValues, "name" | "gender" | "calendar" 
 
 function read(store: KV | null, now: number): Record_ | null {
   try {
+    store?.removeItem(LEGACY_KEY);
     const raw = store?.getItem(CHAT_SNAPSHOT_KEY);
     if (!raw) return null;
     const r = JSON.parse(raw) as Record_;
@@ -56,5 +61,5 @@ export function loadChatSnapshot(store: KV | null, values: BirthFormValues, now 
 /** 다시 접속했을 때: 끝난 대화가 있으면 그 입력값(대화 끝 화면으로 바로 보낸다) */
 export function loadFinishedChat(store: KV | null, now = Date.now()): BirthFormValues | null {
   const r = read(store, now);
-  return r && r.snapshot.phase === "done" ? r.values : null;
+  return r && (r.snapshot.phase === "done" || r.snapshot.phase === "hold") ? r.values : null;
 }

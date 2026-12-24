@@ -45,3 +45,16 @@ describe("2차 개정(무료 상담 국외 이전·변경 공지 방식, 공지 
     assert.ok(footer.includes("Anthropic(미국)"));
   });
 });
+
+describe("4차 개정(Meta 장바구니 담기·무료 상담 대화 저장, 공지 즉시 시행)", () => {
+  it("제1·5·9조 Meta 항목에 '전체 풀이 선택(장바구니 담기)', 제9조에 대화 내용 브라우저 저장(7일)", async () => {
+    const { PRIVACY_REVISION_4 } = await import("../src/config/privacy-revision.ts");
+    assert.equal(PRIVACY_REVISION_4.effectiveAt, "2026-12-25T00:00:00+09:00");
+    const fs = await import("node:fs");
+    const page = fs.readFileSync("src/app/privacy/page.tsx", "utf8");
+    assert.match(page, /전체 풀이 선택\(장바구니 담기\)/);
+    assert.ok(page.includes("ART9_R4_LINE"), "제9조에 대화 저장 줄");
+    assert.match(page, /대화 내용\(질문과 답\)[\s\S]{0,200}7일 동안 보관/);
+    assert.match(page, /CHANGE_LIST_4/);
+  });
+});

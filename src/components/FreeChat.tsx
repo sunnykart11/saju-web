@@ -3,39 +3,68 @@
 import { useEffect, useRef, useState } from "react";
 import { PROFILE_IMAGE } from "@/config/profile";
 import { QUESTION_EXAMPLES } from "@/config/intake-lines";
+import type { Product } from "@/config/products";
+import { displayPrice, priceInfo, type PriceInfo } from "@/config/pricing";
 import type { BirthFormValues, Concern } from "@/lib/birth";
 import { checkQuestion } from "@/lib/chat/topics";
 import { browserStore, chatUsedToday, markChatUsed } from "@/lib/chat/device";
 import { trackChatStep } from "@/lib/analytics-events";
-import { CHAT_CRISIS, CHAT_CTA, CHAT_DEVICE_USED, CHAT_ERROR_MARK, CHAT_UNAVAILABLE, chatOffer, chatOffTopic, chatOpening, chatTeaser } from "@/lib/chat/lines";
-import { cleanExamples, splitChatOutput, teaserAreasFrom } from "@/lib/chat/prompt";
+import { trackMetaAddToCartOnce } from "@/lib/metaPixel";
+import { CHAT_ANSWER_CTA, CHAT_CRISIS, CHAT_CTA, CHAT_DEVICE_USED, CHAT_ERROR_MARK, CHAT_HOLD, CHAT_UNAVAILABLE, chatOffTopic, chatOpening } from "@/lib/chat/lines";
+import { cleanExamples, splitChatOutput } from "@/lib/chat/prompt";
 import { loadChatSnapshot, saveChatSnapshot, type ChatPhase } from "@/lib/chat/snapshot";
 import { WordReveal } from "./WordReveal";
 
 type Msg = { id: number; from: "ai" | "me"; text: string; streaming?: boolean };
-type Phase = "ask1" | "wait1" | "ask2" | "wait2" | "done";
+/** hold: 두 번째 질문을 받아 둔 상태(답은 결제 후) — '아씨의 답변 보기' 버튼이 뜬다 */
+type Phase = "ask1" | "wait1" | "ask2" | "hold" | "done";
 
 type Props = {
   name: string;
   concern: Concern;
-  mainYear: number;
+  /** 가격 버튼·Meta 장바구니 담기에 쓴다 */
+  product: Product;
+  productTitle: string;
   /** /api/chat에 보낼 생년월일 등(미리보기 요청 본문과 같은 모양) */
   birth: Record<string, unknown>;
   accent: string;
   /** 대화를 이 기기에 저장·복원할 때 쓰는 입력값(같은 사람·같은 고민인지) */
   values: BirthFormValues;
-  /** "응, 알려줘" 또는 건너뛰기: 첫 질문(없으면 빈 문자열)을 넘긴다 */
-  onFinish: (firstQuestion: string) => void;
+  /** 버튼 또는 건너뛰기: 리포트가 답할 질문(두 번째 질문 → 없으면 첫 질문 → 없으면 빈 문자열)을 넘긴다 */
+  onFinish: (question: string) => void;
 };
 
 const MAX = 100;
+const won = (n: number) => n.toLocaleString("ko-KR");
+
+/** '아씨의 답변 보기' 버튼(두 번째 질문 뒤). 특가 중엔 정가 취소선 + 특가 금액(흰색, 폰 폭에 맞춰 축소·줄바꿈 없음), 아니면 금액 한 줄 */
+export function ChatAnswerButton({ accent, price, onClick }: { accent: string; price: PriceInfo; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="pressable mt-2 w-full rounded-xl py-3 text-[15px] font-semibold text-[#2B1E3F]" style={{ background: accent }} data-testid="chat-answer-cta">
+      <span className="flex flex-col items-center leading-tight">
+        <span>{CHAT_ANSWER_CTA}</span>
+        {price.listPrice != null ? (
+          <span className="mt-1 flex flex-nowrap items-center gap-[clamp(4px,1.4vw,8px)] whitespace-nowrap">
+            <s className="shrink-0 text-[clamp(11px,3.4vw,13.5px)] font-medium text-[#2B1E3F]/60">{won(price.listPrice)}원</s>
+            <span className="shrink-0 text-[clamp(15px,4.8vw,20px)] font-bold text-white" style={{ textShadow: "0 1px 2px rgba(43,30,63,.45)" }}>
+              {won(price.amount)}원
+            </span>
+          </span>
+        ) : (
+          <span className="mt-0.5 text-[13px] font-semibold">{won(price.amount)}원</span>
+        )}
+      </span>
+    </button>
+  );
+}
 
 /**
- * 결제 전 무료 대화(2턴, 메신저 모양). 아씨 말은 모두 한 어절씩 나타나고, 앞 말이 다 나온 뒤 다음 말이 나온다.
- * 1턴: 고정 첫 말 → 질문 → AI 답(스트리밍) → 고정 제안 + AI 예시 3개. 2턴: 질문 → AI 답 → 고정 궁금증 문장 + [응, 알려줘].
+ * 결제 전 무료 대화(1턴, 메신저 모양, 2026-12-25). 아씨 말은 모두 한 어절씩 나타나고, 앞 말이 다 나온 뒤 다음 말이 나온다.
+ * 흐름: 고정 첫 말 → 질문 → AI 답(스트리밍, 끝은 되묻는 한 문장) → 손님이 두 번째 질문을 쓰면 AI를 부르지 않고
+ * 고정 한마디 + '아씨의 답변 보기'(가격) 버튼 → 결제 직전 화면(두 번째 질문이 리포트의 결론·답변 장이 된다).
  * 고른 분야 밖 질문·위기 표현은 AI를 부르지 않고 고정 문장으로 답한다(턴으로 세지 않는다).
  */
-export function FreeChat({ name, concern, mainYear, birth, accent, values, onFinish }: Props) {
+export function FreeChat({ name, concern, product, productTitle, birth, accent, values, onFinish }: Props) {
   // 이 사람·이 고민으로 이 기기에서 나눈 대화가 있으면 그대로 다시 보여 준다(AI를 다시 부르지 않는다, 뒤로 가기·다시 접속)
   const [saved] = useState(() => loadChatSnapshot(browserStore(), values));
   // 저장된 대화가 없고 이 기기에서 오늘 이미 무료 대화를 했으면 바로 안내 + [응, 알려줘](개발 서버에서는 세지 않는다 — 화면 확인용)
@@ -49,8 +78,12 @@ export function FreeChat({ name, concern, mainYear, birth, accent, values, onFin
   const [examples, setExamples] = useState<string[]>(saved?.examples ?? QUESTION_EXAMPLES[concern]);
   const [input, setInput] = useState("");
   const [first, setFirst] = useState<{ question: string; answer: string } | null>(saved?.first ?? null);
+  /** 두 번째 질문(답은 결제 후 리포트에서) */
+  const [question2, setQuestion2] = useState<string>(saved?.question2 ?? "");
   const nextId = useRef(saved ? Math.max(...saved.msgs.map((m) => m.id)) + 1 : 2);
   const bottomRef = useRef<HTMLDivElement>(null);
+  // 가격(화면을 그리는 시각 기준 — 특가가 끝나면 다음 화면부터 정가). 실제 주문 금액은 어차피 서버가 정한다
+  const price = displayPrice(priceInfo(product.id) ?? { amount: product.price, listPrice: null, promoLabel: null, promoEndsAt: null, discountPercent: null });
 
   const push = (m: Omit<Msg, "id">) => {
     const id = nextId.current++;
@@ -75,40 +108,60 @@ export function FreeChat({ name, concern, mainYear, birth, accent, values, onFin
 
   // 대화가 한 번이라도 오가면, 답을 기다리는 중이 아닐 때마다 이 기기에 저장한다(뒤로 가기·다시 접속 때 그대로 복원)
   useEffect(() => {
-    if (usedToday || msgs.length < 2 || msgs.some((m) => m.streaming) || phase === "wait1" || phase === "wait2") return;
+    if (usedToday || msgs.length < 2 || msgs.some((m) => m.streaming) || phase === "wait1") return;
     saveChatSnapshot(browserStore(), values, {
       msgs: msgs.map(({ id, from, text }) => ({ id, from, text })),
       phase: phase as ChatPhase,
       examples,
       first,
+      question2: question2 || null,
     });
-  }, [msgs, phase, examples, first, usedToday, values]);
+  }, [msgs, phase, examples, first, question2, usedToday, values]);
+
+  /** 대화를 떠나 결제 직전 화면으로(두 버튼 공용): 세션당 1회 chat_cta + Meta 장바구니 담기 */
+  const leaveToPrepay = (question: string) => {
+    trackChatStep("chat_cta");
+    trackMetaAddToCartOnce(productTitle, price.amount);
+    onFinish(question);
+  };
 
   async function send(raw: string) {
     const q = raw.trim().slice(0, MAX);
     if (!q || !canAsk) return;
-    const turn = phase === "ask1" ? 1 : 2;
     setInput("");
     push({ from: "me", text: q });
+    if (phase === "ask2") {
+      // 두 번째 질문: AI를 부르지 않는다(위기 표현만 거른다. 분야 밖이어도 리포트는 전 분야를 다루니 받는다)
+      if (checkQuestion(concern, q) === "crisis") {
+        push({ from: "ai", text: CHAT_CRISIS });
+        return;
+      }
+      setQuestion2(q);
+      push({ from: "ai", text: CHAT_HOLD });
+      // 두 번째 질문을 적어 보냄(2026-12-25부터 이 뜻 — 답변은 결제 후)
+      trackChatStep("chat_turn2");
+      setPhase("hold");
+      return;
+    }
     const check = checkQuestion(concern, q);
     if (check !== "ok") {
       push({ from: "ai", text: check === "crisis" ? CHAT_CRISIS : chatOffTopic(concern) });
       return;
     }
-    setPhase(turn === 1 ? "wait1" : "wait2");
-    if (turn === 1) markChatUsed(browserStore());
+    setPhase("wait1");
+    markChatUsed(browserStore());
     const aiId = push({ from: "ai", text: "", streaming: true });
     let acc = "";
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ turn, concern, question: q, birth, prev: turn === 2 ? first : undefined }),
+        body: JSON.stringify({ turn: 1, concern, question: q, birth }),
       });
       if ((res.headers.get("content-type") ?? "").includes("application/json")) {
         const d = (await res.json()) as { kind?: string; text?: string };
         patchMsg(aiId, { text: d.text ?? CHAT_UNAVAILABLE, streaming: false });
-        if (d.kind === "off_topic" || d.kind === "crisis") setPhase(turn === 1 ? "ask1" : "ask2");
+        if (d.kind === "off_topic" || d.kind === "crisis") setPhase("ask1");
         else setPhase("done");
         return;
       }
@@ -133,17 +186,12 @@ export function FreeChat({ name, concern, mainYear, birth, accent, values, onFin
     }
     patchMsg(aiId, { text: answer, streaming: false });
     // 대화 단계 집계(AI 답을 실제로 받았을 때만, 질문 내용은 보내지 않는다)
-    trackChatStep(turn === 1 ? "chat_turn1" : "chat_turn2");
-    if (turn === 1) {
-      setFirst({ question: q, answer });
-      const ex = cleanExamples(tail);
-      setExamples(ex.length === 3 ? ex : QUESTION_EXAMPLES[concern]);
-      push({ from: "ai", text: chatOffer(name, concern) });
-      setPhase(failed ? "done" : "ask2");
-    } else {
-      push({ from: "ai", text: chatTeaser(name, mainYear, teaserAreasFrom(tail, concern)) });
-      setPhase("done");
-    }
+    trackChatStep("chat_turn1");
+    setFirst({ question: q, answer });
+    const ex = cleanExamples(tail);
+    setExamples(ex.length === 3 ? ex : QUESTION_EXAMPLES[concern]);
+    // 답 끝의 되묻는 문장이 두 번째 질문을 부른다(별도 고정 제안 없음). 실패했으면 더 묻지 않고 끝낸다
+    setPhase(failed ? "done" : "ask2");
   }
 
   return (
@@ -203,22 +251,15 @@ export function FreeChat({ name, concern, mainYear, birth, accent, values, onFin
         </div>
       ) : null}
 
+      {/* 두 번째 질문을 받아 둠: 답 대신 '아씨의 답변 보기'(가격) → 결제 직전 화면 */}
+      {phase === "hold" && allShown ? <ChatAnswerButton accent={accent} price={price} onClick={() => leaveToPrepay(question2)} /> : null}
+
       {phase === "done" && allShown ? (
-        <button
-          type="button"
-          onClick={() => {
-            // [응, 알려줘]를 누름(세션당 1회). 대화가 끝난 뒤나 한도·오류 안내 뒤에 나오는 같은 버튼
-            trackChatStep("chat_cta");
-            onFinish(first?.question ?? "");
-          }}
-          className="pressable mt-2 w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F]"
-          style={{ background: accent }}
-          data-testid="chat-cta"
-        >
+        <button type="button" onClick={() => leaveToPrepay(first?.question ?? "")} className="pressable mt-2 w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F]" style={{ background: accent }} data-testid="chat-cta">
           {CHAT_CTA}
         </button>
       ) : null}
-      {phase !== "done" ? (
+      {phase !== "done" && phase !== "hold" ? (
         <button
           type="button"
           onClick={() => {

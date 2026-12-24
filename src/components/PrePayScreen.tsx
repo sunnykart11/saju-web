@@ -13,6 +13,8 @@ import type { FirstWords } from "@/lib/saju/first-words";
 import { devAsOfLocalToIso } from "@/lib/dev-asof";
 import { fetchFirstWords, loadPrepay, trackOnce, type PreviewResponse } from "@/lib/prepay-cache";
 import { trackPayClick } from "@/lib/analytics-events";
+import { CONCERN_WORD } from "@/lib/chat/lines";
+import type { Concern } from "@/lib/birth";
 import { displayPrice, priceInfo } from "@/config/pricing";
 import { A4Gallery } from "./A4Gallery";
 import { WallpaperExample } from "./WallpaperExample";
@@ -63,6 +65,18 @@ type Props = {
 
 const won = (n: number) => n.toLocaleString("ko-KR");
 
+/** 미리보기 요청 본문에서 고민 분야(질문 카드용). 값이 이상하면 '방향' */
+function concernOf(body: unknown): Concern {
+  const c = (body as { concern?: unknown } | null)?.concern;
+  return typeof c === "string" && c in CONCERN_WORD ? (c as Concern) : "방향";
+}
+
+/** 미리보기 요청 본문에서 마지막 질문(무료 대화의 두 번째 질문 → 없으면 첫 질문). 없으면 빈 문자열 */
+function questionOf(body: unknown): string {
+  const q = (body as { question?: unknown } | null)?.question;
+  return typeof q === "string" ? q.trim() : "";
+}
+
 function LockIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
   return (
     <svg viewBox="0 0 16 16" className={className} fill="currentColor" aria-hidden>
@@ -90,6 +104,7 @@ function ExtraChips({ label, value, options, accent, onPick }: { label: string; 
 export function PrePayScreen({ product, character, productTitle, preview, hash, requestBody, noQuestion = false, extras, onExtrasChange, onBack, onPay, onInvite, onDevPay, payError }: Props) {
   const { theme } = product;
   const { prepay } = preview;
+  const lastQuestion = questionOf(requestBody);
   const years = preview.years;
   const accent = theme.accent;
 
@@ -204,6 +219,14 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
           ← 뒤로
         </button>
         <p className="text-[11px] tracking-wide text-white/55">{productTitle}</p>
+        {/* 질문 카드(2026-12-25): 무료 대화의 마지막 질문(없으면 고른 고민) + 엔진 사실 + 전체 풀이 예고. 아씨의 말("후킹 한 줄") 위 */}
+        <div className="mx-auto mt-5 max-w-[340px] rounded-2xl border border-white/15 bg-white/5 px-4 py-3.5 text-left" data-testid="chat-card">
+          <p className="text-[11px] tracking-wide text-white/50">{lastQuestion ? "방금 네가 물은 것" : "네가 고른 고민"}</p>
+          <p className="mt-1 text-[14.5px] leading-snug font-semibold" style={{ color: accent }}>
+            {lastQuestion ? `“${lastQuestion}”` : CONCERN_WORD[concernOf(requestBody)]}
+          </p>
+          {(prepay.chatCard ?? []).length ? <p className="mt-1.5 text-[13px] leading-relaxed text-white/85">{(prepay.chatCard ?? []).join(" ")}</p> : null}
+        </div>
         <h1 className="mt-4 font-serif text-[27px] leading-[1.35] font-semibold tracking-tight" data-testid="hook-line">
           “{prepay.hook}”
         </h1>

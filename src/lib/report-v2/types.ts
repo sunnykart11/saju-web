@@ -27,6 +27,8 @@ export type ChapterContent = {
 /** 1단계 뼈대(작은 JSON). 본문 세 호출이 모두 이 값을 따른다 */
 export type Skeleton = {
   oneLine: string;
+  /** 리포트 맨 위에 먼저 보여 줄 질문 결론 2~3문장(2026-12-25, 이유 없이 결론만). 질문이 없으면 빈 문자열. 옛 리포트에는 없다 */
+  verdict?: string;
   keywords: string[];
   /** 핵심 성향 3가지(한 줄씩) */
   traits: string[];
