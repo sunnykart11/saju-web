@@ -11,8 +11,8 @@ import { WaitingPanel } from "./WaitingPanel";
 import { WaitingMessageCard } from "./WaitingMessageCard";
 import { ReviewForm } from "./ReviewForm";
 import { MailBox, PdfDownload } from "./report/MailBox";
+import { InAppGuideProvider, InAppLinkGuard } from "./report/InAppGuide";
 import { saveLastReport } from "@/lib/last-report";
-import { maskName } from "@/lib/mask-name";
 import {
   createReportPoller,
   isReportTerminal,
@@ -193,6 +193,8 @@ export function ReportView({ orderId, viewToken, showTimings = false, showDevDia
   }
 
   return (
+    // 앱 안 브라우저(인스타 등)에서 파일 버튼을 누르면 크롬·사파리로 열기 안내(2026-12-24)
+    <InAppGuideProvider>
     <div className="mx-auto flex min-h-dvh w-full max-w-[375px] flex-col bg-[#1A1228] text-[#F5F0E8]">
       <header className="sticky top-0 z-10 border-b border-white/10 bg-[#1A1228]/95 px-4 py-3 backdrop-blur">
         <p className="text-xs tracking-wide text-[#C9A35B]">혜안아씨 리포트</p>
@@ -281,13 +283,18 @@ export function ReportView({ orderId, viewToken, showTimings = false, showDevDia
                 {data.wallpaper ? <WallpaperCalendar year={data.wallpaper.year} months={data.wallpaper.months} /> : null}
                 {data.pdfUrl ? <PdfDownload href={data.pdfUrl} /> : null}
                 <p>{data.status === "sent" ? "이 화면은 메일로도 보냈어. 메일을 지우면 다시 볼 수 없으니 보관함에 넣어 둬." : "이 화면은 30일 동안 열 수 있어. PDF로 받아 두면 계속 볼 수 있어."}</p>
-                {data.calendar ? <CalendarAdd fileName={data.calendar.fileName} ics={data.calendar.ics} href={`/api/report/${orderId}/calendar?t=${encodeURIComponent(viewToken)}`} /> : null}
-                {released ? <ReviewForm orderId={orderId} viewToken={viewToken} defaultName={maskName(data.chart?.profile?.name ?? "")} /> : null}
+                {data.calendar ? (
+                  <InAppLinkGuard what="캘린더 파일">
+                    <CalendarAdd fileName={data.calendar.fileName} ics={data.calendar.ics} href={`/api/report/${orderId}/calendar?t=${encodeURIComponent(viewToken)}`} />
+                  </InAppLinkGuard>
+                ) : null}
+                {released ? <ReviewForm orderId={orderId} viewToken={viewToken} defaultName="" /> : null}
               </>
             ) : null
           }
         />
       )}
     </div>
+    </InAppGuideProvider>
   );
 }

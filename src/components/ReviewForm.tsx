@@ -66,16 +66,16 @@ export function ReviewForm({ orderId, viewToken, defaultName }: { orderId: strin
     <section className="mx-auto mt-6 max-w-[340px] rounded-2xl border border-white/10 bg-white/5 px-4 py-4 text-left" data-review-form>
       <p className="text-center text-[15px] font-semibold text-[#F5F0E8]">{saved ? "남긴 후기 고치기" : "후기 남기기"}</p>
       <p className="mt-1 text-center text-[12px] leading-relaxed text-white/55">리포트가 어땠는지 한마디 남겨 줘.</p>
-      <div className="mt-3 flex justify-center gap-1" role="radiogroup" aria-label="별점">
+      <div className="mt-3 flex justify-center gap-2" role="radiogroup" aria-label="별점">
         {[1, 2, 3, 4, 5].map((n) => (
-          <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={`${n}점`} onClick={() => setRating(n)} className="text-[26px] leading-none" style={{ color: n <= rating ? "#C9A35B" : "rgba(255,255,255,.25)" }}>
+          <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={`${n}점`} onClick={() => setRating(n)} className="px-0.5 text-[40px] leading-none" style={{ color: n <= rating ? "#C9A35B" : "rgba(255,255,255,.25)" }}>
             ★
           </button>
         ))}
       </div>
       <label className="mt-3 block text-[12px] text-white/60">
         보여 줄 이름
-        <input value={name} maxLength={LIMITS.nameMax} onChange={(e) => setName(e.target.value)} className="mt-1 block w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-[14px] text-[#F5F0E8]" />
+        <input value={name} maxLength={LIMITS.nameMax} onChange={(e) => setName(e.target.value)} placeholder="예: 지민, 30대 직장인" className="mt-1 block w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-[14px] text-[#F5F0E8] placeholder:text-white/30" />
       </label>
       <label className="mt-3 block text-[12px] text-white/60">
         후기 ({len}/{LIMITS.textMax}자)

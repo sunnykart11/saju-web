@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { trackEmailEntered } from "@/lib/analytics-events";
 import { emailProblem, isValidEmail } from "@/lib/email-check";
+import { useInAppGuide } from "./InAppGuide";
 
 type MailState = { email: string | null; sent: boolean };
 
@@ -105,11 +106,18 @@ export function MailBox({ orderId, viewToken, initial, done }: { orderId: string
 /** 웹 [PDF로 받기]: 메일 첨부와 같은 A4 PDF. 서버가 만드는 데 몇 초 걸려 누른 뒤 잠깐 안내한다 */
 export function PdfDownload({ href }: { href: string }) {
   const [making, setMaking] = useState(false);
+  const inApp = useInAppGuide();
   return (
     <div className="my-3" data-testid="pdf-download">
       <a
         href={href}
-        onClick={() => {
+        onClick={(e) => {
+          // 앱 안 브라우저(인스타 등)는 바로 받지 못하고 "웹사이트에서 나갑니다" 창이 뜬다 → 크롬·사파리로 열기 안내
+          if (inApp.kind) {
+            e.preventDefault();
+            inApp.ask({ what: "PDF", hereHref: href });
+            return;
+          }
           setMaking(true);
           setTimeout(() => setMaking(false), 15000);
         }}

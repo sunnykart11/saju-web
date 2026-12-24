@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { drawWallpaperMonth, wallpaperFileName, type WallpaperMonth } from "@/lib/calendar/draw";
 import { buildZip } from "@/lib/calendar/zip";
+import { useInAppGuide } from "./InAppGuide";
 
 type Props = { year: number; months: { month: number; days: WallpaperMonth["days"] }[] };
 
@@ -22,6 +23,8 @@ export function WallpaperCalendar({ year, months: monthsProp }: Props) {
   const made = useRef<string[]>([]);
   /** 한 번에 받기(공유 창)에 넘길 원본 그림 */
   const blobs = useRef<(Blob | null)[]>([]);
+  // 앱 안 브라우저(인스타 등)는 그림 내려받기·공유 창이 아무 반응이 없다(2026-12-24) → 크롬·사파리로 열기 안내
+  const inApp = useInAppGuide();
 
   useEffect(() => {
     let alive = true;
@@ -51,6 +54,7 @@ export function WallpaperCalendar({ year, months: monthsProp }: Props) {
   const save = (i: number) => {
     const url = urls[i];
     if (!url) return;
+    if (inApp.kind) return inApp.ask({ what: "배경화면 이미지" });
     const a = document.createElement("a");
     a.href = url;
     a.download = wallpaperFileName(year, months[i].month);
@@ -68,6 +72,7 @@ export function WallpaperCalendar({ year, months: monthsProp }: Props) {
     if (savingAll) return;
     const all = blobs.current.every(Boolean) && blobs.current.length === months.length ? (blobs.current as Blob[]) : null;
     if (!all) return;
+    if (inApp.kind) return inApp.ask({ what: "배경화면 12장" });
     setSavingAll(true);
     try {
       const files = all.map((b, i) => new File([b], wallpaperFileName(year, months[i].month), { type: "image/jpeg" }));
