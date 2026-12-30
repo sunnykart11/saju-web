@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { displayPrice, priceInfo, PROMO, promoActive } from "../src/config/pricing.ts";
+import { displayPrice, priceInfo, PROMO, promoActive, regularPrice } from "../src/config/pricing.ts";
 import { PRODUCTS } from "../src/config/products.ts";
 import { confirmOrder, createPendingOrder, payDeps } from "../src/lib/pay/orders.ts";
 import { setQstashForTest } from "../src/lib/queue.ts";
@@ -13,18 +13,23 @@ import { MemoryRedis } from "./helpers/memory-redis.ts";
 
 const kst = (s: string) => new Date(`${s}+09:00`);
 
-describe("가격 한 곳(config/pricing.ts): 연말 특가 14,900원 → 1/1 0시 34,900원 자동 복귀", () => {
-  it("12/31 23:59:59(KST)까지 특가, 1/1 00:00(KST)부터 정가", () => {
-    assert.equal(PRODUCTS.lifetime.price, 34900, "정가는 products.ts");
+describe("가격 한 곳(config/pricing.ts): 연말 특가 14,900원 → 1/1 0시 새 정가 19,900원 자동 전환", () => {
+  it("12/31 23:59:59(KST)까지 특가(정가 34,900원 취소선), 1/1 00:00(KST)부터 19,900원에 취소선·문구 없음", () => {
+    assert.equal(PRODUCTS.lifetime.price, 34900, "2026-12-31까지의 정가는 products.ts");
     const last = priceInfo("lifetime", kst("2026-12-31T23:59:59"))!;
     assert.deepEqual(last, { amount: 14900, listPrice: 34900, promoLabel: "12/31까지 한정 특가", promoEndsAt: "2027-01-01T00:00:00+09:00", discountPercent: 57 });
     assert.equal(priceInfo("lifetime", kst("2026-12-31T23:59:59.999"))!.amount, 14900);
     const first = priceInfo("lifetime", kst("2027-01-01T00:00:00"))!;
-    assert.deepEqual(first, { amount: 34900, listPrice: null, promoLabel: null, promoEndsAt: null, discountPercent: null });
+    assert.deepEqual(first, { amount: 19900, listPrice: null, promoLabel: null, promoEndsAt: null, discountPercent: null });
     assert.equal(promoActive("lifetime", new Date("2026-12-31T14:59:59Z")), true, "UTC로 봐도 같은 경계");
     assert.equal(promoActive("lifetime", new Date("2026-12-31T15:00:00Z")), false);
     assert.equal(promoActive("love", kst("2026-12-25T12:00:00")), false, "다른 상품은 특가 아님");
     assert.equal(PROMO.price, 14900);
+    assert.equal(regularPrice("lifetime", kst("2026-12-31T23:59:59.999")), 34900);
+    assert.equal(regularPrice("lifetime", kst("2027-01-01T00:00:00")), 19900);
+    assert.equal(priceInfo("lifetime", kst("2027-02-07T12:00:00"))!.amount, 19900, "그 뒤로도 유지");
+    assert.equal(priceInfo("love", kst("2027-01-01T00:00:00"))!.amount, 9900, "다른 상품 정가는 그대로");
+    assert.equal(regularPrice("nope"), null);
   });
 
   it("할인율은 내림(실제보다 크게 쓰지 않는다): 34,900 → 14,900 = 57.3% → 57%", async () => {
@@ -37,10 +42,10 @@ describe("가격 한 곳(config/pricing.ts): 연말 특가 14,900원 → 1/1 0�
     assert.ok(btn.includes("{price.discountPercent}%"), "결제 버튼에도 할인율");
   });
 
-  it("화면: 서버가 준 특가라도 끝 시각이 지나면 정가로(자정을 넘긴 화면), 취소선·문구도 사라진다", () => {
+  it("화면: 자정 전에 연 화면도 자정이 지나면 새 정가 19,900원으로, 취소선·문구도 사라진다", () => {
     const served = priceInfo("lifetime", kst("2026-12-31T23:00:00"))!;
     assert.equal(displayPrice(served, kst("2026-12-31T23:59:59")).amount, 14900);
-    assert.deepEqual(displayPrice(served, kst("2027-01-01T00:00:00")), { amount: 34900, listPrice: null, promoLabel: null, promoEndsAt: null, discountPercent: null });
+    assert.deepEqual(displayPrice(served, kst("2027-01-01T00:00:00")), { amount: 19900, listPrice: null, promoLabel: null, promoEndsAt: null, discountPercent: null });
   });
 });
 
@@ -63,16 +68,16 @@ describe("주문 금액은 서버가 정하고, 승인은 저장 금액과 대�
     delete process.env.MOCK_AI;
   });
 
-  it("12/31 23:59:59 주문은 14,900원, 1/1 0시 주문은 34,900원", async () => {
+  it("12/31 23:59:59 주문은 14,900원, 1/1 0시 주문은 19,900원", async () => {
     const a = await createPendingOrder({ productId: "lifetime", input, email: "a@b.c", now: kst("2026-12-31T23:59:59") });
     const b = await createPendingOrder({ productId: "lifetime", input, email: "a@b.c", now: kst("2027-01-01T00:00:00") });
     assert.equal(a.order.amount, 14900);
-    assert.equal(b.order.amount, 34900);
+    assert.equal(b.order.amount, 19900);
   });
 
   it("특가 때 만든 주문을 1/1 0시 넘어 승인해도 저장된 14,900원 그대로, 다른 금액은 거절", async () => {
     const { order } = await createPendingOrder({ productId: "lifetime", input, email: "a@b.c", now: kst("2026-12-31T23:59:00") });
-    assert.deepEqual(await confirmOrder({ orderId: order.orderId, paymentKey: "pk", amount: 34900 }), { ok: false, reason: "amount_mismatch" });
+    assert.deepEqual(await confirmOrder({ orderId: order.orderId, paymentKey: "pk", amount: 19900 }), { ok: false, reason: "amount_mismatch" });
     const ok = await confirmOrder({ orderId: order.orderId, paymentKey: "pk", amount: 14900 });
     assert.equal(ok.ok, true);
     assert.equal(ok.ok && ok.amount, 14900, "결제 완료 화면(Meta Purchase value)이 받는 금액");

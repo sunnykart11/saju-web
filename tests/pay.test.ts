@@ -45,7 +45,7 @@ describe("토스 결제: 주문 → 승인 → 환불", () => {
   });
 
   async function pending() {
-    // 특가 기간 밖(정가 34,900원) 시각으로 고정 — 특가는 tests/pricing.test.ts에서 따로 본다
+    // 특가 기간 밖(정가 19,900원) 시각으로 고정 — 특가는 tests/pricing.test.ts에서 따로 본다
     const { order, orderName } = await createPendingOrder({ productId: "lifetime", input, email: "a@b.c", now: new Date("2027-01-05T12:00:00+09:00") });
     return { order, orderName };
   }
@@ -56,10 +56,10 @@ describe("토스 결제: 주문 → 승인 → 환불", () => {
     assert.notEqual(a, newOrderId());
   });
 
-  it("주문은 pending·서버 금액 34,900원으로 만들어지고 24시간 TTL이 걸린다", async () => {
+  it("주문은 pending·서버 금액 19,900원으로 만들어지고 24시간 TTL이 걸린다", async () => {
     const { order, orderName } = await pending();
     assert.equal(order.status, "pending");
-    assert.equal(order.amount, 34900);
+    assert.equal(order.amount, 19900);
     assert.ok(orderName.length > 0);
     const ttl = await mem.ttl(`order:${order.orderId}`);
     assert.ok(ttl > 23 * 3600 && ttl <= 24 * 3600, `ttl ${ttl}`);
@@ -75,7 +75,7 @@ describe("토스 결제: 주문 → 승인 → 환불", () => {
 
   it("승인 성공: paid·결제 키·승인 시각 저장, TTL 제거, 생성 시작(승인 시각 기준)", async () => {
     const { order } = await pending();
-    const r = await confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 34900 });
+    const r = await confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 19900 });
     assert.equal(r.ok, true);
     assert.ok(r.ok && r.reportUrl.startsWith(`/report/${order.orderId}?t=`));
     const o = await getOrder(order.orderId);
@@ -86,13 +86,13 @@ describe("토스 결제: 주문 → 승인 → 환불", () => {
     assert.ok(published.some((u) => u.endsWith("/api/jobs/generate")));
     assert.ok((await getReport(order.orderId))?.chart, "작성 중 화면용 차트가 먼저 저장된다");
     assert.equal(calls.filter((c) => c.kind === "confirm").length, 1);
-    assert.equal(calls[0].args.amount, 34900);
+    assert.equal(calls[0].args.amount, 19900);
   });
 
   it("중복 승인(새로고침·뒤로 가기): 토스를 다시 부르지 않고 같은 리포트 주소", async () => {
     const { order } = await pending();
-    const first = await confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 34900 });
-    const again = await confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 34900 });
+    const first = await confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 19900 });
+    const again = await confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 19900 });
     assert.equal(again.ok, true);
     assert.ok(again.ok && first.ok && again.reportUrl === first.reportUrl && again.already);
     assert.equal(calls.filter((c) => c.kind === "confirm").length, 1);
@@ -102,8 +102,8 @@ describe("토스 결제: 주문 → 승인 → 환불", () => {
   it("동시에 두 번 와도 승인은 한 번만(잠금)", async () => {
     const { order } = await pending();
     const [a, b] = await Promise.all([
-      confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 34900 }),
-      confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 34900 }),
+      confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 19900 }),
+      confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 19900 }),
     ]);
     assert.equal(calls.filter((c) => c.kind === "confirm").length, 1);
     assert.ok(a.ok || b.ok);
@@ -112,7 +112,7 @@ describe("토스 결제: 주문 → 승인 → 환불", () => {
   it("ALREADY_PROCESSED_PAYMENT는 성공으로 본다", async () => {
     const { order } = await pending();
     confirmReply = { ok: false, code: "ALREADY_PROCESSED_PAYMENT", message: "이미 처리", status: 400 };
-    const r = await confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 34900 });
+    const r = await confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 19900 });
     assert.equal(r.ok, true);
     assert.equal((await getOrder(order.orderId))?.status, "paid");
   });
@@ -120,7 +120,7 @@ describe("토스 결제: 주문 → 승인 → 환불", () => {
   it("토스 승인 실패면 pending 그대로, 잠금을 풀어 다시 시도할 수 있다", async () => {
     const { order } = await pending();
     confirmReply = { ok: false, code: "REJECT_CARD_COMPANY", message: "거절", status: 400 };
-    const r = await confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 34900 });
+    const r = await confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 19900 });
     assert.deepEqual(r, { ok: false, reason: "toss", code: "REJECT_CARD_COMPANY" });
     assert.equal((await getOrder(order.orderId))?.status, "pending");
     assert.equal(await mem.get(`lock:confirm:${order.orderId}`), null);
@@ -129,7 +129,7 @@ describe("토스 결제: 주문 → 승인 → 환불", () => {
 
   it("환불: 멱등 키 refund-{주문번호}로 취소 → refunded·환불 시각, 두 번째는 토스를 부르지 않는다", async () => {
     const { order } = await pending();
-    await confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 34900 });
+    await confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 19900 });
     const r = await refundOrder(order.orderId, "CUSTOMER_REQUEST");
     assert.deepEqual(r, { ok: true });
     const cancel = calls.find((c) => c.kind === "cancel");
@@ -147,7 +147,7 @@ describe("토스 결제: 주문 → 승인 → 환불", () => {
   it("환불 실패면 상태를 바꾸지 않는다. 결제 키 없는 주문은 환불하지 않는다", async () => {
     const { order } = await pending();
     assert.deepEqual(await refundOrder(order.orderId, "ERROR"), { ok: false, reason: "no_payment" });
-    await confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 34900 });
+    await confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 19900 });
     cancelReply = { ok: false, code: "FORBIDDEN_REQUEST", message: "x", status: 403 };
     const r = await refundOrder(order.orderId, "ERROR");
     assert.deepEqual(r, { ok: false, reason: "toss", code: "FORBIDDEN_REQUEST" });
@@ -156,9 +156,9 @@ describe("토스 결제: 주문 → 승인 → 환불", () => {
 
   it("환불된 주문: 승인 거절, 보류 발송 거부, 리포트 화면은 본문·첫마디 없음", async () => {
     const { order } = await pending();
-    await confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 34900 });
+    await confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 19900 });
     await refundOrder(order.orderId, "HELD_TIMEOUT");
-    assert.deepEqual(await confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 34900 }), { ok: false, reason: "refunded" });
+    assert.deepEqual(await confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 19900 }), { ok: false, reason: "refunded" });
     const rel = await releaseHeldOrder(order.orderId);
     assert.equal(rel.ok, false);
     const res = await reportGET(new Request(`http://x/api/report/${order.orderId}?t=${order.viewToken}`), { params: Promise.resolve({ orderId: order.orderId }) });
@@ -172,7 +172,7 @@ describe("토스 결제: 주문 → 승인 → 환불", () => {
 
   it("held 주문도 환불되면 발송하지 않는다", async () => {
     const { order } = await pending();
-    await confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 34900 });
+    await confirmOrder({ orderId: order.orderId, paymentKey: "pk_1", amount: 19900 });
     await updateOrderStatus(order.orderId, { status: "held" });
     await refundOrder(order.orderId, "HELD_TIMEOUT");
     const rel = await releaseHeldOrder(order.orderId);

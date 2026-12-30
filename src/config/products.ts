@@ -30,6 +30,7 @@ export const PRODUCTS = {
     title: "혜안아씨의 {main} 신년운세 · 평생사주 총운",
     description:
       "타고난 사주팔자와 평생 대운을 분석하고, 지난 1년 복기와 신년운세를 월별로 상세히 풀이한다.",
+    // 2026-12-31까지의 정가. 그 뒤 정가와 특가는 config/pricing.ts(2027-01-01부터 19,900원)
     price: 34900,
     listPrice: null,
     brand: "혜안아씨",
