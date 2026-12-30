@@ -4,6 +4,7 @@ import { getReportYears } from "../years.ts";
 import { buildGaewoon, type GaewoonFacts, type UsefulElementReason } from "./gaewoon.ts";
 import { pickUsefulElement } from "./analysis/useful.ts";
 import { addMinutes, birthClocks, type WallTime } from "./korea-dst.ts";
+import { koreanLunarToSolar } from "./korean-lunar.ts";
 
 export type Pillar = {
   stem: string;
@@ -188,6 +189,9 @@ function toSolarDate(input: ComputeInput): WallTime {
   if (input.calendar === "solar") {
     return { year: input.year, month: input.month, day: input.day, hour: input.hour ?? 12, minute: input.minute ?? 0 };
   }
+  // 음력은 한국 달력으로 바꾼다. 라이브러리(중국 표준시 기준)는 표에 없는 해에만 쓴다
+  const korean = koreanLunarToSolar(input.year, input.month, input.day, Boolean(input.isLeapMonth));
+  if (korean) return { ...korean, hour: input.hour ?? 12, minute: input.minute ?? 0 };
   const month = input.isLeapMonth ? -input.month : input.month;
   const lunar = Lunar.fromYmd(input.year, month, input.day);
   const solar = lunar.getSolar();
