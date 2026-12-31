@@ -7,7 +7,6 @@ import { GET as kakaoCallback } from "../src/app/api/auth/kakao/callback/route.t
 import { GET as kakaoStart } from "../src/app/api/auth/kakao/start/route.ts";
 import { POST as logoutPOST } from "../src/app/api/auth/logout/route.ts";
 import { POST as deletePOST } from "../src/app/api/member/delete/route.ts";
-import { GET as meGET, type MeInfo } from "../src/app/api/member/me/route.ts";
 import { discipleMode } from "../src/config/disciples.ts";
 import { checkLoginCode, emailIdentity, sendLoginCode } from "../src/lib/member/email-code.ts";
 import { giveSignupGift } from "../src/lib/member/gift.ts";
@@ -17,37 +16,11 @@ import { contactLabel, deleteMember, findOrCreateMember, getMember, parseMemberB
 import { pouchBalance } from "../src/lib/member/pouch.ts";
 import { hmac, open, sameSecret, seal } from "../src/lib/member/secret.ts";
 import { setRedisForTest } from "../src/lib/store.ts";
+import { Browser, SITE } from "./helpers/browser.ts";
 import { MemoryRedis } from "./helpers/memory-redis.ts";
 
-const SITE = "https://www.hyeanassi.kr";
 const BIRTH = { gender: "F", calendar: "solar", year: 1995, month: 3, day: 9, isLeapMonth: false, hour: null, minute: null } as const;
 const ENV = ["PAYLOAD_ENCRYPTION_KEY", "KAKAO_REST_API_KEY", "KAKAO_CLIENT_SECRET", "KAKAO_ADMIN_KEY", "RESEND_API_KEY", "MAIL_FROM", "DISCIPLE_CHAT", "LOGIN_MAIL_DAILY", "GIFT_DAILY_MAX", "OPS_EMAIL"] as const;
-
-/** 응답이 심은 쿠키를 다음 요청에 싣는 작은 브라우저 */
-class Browser {
-  jar = new Map<string, string>();
-  constructor(readonly ip = "1.1.1.1") {}
-  request(path: string, init: { method?: string; body?: unknown; origin?: string } = {}): Request {
-    const headers: Record<string, string> = { "x-forwarded-for": this.ip };
-    if (this.jar.size) headers.cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join("; ");
-    if (init.origin) headers.origin = init.origin;
-    if (init.body !== undefined) headers["content-type"] = "application/json";
-    return new Request(`${SITE}${path}`, { method: init.method ?? (init.body !== undefined ? "POST" : "GET"), headers, body: init.body !== undefined ? JSON.stringify(init.body) : undefined });
-  }
-  take(res: Response): Response {
-    for (const c of res.headers.getSetCookie()) {
-      const [pair, ...attrs] = c.split(";");
-      const i = pair.indexOf("=");
-      const [name, value] = [pair.slice(0, i), pair.slice(i + 1)];
-      if (!value || attrs.some((a) => /max-age=0/i.test(a))) this.jar.delete(name);
-      else this.jar.set(name, value);
-    }
-    return res;
-  }
-  async me(): Promise<MeInfo> {
-    return (await this.take(await meGET(this.request("/api/member/me"))).json()) as MeInfo;
-  }
-}
 
 describe("제자 상담소 회원", () => {
   let mem: MemoryRedis;

@@ -14,8 +14,17 @@ type Props = {
   accent: string;
   /** 카카오로 넘어가기 직전에 할 일(질문 맡기기). 못 하면 false */
   beforeKakao?: () => Promise<boolean>;
+  /** 카카오톡을 거쳐 다른 브라우저로 돌아온 손님(login=again). 동의와 질문 맡기기는 떠나기 전에 마쳤으므로 한 번만 누르면 된다 */
+  resume?: boolean;
   onDone: () => void;
 };
+
+/** 카카오로 넘긴다. 화면이 아니라 API라 화면 이동(router)이 아니라 브라우저가 직접 연다 */
+function openKakao(back: string): void {
+  const start = new URL("/api/auth/kakao/start", window.location.origin);
+  start.searchParams.set("back", back);
+  window.location.assign(start);
+}
 
 const AGREEMENTS = [
   { id: "age", label: "만 14세 이상이야 (필수)", href: null },
@@ -45,7 +54,7 @@ async function post(url: string, body: unknown): Promise<{ ok?: boolean; reason?
 }
 
 /** 가입·로그인: 필수 동의 → 카카오 또는 이메일 인증번호. 처음이면 가입, 다시 오면 로그인이다(손님은 구분하지 않아도 된다) */
-export function LoginPanel({ methods, back, accent, beforeKakao, onDone }: Props) {
+export function LoginPanel({ methods, back, accent, beforeKakao, resume = false, onDone }: Props) {
   const [agreed, setAgreed] = useState<string[]>([]);
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -54,6 +63,8 @@ export function LoginPanel({ methods, back, accent, beforeKakao, onDone }: Props
   const [notice, setNotice] = useState<string | null>(null);
   /** 번호를 다시 받을 수 있을 때까지 남은 초 */
   const [wait, setWait] = useState(0);
+  /** 이어서 하기 대신 처음부터 고르겠다고 했는가 */
+  const [restart, setRestart] = useState(false);
   const allAgreed = agreed.length === AGREEMENTS.length;
 
   useEffect(() => {
@@ -90,10 +101,7 @@ export function LoginPanel({ methods, back, accent, beforeKakao, onDone }: Props
       setNotice(failText());
       return;
     }
-    // 카카오로 넘기는 API라 화면 이동(router)이 아니라 브라우저가 직접 연다
-    const start = new URL("/api/auth/kakao/start", window.location.origin);
-    start.searchParams.set("back", back);
-    window.location.assign(start);
+    openKakao(back);
   }
 
   async function sendCode() {
@@ -128,6 +136,27 @@ export function LoginPanel({ methods, back, accent, beforeKakao, onDone }: Props
   }
 
   const field = "w-full rounded-xl border border-white/20 bg-white/5 px-3.5 py-3 text-[15px] text-white outline-none placeholder:text-white/40 focus:border-[var(--accent)]";
+
+  if (resume && !restart && methods.kakao) {
+    return (
+      <div className="space-y-3" data-testid="login-resume">
+        <button
+          type="button"
+          onClick={() => {
+            setBusy(true);
+            openKakao(back);
+          }}
+          disabled={busy}
+          className="pressable w-full rounded-xl bg-[#FEE500] py-3.5 text-[15px] font-semibold text-black/85 disabled:opacity-60"
+        >
+          여기서 이어서 하기
+        </button>
+        <button type="button" onClick={() => setRestart(true)} disabled={busy} className="w-full text-center text-[13px] text-white/60 underline underline-offset-4">
+          다른 방법으로 가입하기
+        </button>
+      </div>
+    );
+  }
 
   if (step === "code") {
     return (

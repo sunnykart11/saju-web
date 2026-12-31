@@ -7,7 +7,7 @@
 import { deliverReportMail } from "../mail/send";
 import { opsMail } from "../ops-mail";
 import { refundOrder } from "../pay/orders";
-import { getOrder, getOrderEmail, listOrderIds, markReleased, markSent, updateOrderStatus } from "../store";
+import { getOrder, getOrderEmail, listOpenOrderIds, markReleased, markSent, updateOrderStatus } from "../store";
 
 export const isManualApproval = (): boolean => process.env.MANUAL_APPROVAL === "true";
 
@@ -50,7 +50,7 @@ export async function releaseHeldOrder(orderId: string): Promise<{ ok: boolean; 
 /** held 주문 점검: 12시간 지나면 운영자 재알림, 24시간 지나면 환불 필요 표시 + 자동 환불(주문번호만 알림). 이미 한 것은 다시 하지 않는다 */
 export async function runHeldChecks(nowMs = Date.now()): Promise<{ held: number; reminded: number; refundNeeded: number }> {
   const out = { held: 0, reminded: 0, refundNeeded: 0 };
-  for (const orderId of await listOrderIds()) {
+  for (const orderId of await listOpenOrderIds()) {
     const order = await getOrder(orderId);
     if (!order || order.status !== "held") continue;
     out.held++;

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { trackPaymentFail, trackPaymentSuccess } from "@/lib/analytics-events";
+import { trackPaymentFail, trackPaymentSuccess, trackPouchBuy } from "@/lib/analytics-events";
 import { trackMetaPurchaseOnce } from "@/lib/metaPixel";
 import { loadLastPrepay, savePrepay, trackOnce } from "@/lib/prepay-cache";
 
@@ -13,6 +13,7 @@ const MESSAGE: Record<string, string> = {
   not_found: "주문을 찾을 수 없어. 처음부터 다시 해 줘.",
   busy: "결제를 확인하는 중이야. 잠시 뒤 새로고침해 줘.",
   toss: "결제 승인이 되지 않았어. 결제는 진행되지 않았어.",
+  member_gone: "탈퇴한 회원의 주문이라 승인하지 않았어. 결제는 진행되지 않았어.",
 };
 
 type PaySuccessParams = { paymentKey: string; orderId: string; amount: number };
@@ -39,6 +40,8 @@ export function PaySuccess() {
   const params = useSearchParams();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  /** 복주머니 주문(p_로 시작)이면 오류 화면에서 충전 화면으로 돌려보낸다 */
+  const [isPouch, setIsPouch] = useState(false);
   const started = useRef(false);
 
   useEffect(() => {
@@ -55,21 +58,24 @@ export function PaySuccess() {
     savePaySuccessParams({ paymentKey, orderId, amount });
     if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
     (async () => {
+      setIsPouch(orderId.startsWith("p_"));
       try {
         const res = await fetch("/api/pay/confirm", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ paymentKey, orderId, amount }),
         });
-        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; reportUrl?: string; orderName?: string; amount?: number; reason?: string; code?: string | null; already?: boolean };
+        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; reportUrl?: string; orderName?: string; amount?: number; reason?: string; code?: string | null; already?: boolean; pouch?: boolean };
         if (data.ok && data.reportUrl) {
           // 새로고침 등으로 이미 승인된 주문을 다시 확인한 경우는 세지 않는다
           if (!data.already) {
-            trackPaymentSuccess();
+            if (data.pouch) trackPouchBuy();
+            else trackPaymentSuccess();
             // Meta Purchase: 서버가 확인한 결제 금액, 주문번호로 중복 제거. 픽셀이 준비될 때까지(최대 5초) 리포트로 넘어가지 않는다
             await trackMetaPurchaseOnce({ orderId, contentName: data.orderName ?? "", value: typeof data.amount === "number" ? data.amount : amount });
           }
-          const last = loadLastPrepay();
+          // 복주머니를 산 것은 리포트의 결제 전 화면과 상관없다(보던 풀이를 그대로 남겨 둔다)
+          const last = data.pouch ? null : loadLastPrepay();
           if (last) {
             trackOnce(last.hash, "pay_complete", last.firstWords?.mode ?? "code");
             // 결제를 마쳤으니 첫 화면에서 결제 전 화면으로 되돌아가지 않게 한다
@@ -91,7 +97,7 @@ export function PaySuccess() {
       {error ? (
         <>
           <p className="text-[14px] text-white/80" role="alert">{error}</p>
-          <Link href="/" className="rounded-xl border border-white/25 px-5 py-2.5 text-[13px] text-white/80">처음 화면으로</Link>
+          <Link href={isPouch ? "/pouch" : "/"} className="rounded-xl border border-white/25 px-5 py-2.5 text-[13px] text-white/80">{isPouch ? "충전 화면으로" : "처음 화면으로"}</Link>
         </>
       ) : (
         <p className="text-[14px] text-white/70" role="status">결제를 확인하고 있어. 잠깐만 기다려 줘.</p>

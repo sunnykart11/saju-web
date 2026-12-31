@@ -28,7 +28,21 @@ export function confirmPayment(args: { paymentKey: string; orderId: string; amou
   return call("/payments/confirm", args, {}, fetchImpl);
 }
 
-/** 결제 취소(환불, /v1/payments/{paymentKey}/cancel). 멱등 키로 같은 환불을 두 번 하지 않는다 */
-export function cancelPayment(args: { paymentKey: string; cancelReason: string; idempotencyKey: string }, fetchImpl: typeof fetch = fetch): Promise<TossResult> {
-  return call(`/payments/${encodeURIComponent(args.paymentKey)}/cancel`, { cancelReason: args.cancelReason }, { "Idempotency-Key": args.idempotencyKey }, fetchImpl);
+/** 결제 취소(환불, /v1/payments/{paymentKey}/cancel). 멱등 키로 같은 환불을 두 번 하지 않는다. cancelAmount를 주면 그만큼만, 없으면 전액 취소 */
+export function cancelPayment(args: { paymentKey: string; cancelReason: string; idempotencyKey: string; cancelAmount?: number }, fetchImpl: typeof fetch = fetch): Promise<TossResult> {
+  const body = { cancelReason: args.cancelReason, ...(args.cancelAmount !== undefined ? { cancelAmount: args.cancelAmount } : {}) };
+  return call(`/payments/${encodeURIComponent(args.paymentKey)}/cancel`, body, { "Idempotency-Key": args.idempotencyKey }, fetchImpl);
 }
+
+/** 테스트에서 토스 호출을 바꿔 끼운다 */
+export const payDeps = { confirm: confirmPayment, cancel: cancelPayment };
+
+/** 환불 사유 코드 → 토스 취소 사유(고객 정보 없음) */
+const REASON_TEXT: Record<string, string> = {
+  GENERATION_FAILED: "리포트 생성 실패",
+  HELD_TIMEOUT: "24시간 내 발송 불가",
+  CUSTOMER_REQUEST: "고객 요청",
+  MEMBER_GONE: "탈퇴한 회원의 주문",
+  ERROR: "내용 오류",
+};
+export const cancelReasonText = (code: string): string => REASON_TEXT[code] ?? code.slice(0, 50);

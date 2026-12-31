@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import Link from "next/link";
 import { connection } from "next/server";
+import { RetryLink } from "./RetryLink";
 import { TrackPayFail } from "./TrackPayFail";
 
 export const metadata: Metadata = {
@@ -21,7 +21,7 @@ const PLAIN: Record<string, string> = {
 
 type Props = { searchParams: Promise<{ code?: string | string[] }> };
 
-/** 결제 실패·취소 뒤 돌아오는 화면. "다시 결제하기"는 첫 화면으로 가고, 첫 화면이 저장된 입력으로 결제 전 화면을 복원한다. */
+/** 결제 실패·취소 뒤 돌아오는 화면. "다시 결제하기"는 첫 화면으로 가고, 첫 화면이 저장된 입력으로 결제 전 화면을 복원한다. 복주머니를 사던 중이면 충전 화면으로 간다. */
 async function FailBody({ searchParams }: Props) {
   await connection();
   const { code } = await searchParams;
@@ -32,7 +32,7 @@ async function FailBody({ searchParams }: Props) {
       <TrackPayFail code={c ?? ""} />
       <p className="text-[15px] font-semibold">결제가 완료되지 않았어</p>
       <p className="text-[13.5px] text-white/75" role="alert">{text}</p>
-      <Link href="/" className="rounded-xl bg-[#F5C76B] px-6 py-3 text-[14px] font-semibold text-[#2B1E3F]" data-testid="retry-pay">다시 결제하기</Link>
+      <RetryLink />
     </main>
   );
 }

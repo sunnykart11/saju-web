@@ -3,6 +3,7 @@ import { confirmOrder } from "@/lib/pay/orders";
 
 /**
  * 결제 승인(/pay/success가 부른다). 금액이 주문과 다르면 승인하지 않는다. 이미 처리된 주문은 승인을 다시 부르지 않고 리포트 주소를 준다.
+ * 복주머니 주문은 복주머니를 넣고 돌아갈 화면을 준다. 결제 앱이 다른 브라우저로 돌아와도 되도록 로그인은 확인하지 않는다(주문에 적힌 회원에게 넣는다).
  */
 export async function POST(request: Request) {
   let body: Record<string, unknown>;
@@ -17,7 +18,7 @@ export async function POST(request: Request) {
   if (!paymentKey || !orderId || !Number.isFinite(amount)) return NextResponse.json({ error: "missing" }, { status: 400 });
   try {
     const r = await confirmOrder({ orderId, paymentKey, amount });
-    if (r.ok) return NextResponse.json({ ok: true, reportUrl: r.reportUrl, orderName: r.orderName, amount: r.amount, already: r.already ?? false });
+    if (r.ok) return NextResponse.json({ ok: true, reportUrl: r.reportUrl, orderName: r.orderName, amount: r.amount, already: r.already ?? false, pouch: r.pouch ?? false });
     const status = r.reason === "not_found" ? 404 : r.reason === "busy" ? 409 : 400;
     return NextResponse.json({ ok: false, reason: r.reason, code: r.code ?? null }, { status });
   } catch (err) {

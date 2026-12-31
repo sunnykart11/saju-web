@@ -443,13 +443,13 @@ saju-web/
 │  │  ├─ pay/success/page.tsx      # 승인 호출 → 리포트 화면으로 이동
 │  │  ├─ pay/fail/page.tsx         # 실패 이유 + 다시 결제하기
 │  │  ├─ terms/ privacy/ refund/   # 약관·개인정보·환불 (정적 페이지)
-│  │  ├─ member-terms/ me/         # 제자 상담소 회원 약관, 내 복주머니(9장)
+│  │  ├─ member-terms/ me/ pouch/  # 제자 상담소 회원 약관, 내 복주머니, 충전(9장)
 │  │  └─ api/
 │  │     ├─ preview/route.ts       # 만세력 + 일주 데이터 → 미리보기 (AI 없음)
 │  │     ├─ order/create/route.ts  # 주문(pending) 만들기, 금액은 서버가 정함(분당 10회)
 │  │     ├─ pay/confirm/route.ts   # 금액 검증 → 토스 승인 → paid → 생성 시작(lib/pay/orders.ts)
 │  │     ├─ report/[orderId]/route.ts   # 진행 상황·완성된 장 조회(폴링)
-│  │     ├─ auth/ member/ ask/          # 제자 상담소: 카카오·이메일 로그인, 회원, 질문(9장)
+│  │     ├─ auth/ member/ ask/ pouch/   # 제자 상담소: 카카오·이메일 로그인, 회원, 질문, 충전·환불(9장)
 │  │     ├─ jobs/[step]/route.ts       # generate·send·failed, QStash가 호출 (maxDuration 800)
 │  │     └─ cron/watchdog/route.ts     # 10분마다 멈춘 주문 재처리
 │  ├─ config/ products.ts, characters.ts, copy.ts
@@ -458,7 +458,7 @@ saju-web/
 │  │  ├─ report-v2/ data-table.ts, prompt.ts, outline.ts, schema.ts, client.ts, generate.ts, render.ts, mock.ts, pricing.ts
 │  │  ├─ jobs/ handlers.ts, hold.ts, watchdog.ts
 │  │  ├─ mail/ template.ts, ics.ts, send.ts
-│  │  ├─ pay/ toss.ts
+│  │  ├─ pay/ toss.ts, orders.ts, pouch-orders.ts(복주머니 지급·환불)
 │  │  ├─ member/ members.ts, session.ts, kakao.ts, email-code.ts, gift.ts, pouch.ts, draft.ts, secret.ts   # 제자 상담소 회원(9장)
 │  │  └─ coupon.ts, store.ts(Redis·암호화), queue.ts(QStash)                 # HMAC 추천코드
 │  └─ components/ Landing, BirthForm, AnalyzingLoader, PreviewCard, LockedSection, IncludedList, PayButton, ReportView(폴링·장별 표시·localStorage·인쇄)
@@ -513,5 +513,12 @@ saju-web/
 
 - **가격**(`src/config/pouch.ts`): 1개 990원 · 3개 2,900원 · 5개 4,800원 · 11개(10+1) 9,900원. 유효기간 없음.
 - **가입 선물**: 1개. 한 사람 한 번, 같은 폰에서도 한 번. 같은 IP 하루 10개·전체 하루 `GIFT_DAILY_MAX`(기본 500)를 넘으면 버리지 않고 다음 날 준다.
-- **쓰기**: DECR 뒤 0보다 작으면 되돌린다(동시에 눌러도 하나만). 답을 만들지 못하면 바로 돌려준다. 위기 질문은 받지 않고 109를 안내한다.
+- **쓰기**: DECR 뒤 0보다 작으면 되돌린다(동시에 눌러도 하나만). 답을 만들지 못하면 바로 돌려준다. 위기 질문은 복주머니를 받지 않고 109를 안내한다.
 - **환불**: 산 지 7일 안이면 안 쓴 만큼. 낸 돈 − 쓴 개수 × 990원. 선물을 먼저 쓴 것으로 보고, 산 것은 먼저 산 것부터 쓴다. 선물은 환불하지 않는다.
+
+### 9-4. 복주머니 결제와 환불 (`src/lib/pay/pouch-orders.ts`)
+
+1. **사기**: `/pouch`에서 묶음을 고르면 POST /api/pouch/order(로그인 필요)가 `order:p_…`를 pending으로 만든다. 금액·개수는 서버의 가격표가 정한다. 결제창과 승인(/api/pay/confirm)은 리포트와 같은 길을 쓴다.
+2. **넣어 주기**: 승인되면 리포트를 만들지 않고 잔액·기록·`pouch:done:`을 한 묶음(MULTI)으로 쓴 뒤 상태를 `credited`로 바꾼다. 새로고침이나 감시 작업이 여러 번 불러도 한 번만 들어간다. 결제 앱이 다른 브라우저로 돌아와도 주문에 적힌 회원에게 들어간다. 그사이 탈퇴한 회원이면 승인하지 않거나 전액 환불한다.
+3. **환불**: 손님이 `/me`에서 직접 누른다(POST /api/pouch/refund). 안 쓴 복주머니를 거두면서 주문에 표시(refunding: 개수·금액·멱등 키)를 남긴 뒤 토스 부분 취소(cancelAmount)를 부른다. 토스가 거절하면(4xx) 거둔 것을 되돌리고, 끊기면 표시를 남겨 감시 작업(10분마다)이 같은 멱등 키로 끝낸다. 운영자는 `npx tsx scripts/refund-order.ts <p_주문번호> <사유 코드> [full]`(full이면 전액).
+4. **한 번에 하나**: 한 회원의 질문·환불·탈퇴는 같은 잠금(`lock:ask:`)을 쓴다. 쓰는 중인 복주머니를 환불하거나, 지운 회원의 대화가 다시 저장되지 않는다.

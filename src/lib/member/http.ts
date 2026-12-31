@@ -27,9 +27,9 @@ export function siteOrigin(request: Request): string {
   return `${proto}://${hostOf(request)}`;
 }
 
-/** 로그인 뒤 돌아갈 곳: 정해 둔 우리 화면만(다른 사이트로 보내지 못하게) */
-export function safeBack(raw: unknown): string {
-  return typeof raw === "string" && /^\/(ask\/(hong|daon|baek)|pouch|me)?$/.test(raw) ? raw : "/me";
+/** 로그인·결제 뒤 돌아갈 곳: 정해 둔 우리 화면만(다른 사이트로 보내지 못하게). 아니면 fallback */
+export function safeBack(raw: unknown, fallback = "/me"): string {
+  return typeof raw === "string" && /^\/(ask\/(hong|daon|baek)|pouch|me)?$/.test(raw) ? raw : fallback;
 }
 
 export const seoulDay = (at: Date): string => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(at);

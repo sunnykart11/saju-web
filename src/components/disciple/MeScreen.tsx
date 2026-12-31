@@ -1,15 +1,28 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import type { MeInfo } from "@/app/api/member/me/route";
+import { BUSINESS } from "@/config/business";
 import { DISCIPLES } from "@/config/disciples";
+import { POUCH_REFUND_DAYS, POUCH_UNIT_PRICE } from "@/config/pouch";
 import type { PouchLog } from "@/lib/member/pouch";
+import type { RefundablePouch } from "@/lib/pay/pouch-orders";
 import { DisciplesHeader } from "./DisciplesHeader";
 import { LoginPanel } from "./LoginPanel";
 import { LOGIN_RESULT_TEXT, takeLoginResult } from "./login-result";
+import { useMe } from "./use-me";
 
 const ACCENT = "#C9A35B";
+const won = (n: number) => n.toLocaleString("ko-KR");
+/** 2027-01-08 → 1월 8일 */
+const dayText = (day: string) => `${Number(day.slice(5, 7))}월 ${Number(day.slice(8, 10))}일`;
+const REFUND_FAIL: Record<string, string> = {
+  busy: "답을 받는 중이거나 환불하는 중이야. 조금 뒤에 다시 눌러 줘.",
+  pending: "환불을 확인하고 있어. 조금 뒤에 다시 들어와서 봐 줘.",
+  toss: `바로 환불하지 못했어. 복주머니는 그대로 있어. ${BUSINESS.email}로 알려 주면 직접 돌려줄게.`,
+  late: `산 지 ${POUCH_REFUND_DAYS}일이 지나서 환불할 수 없어.`,
+  used: "이 묶음은 다 써서 돌려줄 것이 없어.",
+};
 const when = (iso: string) => new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
 
 /** 오간 기록 한 줄 */
@@ -24,53 +37,53 @@ export function logText(l: PouchLog): string {
 
 /** 내 복주머니: 잔액과 오간 기록, 로그아웃, 탈퇴. 로그인하지 않았으면 가입 화면 */
 export function MeScreen() {
-  const [me, setMe] = useState<MeInfo | null>(null);
-  const [failed, setFailed] = useState(false);
+  const { me, failed, load } = useMe(true);
   const [notice, setNotice] = useState<string | null>(null);
+  const [resume, setResume] = useState(false);
+  /** 환불할지 한 번 더 묻는 묶음 */
+  const [asking, setAsking] = useState<RefundablePouch | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [left, setLeft] = useState<{ unlinked: boolean } | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      const res = await fetch("/api/member/me?log=1", { cache: "no-store" });
-      if (!res.ok) throw new Error(String(res.status));
-      setMe((await res.json()) as MeInfo);
-      setFailed(false);
-    } catch {
-      setFailed(true);
-    }
-  }, []);
 
   useEffect(() => {
     queueMicrotask(() => {
       const result = takeLoginResult();
       if (result) setNotice(LOGIN_RESULT_TEXT[result]);
+      setResume(result === "again");
       void load();
     });
   }, [load]);
 
-  async function post(url: string): Promise<Record<string, unknown> | null> {
-    if (busy) return null;
+  async function post(url: string, body: unknown = {}): Promise<{ ok?: boolean; reason?: string; unlinked?: boolean; amount?: number }> {
+    if (busy) return {};
     setBusy(true);
+    setNotice(null);
     try {
-      const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-      if (!res.ok) throw new Error(String(res.status));
-      return (await res.json()) as Record<string, unknown>;
+      const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      return (await res.json()) as { ok?: boolean; reason?: string };
     } catch {
-      setNotice("잠깐 문제가 생겼어. 조금 뒤에 다시 눌러 줘.");
-      return null;
+      return {};
     } finally {
       setBusy(false);
     }
   }
+  const FAILED = "잠깐 문제가 생겼어. 조금 뒤에 다시 눌러 줘.";
 
   async function logout() {
-    if (await post("/api/auth/logout")) await load();
+    if ((await post("/api/auth/logout")).ok) await load();
+    else setNotice(FAILED);
   }
   async function leave() {
     const r = await post("/api/member/delete");
-    if (r) setLeft({ unlinked: r.unlinked === true });
+    if (r.ok) setLeft({ unlinked: r.unlinked === true });
+    else setNotice(r.reason === "busy" ? "답을 받는 중이거나 환불하는 중이야. 끝난 뒤에 다시 눌러 줘." : FAILED);
+  }
+  async function refund(p: RefundablePouch) {
+    const r = await post("/api/pouch/refund", { orderId: p.orderId });
+    setAsking(null);
+    setNotice(r.ok ? `${won(r.amount ?? p.amount)}원을 환불했어. 카드로 냈으면 3~7영업일 뒤에 취소로 보일 수 있어.` : (REFUND_FAIL[r.reason ?? ""] ?? FAILED));
+    await load();
   }
 
   const card = "rounded-2xl border border-[rgba(247,239,220,.14)] bg-[#382a50] p-4";
@@ -85,7 +98,7 @@ export function MeScreen() {
         {left ? (
           <section className={card} data-testid="left">
             <p className="text-[16px] font-semibold">탈퇴했어. 회원 정보와 대화는 모두 지웠어.</p>
-            {left.unlinked ? null : <p className="mt-2 text-[13.5px] leading-relaxed text-white/75">카카오에 남은 연결은 네가 직접 끊을 수 있어. 카카오계정의 &lsquo;연결된 서비스 관리&rsquo;에서 혜안아씨를 찾아 연결을 끊어 줘.</p>}
+            {left.unlinked ? null : <p className="mt-2 text-[13.5px] leading-relaxed text-white/75">카카오에 남은 연결은 네가 직접 끊을 수 있어. 카카오톡 더보기 &gt; 설정 &gt; 카카오계정 &gt; 계정 이용 &gt; 연결된 서비스 관리에서 혜안아씨를 골라 연결을 해제해 줘.</p>}
             <Link href="/" className="pressable mt-4 block rounded-xl py-3 text-center text-[14.5px] font-semibold text-[#2B1E3F]" style={{ background: ACCENT }}>
               처음 화면으로
             </Link>
@@ -103,7 +116,7 @@ export function MeScreen() {
           <section className={card}>
             <h2 className="text-[17px] font-semibold">가입하면 복주머니 1개를 줄게</h2>
             <p className="mt-1 mb-4 text-[13.5px] leading-relaxed text-white/70">복주머니 하나로 제자에게 질문 하나를 할 수 있어. 전에 가입했으면 그대로 이어져.</p>
-            <LoginPanel methods={me} back="/me" accent={ACCENT} onDone={() => { setNotice(null); void load(); }} />
+            <LoginPanel methods={me} back="/me" accent={ACCENT} resume={resume} onDone={() => { setNotice(null); void load(); }} />
           </section>
         ) : (
           <>
@@ -114,7 +127,55 @@ export function MeScreen() {
               </p>
               {member.gift === "device" ? <p className="mt-1.5 text-[12.5px] leading-relaxed text-white/60">가입 선물은 이 폰에서 이미 한 번 나가서 이번에는 주지 못했어.</p> : null}
               {member.gift === "later" ? <p className="mt-1.5 text-[12.5px] leading-relaxed text-white/60">오늘 선물이 다 나갔어. 내일 다시 들어오면 넣어 줄게.</p> : null}
+              {me.open ? (
+                <Link href="/pouch" className="pressable mt-3 block rounded-xl py-3 text-center text-[14.5px] font-semibold text-[#2B1E3F]" style={{ background: ACCENT }}>
+                  충전하기
+                </Link>
+              ) : null}
             </section>
+
+            {member.refunds?.length ? (
+              <section className={card} data-testid="refunds">
+                <h2 className="text-[14.5px] font-semibold">환불할 수 있는 복주머니</h2>
+                <p className="mt-1 text-[12.5px] leading-relaxed text-white/60">
+                  산 지 {POUCH_REFUND_DAYS}일 안이면 안 쓴 만큼 돌려줘. 낸 돈에서 쓴 개수 × {won(POUCH_UNIT_PRICE)}원을 빼.
+                </p>
+                <ul className="mt-2 divide-y divide-white/10">
+                  {member.refunds.map((p) => (
+                    <li key={p.orderId} className="py-2.5 text-[13.5px]">
+                      <div className="flex items-center justify-between gap-3">
+                        <span>
+                          복주머니 {p.count}개
+                          <span className="block text-[11.5px] text-white/50">
+                            {p.pending ? "환불하는 중" : `${p.used ? `${p.used}개 썼어` : "하나도 안 썼어"} · ${dayText(p.until)}까지`}
+                          </span>
+                        </span>
+                        {p.pending ? null : (
+                          <button type="button" onClick={() => setAsking(p)} disabled={busy} className="shrink-0 rounded-xl border border-white/25 px-3 py-2 text-[13px] disabled:opacity-50">
+                            {won(p.amount)}원 환불받기
+                          </button>
+                        )}
+                      </div>
+                      {asking?.orderId === p.orderId ? (
+                        <div className="mt-2.5 rounded-xl bg-white/6 p-3" role="alertdialog" aria-label="환불 확인">
+                          <p className="leading-relaxed">
+                            복주머니 {p.count - p.used}개를 거두고 {won(p.amount)}원을 돌려줄게. 한번 환불하면 되돌릴 수 없어.
+                          </p>
+                          <div className="mt-2.5 flex gap-2">
+                            <button type="button" onClick={() => setAsking(null)} className="flex-1 rounded-xl border border-white/25 py-2.5">
+                              그만두기
+                            </button>
+                            <button type="button" onClick={() => void refund(p)} disabled={busy} className="flex-1 rounded-xl bg-[#E9D08A] py-2.5 font-semibold text-[#2B1E3F] disabled:opacity-50" data-testid="refund-yes">
+                              {busy ? "환불하는 중" : "환불받기"}
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
 
             <section className={card}>
               <h2 className="text-[14.5px] font-semibold">오간 기록</h2>
@@ -150,7 +211,8 @@ export function MeScreen() {
               {leaving ? (
                 <div className="rounded-2xl border border-red-300/40 p-4 text-white/85" role="alertdialog" aria-label="탈퇴 확인">
                   <p className="leading-relaxed">
-                    탈퇴하면 남은 복주머니 {member.balance}개와 제자들과 나눈 대화가 바로 지워지고 되돌릴 수 없어. 산 지 7일이 안 된 복주머니는 먼저 환불받아.
+                    탈퇴하면 남은 복주머니 {member.balance}개와 제자들과 나눈 대화가 바로 지워지고 되돌릴 수 없어.
+                    {member.refunds?.length ? <b className="font-semibold text-red-200"> 환불할 수 있는 복주머니가 있으니 위에서 먼저 환불받아. 탈퇴한 뒤에는 돌려줄 수 없어.</b> : null}
                   </p>
                   <div className="mt-3 flex gap-2">
                     <button type="button" onClick={() => setLeaving(false)} className="flex-1 rounded-xl border border-white/25 py-2.5">

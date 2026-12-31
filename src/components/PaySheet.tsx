@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { trackCheckoutOpen, trackPaymentFail } from "@/lib/analytics-events";
 import { trackMeta } from "@/lib/metaPixel";
+import { saveRetryUrl } from "@/lib/pay-retry";
 import { ANONYMOUS, loadTossPayments, type TossPaymentsWidgets, type WidgetAgreementWidget, type WidgetPaymentMethodWidget } from "@tosspayments/tosspayments-sdk";
 
 export type PayOrder = {
@@ -15,6 +16,8 @@ export type PayOrder = {
 type Props = {
   order: PayOrder;
   accent: string;
+  /** 복주머니 결제면 실패했을 때 돌아올 충전 화면. 리포트 결제 단계를 세는 checkout_open은 이때 보내지 않는다 */
+  retryUrl?: string;
   onClose: () => void;
 };
 
@@ -37,7 +40,7 @@ async function renderWidgets(clientKey: string, amount: number): Promise<Rendere
  * 결제 시트: 결제 전 화면 위에 토스페이먼츠 결제위젯(결제수단·약관)을 띄운다.
  * 금액은 서버가 주문을 만들 때 정한 값만 쓴다. 성공·실패는 토스가 /pay/success, /pay/fail로 보낸다.
  */
-export function PaySheet({ order, accent, onClose }: Props) {
+export function PaySheet({ order, accent, retryUrl, onClose }: Props) {
   const widgetsRef = useRef<TossPaymentsWidgets | null>(null);
   /** 위젯은 시트 하나에 한 번만 그린다(토스는 결제수단 위젯을 한 화면에 하나만 허용). 개발 모드 StrictMode의 두 번 실행에도 다시 그리지 않는다 */
   const initRef = useRef<Promise<Rendered> | null>(null);
@@ -85,7 +88,8 @@ export function PaySheet({ order, accent, onClose }: Props) {
     setError(null);
     try {
       const origin = window.location.origin;
-      trackCheckoutOpen();
+      saveRetryUrl(retryUrl);
+      if (!retryUrl) trackCheckoutOpen();
       trackMeta("InitiateCheckout", { content_name: order.orderName, value: order.amount, currency: "KRW" });
       await widgets.requestPayment({
         orderId: order.orderId,

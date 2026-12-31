@@ -24,8 +24,9 @@ export const WATCHDOG_AGE_MS = 15 * 60 * 1000;
  * held: MANUAL_APPROVAL=true라 발송을 멈춘 주문(운영자가 확인 뒤 scripts/release-held.ts로 발송)
  * refunded: 토스 결제 취소(환불)까지 끝난 주문
  * ready: 리포트가 완성돼 화면에 공개됐고 메일은 아직(이메일이 없거나 보내는 중). 메일을 보내면 sent(2026-12-24)
+ * credited: 복주머니 주문에서 결제한 복주머니를 회원에게 넣어 준 상태(리포트를 만들지 않는다)
  */
-export type OrderStatus = "pending" | "paid" | "generating" | "ready" | "sent" | "failed" | "held" | "refunded";
+export type OrderStatus = "pending" | "paid" | "generating" | "ready" | "sent" | "failed" | "held" | "refunded" | "credited";
 
 /** 고객 화면에 본문을 보여 줘도 되는 상태(완성·공개 또는 메일 발송 끝) */
 export const isReleased = (status: OrderStatus | string | undefined): boolean => status === "ready" || status === "sent";
@@ -65,6 +66,12 @@ export type OrderRecord = {
   watchdogAt?: string;
   /** 초대 링크 주문이면 그 코드(0원, 결제 없음). 후기에 '초대 주문' 표시를 남기는 데 쓴다 */
   invite?: string;
+  /** 복주머니 주문이면 산 회원·개수·결제 뒤 돌아갈 화면. 있으면 리포트를 만들지 않고 복주머니를 넣어 준다(pay/pouch-orders.ts) */
+  pouch?: { userId: string; count: number; back: string };
+  /** 복주머니 환불을 진행 중: 거둔 개수·돌려줄 금액·멱등 키. 중간에 끊겨도 이 값으로 이어서 한다 */
+  refunding?: { n: number; amount: number; key: string; at: string; reason: string };
+  /** 실제로 돌려준 금액(복주머니는 쓴 만큼 빼고 돌려준다) */
+  refundAmount?: number;
 };
 
 export type JobPayload = {
@@ -113,6 +120,7 @@ function encryptionKey(): string {
   return key;
 }
 
+export const orderKey = (orderId: string) => `${ORDER_PREFIX}${orderId}`;
 const reportKey = (orderId: string) => `${REPORT_PREFIX}${orderId}`;
 /** 호출 원장: 메타와 분리한 리스트(RPUSH) */
 const ledgerKey = (orderId: string) => `${REPORT_PREFIX}${orderId}:ledger`;
@@ -133,12 +141,12 @@ export function setRedisForTest(client: Redis | null) {
 
 /** 미결제(pending) 주문만 24시간 TTL을 건다. 그 밖의 상태로 저장하면 TTL이 없어진다(법정 보관) */
 export async function saveOrder(order: OrderRecord): Promise<void> {
-  if (order.status === "pending") await getRedis().set(`${ORDER_PREFIX}${order.orderId}`, order, { ex: PENDING_ORDER_TTL_SECONDS });
-  else await getRedis().set(`${ORDER_PREFIX}${order.orderId}`, order);
+  if (order.status === "pending") await getRedis().set(orderKey(order.orderId), order, { ex: PENDING_ORDER_TTL_SECONDS });
+  else await getRedis().set(orderKey(order.orderId), order);
 }
 
 export async function getOrder(orderId: string): Promise<OrderRecord | null> {
-  return getRedis().get<OrderRecord>(`${ORDER_PREFIX}${orderId}`);
+  return getRedis().get<OrderRecord>(orderKey(orderId));
 }
 
 export async function updateOrderStatus(
@@ -172,6 +180,21 @@ export async function getOrderEmail(order: Pick<OrderRecord, "orderId" | "email"
 export async function listOrderIds(): Promise<string[]> {
   const keys = (await getRedis().keys(`${ORDER_PREFIX}*`)) as string[];
   return keys.filter((k) => /^order:[^:]+$/.test(k)).map((k) => k.slice(ORDER_PREFIX.length));
+}
+
+/** 할 일이 남았을 수 있는 주문만(감시·보류 점검용). 끝난 주문이 많이 쌓여도 100개씩 한 번에 읽어 거른다 */
+export async function listOpenOrderIds(): Promise<string[]> {
+  const ids = await listOrderIds();
+  const open: string[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = ids.slice(i, i + 100);
+    const orders = await getRedis().mget<(OrderRecord | null)[]>(...chunk.map(orderKey));
+    chunk.forEach((id, j) => {
+      const o = orders[j];
+      if (o && (["paid", "generating", "ready", "held"].includes(o.status) || o.refunding)) open.push(id);
+    });
+  }
+  return open;
 }
 
 export async function saveJob(payload: JobPayload, ttlSeconds = JOB_TTL_SECONDS): Promise<void> {

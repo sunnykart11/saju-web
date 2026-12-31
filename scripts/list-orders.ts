@@ -15,15 +15,15 @@ async function main() {
   const { getRedis } = await import("../src/lib/store");
   const redis = getRedis();
   const keys = ((await redis.keys("order:*")) as string[]).filter((k) => k.split(":").length === 2);
-  const rows: { id: string; at: string; status: string; dev: boolean }[] = [];
+  const rows: { id: string; at: string; status: string; dev: boolean; pouch?: number }[] = [];
   for (const k of keys) {
-    const o = await redis.get<{ orderId: string; createdAt: string; status: string; email?: string }>(k);
-    if (o) rows.push({ id: o.orderId, at: o.createdAt, status: o.status, dev: (o.email ?? "").endsWith("@localhost") });
+    const o = await redis.get<{ orderId: string; createdAt: string; status: string; email?: string; pouch?: { count: number } }>(k);
+    if (o) rows.push({ id: o.orderId, at: o.createdAt, status: o.status, dev: (o.email ?? "").endsWith("@localhost"), pouch: o.pouch?.count });
   }
   rows.sort((a, b) => b.at.localeCompare(a.at));
   for (const r of rows.slice(0, n)) {
     const kst = new Date(new Date(r.at).getTime() + 9 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
-    console.log(`${kst}  ${r.status.padEnd(8)}  ${r.id}${r.dev ? "  (개발 주문)" : ""}`);
+    console.log(`${kst}  ${r.status.padEnd(8)}  ${r.id}${r.pouch ? `  (복주머니 ${r.pouch}개)` : ""}${r.dev ? "  (개발 주문)" : ""}`);
   }
   if (!rows.length) console.log("주문이 없습니다");
   process.exit(0);

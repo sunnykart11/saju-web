@@ -91,6 +91,17 @@ export class MemoryRedis {
     return "OK";
   }
 
+  /** 값이 같은 항목을 count개 지운다(음수면 뒤에서부터, 0이면 모두). 실제처럼 JSON 글자로 견준다 */
+  async lrem(key: string, count: number, value: unknown): Promise<number> {
+    const e = this.map.get(key);
+    if (!Array.isArray(e?.value)) return 0;
+    const want = JSON.stringify(value);
+    const at = e.value.map((v, i) => (JSON.stringify(v) === want ? i : -1)).filter((i) => i >= 0);
+    const drop = new Set(count === 0 ? at : count > 0 ? at.slice(0, count) : at.slice(count));
+    e.value = e.value.filter((_, i) => !drop.has(i));
+    return drop.size;
+  }
+
   /** 한 묶음으로 실행(MULTI/EXEC): 적어 둔 차례대로 실행하고 결과를 모아 준다 */
   multi() {
     const jobs: (() => Promise<unknown>)[] = [];
@@ -99,6 +110,7 @@ export class MemoryRedis {
       decrby: (key: string, by: number) => (jobs.push(() => this.decrby(key, by)), chain),
       rpush: (key: string, ...values: unknown[]) => (jobs.push(() => this.rpush(key, ...values)), chain),
       ltrim: (key: string, start: number, stop: number) => (jobs.push(() => this.ltrim(key, start, stop)), chain),
+      lrem: (key: string, count: number, value: unknown) => (jobs.push(() => this.lrem(key, count, value)), chain),
       set: (key: string, value: unknown, opts?: { ex?: number; nx?: boolean }) => (jobs.push(() => this.set(key, value, opts)), chain),
       exec: async () => {
         const out: unknown[] = [];
