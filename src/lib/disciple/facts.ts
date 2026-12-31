@@ -197,21 +197,25 @@ const monthsText = (list: MonthRow[]) =>
   list.length ? list.map((x, i) => `${list[i - 1]?.year === x.year ? "" : `${x.year}년 `}${x.month}월(${gods(x)})`).join(", ") : "뚜렷한 달 없음";
 
 /** before: 그 제자와 앞서 나눈 말(오래된 것부터) */
-export type FactsInput = { birth: MemberBirth; question: string; topics: Concern[]; now: Date; before?: Pick<TalkTurn, "question" | "paid">[] };
+export type FactsInput = { birth: MemberBirth; question: string; topics: Concern[]; now: Date; before?: Before[] };
+type Before = Pick<TalkTurn, "question" | "paid" | "topics">;
 
 /** 지금 일을 묻는 말. 앞에서 다른 해를 이야기했어도 그 해로 보지 않는다 */
 const NOW = /지금|요즘|오늘|당장|(이번|다음) ?(달|주)/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** 묻는 해. 대지 않았으면 방금까지 이야기하던 해를 잇는다('내년에 이직해도 돼?' 다음의 '그럼 뭐부터 해?'). 하루가 지난 말과 이미 지난 해는 잇지 않는다 */
-function threadYear(question: string, before: Pick<TalkTurn, "question" | "paid">[], now: Date): number | null {
+/**
+ * 묻는 해. 대지 않았으면 방금까지 이야기하던 앞으로 올 해를 잇는다('내년에 이직해도 돼?' 다음의 '그럼 뭐부터 해?').
+ * 하루가 지난 말과 다른 고민을 이야기할 때 댄 해는 잇지 않는다. '올해'도 잇지 않는다: 연말이면 몇 달 안 남은 해보다 다음 해를 봐야 한다
+ */
+function threadYear(question: string, topics: Concern[], before: Before[], now: Date): number | null {
   const today = seoulDate(now);
   const year = askedYear(question, today);
   if (year !== null || NOW.test(question) || askKind(question) === "past") return year;
   for (const t of [...before].reverse()) {
-    if (now.getTime() - Date.parse(t.paid) > DAY_MS) break;
+    if (now.getTime() - Date.parse(t.paid) > DAY_MS || (t.topics?.length && !t.topics.some((x) => topics.includes(x)))) break;
     const said = askedYear(t.question, seoulDate(new Date(t.paid)));
-    if (said !== null) return said >= today.year ? said : null;
+    if (said !== null) return said > today.year ? said : null;
   }
   return null;
 }
@@ -232,7 +236,7 @@ export function readingFacts({ birth, question, topics: given, now, before = [] 
   const willBe = (r: YearRow) => (ahead.includes(r) && r.score > 0 ? "좋은 해" : r.score <= -2 ? "힘든 해" : r.score >= 2 ? "괜찮은 해" : "반반");
 
   // 볼 해: 질문이 콕 집은 해나 방금까지 이야기하던 해. 없으면 지금 해, 10월부터는 다음 해(남은 달이 석 달뿐이다). 지난 일을 물었으면 정하지 않는다
-  const asked = threadYear(question, before, now);
+  const asked = threadYear(question, given, before, now);
   const base = asked ?? (askKind(question) === "past" ? null : today.month >= 10 ? today.year + 1 : today.year);
   const known = [...past, ...next].find((r) => r.year === base);
   const far = base !== null && !known && base >= (chart.birthYear ?? 0) && base <= today.year + 30 ? yearRows(chart, base, base)[0] : undefined;

@@ -218,8 +218,8 @@ describe("제자 상담: 풀이 재료", () => {
 
   it("해를 대지 않고 이어 물으면 방금까지 이야기하던 해를 본다", () => {
     const now = at("2027-03-10T12:00");
-    const year = (question: string, before: [string, string][]) =>
-      lineOf(readingFacts({ birth: BIRTH, question, topics: ["일"], now, before: before.map(([q, paid]) => ({ question: q, paid: at(paid).toISOString() })) }).text, "볼 해").slice(7, 12);
+    const year = (question: string, before: [string, string][], topics: Concern[] = ["일"], when = now) =>
+      lineOf(readingFacts({ birth: BIRTH, question, topics, now: when, before: before.map(([q, paid]) => ({ question: q, paid: at(paid).toISOString(), topics: ["일"] })) }).text, "볼 해").slice(7, 12);
     assert.equal(year("그럼 뭐부터 해?", []), "2027년");
     assert.equal(year("그럼 뭐부터 해?", [["내년에 이직해도 돼?", "2027-03-10T11:50"]]), "2028년");
     assert.equal(year("그럼 뭐부터 해?", [["내년에 이직해도 돼?", "2027-03-10T11:50"], ["면접은 자신 있는데", "2027-03-10T11:55"]]), "2028년");
@@ -228,6 +228,10 @@ describe("제자 상담: 풀이 재료", () => {
     assert.equal(year("2029년은 어때?", [["내년에 이직해도 돼?", "2027-03-10T11:50"]]), "2029년");
     assert.equal(year("그럼 뭐부터 해?", [["내년에 이직해도 돼?", "2027-03-08T11:50"]]), "2027년");
     assert.equal(year("그럼 뭐부터 해?", [["작년에 왜 그렇게 힘들었어?", "2027-03-10T11:50"]]), "2027년");
+    // 다른 고민으로 옮겨 가면 앞에서 댄 해는 따라가지 않는다
+    assert.equal(year("연애운은 어때?", [["내년에 이직해도 돼?", "2027-03-10T11:50"]], ["사랑"]), "2027년");
+    // 연말에 '올해'를 물었어도 이어 묻는 말은 다음 해를 본다
+    assert.equal(year("그럼 뭐부터 해?", [["올해 이직해도 돼?", "2026-12-31T20:50"]], ["일"], at("2026-12-31T21:00")), "2027년");
     // '내년'은 물어본 때로 센다: 새해가 되어도 이야기하던 해는 그대로다
     assert.match(lineOf(readingFacts({ birth: BIRTH, question: "그럼 뭐부터 해?", topics: ["일"], now: at("2027-01-01T00:10"), before: [{ question: "내년에 이직해도 돼?", paid: at("2026-12-31T23:50").toISOString() }] }).text, "볼 해"), /2027년/);
   });
