@@ -12,6 +12,11 @@ export function chatOpening(name: string, concern: Concern): string {
   return `${callName(name)} 특별히 첫 질문은 복비 없이 무료로 봐 줄게. ${CONCERN_WORD[concern]} 쪽에서 가장 고민되는 게 뭐야?`;
 }
 
+/** 이 기기에서 오늘 이미 무료 대화를 했을 때의 첫 말: 답은 하지 않고 질문만 받는다(2026-12-31 사용자 결정). 질문의 결론은 리포트 첫 장 맨 위에 나온다 */
+export function chatAskOnly(name: string, concern: Concern): string {
+  return `${callName(name)} 무료 상담은 하루에 한 번이라 오늘은 바로 답해 줄 수가 없어. 대신 ${CONCERN_WORD[concern]} 쪽에서 가장 궁금한 걸 적어 줘. 네 전체 풀이 맨 앞에서 답해 줄게.`;
+}
+
 export function chatOffTopic(concern: Concern): string {
   return `아까 고른 ${CONCERN_WORD[concern]} 얘기만 물어봐 줘. 다른 쪽까지 알고 싶으면 전체 리포트에서 다 풀어 줄게.`;
 }
@@ -19,10 +24,8 @@ export function chatOffTopic(concern: Concern): string {
 export const CHAT_CRISIS = "많이 힘들구나. 이건 사주보다 사람이 먼저야. 지금 바로 자살예방 상담전화 109(24시간)에 연락해 줘. 혼자 버티지 않아도 돼.";
 export const CHAT_UNAVAILABLE = "지금 아씨가 잠깐 자리를 비웠어. 대신 네 전체 풀이를 바로 보여 줄게.";
 export const CHAT_LIMIT = "오늘 무료 상담은 여기까지야. 이어지는 이야기는 전체 풀이에서 다 보여 줄게.";
-/** 이 기기에서 오늘 이미 무료 대화를 했을 때 */
-export const CHAT_DEVICE_USED = "오늘 무료 상담은 이미 한 번 했어. 이어지는 이야기는 전체 풀이에서 다 보여 줄게.";
 export const CHAT_CTA = "응, 알려줘";
-/** 두 번째 질문을 받고 나서(AI 호출 없음, 2026-12-25): 이 한마디 뒤에 무료 미리보기(결제 직전 화면)로 가는 버튼이 뜬다 */
+/** 두 번째 질문(질문만 받을 때는 첫 질문)을 받고 나서(AI 호출 없음, 2026-12-25): 이 한마디 뒤에 무료 미리보기(결제 직전 화면)로 가는 버튼이 뜬다 */
 export const CHAT_HOLD = "오, 그 질문 잘 꺼냈어. 그 답은 네 전체 풀이에 바로 적어 줄게. 그 전에 네 사주가 어떤 모양인지부터 보여 줄게. 여기까지는 무료야.";
 /** 버튼에 가격을 적지 않는다(2026-12-31: 가격이 적힌 버튼에서 82%가 나갔는데, 다음 화면은 결제가 아니라 무료 미리보기다) */
 export const CHAT_PREVIEW_CTA = "내 풀이 먼저 보기 · 무료";

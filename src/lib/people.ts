@@ -85,16 +85,18 @@ export function readPeople(store: KV | null, now = Date.now()): SavedPerson[] {
 }
 
 /**
- * 이름과 필수 동의까지 마친 사람을 적어 두고 그 번호를 준다. question을 주지 않으면 전에 한 질문을 그대로 둔다.
+ * 이름과 필수 동의까지 마친 사람을 적어 두고 그 번호를 준다. question을 주지 않으면 전에 한 질문을 그대로 둔다(고민을 바꿨으면 그 질문은 버린다).
  * last: 조금 전에 적어 둔 사람. 뒤로 가서 이름이나 생일 하나를 고치면 새 사람을 만들지 않고 그 사람을 고친다
  */
 export function rememberPerson(store: KV | null, v: BirthFormValues, last: string | null = null, question?: string, now = new Date()): string {
   const who = whoIn(v);
   const list = readPeople(store, now.getTime());
   const found = list.find((p) => personKey(p) === personKey(who)) ?? list.find((p) => p.id === last && (p.name === who.name || birthText(p.birth) === birthText(who.birth)));
-  const same = found && personKey(found) === personKey(who) && found.concern === v.concern;
+  const sameConcern = found?.concern === v.concern;
+  const same = found && personKey(found) === personKey(who) && sameConcern;
   const id = found?.id ?? newPersonId(now);
-  const next: SavedPerson = { id, ...who, concern: v.concern, question: (question ?? found?.question ?? "").trim().slice(0, 100), at: now.toISOString(), ...(same && found.sent ? { sent: found.sent } : {}) };
+  const asked = question ?? (sameConcern ? found?.question : "") ?? "";
+  const next: SavedPerson = { id, ...who, concern: v.concern, question: asked.trim().slice(0, 100), at: now.toISOString(), ...(same && found.sent ? { sent: found.sent } : {}) };
   writePeople(store, [next, ...list.filter((p) => p.id !== id)]);
   return id;
 }

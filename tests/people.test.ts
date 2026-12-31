@@ -34,15 +34,17 @@ describe("사주 목록: 이 기기", () => {
   beforeEach(() => (store = new Store()));
   const names = (now = NOW.getTime()) => readPeople(store, now).map((p) => p.name);
 
-  it("이름과 생일이 같으면 한 사람이고, 최근에 본 사람이 위로 온다. 전에 한 질문은 새로 묻지 않으면 그대로 둔다", () => {
+  it("이름과 생일이 같으면 한 사람이고, 최근에 본 사람이 위로 온다. 전에 한 질문은 고민을 바꾸거나 새로 묻기 전까지 그대로 둔다", () => {
     const minji = rememberPerson(store, MINJI, null, "새로운 인연은 언제 와?", NOW);
     rememberPerson(store, DAD, null, undefined, later(1000));
     assert.deepEqual(names(), ["아빠", "민지"]);
-    assert.equal(rememberPerson(store, { ...MINJI, concern: "돈" }, null, undefined, later(2000)), minji);
+    assert.equal(rememberPerson(store, MINJI, null, undefined, later(2000)), minji);
     assert.deepEqual(names(), ["민지", "아빠"]);
-    const [first] = readPeople(store, NOW.getTime());
-    assert.deepEqual([first.concern, first.question], ["돈", "새로운 인연은 언제 와?"]);
     assert.equal(findPerson(store, MINJI)?.question, "새로운 인연은 언제 와?");
+    // 고민을 바꿔 다시 등록하면 전에 한 질문은 그 고민의 것이 아니다
+    assert.equal(rememberPerson(store, { ...MINJI, concern: "돈" }, null, undefined, later(3000)), minji);
+    const [first] = readPeople(store, NOW.getTime());
+    assert.deepEqual([first.name, first.concern, first.question], ["민지", "돈", ""]);
     assert.equal(findPerson(store, DAD)?.question, "");
   });
 

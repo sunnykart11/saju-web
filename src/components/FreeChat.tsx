@@ -10,14 +10,14 @@ import { checkQuestion } from "@/lib/chat/topics";
 import { browserStore, chatUsedToday, markChatUsed } from "@/lib/chat/device";
 import { trackChatStep } from "@/lib/analytics-events";
 import { trackMetaAddToCartOnce } from "@/lib/metaPixel";
-import { CHAT_CRISIS, CHAT_CTA, CHAT_DEVICE_USED, CHAT_ERROR_MARK, CHAT_HOLD, CHAT_PREVIEW_CTA, CHAT_UNAVAILABLE, chatOffTopic, chatOpening } from "@/lib/chat/lines";
+import { CHAT_CRISIS, CHAT_CTA, CHAT_ERROR_MARK, CHAT_HOLD, CHAT_PREVIEW_CTA, CHAT_UNAVAILABLE, chatAskOnly, chatOffTopic, chatOpening } from "@/lib/chat/lines";
 import { cleanExamples, splitChatOutput } from "@/lib/chat/prompt";
-import { loadChatSnapshot, saveChatSnapshot, type ChatPhase } from "@/lib/chat/snapshot";
-import { findPerson } from "@/lib/people";
+import { askedScene, loadChatSnapshot, saveChatSnapshot, type ChatPhase } from "@/lib/chat/snapshot";
+import { findPerson, rememberPerson } from "@/lib/people";
 import { WordReveal } from "./WordReveal";
 
 type Msg = { id: number; from: "ai" | "me"; text: string; streaming?: boolean };
-/** hold: 질문을 받아 둔 상태(답은 결제 후) — '내 풀이 먼저 보기 · 무료' 버튼이 뜬다 */
+/** ask2: 다음 질문은 답하지 않고 받아 둔다 · hold: 질문을 받아 둔 상태(답은 결제 후) — '내 풀이 먼저 보기 · 무료' 버튼이 뜬다 */
 type Phase = "ask1" | "wait1" | "ask2" | "hold" | "done";
 
 type Props = {
@@ -44,25 +44,28 @@ const MS_PER_WORD = 45;
  * 흐름: 고정 첫 말 → 질문 → AI 답(스트리밍, 끝은 되묻는 한 문장) → 손님이 두 번째 질문을 쓰면 AI를 부르지 않고
  * 고정 한마디 + '내 풀이 먼저 보기 · 무료' 버튼 → 결제 직전 화면(두 번째 질문이 리포트의 결론·답변 장이 된다).
  * 첫 답을 기다리다 건너뛰면 방금 쓴 질문을 넘긴다.
+ * 이 기기에서 오늘 이미 무료 대화를 했으면(새로 등록한 사람도) 답 없이 질문만 받아 같은 버튼으로 넘긴다(2026-12-31).
  * 고른 분야 밖 질문·위기 표현은 AI를 부르지 않고 고정 문장으로 답한다(턴으로 세지 않는다).
  */
 export function FreeChat({ name, concern, product, productTitle, birth, accent, values, onFinish }: Props) {
   // 이 사람·이 고민으로 이 기기에서 나눈 대화가 있으면 그대로 다시 보여 준다(AI를 다시 부르지 않는다, 뒤로 가기·다시 접속)
-  const [saved] = useState(() => loadChatSnapshot(browserStore(), values));
+  const [talked] = useState(() => loadChatSnapshot(browserStore(), values));
   // 대화는 마지막 한 사람 것만 남는다. 사주 목록에서 고른 사람은 전에 한 질문을 그대로 넘긴다
   const [before] = useState(() => findPerson(browserStore(), values)?.question ?? "");
-  // 저장된 대화가 없고 이 기기에서 오늘 이미 무료 대화를 했으면 바로 안내 + [응, 알려줘](개발 서버에서는 세지 않는다 — 화면 확인용)
-  const [usedToday] = useState(() => !saved && process.env.NODE_ENV === "production" && chatUsedToday(browserStore()));
-  const [msgs, setMsgs] = useState<Msg[]>(() => saved?.msgs ?? [{ id: 1, from: "ai", text: usedToday ? CHAT_DEVICE_USED : chatOpening(name, concern) }]);
+  // 저장된 대화가 없고 이 기기에서 오늘 이미 무료 대화를 했으면 질문만 받는다(개발 서버에서는 세지 않는다 — 화면 확인용)
+  const [usedToday] = useState(() => !talked && process.env.NODE_ENV === "production" && chatUsedToday(browserStore()));
+  const opening = usedToday ? chatAskOnly(name, concern) : chatOpening(name, concern);
+  const [saved] = useState(() => talked ?? (usedToday && before ? askedScene(opening, before) : null));
+  const [msgs, setMsgs] = useState<Msg[]>(() => saved?.msgs ?? [{ id: 1, from: "ai", text: opening }]);
   /** 끝까지 다 나온 아씨 말(앞 아씨 말이 다 나와야 다음 말을 그린다). 저장된 말은 처음부터 다 나온 것으로 */
   const [doneIds, setDoneIds] = useState<Set<number>>(() => new Set(saved ? saved.msgs.map((m) => m.id) : []));
   /** 저장본에서 가져온 말(애니메이션 없이 바로 보인다) */
   const [restoredIds] = useState<Set<number>>(() => new Set(saved ? saved.msgs.map((m) => m.id) : []));
-  const [phase, setPhase] = useState<Phase>(saved?.phase ?? (usedToday ? "done" : "ask1"));
+  const [phase, setPhase] = useState<Phase>(saved?.phase ?? (usedToday ? "ask2" : "ask1"));
   const [examples, setExamples] = useState<string[]>(saved?.examples ?? QUESTION_EXAMPLES[concern]);
   const [input, setInput] = useState("");
   const [first, setFirst] = useState<{ question: string; answer: string } | null>(saved?.first ?? null);
-  /** 두 번째 질문(답은 결제 후 리포트에서) */
+  /** 두 번째 질문이나 답 없이 받아 둔 질문(답은 결제 후 리포트에서) */
   const [question2, setQuestion2] = useState<string>(saved?.question2 ?? "");
   const nextId = useRef(saved ? Math.max(...saved.msgs.map((m) => m.id)) + 1 : 2);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -98,7 +101,8 @@ export function FreeChat({ name, concern, product, productTitle, birth, accent, 
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [msgs, doneIds, canAsk]);
 
-  // 대화가 한 번이라도 오가면, 답을 기다리는 중이 아닐 때마다 이 기기에 저장한다(뒤로 가기·다시 접속 때 그대로 복원)
+  // 대화가 한 번이라도 오가면, 답을 기다리는 중이 아닐 때마다 이 기기에 저장한다(뒤로 가기·다시 접속 때 그대로 복원).
+  // 질문만 받은 사람은 저장하지 않는다(askedScene)
   useEffect(() => {
     if (usedToday || msgs.length < 2 || msgs.some((m) => m.streaming) || phase === "wait1") return;
     saveChatSnapshot(browserStore(), values, {
@@ -135,15 +139,17 @@ export function FreeChat({ name, concern, product, productTitle, birth, accent, 
     setInput("");
     push({ from: "me", text: q });
     if (phase === "ask2") {
-      // 두 번째 질문: AI를 부르지 않는다(위기 표현만 거른다. 분야 밖이어도 리포트는 전 분야를 다루니 받는다)
+      // 두 번째 질문: AI를 부르지 않는다(위기 표현만 거른다. 분야 밖이어도 리포트는 전 분야를 다루니 받는다). 질문만 받을 때는 첫 질문이 이렇게 간다
       if (checkQuestion(concern, q) === "crisis") {
         push({ from: "ai", text: CHAT_CRISIS });
         return;
       }
       setQuestion2(q);
       push({ from: "ai", text: CHAT_HOLD });
-      // 두 번째 질문을 적어 보냄(2026-12-25부터 이 뜻 — 답변은 결제 후)
-      trackChatStep("chat_turn2");
+      // 버튼을 누르지 않고 나가도 사주 목록에서 다시 고르면 이 질문으로 본다
+      rememberPerson(browserStore(), values, null, q);
+      // 두 번째 질문을 적어 보냄(2026-12-25부터 이 뜻 — 답변은 결제 후). 무료 답을 받지 않은 사람의 첫 질문은 세지 않는다
+      if (!usedToday) trackChatStep("chat_turn2");
       setPhase("hold");
       return;
     }
@@ -255,7 +261,7 @@ export function FreeChat({ name, concern, product, productTitle, birth, accent, 
         </div>
       ) : null}
 
-      {/* 질문을 받아 둠: 무료 미리보기로(가격은 다음 화면에서 처음 보인다). 끝난 대화·한도 안내 뒤에는 [응, 알려줘] */}
+      {/* 질문을 받아 둠: 무료 미리보기로(가격은 다음 화면에서 처음 보인다). 답이 없거나 끊긴 대화 뒤에는 [응, 알려줘] */}
       {(phase === "hold" || phase === "done") && allShown ? (
         <button type="button" onClick={() => leaveToPrepay(phase === "hold" ? question2 : (first?.question ?? before))} className="pressable mt-2 w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F]" style={{ background: accent }} data-testid="chat-cta">
           {phase === "hold" ? CHAT_PREVIEW_CTA : CHAT_CTA}

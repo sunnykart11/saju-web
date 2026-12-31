@@ -3,6 +3,7 @@
  * 같은 사람·같은 고민(생년월일·시간·성별·호칭·분야가 같을 때)만 복원한다.
  */
 import type { BirthFormValues, Concern } from "../birth";
+import { CHAT_HOLD } from "./lines";
 
 export const CHAT_SNAPSHOT_KEY = "saju-web:chat:v2";
 /** 2턴 시절(~2026-12-24) 저장본 키: 모양이 달라 복원하지 않고 지운다 */
@@ -20,6 +21,19 @@ export type ChatSnapshot = {
   question2: string | null;
 };
 type Record_ = { key: string; savedAt: number; values: BirthFormValues; snapshot: ChatSnapshot };
+
+/** 답 없이 질문만 받아 둔 장면. 저장하지 않고 그때마다 그린다(저장하면 먼저 무료 답을 받은 사람의 대화가 지워진다) */
+export const askedScene = (opening: string, question: string): ChatSnapshot => ({
+  msgs: [
+    { id: 1, from: "ai", text: opening },
+    { id: 2, from: "me", text: question },
+    { id: 3, from: "ai", text: CHAT_HOLD },
+  ],
+  phase: "hold",
+  examples: [],
+  first: null,
+  question2: question,
+});
 
 type KV = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 

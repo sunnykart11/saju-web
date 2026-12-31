@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { checkQuestion, isCrisis } from "../src/lib/chat/topics.ts";
-import { CHAT_HOLD, CHAT_PREVIEW_CTA, chatOffTopic, chatOpening, CHAT_CRISIS, CHAT_UNAVAILABLE } from "../src/lib/chat/lines.ts";
+import { CHAT_HOLD, CHAT_PREVIEW_CTA, chatAskOnly, chatOffTopic, chatOpening, CHAT_CRISIS, CHAT_UNAVAILABLE } from "../src/lib/chat/lines.ts";
 import { CHAT_SYSTEM, cleanExamples, splitChatOutput, turnInstruction } from "../src/lib/chat/prompt.ts";
 import { CHAT_CALLS_PER_IP_PER_DAY, addSpend, budgetLeft, chatSpendKey, takeChatCall } from "../src/lib/chat/limits.ts";
+import { DEFAULT_BIRTH_VALUES, type BirthFormValues } from "../src/lib/birth.ts";
+import { markChatUsed } from "../src/lib/chat/device.ts";
+import { saveChatSnapshot } from "../src/lib/chat/snapshot.ts";
+import { rememberPerson } from "../src/lib/people.ts";
 import { setRedisForTest } from "../src/lib/store.ts";
 import { POST } from "../src/app/api/chat/route.ts";
 import { MemoryRedis } from "./helpers/memory-redis.ts";
@@ -124,6 +128,73 @@ describe("무료 대화: 기기당 하루 1번", () => {
 
   it("IP 한도는 넉넉하게(1턴 전환 뒤 대화 10번 = 10회)", () => {
     assert.equal(CHAT_CALLS_PER_IP_PER_DAY, 10);
+  });
+});
+
+describe("무료 대화: 오늘 이미 쓴 기기는 답 없이 질문만 받는다(2026-12-31)", () => {
+  /** 화면을 처음 그린 모양. 어제나 오늘 이 기기에서 한 일은 브라우저 저장소에 있다 */
+  async function firstLook(prepare: (store: Pick<Storage, "getItem" | "setItem" | "removeItem">) => void): Promise<string> {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { createElement } = await import("react");
+    const { FreeChat } = await import("../src/components/FreeChat.tsx");
+    const { getProduct } = await import("../src/config/products.ts");
+    const mem = new Map<string, string>();
+    const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+    prepare(store);
+    const g = globalThis as Record<string, unknown>;
+    const env = process.env.NODE_ENV;
+    g.window = { localStorage: store };
+    Object.assign(process.env, { NODE_ENV: "production" });
+    try {
+      return renderToStaticMarkup(createElement(FreeChat, { name: MOM.name, concern: MOM.concern, product: getProduct("lifetime")!, productTitle: "평생 사주", birth: {}, accent: "#C9A35B", values: MOM, onFinish: () => undefined }));
+    } finally {
+      delete g.window;
+      if (env === undefined) delete (process.env as Record<string, string | undefined>).NODE_ENV;
+      else Object.assign(process.env, { NODE_ENV: env });
+    }
+  }
+  const MOM: BirthFormValues = { ...DEFAULT_BIRTH_VALUES, name: "엄마", gender: "F", year: 1966, month: 2, day: 3, concern: "건강", agreeAge: true, agreePrivacy: true };
+
+  it("첫 말에서 오늘은 답하지 않고 전체 풀이에서 답한다고 먼저 알린다", () => {
+    assert.equal(chatAskOnly("희수", "사랑"), "희수야, 무료 상담은 하루에 한 번이라 오늘은 바로 답해 줄 수가 없어. 대신 연애 쪽에서 가장 궁금한 걸 적어 줘. 네 전체 풀이 맨 앞에서 답해 줄게.");
+  });
+
+  it("새로 등록한 사람도 질문을 적을 수 있고(입력 전에는 건너뛸 수 있다), AI를 부르지 않으며 단계 집계에 넣지 않는다", async () => {
+    const html = await firstLook((store) => markChatUsed(store));
+    assert.match(html, /건너뛰고 내 사주 보기/);
+    assert.ok(!html.includes('data-testid="chat-cta"'), "질문을 받기 전에는 결제 직전 화면으로 보내지 않는다");
+    const fs = await import("node:fs");
+    const chat = fs.readFileSync("src/components/FreeChat.tsx", "utf8");
+    assert.match(chat, /saved\?\.phase \?\? \(usedToday \? "ask2" : "ask1"\)/, "첫 질문부터 받아 두기만 한다");
+    assert.match(chat, /if \(!usedToday\) trackChatStep\("chat_turn2"\);/);
+  });
+
+  it("받아 둔 질문은 사주 목록에 적어 두고, 다시 오면 그 질문과 버튼이 바로 보인다. 먼저 무료 답을 받은 사람의 대화는 그대로다", async () => {
+    const html = await firstLook((store) => {
+      markChatUsed(store);
+      saveChatSnapshot(store, { ...MOM, name: "희수", year: 1995, concern: "사랑" }, { msgs: [{ id: 1, from: "ai", text: "먼저 받은 답" }], phase: "ask2", examples: [], first: { question: "잘될까?", answer: "먼저 받은 답" }, question2: null });
+      rememberPerson(store, MOM, null, "무릎이 언제쯤 나을까?");
+    });
+    const text = html.replace(/<[^>]+>/g, "");
+    for (const t of [chatAskOnly("엄마", "건강"), "무릎이 언제쯤 나을까?", CHAT_HOLD, CHAT_PREVIEW_CTA]) assert.ok(text.replace(/\s/g, "").includes(t.replace(/\s/g, "")), t);
+    assert.ok(!text.includes("건너뛰고") && !text.includes("먼저 받은 답"));
+    const fs = await import("node:fs");
+    const chat = fs.readFileSync("src/components/FreeChat.tsx", "utf8");
+    assert.match(chat, /rememberPerson\(browserStore\(\), values, null, q\);/);
+    assert.match(chat, /if \(usedToday \|\| msgs\.length < 2/, "질문만 받은 장면은 저장하지 않는다");
+  });
+
+  it("어제 쓴 기기나 오늘 대화를 저장해 둔 사람은 지금까지와 같다", async () => {
+    const yesterday = await firstLook((store) => {
+      markChatUsed(store, new Date(Date.now() - 86_400_000));
+      rememberPerson(store, MOM, null, "무릎이 언제쯤 나을까?");
+    });
+    assert.ok(!yesterday.includes("무릎이"), "오늘은 새로 무료로 물을 수 있다");
+    const kept = await firstLook((store) => {
+      markChatUsed(store);
+      saveChatSnapshot(store, MOM, { msgs: [{ id: 1, from: "ai", text: "첫말이야" }, { id: 2, from: "me", text: "나을까?" }, { id: 3, from: "ai", text: "받은답이야" }], phase: "ask2", examples: ["a", "b", "c"], first: { question: "나을까?", answer: "받은답이야" }, question2: null });
+    });
+    assert.ok(kept.includes("받은답이야") && kept.includes("<textarea"));
   });
 });
 
