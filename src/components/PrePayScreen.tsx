@@ -219,7 +219,8 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
           </p>
           {(prepay.chatCard ?? []).length ? <p className="mt-1.5 text-[13px] leading-relaxed text-white/85">{(prepay.chatCard ?? []).join(" ")}</p> : null}
         </div>
-        <h1 className="mt-4 font-serif text-[27px] leading-[1.35] font-semibold tracking-tight" data-testid="hook-line">
+        {/* 낱말 중간에서 끊지 않는다. 25px이면 문장 은행 60개가 폭 360px에서도 두세 줄에 들어간다(2027-01-01) */}
+        <h1 className="mt-4 font-serif text-[25px] leading-[1.35] font-semibold tracking-tight text-balance break-keep" data-testid="hook-line">
           “{prepay.hook}”
         </h1>
         <p className="mt-2 text-[12px] text-white/50">네 명식에서 먼저 눈에 들어온 한 줄이야.</p>
