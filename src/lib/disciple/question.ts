@@ -3,10 +3,11 @@
  */
 import type { Concern } from "../birth";
 import { TOPIC_WORDS } from "../chat/topics";
+import type { TalkTurn } from "./talk";
 
 /** 무료 대화의 분야 낱말에 더하는 것(그 표를 고치면 무료 대화가 막는 질문이 달라지므로 따로 둔다) */
 const MORE: Partial<Record<Concern, string[]>> = {
-  사랑: ["걔", "나 좋아", "날 좋아", "저 좋아", "절 좋아", "나를 좋아", "저를 좋아", "나한테 관심", "저한테 관심", "썸남", "썸녀", "좋아하는 사람", "좋아하는 애", "남자 있", "여자 있", "남자 복", "여자 복", "남자운", "여자운", "애정", "재혼", "솔로", "커플", "차였", "잠수"],
+  사랑: ["걔", "나 좋아", "날 좋아", "저 좋아", "절 좋아", "나를 좋아", "저를 좋아", "나한테 관심", "저한테 관심", "썸남", "썸녀", "좋아하는 사람", "좋아하는 애", "남자 있", "여자 있", "남자 복", "여자 복", "남자운", "여자운", "애정", "재혼", "솔로", "커플", "차였", "잠수", "만난 사람", "만난 남자", "만난 여자"],
   일: ["취준", "팀장", "사장", "퇴직", "은퇴", "장사", "가게", "공무원", "수능", "대학", "편입", "발령", "입사", "사표"],
   돈: ["복권", "대박", "월세", "전세", "청약", "집 살", "집 사", "내 집", "매출", "목돈", "비상금", "카드값", "통장"],
   건강: ["잠이 안", "잠을 못", "잠도 못", "번아웃"],
@@ -16,26 +17,70 @@ const MORE: Partial<Record<Concern, string[]>> = {
 const LOOSE = new Set(["잠", "병"]);
 /** 다른 분야와 같이 자주 나오는 말. 다른 분야가 하나도 없을 때만 건강으로 본다 */
 const TIRED = ["지치", "지쳐", "지칠", "지친", "힘들", "피곤", "스트레스", "무기력", "의욕", "불안", "예민", "우울", "마음이 힘", "쉬어", "휴식"];
-/** 애인을 부르는 말로도 쓰는 가족 낱말 */
-const MAYBE_LOVER = new Set(["오빠", "누나", "언니", "아이"]);
+/** 애인이나 좋아하는 사람을 가리킬 때도 쓰는 가족 낱말 */
+const MAYBE_LOVER = new Set(["오빠", "누나", "언니", "아이", "애가 "]);
+/** 분야 낱말이 들어 있지만 다른 뜻인 말('내년엔 나 좋아질까', '해외로 가게 될까', '방법을 알아내면') */
+const NOT_TOPIC = /좋아[지질진졌져]\S*|몸값|헤어(샵|숍|디자|스타일)|아이(고|구|템|디어|돌|폰)|가게 ?[되될된돼됐]|[해의예]외로|업데이트|[알찾참받잡막쏟뽑]아내|돈독|딸[리려린]|[생내매요]일이|[는은] ?바람에|바람직/g;
+/** 어느 이야기에나 섞이는 낱말. 이어 묻는 말에 이것만 있으면 다른 고민을 꺼냈다고 보지 않는다('회사에서 연락 올까', '언니 그럼 언제 해') */
+const LIGHT = new Set(["상대", "그 사람", "그사람", "걔", "연락", "매력", "바람", "만남", "만날", "만나", "만난 사람", "만난 남자", "만난 여자", "잠수", "외로", "일하", "일이 ", "가게", "대박", "몸", "아프", "아파", "언니", "오빠", "누나", "애가 "]);
+/** 이어 묻는 말에서 새 고민으로 보는 방향 낱말. '앞으로·계속·시작·결정'은 어느 이야기에나 나온다 */
+const MOVE = /이사(?!님|회)|유학|이민/;
+/** 분야를 대고 그 운을 묻는 말. 하던 이야기에서 완전히 넘어간다 */
+const FIELD = /(연애|애정|재회|결혼|직장|이직|취업|사업|시험|합격|금전|재물|돈|건강|가족|자식|자녀|부모) ?운/;
+/** 어느 한 고민이 아니라 운 전체를 묻는 말 */
+const WHOLE = /운세|총운|(전체|종합) ?운/;
 
 const wordsIn = (topic: Concern, text: string): string[] => [...TOPIC_WORDS[topic], ...(MORE[topic] ?? [])].filter((w) => !LOOSE.has(w) && !TIRED.includes(w) && text.includes(w));
 
+type Hit = { topic: Concern; words: string[]; at: number };
+const spaced = (question: string) => question.replace(/\s+/g, " ").replace(NOT_TOPIC, " ");
+/** 낱말이 걸린 분야(방향 빼고) */
+function hitsOf(text: string): Hit[] {
+  const hits = (["사랑", "일", "돈", "가족", "건강"] as const)
+    .map((topic) => ({ topic, words: wordsIn(topic, text) }))
+    .filter((h) => h.words.length)
+    .map((h) => ({ ...h, at: Math.min(...h.words.map((w) => text.indexOf(w))) }));
+  const love = hits.some((h) => h.topic === "사랑");
+  return hits.filter((h) => !(love && h.topic === "가족" && h.words.every((w) => MAYBE_LOVER.has(w))));
+}
+/** 낱말이 많이 걸린 둘을 골라 먼저 말한 것부터 */
+const two = (hits: Hit[]): Concern[] => [...hits].sort((a, b) => b.words.length - a.words.length || a.at - b.at).slice(0, 2).sort((a, b) => a.at - b.at).map((h) => h.topic);
+
 /** 고민 분야 많아야 둘(먼저 말한 것부터). 낱말이 없으면 빈 배열 */
 export function topicsOf(question: string): Concern[] {
-  const text = question.replace(/\s+/g, " ");
-  const found = (["사랑", "일", "돈", "가족", "건강"] as const)
-    .map((topic) => ({ topic: topic as Concern, words: wordsIn(topic, text) }))
-    .filter((x) => x.words.length)
-    .map((x) => ({ ...x, at: Math.min(...x.words.map((w) => text.indexOf(w))) }));
-  const love = found.some((x) => x.topic === "사랑");
-  const kept = found.filter((x) => !(love && x.topic === "가족" && x.words.every((w) => MAYBE_LOVER.has(w))));
-  if (kept.length) {
-    const two = kept.sort((a, b) => b.words.length - a.words.length || a.at - b.at).slice(0, 2);
-    return two.sort((a, b) => a.at - b.at).map((x) => x.topic);
-  }
+  const text = spaced(question);
+  const hits = hitsOf(text);
+  if (hits.length) return two(hits);
   if (TIRED.some((w) => text.includes(w))) return ["건강"];
   return wordsIn("방향", text).length ? ["방향"] : [];
+}
+
+/**
+ * 이어 묻는 말의 고민 분야(before: 그 제자와 앞서 나눈 말, 오래된 것부터). 한 제자와는 하던 이야기를 그대로 이어 가고, 손님이 다른 고민을 제 입으로 꺼냈을 때만 옮겨 간다(2026-12-31 사용자 결정).
+ * 다른 분야의 낱말이 나와도 하던 이야기에 붙여 물은 것일 수 있어('엄마가 반대하면?') 둘을 같이 넘기고, 어느 쪽인지는 AI가 앞뒤를 보고 가린다(prompt.ts fieldLine).
+ */
+export function threadTopics(question: string, before: Pick<TalkTurn, "question" | "next" | "topics">[]): Concern[] {
+  const last = before.at(-1);
+  if (!last) return topicsOf(question);
+  // 분야를 함께 적어 두지 않은 옛 대화는 처음부터 되짚는다
+  const kept = last.topics ?? threadTopics(last.question, before.slice(0, -1));
+  // 우리가 권한 말을 눌렀으면 거기에 무슨 낱말이 있든 하던 이야기다
+  if (kept.length && last.next.includes(question)) return kept;
+  const text = spaced(question);
+  const hits = hitsOf(text);
+  const clear = two(hits.filter((h) => h.words.some((w) => !LIGHT.has(w))));
+  if (!clear.length && MOVE.test(text)) clear.push("방향");
+  if (clear.length && (FIELD.test(text) || clear.every((t) => kept.includes(t)))) return clear;
+  if (!clear.length && WHOLE.test(text)) return [];
+  const other = clear.find((t) => !kept.includes(t));
+  if (other) {
+    // 하던 이야기의 낱말도 있으면 그 이야기에 붙여 물은 것이다('회사 사람이 먼저 연락할까')
+    const here = hits.find((h) => kept.includes(h.topic));
+    return here ? [here.topic, other] : [other, ...kept.slice(0, 1)];
+  }
+  // 섞이는 낱말뿐이어도 둘 이상이면('걔한테 연락 올까') 하던 이야기 뒤에 곁들인다
+  const maybe = hits.flatMap((h) => h.words).length > 1 ? two(hits).find((t) => !kept.includes(t)) : undefined;
+  return maybe ? [...kept.slice(0, 1), maybe] : kept;
 }
 
 /** 받침이 같은 글자 모두(닿소리 번호로 고른다). ㅆ받침은 지난 일을 말하는 끝('했·갔·힘들었'), ㄹ받침은 앞일을 묻는 끝('될까·올까')에 온다 */

@@ -3,6 +3,7 @@
  * 로그에 질문·답을 남기지 않는다. 탈퇴하면 members.ts deleteMember가 함께 지운다.
  */
 import type { DiscipleId } from "@/config/disciples";
+import type { Concern } from "../birth";
 import type { MemberBirth } from "../member/members";
 import { hmac, open, seal } from "../member/secret";
 import { getRedis } from "../store";
@@ -17,6 +18,8 @@ export type TalkTurn = {
   paid: string;
   /** 어느 생일로 본 답인가(확인값). 생일을 고치면 그전 대화는 이어 묻기에 넣지 않는다 */
   birth: string;
+  /** 여기까지 이어 온 고민 분야. 다음 말이 이 이야기를 이어 간다(question.ts threadTopics). 2026-12-31 저녁 전에 저장한 대화에는 없다 */
+  topics?: Concern[];
 };
 
 /** 제자마다 남겨 두는 대화 수(회원 약관·개인정보처리방침에 적은 수와 같아야 한다) */

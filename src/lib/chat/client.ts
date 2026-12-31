@@ -1,8 +1,9 @@
 /**
  * 대화 AI 호출(무료 대화·제자 상담 공용, fetch 스트리밍, 새 라이브러리 없음). 받는 글을 조각마다 onText로 넘겨 화면으로 바로 흘린다.
  * 키는 환경변수에서만 읽고 로그에 남기지 않는다.
- *  - 무료 대화: 생각 끄기·effort medium, 캐시 지점은 명식 데이터 표(context) 뒤
- *  - 제자 상담: 잠깐 생각하고 쓰기(adaptive·low), 캐시 지점은 모든 손님에게 같은 공통 지시문(system) 뒤 — 손님마다 다른 재료는 캐시에 쓰지 않는다
+ * 둘 다 생각을 끄고 바로 쓴다. 제자 상담은 생각을 켜 두었더니 첫 글자까지 20초 넘게 걸렸다(2026-12-31 실측 23.6초).
+ *  - 무료 대화: effort medium, 캐시 지점은 명식 데이터 표(context) 뒤
+ *  - 제자 상담: effort low, 캐시 지점은 모든 손님에게 같은 공통 지시문(system) 뒤 — 손님마다 다른 재료는 캐시에 쓰지 않는다
  */
 import { estimateUsd } from "../report-v2/pricing";
 
@@ -18,8 +19,6 @@ export type ChatStreamArgs = {
   /** 비우면 CHAT_MODEL(없으면 기본 모델) */
   model?: string;
   maxTokens?: number;
-  /** 답하기 전에 생각하게 하는가(기본 끔). max_tokens에는 생각한 글도 들어간다 */
-  think?: boolean;
   effort?: "low" | "medium" | "high";
   /** 5분 캐시 지점을 어디 뒤에 두는가 */
   cache?: "system" | "context";
@@ -45,7 +44,7 @@ export async function streamChat(args: ChatStreamArgs): Promise<ChatStreamResult
       stream: true,
       // Sonnet 5.5는 thinking을 빼면 생각을 켠 채(adaptive)로 돌아 짧은 max_tokens를 생각에 다 쓴다(2026-12-21 실측: 답 0자, max_tokens).
       // 생각 끄기 = between_tools(효과 high 이하에서). 짧은 답이라 effort는 medium
-      thinking: { type: args.think ? "adaptive" : "between_tools" },
+      thinking: { type: "between_tools" },
       output_config: { effort: args.effort ?? "medium" },
       system: shared ? [{ type: "text", text: args.system, ...mark }] : args.system,
       messages: [

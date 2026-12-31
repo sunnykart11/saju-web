@@ -5,8 +5,8 @@ import { DISCIPLES, type DiscipleId } from "@/config/disciples";
 import { WordReveal } from "@/components/WordReveal";
 import { DiscipleFace } from "./DiscipleFace";
 
-/** 말이 나오는 속도(어절당 ms). 답이 들어오는 속도와 비슷하다(무료 대화와 같은 값) */
-const MS_PER_WORD = 45;
+/** 말이 나오는 속도(어절당 ms). 답이 들어오는 속도(실측 38)보다 조금 빨라서, 들어온 글이 밀려 있지 않는다 */
+const MS_PER_WORD = 30;
 const BUBBLE = "w-fit max-w-full rounded-2xl px-3.5 py-2.5 text-[14.5px] leading-relaxed break-keep [overflow-wrap:anywhere] text-[#2B1E3F]";
 const CREAM = { background: "rgba(247,239,220,0.96)" };
 

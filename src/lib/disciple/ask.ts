@@ -18,11 +18,13 @@ import { isMockAi } from "../report-v2/mock";
 import { readingFacts } from "./facts";
 import { ASK_ERROR_MARK, ASK_FREE_MARK } from "./lines";
 import { HISTORY_TURNS, SYSTEM, askPrompt } from "./prompt";
-import { isBlank, topicsOf } from "./question";
+import { isBlank, threadTopics } from "./question";
 import { birthMark, recentTalk, saveTalk, type TalkTurn } from "./talk";
 
 /** 답 하나를 만드는 모델(실제로 불러 읽어 보고 정했다). 바꾸면 답을 다시 읽어 봐야 한다 */
 const MODEL = "claude-sonnet-5-5";
+/** 답 하나의 길이 한도(토큰). 보통 1,000 안팎이다 */
+const MAX_TOKENS = 3000;
 /** 한 번 부를 때 기다리는 시간. 두 번 불러도 잠금(120초)과 라우트 시간(maxDuration) 안이다 */
 const CALL_MS = 50_000;
 const LOCK_SECONDS = 120;
@@ -69,17 +71,16 @@ export async function startAsk({ userId, who, question, birth: typed, now = new 
   if (!release) return { ok: false, reason: "busy" };
   let going = false;
   try {
-    // 잠근 뒤에 다시 읽는다: 그사이 탈퇴한 회원에게 생일이나 대화를 다시 저장하지 않게
-    const member = await getMember(userId);
+    // 잠근 뒤에 다시 읽는다: 그사이 탈퇴한 회원에게 생일이나 대화를 다시 저장하지 않게. 답이 빨리 시작되게 한꺼번에 읽는다
+    const [member, talks, log] = await Promise.all([getMember(userId), recentTalk(userId, who, HISTORY_TURNS), pouchLog(userId)]);
     if (!member) return { ok: false, reason: "login" };
     if (typed) await saveBirth(userId, typed);
     const birth = typed ?? birthOf(member);
     if (!birth) return { ok: false, reason: "birth" };
     // 이어 묻기: 이 제자와, 지금 생일로 나눈 최근 대화만. 하나도 없으면 '응' 한마디로는 무엇을 묻는지 알 수 없다
     const mark = birthMark(birth);
-    const history = (await recentTalk(userId, who, HISTORY_TURNS)).filter((t) => t.birth === mark);
+    const history = talks.filter((t) => t.birth === mark);
     if (isBlank(question, history.length > 0)) return { ok: false, reason: "blank" };
-    const log = await pouchLog(userId);
     const lost = await unanswered(userId, log);
     if (lost) await givePouchBack(userId, lost, now);
     const today = seoulDay(now);
@@ -96,14 +97,14 @@ export async function startAsk({ userId, who, question, birth: typed, now = new 
 async function answer({ userId, who, question, birth, now, mark, history }: Required<AskInput> & { mark: string; history: TalkTurn[] }, push: Push): Promise<AskResult> {
   let result: AskResult = "failed";
   try {
-    const topics = topicsOf(question);
-    const { text: context, age } = readingFacts({ birth, question, topics, now });
+    const topics = threadTopics(question, history);
+    const { text: context, age } = readingFacts({ birth, question, topics, now, before: history });
     const r = await callAi({ context, user: askPrompt({ who, age, question, topics, history }) }, who, push);
     const { answer: said, tail } = splitChatOutput(r?.text ?? "");
     if (/자살\s*예방/.test(said) && said.includes("109") && [...said].length < 400) result = "crisis";
     else if (r?.stopReason === "end_turn" && [...said].length >= MIN_ANSWER) {
       // 답하는 사이 탈퇴한 회원의 대화는 다시 만들지 않는다
-      if (await getMember(userId)) await saveTalk(userId, who, { at: new Date().toISOString(), question, answer: said, next: cleanExamples(tail), paid: now.toISOString(), birth: mark });
+      if (await getMember(userId)) await saveTalk(userId, who, { at: new Date().toISOString(), question, answer: said, next: cleanExamples(tail), paid: now.toISOString(), birth: mark, topics });
       result = "saved";
     }
   } catch (e) {
@@ -123,22 +124,24 @@ async function callAi(prompt: { context: string; user: string }, who: DiscipleId
   if (isMockAi()) return mockAnswer(push);
   let sent = false;
   for (let attempt = 1; attempt <= 2 && !sent; attempt++) {
+    const started = Date.now();
+    let first = 0;
     try {
       const r = await askDeps.stream({
         system: SYSTEM,
         ...prompt,
         model: MODEL,
-        maxTokens: 8000,
-        think: true,
+        maxTokens: MAX_TOKENS,
         effort: "low",
         cache: "system",
         signal: AbortSignal.timeout(CALL_MS),
         onText: (t) => {
           sent = true;
+          first ||= Date.now() - started;
           push(t);
         },
       });
-      console.log("ask ok", who, `${r.ms}ms`, `$${r.usd.toFixed(4)}`, r.stopReason ?? "");
+      console.log("ask ok", who, `first=${first}ms`, `${r.ms}ms`, `$${r.usd.toFixed(4)}`, r.stopReason ?? "");
       return r;
     } catch (e) {
       console.error("ask failed", who, `attempt=${attempt}`, e instanceof Error ? e.message.slice(0, 60) : "unknown");

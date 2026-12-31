@@ -1,18 +1,22 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { POST as askPOST } from "../src/app/api/ask/route.ts";
 import { GET as talkGET, type TalkInfo } from "../src/app/api/ask/talk/route.ts";
 import { POST as birthPOST } from "../src/app/api/member/birth/route.ts";
 import { POST as deletePOST } from "../src/app/api/member/delete/route.ts";
+import { BirthForm } from "../src/components/disciple/BirthForm.tsx";
 import { DISCIPLE_IDS, DISCIPLES, type DiscipleId } from "../src/config/disciples.ts";
+import type { Concern } from "../src/lib/birth.ts";
 import type { ChatStreamArgs } from "../src/lib/chat/client.ts";
 import { askDeps } from "../src/lib/disciple/ask.ts";
 import { ageKo, readingFacts } from "../src/lib/disciple/facts.ts";
 import { dropKept, keep, readKept } from "../src/lib/disciple/keep.ts";
 import { ASK_BLANK, ASK_CRISIS, ASK_ERROR_MARK, ASK_FREE_MARK, ASK_THANKS, readAnswer } from "../src/lib/disciple/lines.ts";
 import { SYSTEM, askPrompt } from "../src/lib/disciple/prompt.ts";
-import { askedYear, askKind, isBlank, isNice, topicsOf } from "../src/lib/disciple/question.ts";
+import { askedYear, askKind, isBlank, isNice, threadTopics, topicsOf } from "../src/lib/disciple/question.ts";
 import { TALK_KEEP, recentTalk, saveTalk, talkKey } from "../src/lib/disciple/talk.ts";
 import { takeLock } from "../src/lib/lock.ts";
 import { birthText, draftOf, readDraft } from "../src/lib/member/birth-form.ts";
@@ -42,9 +46,52 @@ describe("제자 상담: 질문 읽기", () => {
       ["올해 안에 집 살 수 있을까?", ["돈"]],
       ["둘째 낳아도 될까?", ["가족"]],
       ["2027년은 어떤 해야?", []],
+      ["좋아하는 애가 있는데 잘될까?", ["사랑"]],
+      ["지난달에 만난 사람이랑 잘될까?", ["사랑"]],
+      ["월드컵 때 만난 친구랑 사업해도 돼?", ["일"]],
+      // 분야 낱말이 들어 있지만 다른 뜻이다
+      ["해외로 이직해도 돼?", ["일"]],
+      ["의외로 부자 될까?", ["돈"]],
+      ["빌려준 돈 받아내도 돼?", ["돈"]],
+      ["회사가 망하는 바람에 이직했는데 괜찮을까?", ["일"]],
+      ["내년엔 나 좋아질까?", []],
     ];
     for (const [q, want] of cases) assert.deepEqual(topicsOf(q), want, q);
     for (const id of DISCIPLE_IDS) for (const q of DISCIPLES[id].examples) assert.equal(topicsOf(q).length, 1, q);
+  });
+
+  it("이어 묻는 말은 하던 이야기로 본다. 손님이 다른 고민을 제 입으로 꺼냈을 때만 옮겨 간다", () => {
+    const after = (topics: Concern[], q: string, next: string[] = []) => threadTopics(q, [{ question: "앞 질문", next, topics }]);
+    const check = (was: Concern[], cases: [string, Concern[]][]) => {
+      for (const [q, want] of cases) assert.deepEqual(after(was, q), want, `${was.join("·")} → ${q}`);
+    };
+    check(["일"], [
+      // 이직을 묻다가 나올 수 있는 말
+      ...["사람 보는 눈 얘기 들려 줘", "5월에 연락 오면 어떻게 해?", "만나 보고 결정해도 돼?", "응", "그럼 언제 옮겨?", "요즘 너무 지쳐", "앞으로 어떻게 해?", "의외로 잘될까?", "이사님한테 말해도 돼?"].map((q): [string, Concern[]] => [q, ["일"]]),
+      // 다른 분야의 낱말이 섞이면 하던 이야기도 같이 넘긴다
+      ["엄마가 반대하면?", ["가족", "일"]],
+      ["그 사람 만나 봐도 돼?", ["일", "사랑"]],
+      ["걔한테 연락 올까?", ["일", "사랑"]],
+      ["이직하면 남친이랑 멀어질까?", ["일", "사랑"]],
+      ["그럼 결혼은 언제 해?", ["사랑", "일"]],
+      // 분야를 대고 그 운을 물으면 완전히 옮겨 간다
+      ["연애운은 어때?", ["사랑"]],
+      ["재물운 봐 줘", ["돈"]],
+      ["올해 운세 어때?", []],
+    ]);
+    check(["사랑"], [["회사 사람이 먼저 연락할까?", ["사랑", "일"]], ["내 매력이 뭐야?", ["사랑"]], ["이직해도 돼?", ["일", "사랑"]]]);
+    check(["사랑", "일"], [["이직은 그럼 언제 해?", ["일"]], ["언제 만나?", ["사랑", "일"]]]);
+    check([], [["이직은?", ["일"]], ["그럼 언제 좋아져?", []]]);
+    // 우리가 권한 말을 누르면 거기에 어떤 낱말이 있든 하던 이야기다
+    assert.deepEqual(after(["일"], "소개받은 사람 만나 봐도 돼?", ["소개받은 사람 만나 봐도 돼?"]), ["일"]);
+    assert.deepEqual(after(["일"], "돈 때문에 남아도 돼?", ["돈 때문에 남아도 돼?"]), ["일"]);
+    // 분야를 적어 두지 않은 옛 대화는 첫 질문부터 되짚는다
+    const old = [
+      { question: "나 이직해도 돼?", next: ["사람 보는 눈 얘기 들려 줘"] },
+      { question: "사람 보는 눈 얘기 들려 줘", next: ["먼저 연락해도 돼?"] },
+    ];
+    assert.deepEqual(threadTopics("먼저 연락해도 돼?", old), ["일"]);
+    assert.deepEqual(threadTopics("나 이직해도 돼?", []), ["일"]);
   });
 
   it("'올해·내년'은 물어본 때의 한국 달력으로 센다", () => {
@@ -169,6 +216,28 @@ describe("제자 상담: 풀이 재료", () => {
     }
   });
 
+  it("해를 대지 않고 이어 물으면 방금까지 이야기하던 해를 본다", () => {
+    const now = at("2027-03-10T12:00");
+    const year = (question: string, before: [string, string][]) =>
+      lineOf(readingFacts({ birth: BIRTH, question, topics: ["일"], now, before: before.map(([q, paid]) => ({ question: q, paid: at(paid).toISOString() })) }).text, "볼 해").slice(7, 12);
+    assert.equal(year("그럼 뭐부터 해?", []), "2027년");
+    assert.equal(year("그럼 뭐부터 해?", [["내년에 이직해도 돼?", "2027-03-10T11:50"]]), "2028년");
+    assert.equal(year("그럼 뭐부터 해?", [["내년에 이직해도 돼?", "2027-03-10T11:50"], ["면접은 자신 있는데", "2027-03-10T11:55"]]), "2028년");
+    // 지금을 묻거나, 다른 해를 대거나, 하루가 지났거나, 지난 해를 이야기했으면 잇지 않는다
+    assert.equal(year("지금은 뭐부터 해?", [["내년에 이직해도 돼?", "2027-03-10T11:50"]]), "2027년");
+    assert.equal(year("2029년은 어때?", [["내년에 이직해도 돼?", "2027-03-10T11:50"]]), "2029년");
+    assert.equal(year("그럼 뭐부터 해?", [["내년에 이직해도 돼?", "2027-03-08T11:50"]]), "2027년");
+    assert.equal(year("그럼 뭐부터 해?", [["작년에 왜 그렇게 힘들었어?", "2027-03-10T11:50"]]), "2027년");
+    // '내년'은 물어본 때로 센다: 새해가 되어도 이야기하던 해는 그대로다
+    assert.match(lineOf(readingFacts({ birth: BIRTH, question: "그럼 뭐부터 해?", topics: ["일"], now: at("2027-01-01T00:10"), before: [{ question: "내년에 이직해도 돼?", paid: at("2026-12-31T23:50").toISOString() }] }).text, "볼 해"), /2027년/);
+  });
+
+  it("고민이 둘이면 일이 생기기 쉬운 달을 따로 적는다", () => {
+    const line = (topics: Concern[]) => lineOf(readingFacts({ birth: BIRTH, question: "걔한테 연락 올까?", topics, now: at("2027-01-01T00:00") }).text, "앞으로 물은 일이 생기기 쉬운 달");
+    assert.match(line(["일", "사랑"]), /달: 일 2027년 .* \/ 연애 2027년 /);
+    assert.match(line(["사랑"]), /달: 2027년 /);
+  });
+
   it("성별에 따라 사랑의 뜻풀이가 다르고, 이름이나 연락처는 들어가지 않는다", () => {
     const woman = factsAt("2027-01-01T00:00", "새 인연은 언제 와?");
     const man = factsAt("2027-01-01T00:00", "새 인연은 언제 와?", { ...BIRTH, gender: "M" });
@@ -208,6 +277,34 @@ describe("제자 상담: 지시문", () => {
     assert.equal(sample("금전운이 좋았던 해는?"), "2022");
     assert.equal(sample("그 이야기 들려 줘", 1), "2021");
     assert.equal(sample("금전운이 좋았던 해는?", 1), "2022");
+  });
+
+  it("이어 물으면 하던 고민을 알려 주고, 다른 고민이 섞였을 때만 어느 쪽인지 가리게 한다", () => {
+    const field = (question: string, topics: Concern[], was?: Concern[]) => /\[고민 분야\] (.*)/.exec(askPrompt({ who: "hong", age: 33, question, topics, history: was ? [{ question: "q", answer: "a", topics: was }] : [] }))?.[1];
+    assert.equal(field("나 이직해도 돼?", ["일"]), "일");
+    assert.equal(field("그 버릇 들려 줘", ["일"], ["일"]), "일");
+    assert.equal(field("연애운은?", ["사랑"], ["일"]), "연애");
+    assert.equal(field("올해 운세 어때?", [], ["일"]), "따로 정하지 않음");
+    for (const topics of [["가족", "일"], ["일", "가족"]] as Concern[][]) assert.match(field("엄마가 반대하면?", topics, ["일"])!, /^일\. 이번 말에는 다른 고민\(가족\)이 섞였을 수 있다/);
+    assert.match(askPrompt({ who: "hong", ...base, history: [{ question: "q", answer: "a" }] }), /손님이 다른 고민을 제 입으로 새로 꺼냈을 때만 그 고민으로 옮겨 간다/);
+    assert.doesNotMatch(askPrompt({ who: "hong", ...base }), /하던 이야기/);
+  });
+
+  it("앞 대화는 열 번까지 주고, 마지막 셋 앞은 결론 한 줄만 준다", () => {
+    const history = Array.from({ length: 12 }, (_, i) => ({ question: `물음${i}.`, answer: `결론${i}.\n풀이${i}.\n권함${i}.` }));
+    const p = askPrompt({ who: "daon", ...base, history });
+    assert.ok(!p.includes("물음1.") && p.includes("물음2."));
+    assert.ok(p.includes("나: 결론8.\n") && !p.includes("풀이8."));
+    assert.ok(p.includes("나: 결론9. / 풀이9. / 권함9."));
+  });
+
+  it("마지막 줄의 본보기는 손님이 물은 일(집·공부)을 벗어나지 않는다", () => {
+    for (const id of DISCIPLE_IDS) for (const [question, word] of [["나 이직해도 돼?", /방|집|나가|계약|살림|월/], ["걔한테 연락 올까?", /집|찾아온 사람/], ["공부가 잘됐던 해는?", /공부|책|펼쳐/]] as const) {
+      const lines = askPrompt({ who: id, age: 33, question, topics: [], history: [] }).split("\n");
+      const last = lines[lines.findIndex((l) => l.startsWith("[본보기]")) + 10];
+      assert.match(last, /볼래\?|드릴까요\?|주랴\?/, `${id} ${last}`);
+      assert.match(last, word, `${id} ${last}`);
+    }
   });
 });
 
@@ -272,6 +369,16 @@ describe("제자 대화창: 받은 글과 입력칸", () => {
   it("대화창·내 복주머니·충전 화면은 떠났다 돌아오면 처음부터 다시 읽는다", () => {
     for (const [page, screen] of [["ask/[id]", "AskScreen"], ["me", "MeScreen"], ["pouch", "PouchScreen"]]) {
       assert.match(fs.readFileSync(`src/app/${page}/page.tsx`, "utf8"), new RegExp(`<Fresh>\\s*<${screen}[^>]*/>\\s*</Fresh>`), page);
+    }
+  });
+
+  it("생일 입력칸 아래에는 저장 버튼 하나만 있고, 고른 칸과 다른 색이다", () => {
+    for (const initial of [null, BIRTH]) {
+      const html = renderToStaticMarkup(createElement(BirthForm, { initial, accent: "#C9A35B", onSubmit: async () => null }));
+      const buttons = [...html.matchAll(/<button[^>]*?(?:style="([^"]*)")?[^>]*>([^<]*)<\/button>/g)].map((m) => m[2]);
+      assert.deepEqual(buttons, ["양력", "음력", "여자", "남자", "저장"]);
+      const save = /<button[^>]*data-testid="birth-submit"[^>]*>/.exec(html)![0];
+      assert.match(save, /background:#6FD1B0/);
     }
   });
 
@@ -378,7 +485,7 @@ describe("제자에게 묻기", () => {
     const { b } = await guest(1);
     await (await ask(b, {})).text();
     const [a] = calls;
-    assert.deepEqual([a.model, a.maxTokens, a.think, a.effort, a.cache], ["claude-sonnet-5-5", 8000, true, "low", "system"]);
+    assert.deepEqual([a.model, a.maxTokens, a.effort, a.cache], ["claude-sonnet-5-5", 3000, "low", "system"]);
     assert.equal(a.system, SYSTEM);
     assert.ok(a.signal);
   });
@@ -392,6 +499,20 @@ describe("제자에게 묻기", () => {
     await (await ask(b, { question: "그 얘기 들려 줘" })).text();
     assert.ok(!calls[1].user.includes("홍련만 아는 말") && !calls[1].user.includes("앞서 나눈 말"));
     assert.ok(calls[2].user.includes("홍련만 아는 말") && calls[2].user.includes("손님: 나 이직해도 돼?") && !calls[2].user.includes("걔한테 연락"));
+  });
+
+  it("이직을 묻고 권한 말을 이어 누르면 끝까지 이직 이야기로 답한다", async () => {
+    const { b, id } = await guest(4);
+    const fields = () => calls.map((c) => /\[고민 분야\] (.*)/.exec(c.user)![1]);
+    await (await ask(b, {})).text();
+    await (await ask(b, { question: "그 얘기 들려 줘" })).text();
+    await (await ask(b, { question: "돈은 언제 모여?" })).text();
+    assert.deepEqual(fields(), ["일", "일", "일"]);
+    assert.deepEqual((await recentTalk(id, "hong")).map((t) => t.topics), [["일"], ["일"], ["일"]]);
+    await (await ask(b, { question: "연애운은 어때?" })).text();
+    assert.equal(fields().at(-1), "연애");
+    // 화면에는 분야를 내보내지 않는다
+    assert.ok(!("topics" in (await talkOf(b)).talks[0]));
   });
 
   it("생일을 고치면 저장하고, 그전 대화는 이어 묻기에 넣지 않는다", async () => {

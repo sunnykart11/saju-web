@@ -6,6 +6,7 @@
  *  - 해는 모두 숫자로 적고, 손님이 말하는 올해·내년·작년이 몇 년인지 알려 준다. 달은 지금부터 앞으로 올 달만 준다
  */
 import type { Concern } from "../birth";
+import { CONCERN_WORD } from "../chat/lines";
 import { birthInput, type MemberBirth } from "../member/members";
 import { STEM_KO, analysisOf, analyzeChart, branchEl, ganjiKo, groupOfGod, inputFromChart, stemEl, stemIdx, type Group, type TenGod } from "../saju/analysis";
 import { ageTurningInYear } from "../saju/age";
@@ -13,6 +14,7 @@ import { computeChart, type ChartFacts } from "../saju/compute";
 import { concernGroups } from "../saju/hook-cards";
 import { seoulDate } from "../years";
 import { askedYear, askKind } from "./question";
+import type { TalkTurn } from "./talk";
 
 /** 천간·지지 글자마다 십신과 이 손님에게 도움이 되는 정도(용신 +2 … 기신 -2) */
 type Part = { god: TenGod; tier: number };
@@ -194,10 +196,28 @@ const yearText = (r: YearRow, word: string) => `${r.year}년 ${r.ganji}년(${age
 const monthsText = (list: MonthRow[]) =>
   list.length ? list.map((x, i) => `${list[i - 1]?.year === x.year ? "" : `${x.year}년 `}${x.month}월(${gods(x)})`).join(", ") : "뚜렷한 달 없음";
 
-export type FactsInput = { birth: MemberBirth; question: string; topics: Concern[]; now: Date };
+/** before: 그 제자와 앞서 나눈 말(오래된 것부터) */
+export type FactsInput = { birth: MemberBirth; question: string; topics: Concern[]; now: Date; before?: Pick<TalkTurn, "question" | "paid">[] };
+
+/** 지금 일을 묻는 말. 앞에서 다른 해를 이야기했어도 그 해로 보지 않는다 */
+const NOW = /지금|요즘|오늘|당장|(이번|다음) ?(달|주)/;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** 묻는 해. 대지 않았으면 방금까지 이야기하던 해를 잇는다('내년에 이직해도 돼?' 다음의 '그럼 뭐부터 해?'). 하루가 지난 말과 이미 지난 해는 잇지 않는다 */
+function threadYear(question: string, before: Pick<TalkTurn, "question" | "paid">[], now: Date): number | null {
+  const today = seoulDate(now);
+  const year = askedYear(question, today);
+  if (year !== null || NOW.test(question) || askKind(question) === "past") return year;
+  for (const t of [...before].reverse()) {
+    if (now.getTime() - Date.parse(t.paid) > DAY_MS) break;
+    const said = askedYear(t.question, seoulDate(new Date(t.paid)));
+    if (said !== null) return said >= today.year ? said : null;
+  }
+  return null;
+}
 
 /** 지시문에 넣을 재료와 손님의 만 나이. 명식 표는 넣지 않는다(쓸 말만 남겨 사주 말이 새지 않고 값도 싸다) */
-export function readingFacts({ birth, question, topics: given, now }: FactsInput): { text: string; age: number } {
+export function readingFacts({ birth, question, topics: given, now, before = [] }: FactsInput): { text: string; age: number } {
   const topics: Concern[] = given.length ? given : ["방향"];
   const today = seoulDate(now);
   const chart = computeChart(birthInput(birth, now));
@@ -211,8 +231,8 @@ export function readingFacts({ birth, question, topics: given, now }: FactsInput
   const was = (r: YearRow) => (r === best ? "가장 좋았던 해" : good.includes(r) ? "좋았던 해" : bad.includes(r) ? "힘들었던 해" : "반반");
   const willBe = (r: YearRow) => (ahead.includes(r) && r.score > 0 ? "좋은 해" : r.score <= -2 ? "힘든 해" : r.score >= 2 ? "괜찮은 해" : "반반");
 
-  // 볼 해: 질문이 콕 집은 해. 없으면 지금 해, 10월부터는 다음 해(남은 달이 석 달뿐이다). 지난 일을 물었으면 정하지 않는다
-  const asked = askedYear(question, today);
+  // 볼 해: 질문이 콕 집은 해나 방금까지 이야기하던 해. 없으면 지금 해, 10월부터는 다음 해(남은 달이 석 달뿐이다). 지난 일을 물었으면 정하지 않는다
+  const asked = threadYear(question, before, now);
   const base = asked ?? (askKind(question) === "past" ? null : today.month >= 10 ? today.year + 1 : today.year);
   const known = [...past, ...next].find((r) => r.year === base);
   const far = base !== null && !known && base >= (chart.birthYear ?? 0) && base <= today.year + 30 ? yearRows(chart, base, base)[0] : undefined;
@@ -229,8 +249,7 @@ export function readingFacts({ birth, question, topics: given, now }: FactsInput
   const up = months.filter((x) => x.score >= 2);
   const goodMonths = inOrder((up.length ? up : months.filter((x) => x.score > 0)).sort((x, y) => y.score + bonus(y) - x.score - bonus(x)).slice(0, 3));
   const badMonths = inOrder(months.filter((x) => x.score <= -2).sort((x, y) => x.score - y.score).slice(0, 3));
-  const groups = concernGroups(topics[0], chart.gender);
-  const moving = months.filter((m) => m.parts.some((p) => groups.includes(groupOfGod(p.god)))).slice(0, 3);
+  const moving = (topic: Concern) => months.filter((m) => m.parts.some((p) => concernGroups(topic, chart.gender).includes(groupOfGod(p.god)))).slice(0, 3);
 
   const words = (god: TenGod) => {
     const pairs = topics.map((t) => meaning(t, god, chart.gender)).filter((x, i, all) => all.indexOf(x) === i);
@@ -246,7 +265,7 @@ export function readingFacts({ birth, question, topics: given, now }: FactsInput
     ...(focus ? [`- 볼 해: ${yearText(focus, focus.year < today.year ? (past.includes(focus) ? was(focus) : focus.score >= 2 ? "좋았던 해" : focus.score <= -1 ? "힘들었던 해" : "반반") : willBe(focus))}`] : []),
     `- 앞으로 잘 풀리는 달: ${monthsText(goodMonths)}`,
     `- 앞으로 조심할 달: ${monthsText(badMonths)}`,
-    `- 앞으로 물은 일이 생기기 쉬운 달: ${monthsText(moving)} ('연락 올까', '언제 생겨'처럼 일이 생기는 때를 물었을 때만 말한다)`,
+    `- 앞으로 물은 일이 생기기 쉬운 달: ${topics.map((t) => (topics.length > 1 ? `${CONCERN_WORD[t]} ` : "") + monthsText(moving(t))).join(" / ")} ('연락 올까', '언제 생겨'처럼 일이 생기는 때를 물었을 때만 말한다)`,
     `- 지금 해부터: ${next.filter((r) => r !== focus).map((r) => yearText(r, willBe(r))).join(" | ")}`,
     `- 지나온 해: ${past.filter((r) => r !== focus).map((r) => yearText(r, was(r))).join(" | ")}`,
     "- 사주 말의 뜻(앞은 좋은 해·달일 때, 뒤는 힘들거나 조심할 해·달일 때):",

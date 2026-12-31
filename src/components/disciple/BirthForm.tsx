@@ -9,19 +9,20 @@ type Props = {
   /** 고칠 때는 지금 값 */
   initial: MemberBirth | null;
   accent: string;
-  submitLabel: string;
   /** 처음부터 보여 줄 말(서버가 이 생일을 받지 않았을 때) */
   problem?: string | null;
-  /** 받지 못하면 손님에게 할 말을 돌려준다 */
+  /** 받지 못하면 손님에게 할 말을 돌려준다. 바꾼 것 없이 눌러도 부른다(부르는 쪽이 그냥 닫는다) */
   onSubmit: (birth: MemberBirth) => Promise<string | null>;
-  onCancel?: () => void;
 };
+
+/** 저장 버튼. 위에서 고른 것(금색)과 헷갈리지 않게 다른 색을 쓴다 */
+const SAVE = "#6FD1B0";
 
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 const MONTHS = range(1, 12);
 
 /** 생일 정보 한 장: 달력·날짜·시간·성별. 잘못 넘어가지 않게 고르기 전에는 비워 둔다 */
-export function BirthForm({ initial, accent, submitLabel, problem = null, onSubmit, onCancel }: Props) {
+export function BirthForm({ initial, accent, problem = null, onSubmit }: Props) {
   const [draft, setDraft] = useState<BirthDraft>(() => draftOf(initial));
   // 만 14세부터 쓸 수 있어 그보다 뒤에 태어난 해는 보여 주지 않는다
   const [years] = useState(() => range(1920, new Date().getFullYear() - 14).reverse());
@@ -97,14 +98,9 @@ export function BirthForm({ initial, accent, submitLabel, problem = null, onSubm
         </button>
       </div>
       {notice ? <p className="text-[13px] leading-relaxed text-red-300" role="alert">{notice}</p> : null}
-      <div className="flex gap-2 pt-1">
-        {onCancel ? (
-          <button type="button" onClick={onCancel} disabled={busy} className="flex-1 rounded-xl border border-white/25 py-3.5 text-[15px] text-white/85">
-            그대로 둘게
-          </button>
-        ) : null}
-        <button type="button" onClick={() => void submit()} disabled={busy} className="pressable flex-[1.4] rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F] disabled:opacity-50" style={{ background: accent }} data-testid="birth-submit">
-          {busy ? "확인하는 중" : submitLabel}
+      <div className="pt-1.5">
+        <button type="button" onClick={() => void submit()} disabled={busy} className="pressable w-full rounded-xl py-3.5 text-[16px] font-bold text-[#2B1E3F] disabled:opacity-50" style={{ background: SAVE }} data-testid="birth-submit">
+          {busy ? "저장하는 중" : "저장"}
         </button>
       </div>
     </section>

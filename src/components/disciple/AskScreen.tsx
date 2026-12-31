@@ -181,7 +181,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     setForm(null);
     setMsgs(pastMsgs(list));
     setMore(talk?.more ?? false);
-    setChips(last?.next.length === 3 ? last.next : d.examples);
+    setChips(last?.next.length ? last.next : d.examples);
     follow.current = true;
     requestAnimationFrame(() => scrollDown(false));
 
@@ -294,7 +294,8 @@ export function AskScreen({ id }: { id: DiscipleId }) {
       if (r.free) note("이 답에는 복주머니를 받지 않았어.");
       else {
         talks.current++;
-        setChips(r.next.length === 3 ? r.next : d.examples);
+        // 권할 말을 못 받았어도 다른 고민의 예시를 꺼내지 않는다(하던 이야기가 끊긴다)
+        setChips(r.next);
         trackAskStep("ask_answer");
       }
     }
@@ -368,6 +369,11 @@ export function AskScreen({ id }: { id: DiscipleId }) {
   }
 
   async function saveBirth(b: MemberBirth): Promise<string | null> {
+    // 바꾼 것이 없으면 닫기만 한다(나누던 이야기와 이어 묻기 버튼을 그대로 둔다)
+    if (birth && !form?.problem && birthText(b) === birthText(birth)) {
+      setForm(null);
+      return null;
+    }
     if (me?.member) {
       const r = await postJson("/api/member/birth", { birth: b });
       if (!r.ok) return BIRTH_FAIL[r.reason ?? ""] ?? "저장하지 못했어. 조금 뒤에 다시 눌러 줘.";
@@ -508,7 +514,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
         ) : null}
 
         {asking ? (
-          <BirthForm key={form?.problem ?? "birth"} initial={birth} accent={ACCENT} submitLabel={birth ? "이걸로 고칠게" : "이걸로 봐 줘"} problem={form?.problem} onSubmit={saveBirth} onCancel={birth && !form?.problem ? () => setForm(null) : undefined} />
+          <BirthForm key={form?.problem ?? "birth"} initial={birth} accent={ACCENT} problem={form?.problem} onSubmit={saveBirth} />
         ) : null}
 
         {canAsk ? (

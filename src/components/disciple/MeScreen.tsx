@@ -87,6 +87,12 @@ export function MeScreen() {
     } else setNotice(r.reason === "busy" ? "답을 받는 중이거나 환불하는 중이야. 끝난 뒤에 다시 눌러 줘." : FAILED);
   }
   async function saveBirth(birth: MemberBirth): Promise<string | null> {
+    // 바꾼 것이 없으면 닫기만 한다
+    const before = me?.member?.birth;
+    if (before && birthText(before) === birthText(birth)) {
+      setEditing(false);
+      return null;
+    }
     const r = await post("/api/member/birth", { birth });
     if (!r.ok) return BIRTH_FAIL[r.reason ?? ""] ?? FAILED;
     // 대화창에서 가입 전에 적어 둔 옛 생일이 다음 질문에 딸려 가 이것을 덮지 않게 한다
@@ -196,7 +202,7 @@ export function MeScreen() {
             ) : null}
 
             {editing ? (
-              <BirthForm initial={member.birth} accent={ACCENT} submitLabel={member.birth ? "이걸로 고칠게" : "넣을게"} onSubmit={saveBirth} onCancel={() => setEditing(false)} />
+              <BirthForm initial={member.birth} accent={ACCENT} onSubmit={saveBirth} />
             ) : (
               <section className={card} data-testid="me-birth">
                 <div className="flex items-center justify-between gap-3">
