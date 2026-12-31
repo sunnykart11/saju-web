@@ -8,6 +8,7 @@ import { ageTurningInYear } from "../saju/age";
 import { analysisOf, ganjiKo, type ChartAnalysis, type LuckEffect, type Rel } from "../saju/analysis";
 import { gongmangOf, naeumOf, twelveSinsalOf, twelveStageOf } from "../saju/analysis/extras";
 import type { ChartFacts } from "../saju/compute";
+import { yearWord } from "../years";
 import { hookFactLines } from "../saju/hook-cards";
 
 const PALACE_KO: Record<string, string> = { year: "연주", month: "월주", day: "일주", hour: "시주", daeun: "대운", seun: "세운", wolun: "월운" };
@@ -51,6 +52,19 @@ export function marriageAgeWindow(chart: Pick<ChartFacts, "age" | "maritalStatus
   return { from, to: Math.max(from + 10, 40) };
 }
 
+/**
+ * '올해·작년·내년'이 어느 해인지 코드가 정해 준다(2026-12-31: 12월 결제 리포트가 '올해'를 2026년과 2027년에 섞어 썼다).
+ * 신년이 내년이면(7~12월 결제) 해가 바뀐 뒤에도 읽는 글이라 숫자로 쓰게 한다.
+ */
+export function yearWordLine(chart: Pick<ChartFacts, "asOf" | "yearRoles">): string {
+  const { review, main } = chart.yearRoles;
+  const at = new Date(chart.asOf);
+  const [r, m] = [yearWord(review, at), yearWord(main, at)];
+  return m === "올해"
+    ? `- 해를 부르는 말: ${m}=${main}년, ${r}=${review}년 (서로 바꿔 부르지 않는다)`
+    : `- 해를 부르는 말: ${r}=${review}년, ${m}=${main}년. 해가 바뀐 뒤에도 읽는 글이라 '${r}·${m}' 대신 ${review}년·${main}년으로 쓴다`;
+}
+
 export function buildDataTable(chart: ChartFacts, today: Date = new Date()): string {
   const a: ChartAnalysis = analysisOf(chart);
   const p = chart.pillars;
@@ -91,6 +105,7 @@ export function buildDataTable(chart: ChartFacts, today: Date = new Date()): str
   lines.push(`- 고민 분야: ${chart.concern}`);
   lines.push(`- 질문: ${chart.question?.trim() ? `「${chart.question.trim()}」` : "없음"}`);
   lines.push(`- 복기 해: ${chart.yearRoles.review}년 / 신년: ${chart.yearRoles.main}년`);
+  lines.push(yearWordLine(chart));
 
   lines.push("", "[사주팔자] (시주·일주·월주·연주 순)");
   lines.push(`| 항목 | ${cols.map((c) => c.name).join(" | ")} |`, `|---|${cols.map(() => "---").join("|")}|`);

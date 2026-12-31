@@ -11,3 +11,12 @@ export function getReportYears(at: Date): ReportYears {
   const m = Number(parts.find((p) => p.type === "month")!.value);
   return m <= 6 ? { review: y - 1, main: y } : { review: y, main: y + 1 };
 }
+
+/**
+ * 해를 부르는 말(2026-12-31). 그 시각의 한국 달력으로 작년·올해·내년, 그 밖은 "2029년".
+ * main은 1~6월이면 올해, 7~12월이면 내년이다. '내년'이라고 박아 두면 1월 1일 0시부터 틀리므로 이 함수가 정한다.
+ */
+export function yearWord(year: number, at: Date): string {
+  const now = Number(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric" }).format(at));
+  return year === now ? "올해" : year === now + 1 ? "내년" : year === now - 1 ? "작년" : `${year}년`;
+}

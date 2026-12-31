@@ -58,7 +58,7 @@ describe("입력 해시·측정", () => {
   });
 });
 
-const ctx0: TeaserCtx = { mainYear: 2027, concern: "돈", marital: "single", hasQuestion: false, ageBand: "30s" };
+const ctx0: TeaserCtx = { reviewYear: 2026, mainYear: 2027, concern: "돈", marital: "single", hasQuestion: false, ageBand: "30s" };
 const MARITALS: Marital[] = ["single", "married", "divorced", "widowed", "unknown"];
 const CONFIRM = /반드시|100%|무조건|만나게 돼|결혼하게|임신|출산|(?<!알)아들|딸|남편|아내|처가|사망|죽|수술|암에|병에 걸|사고가/;
 

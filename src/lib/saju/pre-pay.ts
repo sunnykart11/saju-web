@@ -113,6 +113,7 @@ export function hasQuestion(chart: Pick<ChartFacts, "question">): boolean {
 /** 맛보기 문장 조건에 쓰는 입력값(이름·생일·질문 원문 없음) */
 function teaserCtxOf(chart: ChartFacts): TeaserCtx {
   return {
+    reviewYear: chart.yearRoles.review,
     mainYear: chart.yearRoles.main,
     concern: chart.concern,
     marital: maritalOf(chart.maritalStatus),
@@ -126,7 +127,7 @@ export function buildPrePay(chart: ChartFacts, seed = "0"): PrePay {
   const ctx = teaserCtxOf(chart);
   const chapters: ChapterCardData[] = [];
   for (const id of sectionOrderOf(chart)) {
-    const what = chapterWhat(id, ctx.hasQuestion);
+    const what = chapterWhat(id, ctx.hasQuestion, chart.yearRoles);
     const tz = pickTeaser(id, ctx, seed);
     if (what && tz) chapters.push({ id, what, teaser: tz.text });
   }

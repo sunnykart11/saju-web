@@ -4,7 +4,7 @@
  * - 후보마다 쓸 수 있는 조건(when: 혼인 상태·나이대·질문 유무)이 있고, 입력값이 맞는 후보만 뽑는다.
  *   장마다 조건 없는 후보(주장이 없는 안내 문장)를 하나 두어 어떤 고객에게도 후보가 비지 않는다.
  * - [월]·[연도]·[분야]·[핵심 단어]는 가림 자리다. 실제 값은 어디에도 보내지 않고 화면은 가짜 글자(■)로만 그린다.
- *   한 문장 묶음에 가림 자리는 최대 2개. {mainYear}·{concern}은 서버가 평문으로 채운다.
+ *   한 문장 묶음에 가림 자리는 최대 2개. {reviewYear}·{mainYear}·{concern}은 서버가 평문으로 채운다("올해·내년"은 해가 바뀌면 틀려서 쓰지 않는다).
  * - "반드시·100%·만나게 돼" 같은 확정 표현과 건강 예측은 쓰지 않는다("~하기 좋은 때"·"~쪽으로 흐르기 쉬워" 흐름으로).
  */
 export type Marital = "single" | "married" | "divorced" | "widowed" | "unknown";
@@ -12,6 +12,7 @@ export type AgeBand = "u30" | "30s" | "40s" | "50s" | "60p";
 
 /** 서버가 chart에서 뽑은 순수 값(이름·생일·질문 원문 없음) */
 export type TeaserCtx = {
+  reviewYear: number;
   mainYear: number;
   /** 고른 고민 칩(돈·일·사랑·건강·가족·방향) */
   concern: string;
@@ -62,9 +63,9 @@ export const CHAPTER_TEASERS: Record<string, Teaser[]> = {
     { id: "dw-0", text: "10년 단위 큰 흐름을 나이별로 쭉 펼쳐 놨어. 네게 가장 중요한 구간은 [핵심 단어]야." },
   ],
   threeYears: [
-    { id: "ty-b", text: "지난 한 해에 왜 그렇게 흘러갔는지부터 짚고 {mainYear}년으로 넘어가. 한 해를 관통하는 말은 [핵심 단어]야." },
+    { id: "ty-b", text: "{reviewYear}년이 왜 그렇게 흘러갔는지부터 짚고 {mainYear}년으로 넘어가. 한 해를 관통하는 말은 [핵심 단어]야." },
     { id: "ty-a", text: "{mainYear}년 열두 달을 달마다 풀어 놨어. 한 해의 흐름이 바뀌는 달은 [월]이야." },
-    { id: "ty-1", text: "지난해를 돌아보고 올해와 내년을 한눈에 비교해 놨어. {mainYear}년의 키워드는 [핵심 단어]야." },
+    { id: "ty-1", text: "{reviewYear}년을 돌아보고 {mainYear}년과 한눈에 비교해 놨어. {mainYear}년의 키워드는 [핵심 단어]야." },
   ],
   money: [
     { id: "mo-b", text: "돈이 붙는 방식은 사람마다 달라. 네 돈은 [핵심 단어] 쪽으로 붙고, 새는 길도 따로 있어." },
@@ -113,7 +114,7 @@ export const CHAPTER_TEASERS: Record<string, Teaser[]> = {
     { id: "an-q1", when: { question: true }, text: "네가 물어본 일에는 해와 달로 답을 달아 뒀어. 가장 좋은 때는 [연도] [월] 쪽이야." },
     { id: "an-q2", when: { question: true }, text: "네 질문의 답은 [핵심 단어]에 달려 있어. 서둘지 말고 [월]까지 준비해 두면 편해." },
     { id: "an-q3", when: { question: true }, text: "질문을 읽고 사주를 한 번 더 짚었어. 답이 되는 해는 [연도]야." },
-    { id: "an-n1", when: { question: false }, text: "{concern} 쪽 고민을 중심으로 올해 짚어 둘 한 가지를 정했어. 그 한 가지의 이름은 [핵심 단어]야." },
+    { id: "an-n1", when: { question: false }, text: "{concern} 쪽 고민을 중심으로 {mainYear}년에 짚어 둘 한 가지를 정했어. 그 한 가지의 이름은 [핵심 단어]야." },
     { id: "an-n2", when: { question: false }, text: "질문을 따로 적지 않아도 {concern} 고민을 읽어 뒀어. {mainYear}년에 가장 먼저 챙길 건 [핵심 단어]야." },
     { id: "an-n3", when: { question: false }, text: "고른 고민을 사주에 비춰 봤어. 가장 먼저 풀어야 할 건 [핵심 단어]야." },
   ],
@@ -136,7 +137,7 @@ export function eligibleTeasers(id: string, ctx: TeaserCtx): Teaser[] {
 }
 
 function fill(text: string, ctx: TeaserCtx): string {
-  return text.replaceAll("{mainYear}", String(ctx.mainYear)).replaceAll("{concern}", ctx.concern);
+  return text.replaceAll("{reviewYear}", String(ctx.reviewYear)).replaceAll("{mainYear}", String(ctx.mainYear)).replaceAll("{concern}", ctx.concern);
 }
 
 /** 입력값 해시(seed)로 한 문장을 고른다. 같은 seed·ctx면 같은 문장 */
