@@ -16,7 +16,7 @@ export type ChatSnapshot = {
   phase: ChatPhase;
   examples: string[];
   first: { question: string; answer: string } | null;
-  /** 두 번째 질문(답은 결제 후 리포트에서). hold 상태의 '아씨의 답변 보기'가 넘긴다 */
+  /** 두 번째 질문(답은 결제 후 리포트에서). hold 상태의 '내 풀이 먼저 보기'가 넘긴다. 첫 답을 기다리다 건너뛰면 그때 쓴 질문이 들어간다 */
   question2: string | null;
 };
 type Record_ = { key: string; savedAt: number; values: BirthFormValues; snapshot: ChatSnapshot };

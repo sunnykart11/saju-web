@@ -65,8 +65,8 @@ describe("입력 완료·무료 대화 단계(2026-12-22)", () => {
     const chat = fs.readFileSync("src/components/FreeChat.tsx", "utf8");
     assert.match(chat, /trackChatStep\("chat_turn1"\)/);
     assert.match(chat, /trackChatStep\("chat_turn2"\)/, "두 번째 질문 입력(답변은 결제 후)");
-    assert.match(chat, /if \(!first\) trackChatStep\("chat_skip"\)/);
-    assert.match(chat, /const leaveToPrepay = \(question: string\) => \{\s*\n\s*trackChatStep\("chat_cta"\)/, "'아씨의 답변 보기'·[응, 알려줘] 공용 chat_cta");
+    assert.match(chat, /if \(first\) return onFinish\(first\.question\);\s*\n\s*trackChatStep\("chat_skip"\);/);
+    assert.match(chat, /const leaveToPrepay = \(question: string\) => \{\s*\n\s*trackChatStep\("chat_cta"\)/, "'내 풀이 먼저 보기'·[응, 알려줘] 공용 chat_cta");
   });
 });
 

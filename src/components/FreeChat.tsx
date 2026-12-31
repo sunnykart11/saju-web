@@ -4,25 +4,25 @@ import { useEffect, useRef, useState } from "react";
 import { PROFILE_IMAGE } from "@/config/profile";
 import { QUESTION_EXAMPLES } from "@/config/intake-lines";
 import type { Product } from "@/config/products";
-import { displayPrice, priceInfo, type PriceInfo } from "@/config/pricing";
+import { displayPrice, priceInfo } from "@/config/pricing";
 import type { BirthFormValues, Concern } from "@/lib/birth";
 import { checkQuestion } from "@/lib/chat/topics";
 import { browserStore, chatUsedToday, markChatUsed } from "@/lib/chat/device";
 import { trackChatStep } from "@/lib/analytics-events";
 import { trackMetaAddToCartOnce } from "@/lib/metaPixel";
-import { CHAT_ANSWER_CTA, CHAT_CRISIS, CHAT_CTA, CHAT_DEVICE_USED, CHAT_ERROR_MARK, CHAT_HOLD, CHAT_UNAVAILABLE, chatOffTopic, chatOpening } from "@/lib/chat/lines";
+import { CHAT_CRISIS, CHAT_CTA, CHAT_DEVICE_USED, CHAT_ERROR_MARK, CHAT_HOLD, CHAT_PREVIEW_CTA, CHAT_UNAVAILABLE, chatOffTopic, chatOpening } from "@/lib/chat/lines";
 import { cleanExamples, splitChatOutput } from "@/lib/chat/prompt";
 import { loadChatSnapshot, saveChatSnapshot, type ChatPhase } from "@/lib/chat/snapshot";
 import { WordReveal } from "./WordReveal";
 
 type Msg = { id: number; from: "ai" | "me"; text: string; streaming?: boolean };
-/** hold: 두 번째 질문을 받아 둔 상태(답은 결제 후) — '아씨의 답변 보기' 버튼이 뜬다 */
+/** hold: 질문을 받아 둔 상태(답은 결제 후) — '내 풀이 먼저 보기 · 무료' 버튼이 뜬다 */
 type Phase = "ask1" | "wait1" | "ask2" | "hold" | "done";
 
 type Props = {
   name: string;
   concern: Concern;
-  /** 가격 버튼·Meta 장바구니 담기에 쓴다 */
+  /** Meta 장바구니 담기 금액에 쓴다 */
   product: Product;
   productTitle: string;
   /** /api/chat에 보낼 생년월일 등(미리보기 요청 본문과 같은 모양) */
@@ -30,38 +30,19 @@ type Props = {
   accent: string;
   /** 대화를 이 기기에 저장·복원할 때 쓰는 입력값(같은 사람·같은 고민인지) */
   values: BirthFormValues;
-  /** 버튼 또는 건너뛰기: 리포트가 답할 질문(두 번째 질문 → 없으면 첫 질문 → 없으면 빈 문자열)을 넘긴다 */
+  /** 버튼 또는 건너뛰기: 리포트가 답할 질문(두 번째 질문 → 없으면 첫 질문, 답을 기다리던 중이면 방금 쓴 질문 → 없으면 빈 문자열)을 넘긴다 */
   onFinish: (question: string) => void;
 };
 
 const MAX = 100;
-const won = (n: number) => n.toLocaleString("ko-KR");
-
-/** '아씨의 답변 보기' 버튼(두 번째 질문 뒤). 특가 중엔 정가 취소선 + 특가 금액(흰색, 폰 폭에 맞춰 축소·줄바꿈 없음), 아니면 금액 한 줄 */
-export function ChatAnswerButton({ accent, price, onClick }: { accent: string; price: PriceInfo; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className="pressable mt-2 w-full rounded-xl py-3 text-[15px] font-semibold text-[#2B1E3F]" style={{ background: accent }} data-testid="chat-answer-cta">
-      <span className="flex flex-col items-center leading-tight">
-        <span>{CHAT_ANSWER_CTA}</span>
-        {price.listPrice != null ? (
-          <span className="mt-1 flex flex-nowrap items-center gap-[clamp(4px,1.4vw,8px)] whitespace-nowrap">
-            <s className="shrink-0 text-[clamp(11px,3.4vw,13.5px)] font-medium text-[#2B1E3F]/60">{won(price.listPrice)}원</s>
-            <span className="shrink-0 text-[clamp(15px,4.8vw,20px)] font-bold text-white" style={{ textShadow: "0 1px 2px rgba(43,30,63,.45)" }}>
-              {won(price.amount)}원
-            </span>
-          </span>
-        ) : (
-          <span className="mt-0.5 text-[13px] font-semibold">{won(price.amount)}원</span>
-        )}
-      </span>
-    </button>
-  );
-}
+/** 아씨 말이 나오는 속도(어절당 ms). 글이 들어오는 속도(약 6초에 145어절)와 비슷하게 맞춘다 */
+const MS_PER_WORD = 45;
 
 /**
  * 결제 전 무료 대화(1턴, 메신저 모양, 2026-12-25). 아씨 말은 모두 한 어절씩 나타나고, 앞 말이 다 나온 뒤 다음 말이 나온다.
  * 흐름: 고정 첫 말 → 질문 → AI 답(스트리밍, 끝은 되묻는 한 문장) → 손님이 두 번째 질문을 쓰면 AI를 부르지 않고
- * 고정 한마디 + '아씨의 답변 보기'(가격) 버튼 → 결제 직전 화면(두 번째 질문이 리포트의 결론·답변 장이 된다).
+ * 고정 한마디 + '내 풀이 먼저 보기 · 무료' 버튼 → 결제 직전 화면(두 번째 질문이 리포트의 결론·답변 장이 된다).
+ * 첫 답을 기다리다 건너뛰면 방금 쓴 질문을 넘긴다.
  * 고른 분야 밖 질문·위기 표현은 AI를 부르지 않고 고정 문장으로 답한다(턴으로 세지 않는다).
  */
 export function FreeChat({ name, concern, product, productTitle, birth, accent, values, onFinish }: Props) {
@@ -82,6 +63,14 @@ export function FreeChat({ name, concern, product, productTitle, birth, accent, 
   const [question2, setQuestion2] = useState<string>(saved?.question2 ?? "");
   const nextId = useRef(saved ? Math.max(...saved.msgs.map((m) => m.id)) + 1 : 2);
   const bottomRef = useRef<HTMLDivElement>(null);
+  /** 이 화면을 떠났는가: 기다리다 건너뛴 뒤에 도착한 답은 '첫 답 받음'으로 세지 않는다 */
+  const left = useRef(false);
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+    };
+  }, []);
   // 가격(화면을 그리는 시각 기준 — 특가가 끝나면 다음 화면부터 정가). 실제 주문 금액은 어차피 서버가 정한다
   const price = displayPrice(priceInfo(product.id) ?? { amount: product.price, listPrice: null, promoLabel: null, promoEndsAt: null, discountPercent: null });
 
@@ -123,6 +112,18 @@ export function FreeChat({ name, concern, product, productTitle, birth, accent, 
     trackChatStep("chat_cta");
     trackMetaAddToCartOnce(productTitle, price.amount);
     onFinish(question);
+  };
+
+  /** 건너뛰기: 첫 답을 다 받기 전이면 '대화 없이 건너뜀'. 답을 기다리던 중이면 방금 쓴 질문을 리포트로 넘기고, 다시 와도 남게 저장한다 */
+  const skip = () => {
+    if (first) return onFinish(first.question);
+    trackChatStep("chat_skip");
+    const asked = phase === "wait1" ? ([...msgs].reverse().find((m) => m.from === "me")?.text ?? "") : "";
+    if (asked) {
+      const kept = [...msgs.filter((m) => !m.streaming), { id: nextId.current++, from: "ai" as const, text: CHAT_HOLD }];
+      saveChatSnapshot(browserStore(), values, { msgs: kept.map(({ id, from, text }) => ({ id, from, text })), phase: "hold", examples, first: null, question2: asked });
+    }
+    onFinish(asked);
   };
 
   async function send(raw: string) {
@@ -177,6 +178,7 @@ export function FreeChat({ name, concern, product, productTitle, birth, accent, 
     } catch {
       acc += CHAT_ERROR_MARK;
     }
+    if (left.current) return;
     const failed = acc.includes(CHAT_ERROR_MARK);
     const { answer, tail } = splitChatOutput(acc.replace(CHAT_ERROR_MARK, ""));
     if (!answer) {
@@ -203,7 +205,7 @@ export function FreeChat({ name, concern, product, productTitle, birth, accent, 
             <img src={PROFILE_IMAGE} alt="" width={32} height={32} className="mt-0.5 h-8 w-8 shrink-0 rounded-full object-cover" />
             <div className="max-w-[82%] rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-[14.5px] leading-relaxed" style={{ background: "rgba(247,239,220,0.96)", color: "#2B1E3F" }}>
               {m.text ? (
-                <WordReveal text={m.text} msPerWord={90} hold={Boolean(m.streaming)} instant={restoredIds.has(m.id)} reserve={false} onDone={() => markDone(m.id)} />
+                <WordReveal text={m.text} msPerWord={MS_PER_WORD} hold={Boolean(m.streaming)} instant={restoredIds.has(m.id)} reserve={false} onDone={() => markDone(m.id)} />
               ) : (
                 <span className="inline-flex gap-1 py-1" aria-label="아씨가 사주를 보는 중">
                   {[0, 1, 2].map((d) => (
@@ -251,24 +253,14 @@ export function FreeChat({ name, concern, product, productTitle, birth, accent, 
         </div>
       ) : null}
 
-      {/* 두 번째 질문을 받아 둠: 답 대신 '아씨의 답변 보기'(가격) → 결제 직전 화면 */}
-      {phase === "hold" && allShown ? <ChatAnswerButton accent={accent} price={price} onClick={() => leaveToPrepay(question2)} /> : null}
-
-      {phase === "done" && allShown ? (
-        <button type="button" onClick={() => leaveToPrepay(first?.question ?? "")} className="pressable mt-2 w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F]" style={{ background: accent }} data-testid="chat-cta">
-          {CHAT_CTA}
+      {/* 질문을 받아 둠: 무료 미리보기로(가격은 다음 화면에서 처음 보인다). 끝난 대화·한도 안내 뒤에는 [응, 알려줘] */}
+      {(phase === "hold" || phase === "done") && allShown ? (
+        <button type="button" onClick={() => leaveToPrepay(phase === "hold" ? question2 : (first?.question ?? ""))} className="pressable mt-2 w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F]" style={{ background: accent }} data-testid="chat-cta">
+          {phase === "hold" ? CHAT_PREVIEW_CTA : CHAT_CTA}
         </button>
       ) : null}
       {phase !== "done" && phase !== "hold" ? (
-        <button
-          type="button"
-          onClick={() => {
-            // 첫 답을 받기 전에 건너뛰면 '대화 없이 건너뜀'
-            if (!first) trackChatStep("chat_skip");
-            onFinish(first?.question ?? "");
-          }}
-          className="block w-full pt-1 text-center text-[12px] text-white/45 underline underline-offset-2"
-        >
+        <button type="button" onClick={skip} className="block w-full pt-1 text-center text-[12px] text-white/45 underline underline-offset-2">
           건너뛰고 내 사주 보기
         </button>
       ) : null}

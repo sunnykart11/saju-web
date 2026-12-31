@@ -152,7 +152,7 @@ export function trackMetaLeadOnce(contentName: string): boolean {
 const ATC_KEY = "meta:atc";
 
 /**
- * 전체 풀이 선택 AddToCart(2026-12-25): 무료 대화의 '아씨의 답변 보기' 또는 [응, 알려줘]를 눌러 결제 전 화면으로 갈 때,
+ * 전체 풀이 선택 AddToCart(2026-12-25): 무료 대화의 '내 풀이 먼저 보기' 또는 [응, 알려줘]를 눌러 결제 전 화면으로 갈 때,
  * 브라우저 세션당 한 번. 상품명·금액·통화만 보낸다(질문·대화 내용은 보내지 않는다). 처리방침 4차 개정에 반영.
  */
 export function trackMetaAddToCartOnce(contentName: string, value: number): boolean {

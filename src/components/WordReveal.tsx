@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 /**
  * 문장을 한 어절씩 나타낸다(결제 후 대기 화면). 어절은 처음부터 자리를 차지하고(투명) 보이기만 해서 줄바꿈·높이가 흔들리지 않는다.
  * 같은 글이 다시 들어와도(2초 폴링) 처음부터 다시 시작하지 않고, 글이 늘어나면(스트리밍) 이어서 나타낸다. 움직임 줄이기 설정이면 처음부터 전부 보여 준다.
+ * 타이머는 나올 어절이 남아 있는 동안 하나만 돈다(2026-12-31: 글 조각이 올 때마다 타이머를 새로 만들어, 글이 들어오는 6초 동안 아무것도 안 나왔다).
  */
 export function WordReveal({
   text,
@@ -38,19 +39,21 @@ export function WordReveal({
     if (!hold && words.length && shown >= words.length) doneRef.current?.();
   }, [shown, words.length, hold]);
 
+  const count = useRef(words.length);
   useEffect(() => {
+    count.current = words.length;
+  }, [words.length]);
+  /** 아직 안 나온 어절이 있는가. 글이 늘어나도 이 값이 그대로면 타이머를 다시 시작하지 않는다 */
+  const behind = shown < words.length;
+  useEffect(() => {
+    if (!behind) return;
     if (instant || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-      const t = setTimeout(() => setShown(words.length), 0);
+      const t = setTimeout(() => setShown(Number.MAX_SAFE_INTEGER), 0);
       return () => clearTimeout(t);
     }
-    const t = setInterval(() => {
-      setShown((n) => {
-        if (n + 1 >= words.length) clearInterval(t);
-        return Math.min(n + 1, words.length);
-      });
-    }, msPerWord);
+    const t = setInterval(() => setShown((n) => Math.min(n + 1, count.current)), msPerWord);
     return () => clearInterval(t);
-  }, [words, msPerWord, instant]);
+  }, [behind, msPerWord, instant]);
 
   return (
     <p className={className} aria-label={text}>

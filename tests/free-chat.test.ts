@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { checkQuestion } from "../src/lib/chat/topics.ts";
-import { CHAT_ANSWER_CTA, CHAT_HOLD, chatOffTopic, chatOpening, CHAT_CRISIS, CHAT_UNAVAILABLE } from "../src/lib/chat/lines.ts";
+import { CHAT_HOLD, CHAT_PREVIEW_CTA, chatOffTopic, chatOpening, CHAT_CRISIS, CHAT_UNAVAILABLE } from "../src/lib/chat/lines.ts";
 import { CHAT_SYSTEM, cleanExamples, splitChatOutput, turnInstruction } from "../src/lib/chat/prompt.ts";
 import { CHAT_CALLS_PER_IP_PER_DAY, addSpend, budgetLeft, chatSpendKey, takeChatCall } from "../src/lib/chat/limits.ts";
 import { setRedisForTest } from "../src/lib/store.ts";
@@ -33,7 +33,9 @@ describe("무료 대화: 고정 문장(이름은 코드만 넣는다)", () => {
   it("첫 말·두 번째 질문 뒤 한마디·다른 분야", () => {
     assert.equal(chatOpening("희수", "사랑"), "희수야, 특별히 첫 질문은 복비 없이 무료로 봐 줄게. 연애 쪽에서 가장 고민되는 게 뭐야?");
     assert.match(CHAT_HOLD, /전체 풀이에 바로 적어 줄게/);
-    assert.equal(CHAT_ANSWER_CTA, "아씨의 답변 보기");
+    // 버튼에는 가격을 적지 않고, 무료인 것은 미리보기까지임을 앞말에서 밝힌다(2026-12-31)
+    assert.match(CHAT_HOLD, /여기까지는 무료야/);
+    assert.equal(CHAT_PREVIEW_CTA, "내 풀이 먼저 보기 · 무료");
     assert.match(chatOffTopic("사랑"), /^아까 고른 연애 얘기만 물어봐 줘\./);
   });
 
@@ -221,33 +223,28 @@ describe("무료 대화 하루 상한 알림(80%·100%, 하루 한 번씩)", () 
 });
 
 describe("무료 대화 1턴 전환(2026-12-25): 두 번째 질문은 결제 후", () => {
-  it("두 번째 질문은 AI를 부르지 않고 '아씨의 답변 보기'(가격)로 결제 직전 화면에 간다", async () => {
+  it("두 번째 질문은 AI를 부르지 않고 가격 없는 '내 풀이 먼저 보기 · 무료'로 결제 직전 화면에 간다", async () => {
     const fs = await import("node:fs");
     const chat = fs.readFileSync("src/components/FreeChat.tsx", "utf8");
     assert.match(chat, /if \(phase === "ask2"\) \{\s*\n\s*\/\/ 두 번째 질문: AI를 부르지 않는다/);
     assert.match(chat, /setQuestion2\(q\);/);
     assert.match(chat, /trackChatStep\("chat_turn2"\)/, "두 번째 질문 입력을 센다(답은 결제 후)");
-    assert.match(chat, /leaveToPrepay\(question2\)/);
+    assert.match(chat, /leaveToPrepay\(phase === "hold" \? question2 : \(first\?\.question \?\? ""\)\)/);
+    assert.match(chat, /\{phase === "hold" \? CHAT_PREVIEW_CTA : CHAT_CTA\}/);
+    assert.ok(!chat.includes("price.listPrice") && !/won\(/.test(chat), "대화 화면에는 가격을 그리지 않는다");
     assert.match(chat, /trackMetaAddToCartOnce\(productTitle, price\.amount\)/, "전체 풀이 선택을 Meta 장바구니 담기로 센다");
     assert.ok(!chat.includes("turn: 2"), "화면에서 2턴 호출이 없다");
   });
 
-  it("'아씨의 답변 보기' 버튼: 특가 중엔 정가 취소선 + 특가 금액(한 줄)", async () => {
-    const { renderToStaticMarkup } = await import("react-dom/server");
-    const { createElement } = await import("react");
-    const { ChatAnswerButton } = await import("../src/components/FreeChat.tsx");
-    const html = renderToStaticMarkup(
-      createElement(ChatAnswerButton, { accent: "#C9A35B", price: { amount: 14900, listPrice: 34900, promoLabel: "12/31까지 한정 특가", promoEndsAt: "2027-01-01T00:00:00+09:00", discountPercent: 57 }, onClick: () => undefined }),
-    );
-    assert.match(html, /아씨의 답변 보기/);
-    assert.match(html, /<s[^>]*>34,900원<\/s>/);
-    assert.match(html, /14,900원/);
-    assert.match(html, /whitespace-nowrap/);
-    const plain = renderToStaticMarkup(
-      createElement(ChatAnswerButton, { accent: "#C9A35B", price: { amount: 34900, listPrice: null, promoLabel: null, promoEndsAt: null, discountPercent: null }, onClick: () => undefined }),
-    );
-    assert.match(plain, /34,900원/);
-    assert.ok(!plain.includes("</s>"), "특가가 아니면 취소선이 없다");
+  it("답을 기다리다 건너뛰면 방금 쓴 질문을 리포트로 넘기고, 다시 와도 남게 저장하며, 늦게 온 답은 세지 않는다", async () => {
+    const fs = await import("node:fs");
+    const chat = fs.readFileSync("src/components/FreeChat.tsx", "utf8");
+    const skip = chat.slice(chat.indexOf("const skip = () =>"), chat.indexOf("async function send("));
+    assert.match(skip, /if \(first\) return onFinish\(first\.question\);/, "첫 답을 받은 뒤면 지금처럼 첫 질문");
+    assert.match(skip, /phase === "wait1" \? \(\[\.\.\.msgs\]\.reverse\(\)\.find\(\(m\) => m\.from === "me"\)\?\.text \?\? ""\) : ""/);
+    assert.match(skip, /phase: "hold", examples, first: null, question2: asked/);
+    assert.match(skip, /onFinish\(asked\);/);
+    assert.ok(chat.indexOf("if (left.current) return;") < chat.indexOf('trackChatStep("chat_turn1")'), "떠난 뒤 도착한 답은 chat_turn1로 세지 않는다");
   });
 
   it("Meta AddToCart는 세션당 한 번, 상품명·금액·통화만", async () => {
@@ -265,5 +262,16 @@ describe("무료 대화 1턴 전환(2026-12-25): 두 번째 질문은 결제 후
       delete g.window;
       delete g.sessionStorage;
     }
+  });
+});
+
+describe("어절 타이머(2026-12-31): 글이 들어오는 중에도 멈추지 않는다", () => {
+  it("글 조각이 어절 간격보다 자주 와도 타이머를 다시 만들지 않는다(글이 다 올 때까지 빈 말풍선이던 문제)", async () => {
+    const fs = await import("node:fs");
+    const src = fs.readFileSync("src/components/WordReveal.tsx", "utf8");
+    assert.match(src, /const behind = shown < words\.length;/);
+    assert.match(src, /\}, \[behind, msPerWord, instant\]\);/);
+    assert.ok(!/\[words, msPerWord/.test(src), "글이 바뀔 때마다 다시 시작하지 않는다");
+    assert.match(fs.readFileSync("src/components/FreeChat.tsx", "utf8"), /const MS_PER_WORD = 45;/);
   });
 });
