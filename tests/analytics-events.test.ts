@@ -134,7 +134,36 @@ describe("결제 버튼 누름(pay_click)", () => {
     }
     const fs = await import("node:fs");
     const src = fs.readFileSync("src/components/PrePayScreen.tsx", "utf8");
-    const pay = src.slice(src.indexOf("function handlePay()"), src.indexOf("function handlePay()") + 400);
-    assert.ok(pay.indexOf("trackPayClick()") < pay.indexOf("checkReady()"));
+    const pay = src.slice(src.indexOf("function handlePay()"), src.indexOf("function goPay()"));
+    assert.ok(pay.indexOf("trackPayClick()") < pay.indexOf("agreedAll"));
+  });
+});
+
+describe("결제 버튼과 토스 [결제하기] 사이(agree_prompt·paysheet_open·paysheet_error)", () => {
+  it("동의 창은 세션당 한 번, 결제 시트는 뜰 때마다. 값은 없고 Meta에는 보내지 않는다", async () => {
+    const { trackAgreePrompt, trackPaysheetOpen } = await import("../src/lib/analytics-events.ts");
+    const event = (name: string) => ["event", { name, options: undefined }];
+    assert.deepEqual(await eventsOf(() => (trackAgreePrompt(), trackAgreePrompt())), [event("agree_prompt")]);
+    assert.deepEqual(await eventsOf(() => (trackPaysheetOpen(), trackPaysheetOpen())), [event("paysheet_open"), event("paysheet_open")]);
+  });
+
+  it("못 뜨면 오류 코드만 보낸다. 코드가 없으면 오류의 종류 이름, 그것도 아니면 UNKNOWN(문장은 보내지 않는다)", async () => {
+    const { trackPaysheetError } = await import("../src/lib/analytics-events.ts");
+
+    const noScript = Object.assign(new Error("[TossPayments SDK] 스크립트를 받지 못했습니다"), { name: "ScriptLoadFailedError" });
+    for (const [e, code] of [[{ code: "INVALID_CLIENT_KEY", message: "a@b.com" }, "INVALID_CLIENT_KEY"], [noScript, "ScriptLoadFailedError"], [{ code: "결제 정보가 틀렸습니다" }, "UNKNOWN"], [undefined, "UNKNOWN"]] as const) {
+      assert.deepEqual(await eventsOf(() => trackPaysheetError(e)), [["event", { name: "paysheet_error", data: { code }, options: undefined }]]);
+    }
+  });
+
+  it("리포트 결제만 센다(복주머니 결제는 checkout_open처럼 뺀다)", async () => {
+    const fs = await import("node:fs");
+    const sheet = fs.readFileSync("src/components/PaySheet.tsx", "utf8");
+    for (const call of ["trackPaysheetOpen()", "trackPaysheetError(e)", "trackCheckoutOpen()"]) {
+      assert.ok(sheet.includes(`if (!retryUrl) ${call};`), call);
+      assert.equal(sheet.split(call).length, 2, `${call}는 한 곳에서만`);
+    }
+    // 시트가 떴다 = 결제수단이 그려져 누를 수 있게 된 때
+    assert.match(sheet, /setReady\(true\);\s*if \(!retryUrl\) trackPaysheetOpen\(\);/);
   });
 });

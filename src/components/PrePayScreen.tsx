@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Character } from "@/config/characters";
 import type { Product } from "@/config/products";
 import { DELIVERABLES } from "@/config/chapter-guide";
@@ -12,11 +13,12 @@ import { LandingReviews } from "./LandingReviews";
 import type { FirstWords } from "@/lib/saju/first-words";
 import { devAsOfLocalToIso } from "@/lib/dev-asof";
 import { fetchFirstWords, loadPrepay, trackOnce, type PreviewResponse } from "@/lib/prepay-cache";
-import { trackPayClick } from "@/lib/analytics-events";
+import { trackAgreePrompt, trackPayClick } from "@/lib/analytics-events";
 import { CONCERN_WORD } from "@/lib/chat/lines";
 import type { Concern } from "@/lib/birth";
 import { displayPrice, priceInfo } from "@/config/pricing";
 import type { MemberBirth } from "@/lib/member/members";
+import { AGREE_ITEMS, AgreeSheet, type AgreeKey } from "./AgreeSheet";
 import { AskOneLink } from "./disciple/AskOneLink";
 import { SaleCountdown, useSaleNow } from "./SaleCountdown";
 import { A4Gallery } from "./A4Gallery";
@@ -26,15 +28,6 @@ import { TeaserText } from "./TeaserText";
 import { HyeanVideo } from "./HyeanVideo";
 import { PROFILE_IMAGE } from "@/config/profile";
 
-/**
- * 결제 전 필수 동의(모두 체크해야 결제 버튼이 동작한다). href가 있으면 "보기"로 해당 문서를 새 탭에 연다.
- * 개인정보 수집·국외 이전 동의와 AI 전송 안내는 입력 화면에서 받는다. 청약철회 제한은 결제 전에 보여야 해서 약관 줄에 함께 적는다
- */
-const AGREE_ITEMS = [
-  { key: "age", label: "(필수) 만 14세 이상이며, 만 19세 미만이면 법정대리인의 동의를 받았어요." },
-  { key: "terms", label: "(필수) 이용약관에 동의해요. 결제 즉시 제작이 시작되어 단순 변심 환불은 안 돼요.", href: "/terms" },
-] as const;
-type AgreeKey = (typeof AGREE_ITEMS)[number]["key"];
 const EXTRA_LINE = "결제하면 바로 만들기 시작해서 보통 3분 안에 화면에 떠. 결제 뒤 이메일을 적어 두면 PDF도 보내줄게.";
 
 /** 오행 색(어두운 바탕에서 잘 보이는 값). 한글 한 글자(목·화·토·금·수)로 찾는다 */
@@ -157,45 +150,44 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
   const [devAsOf, setDevAsOf] = useState("");
   const [agree, setAgree] = useState<Record<AgreeKey, boolean>>({ age: false, terms: false });
   const agreedAll = AGREE_ITEMS.every((it) => agree[it.key]);
-  const agreeBoxRef = useRef<HTMLDivElement | null>(null);
+  /** 동의하지 않고 결제 버튼을 눌러 동의 창이 떠 있는가 */
+  const [asking, setAsking] = useState(false);
+  // 떠난 화면은 지워지지 않고 숨어 있다. 돌아왔을 때 창이 떠 있지 않게 한다
+  useEffect(() => () => queueMicrotask(() => setAsking(false)), []);
   // 가격: 서버가 준 값(미리보기 응답). 특가가 끝나는 시각이 지나면 화면에서도 정가로 바꾼다(이 화면을 연 채 자정을 넘긴 경우)
   const [openedAt] = useState(() => Date.now());
   const serverPrice = preview.price ?? priceInfo(product.id)!;
   const price = displayPrice(serverPrice, new Date(useSaleNow(serverPrice.promoEndsAt, openedAt, "end")));
 
-  /** 필수 동의 확인. 통과하면 true(이메일은 결제 뒤에 받는다) */
-  function checkReady(): boolean {
-    if (!agreedAll) {
-
-      setNotice(onInvite ? "받기 전에 아래 동의 항목에 모두 체크해 줘." : "결제 전에 아래 동의 항목에 모두 체크해 줘.");
-      agreeBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-      return false;
-    }
-    return true;
+  function handlePay() {
+    // 버튼을 누른 것 자체를 센다(동의 확인보다 먼저)
+    trackPayClick();
+    if (!onInvite) trackOnce(hash, "pay_click", mode);
+    if (agreedAll) return goPay();
+    trackAgreePrompt();
+    setNotice(null);
+    setAsking(true);
   }
 
-  function handlePay() {
-    // 버튼을 누른 것 자체를 센다(이메일·동의 확인보다 먼저)
-    trackPayClick();
-    if (onInvite) {
-      if (!checkReady()) return;
-      setNotice(null);
-      void onInvite();
-      return;
-    }
-    trackOnce(hash, "pay_click", mode);
-    if (!checkReady()) return;
-    if (!onPay) {
-      setNotice("결제 준비 중");
-      return;
-    }
+  /** 필수 동의를 마친 뒤: 결제 시트를 열거나, 초대받은 사람이면 바로 받는다(이메일은 결제 뒤에 받는다) */
+  function goPay() {
     setNotice(null);
+    if (onInvite) return void onInvite();
+    if (!onPay) return setNotice("결제 준비 중");
     void onPay();
+  }
+
+  /** 동의 창의 버튼: 두 항목을 체크한 것으로 하고 바로 결제로 */
+  function agreeAndPay() {
+    setAgree({ age: true, terms: true });
+    setAsking(false);
+    goPay();
   }
 
   /** 개발 환경 전용: 결제 없이 바로 리포트 생성을 시작한다 */
   function handleDevPay() {
-    if (!onDevPay || process.env.NODE_ENV === "production" || !checkReady()) return;
+    if (!onDevPay || process.env.NODE_ENV === "production") return;
+    if (!agreedAll) return setNotice("아래 동의 항목에 모두 체크해 줘.");
     setNotice("개발 모드: 결제 없이 리포트 생성을 시작해");
     void onDevPay(devAsOfLocalToIso(devAsOf) ?? undefined);
   }
@@ -448,7 +440,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
             </button>
           </label>
         ) : null}
-        <div ref={agreeBoxRef} className="rounded-xl border border-white/12 px-3 py-2" data-slot="terms-agreement">
+        <div className="rounded-xl border border-white/12 px-3 py-2" data-slot="terms-agreement">
           <label className="flex items-center gap-2 border-b border-white/10 pb-1.5 text-[13.5px] font-semibold">
             <input
               type="checkbox"
@@ -520,6 +512,8 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
       </div>
 
       <Faq />
+      {/* 동의 창은 화면 전환 애니메이션(transform) 밖에 둬서 화면 전체를 덮게 한다 */}
+      {asking ? createPortal(<AgreeSheet invited={Boolean(onInvite)} accent={accent} onAgree={agreeAndPay} onClose={() => setAsking(false)} />, document.body) : null}
     </div>
   );
 }

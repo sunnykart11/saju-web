@@ -1,6 +1,6 @@
 /**
  * Vercel Web Analytics 커스텀 이벤트(브라우저 전용).
- * 속성은 payment_fail의 오류 코드 하나뿐이다. 이름·생년월일·이메일·질문·주문번호 등은 이벤트에 넣지 않는다.
+ * 속성은 payment_fail·paysheet_error의 오류 코드 하나뿐이다. 이름·생년월일·이메일·질문·주문번호 등은 이벤트에 넣지 않는다.
  * 보내기 실패는 화면·결제 흐름을 막지 않는다.
  */
 import { track } from "@vercel/analytics";
@@ -20,7 +20,10 @@ export type ChatStepEvent = (typeof CHAT_STEPS)[number];
 export const ASK_STEPS = ["ask_send", "join_view", "ask_answer", "pouch_view"] as const;
 export type AskStepEvent = (typeof ASK_STEPS)[number];
 
-export type AnalyticsEvent = "cta_click" | "form_start" | "form_submit" | "email_entered" | "pay_click" | "prepay_ask_click" | "checkout_open" | "payment_success" | "payment_fail" | "member_join" | "pouch_buy" | IntakeStepEvent | ChatStepEvent | AskStepEvent;
+/** 결제 단계(2026-12-31): 결제 버튼을 누름 → (동의하지 않았으면) 동의 창이 뜸 → 토스 결제 시트가 뜸·못 뜸 → 시트의 [결제하기]를 누름 → 승인·실패 */
+export type PayStepEvent = "pay_click" | "agree_prompt" | "paysheet_open" | "paysheet_error" | "checkout_open" | "payment_success" | "payment_fail";
+
+export type AnalyticsEvent = "cta_click" | "form_start" | "form_submit" | "email_entered" | "prepay_ask_click" | "member_join" | "pouch_buy" | IntakeStepEvent | ChatStepEvent | AskStepEvent | PayStepEvent;
 
 const FORM_START_KEY = "va:form_start";
 const CTA_CLICK_KEY = "va:cta_click";
@@ -78,6 +81,16 @@ export const trackEmailEntered = (): void => sendOncePerSession("email_entered",
 export const trackPayClick = (): void => sendOncePerSession("pay_click", "va:pay_click");
 /** 결제 직전 화면의 결제 버튼 밑 '이 질문 하나만 먼저 물어볼래?'를 누름(2026-12-31). 제자 고르는 화면으로 간다. 세션당 1회, 값 없음(Meta 픽셀에는 보내지 않는다) */
 export const trackPrepayAsk = (): void => sendOncePerSession("prepay_ask_click", "va:prepay_ask_click");
+/** 필수 동의 없이 결제 버튼을 눌러 동의 창이 뜸. 세션당 1회 */
+export const trackAgreePrompt = (): void => sendOncePerSession("agree_prompt", "va:agree_prompt");
+/** 리포트 결제의 토스 결제수단이 화면에 그려짐. 뜰 때마다(복주머니 결제는 부르지 않는다 — checkout_open과 같다) */
+export const trackPaysheetOpen = (): void => send("paysheet_open");
+/** 리포트 결제의 토스 위젯을 불러오지 못함. 오류 코드만 보내고, 코드가 없는 오류(스크립트를 못 받음 등)는 오류의 종류 이름을 보낸다 */
+export const trackPaysheetError = (e: unknown): void => {
+  const { code, name } = (e ?? {}) as { code?: unknown; name?: unknown };
+  send("paysheet_error", { code: safeErrorCode(code ?? name) });
+};
+/** 토스 시트 안의 [결제하기]를 누름 */
 export const trackCheckoutOpen = (): void => send("checkout_open");
 export const trackPaymentSuccess = (): void => send("payment_success");
 export const trackPaymentFail = (code: unknown): void => send("payment_fail", { code: safeErrorCode(code) });

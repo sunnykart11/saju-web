@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { trackCheckoutOpen, trackPaymentFail } from "@/lib/analytics-events";
+import { trackCheckoutOpen, trackPaymentFail, trackPaysheetError, trackPaysheetOpen } from "@/lib/analytics-events";
 import { trackMeta } from "@/lib/metaPixel";
 import { saveRetryUrl } from "@/lib/pay-retry";
 import { ANONYMOUS, loadTossPayments, type TossPaymentsWidgets, type WidgetAgreementWidget, type WidgetPaymentMethodWidget } from "@tosspayments/tosspayments-sdk";
@@ -16,7 +16,7 @@ export type PayOrder = {
 type Props = {
   order: PayOrder;
   accent: string;
-  /** 복주머니 결제면 실패했을 때 돌아올 충전 화면. 리포트 결제 단계를 세는 checkout_open은 이때 보내지 않는다 */
+  /** 복주머니 결제면 실패했을 때 돌아올 충전 화면. 리포트 결제 단계를 세는 paysheet_open·paysheet_error·checkout_open은 이때 보내지 않는다 */
   retryUrl?: string;
   onClose: () => void;
 };
@@ -63,11 +63,14 @@ export function PaySheet({ order, accent, retryUrl, onClose }: Props) {
         if (!alive) return;
         widgetsRef.current = r.widgets;
         setReady(true);
+        if (!retryUrl) trackPaysheetOpen();
       },
       (e: unknown) => {
         const code = (e as { code?: string })?.code;
         console.error("toss widget load failed", code ?? "", e instanceof Error ? e.message : String(e));
-        if (alive) setError(`결제창을 불러오지 못했어. 잠시 뒤 다시 열어 줘.${code ? ` (${code})` : ""}`);
+        if (!alive) return;
+        setError(`결제창을 불러오지 못했어. 잠시 뒤 다시 열어 줘.${code ? ` (${code})` : ""}`);
+        if (!retryUrl) trackPaysheetError(e);
       },
     );
     return () => {
@@ -79,7 +82,7 @@ export function PaySheet({ order, accent, retryUrl, onClose }: Props) {
         void init.then((r) => Promise.allSettled([r.methods.destroy(), r.agreement.destroy()]), () => undefined);
       }, 0);
     };
-  }, [order.clientKey, order.amount]);
+  }, [order.clientKey, order.amount, retryUrl]);
 
   async function handleRequest() {
     const widgets = widgetsRef.current;
