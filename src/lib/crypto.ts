@@ -3,8 +3,15 @@ import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:
 const ALGO = "aes-256-gcm";
 const IV_LEN = 12;
 
+/** 열쇠 만들기(scrypt)는 한 번에 수십 ms라, 같은 비밀값은 한 번만 계산해 둔다(대화 기록을 읽을 때 여러 번 푼다) */
+const keys = new Map<string, Buffer>();
 function keyBytes(secret: string): Buffer {
-  return scryptSync(secret, "saju-web-payload", 32);
+  let key = keys.get(secret);
+  if (!key) {
+    key = scryptSync(secret, "saju-web-payload", 32);
+    keys.set(secret, key);
+  }
+  return key;
 }
 
 export function encryptPayload(plain: string, secret: string): string {

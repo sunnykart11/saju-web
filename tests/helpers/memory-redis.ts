@@ -68,9 +68,45 @@ export class MemoryRedis {
   }
 
   async decr(key: string): Promise<number> {
-    const cur = Number(this.map.get(key)?.value ?? 0);
-    this.map.set(key, { value: cur - 1, expiresAt: this.map.get(key)?.expiresAt ?? null });
-    return cur - 1;
+    return this.incrby(key, -1);
+  }
+
+  async decrby(key: string, by: number): Promise<number> {
+    return this.incrby(key, -by);
+  }
+
+  async getdel<T = unknown>(key: string): Promise<T | null> {
+    const v = await this.get<T>(key);
+    this.map.delete(key);
+    return v;
+  }
+
+  async ltrim(key: string, start: number, stop: number): Promise<"OK"> {
+    const e = this.map.get(key);
+    if (Array.isArray(e?.value)) {
+      const n = e.value.length;
+      const from = start < 0 ? Math.max(0, n + start) : start;
+      e.value = e.value.slice(from, stop < 0 ? n + stop + 1 : stop + 1);
+    }
+    return "OK";
+  }
+
+  /** 한 묶음으로 실행(MULTI/EXEC): 적어 둔 차례대로 실행하고 결과를 모아 준다 */
+  multi() {
+    const jobs: (() => Promise<unknown>)[] = [];
+    const chain = {
+      incrby: (key: string, by: number) => (jobs.push(() => this.incrby(key, by)), chain),
+      decrby: (key: string, by: number) => (jobs.push(() => this.decrby(key, by)), chain),
+      rpush: (key: string, ...values: unknown[]) => (jobs.push(() => this.rpush(key, ...values)), chain),
+      ltrim: (key: string, start: number, stop: number) => (jobs.push(() => this.ltrim(key, start, stop)), chain),
+      set: (key: string, value: unknown, opts?: { ex?: number; nx?: boolean }) => (jobs.push(() => this.set(key, value, opts)), chain),
+      exec: async () => {
+        const out: unknown[] = [];
+        for (const job of jobs) out.push(await job());
+        return out;
+      },
+    };
+    return chain;
   }
 
   /** 정렬 집합(점수 순): 값은 { member: score } */
@@ -102,6 +138,13 @@ export class MemoryRedis {
     const cur = (e?.value && typeof e.value === "object" ? (e.value as Record<string, unknown>) : {}) as Record<string, unknown>;
     this.map.set(key, { value: { ...cur, ...fields }, expiresAt: e?.expiresAt ?? null });
     return Object.keys(fields).length;
+  }
+
+  async hsetnx(key: string, field: string, value: unknown): Promise<0 | 1> {
+    const cur = this.map.get(key)?.value as Record<string, unknown> | undefined;
+    if (cur && field in cur) return 0;
+    await this.hset(key, { [field]: value });
+    return 1;
   }
 
   async hgetall<T = Record<string, unknown>>(key: string): Promise<T | null> {

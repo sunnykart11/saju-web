@@ -47,6 +47,22 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 | `rl:chatday:{ip}:{YYYYMMDD}` | 무료 대화 같은 IP 하루 호출 수(10회 — 2026-12-25 1턴 전환 뒤 대화 10번, INCR). 서울 날짜. 기기당 하루 1번은 브라우저 저장소(Redis 아님) | 2일 | `chat/limits.ts` |
 | `chat:spend:{YYYY-MM-DD}` | 무료 대화 하루 AI 비용 합계(마이크로달러, INCRBY). 상한 `FREE_CHAT_DAILY_USD`(기본 10) | 2일 | `chat/limits.ts` |
 | `chat:alert:{YYYY-MM-DD}:{80|100}` | 무료 대화 하루 상한 80%·100% 운영자 알림 메일을 하루 한 번씩만 보내기(SET NX) | 2일 | `chat/limits.ts` |
+| `member:{userId}` | 회원 기록(해시: 가입 방법·가입 시각·선물 시각·암호화한 카카오 회원번호나 이메일·암호화한 생일 정보). 로그에 남기지 않는다 | 탈퇴까지 | `member/members.ts` |
+| `member:key:{kakao\|email}:{hmac}` | 카카오 회원번호·이메일(HMAC) → userId | 탈퇴까지 | `member/members.ts` |
+| `session:{sha256(토큰)}` | 로그인 상태 → userId. 토큰 원문은 손님 쿠키(httpOnly·Secure·SameSite=Lax)에만 있다 | 90일 | `member/session.ts` |
+| `login:code:{hmac(이메일)}` / `…:try` | 이메일 인증번호(HMAC)와 보낸 시각 / 틀린 횟수(INCR, 5번까지) | 10분 | `member/email-code.ts` |
+| `login:mail:{YYYY-MM-DD}` | 하루 인증 메일 수(INCR). 상한 `LOGIN_MAIL_DAILY`(기본 70), 넘으면 그날은 카카오만 | 2일 | `member/email-code.ts` |
+| `ask:draft:{id}` | 카카오로 넘어가기 직전의 제자·생일·질문(암호화). 한 번 읽으면 지운다 | 1시간 | `member/draft.ts` |
+| `pouch:{userId}` | 복주머니 잔액(INCRBY·DECR) | 탈퇴까지 | `member/pouch.ts` |
+| `pouch:{userId}:log` | 복주머니 받은·산·쓴·돌려준·환불 기록(RPUSH). 구매는 `order:`에도 법정 보존 | 탈퇴까지 | `member/pouch.ts` |
+| `pouch:done:{orderId}` | 같은 복주머니 주문을 두 번 지급하지 않기 | 없음 | `member/pouch.ts` |
+| `lock:pouch:{orderId}` | 복주머니 지급·환불이 동시에 두 번 돌지 않게(SET NX) | 1분 | `member/pouch.ts` |
+| `gift:{기기 id}` | 같은 폰의 가입 선물 한 번(SET NX) | 400일 | `member/gift.ts` |
+| `gift:count:{YYYY-MM-DD}` | 하루에 나간 가입 선물 수(INCR). 상한 `GIFT_DAILY_MAX`(기본 500), 넘으면 다음 날 준다 | 2일 | `member/gift.ts` |
+| `talk:{userId}:{hong\|daon\|baek}` | 그 제자와 나눈 질문과 답만(암호화), 최근 100개. 답을 만들 때 이 키 하나만 읽는다 | 탈퇴까지 | `disciple/talk.ts` |
+| `lock:ask:{userId}` | 한 손님의 질문을 한 번에 하나만 받기(SET NX, 끝나면 지움) | 2분 | `disciple/ask.ts` |
+| `rl:login:` / `rl:ask:` `{ip}:{YYYYMMDDHHmm}` | 로그인·가입(분당 20회)·제자 질문(분당 10회) 요청 제한 | 2분 | `rate-limit.ts` |
+| `rl:loginday:` / `rl:gift:` `{ip}:{YYYYMMDD}` | 같은 IP 하루 인증 메일 수(20통)·가입 선물 수(10개). 서울 날짜 | 2일 | `member/email-code.ts`, `member/gift.ts` |
 
 ## 작업 방식
 

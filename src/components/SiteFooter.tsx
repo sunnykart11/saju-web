@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BUSINESS as B } from "@/config/business";
+import { discipleMode } from "@/config/disciples";
 
 /** 모든 화면 하단: 서비스 고지·청소년 보호 문구·사업자 정보(전자상거래법 표시 사항)·약관 링크 */
 export function SiteFooter() {
@@ -13,6 +14,11 @@ export function SiteFooter() {
         <Link href="/terms" className="hover:underline">
           이용약관
         </Link>
+        {discipleMode() === "open" ? (
+          <Link href="/member-terms" className="hover:underline">
+            회원 약관
+          </Link>
+        ) : null}
         <Link href="/privacy" className="font-semibold text-white/90 hover:underline">
           개인정보처리방침
         </Link>

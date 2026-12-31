@@ -13,7 +13,14 @@ export type IntakeStepEvent = (typeof INTAKE_STEPS)[number];
 export const CHAT_STEPS = ["chat_turn1", "chat_turn2", "chat_skip", "chat_cta"] as const;
 export type ChatStepEvent = (typeof CHAT_STEPS)[number];
 
-export type AnalyticsEvent = "cta_click" | "form_start" | "form_submit" | "email_entered" | "pay_click" | "checkout_open" | "payment_success" | "payment_fail" | IntakeStepEvent | ChatStepEvent;
+/**
+ * 제자 상담소 단계(2026-12-31): 질문을 보냄 → 가입 화면을 봄 → 새로 가입함 → 답을 끝까지 받음 → 충전 화면을 봄 → 복주머니를 삼.
+ * member_join과 pouch_buy는 일어날 때마다, 나머지는 세션당 1회 센다
+ */
+export const ASK_STEPS = ["ask_send", "join_view", "ask_answer", "pouch_view"] as const;
+export type AskStepEvent = (typeof ASK_STEPS)[number];
+
+export type AnalyticsEvent = "cta_click" | "form_start" | "form_submit" | "email_entered" | "pay_click" | "checkout_open" | "payment_success" | "payment_fail" | "member_join" | "pouch_buy" | IntakeStepEvent | ChatStepEvent | AskStepEvent;
 
 const FORM_START_KEY = "va:form_start";
 const CTA_CLICK_KEY = "va:cta_click";
@@ -52,6 +59,13 @@ export const trackIntakeStep = (step: IntakeStepEvent): void => sendOncePerSessi
 
 /** 무료 대화 단계. 세션당 1회(저장된 대화를 다시 보여 줄 때는 부르지 않는다) */
 export const trackChatStep = (step: ChatStepEvent): void => sendOncePerSession(step, `va:${step}`);
+
+/** 제자 상담소 단계. 세션당 1회 */
+export const trackAskStep = (step: AskStepEvent): void => sendOncePerSession(step, `va:${step}`);
+/** 새로 가입한 회원(로그인은 세지 않는다). 가입 방법·연락처는 보내지 않는다 */
+export const trackMemberJoin = (): void => send("member_join");
+/** 복주머니 결제 완료. 금액·개수는 보내지 않는다 */
+export const trackPouchBuy = (): void => send("pouch_buy");
 
 /** 입력 완료(결제 전 화면으로). 세션당 1회 — 결제 전 화면에서 뒤로 와 [응, 알려줘]를 다시 눌러도 두 번 세지 않는다(2026-12-22) */
 export const trackFormSubmit = (): void => sendOncePerSession("form_submit", "va:form_submit");

@@ -23,7 +23,7 @@ export type MetaContentParams = {
   content_category?: "saju";
 };
 
-export type MetaEvent = "PageView" | "ViewContent" | "AddToCart" | "InitiateCheckout" | "Purchase" | "Lead";
+export type MetaEvent = "PageView" | "ViewContent" | "AddToCart" | "InitiateCheckout" | "Purchase" | "Lead" | "CompleteRegistration";
 
 /** Lead(정보 입력 완료) 값: 상품명·분류만(금액 없음) */
 export type MetaLeadParams = { content_name: string; content_category: "saju" };
@@ -59,8 +59,8 @@ export function metaPixelBaseCode(id: string): string {
 
 /** 보냈으면 true. fbq가 없으면 조용히 false */
 export function trackMeta(event: "PageView"): boolean;
-export function trackMeta(event: "Lead", params: MetaLeadParams): boolean;
-export function trackMeta(event: Exclude<MetaEvent, "PageView" | "Lead">, params: MetaContentParams, opts?: { eventID: string }): boolean;
+export function trackMeta(event: "Lead" | "CompleteRegistration", params: MetaLeadParams): boolean;
+export function trackMeta(event: Exclude<MetaEvent, "PageView" | "Lead" | "CompleteRegistration">, params: MetaContentParams, opts?: { eventID: string }): boolean;
 export function trackMeta(event: MetaEvent, params?: MetaContentParams | MetaLeadParams, opts?: { eventID: string }): boolean {
   try {
     if (typeof window === "undefined" || typeof window.fbq !== "function") return false;
@@ -95,12 +95,21 @@ export async function waitMetaPixelReady(timeoutMs = 2000, absentMs = 500): Prom
  * fbq가 생기면 fbevents.js가 다 받아지기 전이어도 대기열에 쌓였다가 나간다.
  */
 export async function trackMetaWhenLoaded(event: "ViewContent", params: MetaContentParams, timeoutMs = 5000): Promise<boolean> {
+  return (await waitFbq(timeoutMs)) && trackMeta(event, params);
+}
+
+async function waitFbq(timeoutMs: number): Promise<boolean> {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
-    if (typeof window !== "undefined" && typeof window.fbq === "function") return trackMeta(event, params);
+    if (typeof window !== "undefined" && typeof window.fbq === "function") return true;
     await new Promise((r) => setTimeout(r, 100));
   }
   return false;
+}
+
+/** 제자 상담소에 새로 가입함(2026-12-31). 가입 방법·연락처는 보내지 않는다. 카카오에서 막 돌아온 화면에서도 부르므로 픽셀을 기다린다 */
+export async function trackMetaRegistration(timeoutMs = 5000): Promise<boolean> {
+  return (await waitFbq(timeoutMs)) && trackMeta("CompleteRegistration", { content_name: "제자 상담소", content_category: "saju" });
 }
 
 const PURCHASE_KEY = (orderId: string) => `meta:purchase:${orderId}`;

@@ -15,8 +15,8 @@ Nov 18, 2026 · @Someone
 **AI 코딩 도구가 지켜야 할 최우선 규칙**
 
 - 코드는 최소로. 새 라이브러리는 이 문서에 적힌 것만 쓴다.
-- 로그인, 관리자 페이지, 회원 기능은 만들지 않는다. 저장소는 Upstash Redis 하나만 쓰고 7-2에 적힌 키만 만든다.
-- 사용자 사주 데이터는 암호화해 작업 처리용으로만 임시 저장하고, 발송이 끝나면 즉시(늦어도 72시간 뒤 자동) 지운다. 완성된 리포트 본문은 메일 링크가 열려 있는 30일 동안만 보관하고 그 뒤 자동 삭제한다. 로그에는 남기지 않는다.
+- 회원 기능(로그인·복주머니)은 **제자 상담소(9장)에만** 쓴다(2026-12-31 사용자 결정). 혜안아씨 전체 사주는 지금처럼 로그인 없이 결제하고 바로 본다. 저장소는 Upstash Redis 하나만 쓰고 7-2와 CLAUDE.md 키 표에 적힌 키만 만든다.
+- 사용자 사주 데이터는 암호화해 작업 처리용으로만 임시 저장하고, 발송이 끝나면 즉시(늦어도 72시간 뒤 자동) 지운다. 완성된 리포트 본문은 메일 링크가 열려 있는 30일 동안만 보관하고 그 뒤 자동 삭제한다. 로그에는 남기지 않는다. 회원의 생일 정보와 제자와 나눈 대화는 예외로 암호화해 탈퇴할 때까지 보관하고, 탈퇴하면 바로 지운다(9장).
 - 모바일(375px 폭) 우선으로 디자인한다. PC는 가운데 정렬된 모바일 폭 그대로 보여준다.
 - 사주 계산(만세력)은 AI가 하지 않는다. 반드시 라이브러리로 계산한 값을 AI에게 넘긴다.
 
@@ -235,7 +235,7 @@ Korean webtoon style portrait of a young female fortune teller in a dark plum ha
 
 ## 7. 기술 명세 (AI 코딩 도구용)
 
-결론: Next.js 프로젝트 1개를 Vercel에 올리고, 외부 서비스는 **토스페이먼츠(결제)·Anthropic API(풀이)·Resend(메일)** + Upstash(작업 대기열 QStash, 상태 저장 Redis)를 쓴다. 사주 데이터는 발송 후 지우고, 로그인은 없다.
+결론: Next.js 프로젝트 1개를 Vercel에 올리고, 외부 서비스는 **토스페이먼츠(결제)·Anthropic API(풀이)·Resend(메일)** + Upstash(작업 대기열 QStash, 상태 저장 Redis)를 쓴다. 리포트의 사주 데이터는 발송 후 지우고, 리포트에는 로그인이 없다. 로그인은 제자 상담소(9장)에만 있다.
 
 ### 7-1. 스택
 
@@ -244,7 +244,7 @@ Korean webtoon style portrait of a young female fortune teller in a dark plum ha
 | 프레임워크 | Next.js (App Router) + TypeScript + Tailwind CSS | Vercel 배포 |
 | 만세력 계산 | `lunar-javascript` (npm) | 사주 8자·십신·대운·절기. 아래 한국 보정 필수 |
 | AI 풀이 | Anthropic Messages API를 `fetch`로 스트리밍 호출, 모델은 환경변수 `REPORT_MODEL`(기본 `claude-sonnet-5-5`), 구조화 출력(JSON 스키마) | 결제 후에만, 주문당 4회(뼈대 1 + 본문 3 동시). 실패한 호출만 1회 재호출 |
-| 결제 | 토스페이먼츠 결제위젯 (`@tosspayments/tosspayments-sdk`) + 승인 API | 건별 즉시결제만. 구독·포인트 충전 없음 |
+| 결제 | 토스페이먼츠 결제위젯 (`@tosspayments/tosspayments-sdk`) + 승인 API | 건별 즉시결제만. 구독 없음. 제자 상담소의 복주머니(9장)도 묶음마다 한 건씩 결제한다(2026-12-31) |
 | 메일 | Resend — `resend` npm 대신 REST API(`POST https://api.resend.com/emails`)를 `fetch`로 호출(2026-12-03 사용자 승인. 새 의존성 없음) | 도메인 인증(SPF/DKIM) 필수, 안 하면 스팸함행. 같은 주문 중복 발송은 `Idempotency-Key: report-{orderId}` 헤더로 막는다 |
 | 방문 통계 | Vercel Web Analytics (`@vercel/analytics`, `app/layout.tsx`에 `<Analytics />`) — 2026-12-13 추가. Vercel Speed Insights(`@vercel/speed-insights`, 실제 방문자 로딩 속도, 주소는 같은 방식으로 정리) — 2026-12-20 추가 | 페이지 조회 + 커스텀 이벤트(2026-12-15·16, 입력 단계 이벤트 `step_*` 6종은 2026-12-20 추가 — S2, `src/lib/analytics-events.ts`의 `track()`): `cta_click`(랜딩 하단 "무료로 먼저 맛보기", 세션당 1회)·`form_start`(입력 필드 첫 포커스, 세션당 1회)·`form_submit`(입력 완료 후 다음 단계)·`checkout_open`(토스 `requestPayment` 직전)·`payment_success`(승인 성공, 이미 승인된 주문 재확인은 제외)·`payment_fail`(결제창 취소·실패 화면·승인 거절, 속성은 오류 코드 `code`만). 이름·생년월일·이메일·질문·주문번호는 이벤트에 넣지 않는다. 쿠키 없음. `beforeSend`로 쿼리(열람 토큰·결제 키 등)를 지우고 `/report/` 주문번호를 가린다(`src/lib/analytics-url.ts`). 개인정보처리방침 9조·국외 이전 표에 반영 |
 | 광고 측정 | Meta 픽셀 — npm 없이 `next/script`(afterInteractive)로 기본 코드(`components/MetaPixel.tsx`), ID는 `NEXT_PUBLIC_META_PIXEL_ID`. 2026-12-15 추가 | 개인정보처리방침 개정(`config/privacy-revision.ts`, 2026-12-22 시행) 뒤에만 켜진다. 이벤트는 `lib/metaPixel.ts` 래퍼로만: PageView(기본 코드 + 페이지 이동), ViewContent(랜딩), InitiateCheckout(토스 `requestPayment` 직전), Purchase(승인 성공 뒤, eventID 주문번호, sessionStorage로 주문당 1회). 값은 상품명·금액·통화·분류만. `/report`·`/dev`는 픽셀을 불러오지 않고 `/pay`는 자동 PageView 없음(결제 완료 화면은 주소의 결제 키를 지운 뒤 전송), autoConfig·자동 PushState PageView 끔. Vercel Analytics는 주소에서 `utm_*`만 남긴다 **Lead(2026-12-21)**: 입력 단계를 마치고([응, 알려줘]·건너뛰기) 결제 전 화면으로 갈 때 세션당 1회, 상품명·분류만(`trackMetaLeadOnce`) — 결제가 적어 구매 전환만으로는 광고 학습이 안 되므로. 처리방침 Meta 수집 항목에 "정보 입력 완료"를 넣었다(1차 개정 12-22 시행 문구). |
@@ -269,6 +269,7 @@ Korean webtoon style portrait of a young female fortune teller in a dark plum ha
 9. **환불 (2026-12-08)**: `refundOrder(orderId, 사유 코드)` → 토스 결제 취소 API(/v1/payments/{paymentKey}/cancel, Idempotency-Key `refund-{orderId}`). 성공(또는 `ALREADY_CANCELED_PAYMENT`)이면 status=refunded·refundedAt·refundReason을 저장하고 운영자 메일(주문번호·사유 코드만). 이미 refunded면 다시 부르지 않는다. 자동 환불: 생성 실패(GENERATION_FAILED), held 24시간 초과(HELD_TIMEOUT). 수동: `npx tsx scripts/refund-order.ts <주문번호> <사유 코드>`(CUSTOMER_REQUEST·ERROR 등, 고객 정보 출력 없음). 환불된 주문은 release-held가 발송하지 않고, 리포트 API는 본문·첫마디·명식을 내보내지 않는다.
 10. **오래 남는 것**: order:{orderId} = 주문번호·상품·금액·결제키·승인/환불 시각·상태·생성/발송 시각·이메일. 사주 정보와 리포트 내용은 넣지 않는다. 전자상거래법상 거래 기록 보존 기간 동안 보관(기간은 세무사·법률 확인).
 10. **로그 규칙**: console.log에 이름·생년월일·이메일·질문을 찍지 않는다. orderId와 단계만 남긴다.
+11. **제자 상담소**: 회원·복주머니·대화의 흐름은 9장. 위 1~10은 혜안아씨 리포트의 흐름이고 회원 기능과 섞이지 않는다.
 
 ### 7-3. 만세력 계산 규칙 (틀리면 모든 게 무너짐)
 
@@ -362,6 +363,12 @@ ADMIN_KEY=                # 후기 관리 화면(/admin/reviews) 열쇠(16자 �
 FREE_CHAT=                # 0이면 결제 전 무료 대화(AI)를 끈다
 FREE_CHAT_DAILY_USD=      # 무료 대화 하루 AI 비용 상한(달러, 기본 10)
 CHAT_MODEL=               # 무료 대화 모델(기본 claude-sonnet-5-5)
+DISCIPLE_CHAT=            # 제자 상담소: 비우면 숨김(주소를 아는 사람만 열린다), 1이면 첫 화면에 연다, 0이면 끈다
+KAKAO_REST_API_KEY=       # 카카오 로그인(REST API 키). 아래 두 값까지 있어야 카카오 버튼이 보인다
+KAKAO_CLIENT_SECRET=      # 카카오 로그인 클라이언트 시크릿
+KAKAO_ADMIN_KEY=          # 탈퇴할 때 카카오 연결 끊기에만 쓴다(어드민 키, 카카오 규칙상 필요)
+LOGIN_MAIL_DAILY=         # 하루 인증 메일 상한(기본 70)
+GIFT_DAILY_MAX=           # 하루 가입 선물 상한(기본 500)
 # (연도 설정값 없음 — getReportYears()가 계산)         
 REPORT_AS_OF=             # 개발 환경에서만 읽음: 승인 시각 대신 쓸 테스트 시각
 REPORT_MODEL=             # 리포트 생성 모델(기본 claude-sonnet-5-5)
@@ -436,11 +443,13 @@ saju-web/
 │  │  ├─ pay/success/page.tsx      # 승인 호출 → 리포트 화면으로 이동
 │  │  ├─ pay/fail/page.tsx         # 실패 이유 + 다시 결제하기
 │  │  ├─ terms/ privacy/ refund/   # 약관·개인정보·환불 (정적 페이지)
+│  │  ├─ member-terms/ me/         # 제자 상담소 회원 약관, 내 복주머니(9장)
 │  │  └─ api/
 │  │     ├─ preview/route.ts       # 만세력 + 일주 데이터 → 미리보기 (AI 없음)
 │  │     ├─ order/create/route.ts  # 주문(pending) 만들기, 금액은 서버가 정함(분당 10회)
 │  │     ├─ pay/confirm/route.ts   # 금액 검증 → 토스 승인 → paid → 생성 시작(lib/pay/orders.ts)
 │  │     ├─ report/[orderId]/route.ts   # 진행 상황·완성된 장 조회(폴링)
+│  │     ├─ auth/ member/ ask/          # 제자 상담소: 카카오·이메일 로그인, 회원, 질문(9장)
 │  │     ├─ jobs/[step]/route.ts       # generate·send·failed, QStash가 호출 (maxDuration 800)
 │  │     └─ cron/watchdog/route.ts     # 10분마다 멈춘 주문 재처리
 │  ├─ config/ products.ts, characters.ts, copy.ts
@@ -450,6 +459,7 @@ saju-web/
 │  │  ├─ jobs/ handlers.ts, hold.ts, watchdog.ts
 │  │  ├─ mail/ template.ts, ics.ts, send.ts
 │  │  ├─ pay/ toss.ts
+│  │  ├─ member/ members.ts, session.ts, kakao.ts, email-code.ts, gift.ts, pouch.ts, draft.ts, secret.ts   # 제자 상담소 회원(9장)
 │  │  └─ coupon.ts, store.ts(Redis·암호화), queue.ts(QStash)                 # HMAC 추천코드
 │  └─ components/ Landing, BirthForm, AnalyzingLoader, PreviewCard, LockedSection, IncludedList, PayButton, ReportView(폴링·장별 표시·localStorage·인쇄)
 └─ tests/ fixtures.json, compute.test.ts
@@ -482,3 +492,26 @@ saju-web/
 - [ ] 도메인 메일 인증(SPF·DKIM·DMARC) → 네이버·지메일·다음 메일에서 스팸함 안 가는지 테스트
 - [ ] **품질 출시 기준**: 조건이 서로 다른 실주문(남·여, 혼인 상태별, 출생시 있음·모름, 1~6월·7~12월 결제)을 사람이 처음부터 끝까지 읽고 출시 여부를 정한다. 자동 감사는 두지 않는다.
 - [ ] 연도 표기: 상품명·랜딩 연도는 코드가 결제 시각으로 자동 계산한다(7월 1일 0시에 신년 연도가 한 해 앞으로 전환). 광고 소재·썸네일에 박힌 연도는 자동으로 안 바뀌므로 6월 말에 새 연도 소재로 교체한다.
+
+## 9. 제자 상담소 (2026-12-31 사용자 결정)
+
+혜안아씨의 제자 셋(홍련·다온·백운동자)에게 질문 하나씩 묻는 상담. 질문 하나에 복주머니 1개를 쓴다. 혜안아씨 전체 사주(1~8장)는 그대로이고 두 서비스는 결제·데이터가 따로다.
+
+### 9-1. 스위치
+
+`DISCIPLE_CHAT`: 비우면 **숨김**(첫 화면은 그대로, `/ask/hong`·`/me` 같은 주소를 아는 사람만 열린다 — 실제 폰과 실제 결제로 시험하는 동안), `1`이면 첫 화면에 **연다**, `0`이면 **끈다**(새 가입·질문·충전을 받지 않고 503. 로그아웃·탈퇴·환불은 된다).
+
+### 9-2. 회원과 로그인
+
+- **가입 방법**: 카카오 로그인(동의항목 없이 회원번호만), 이메일 인증번호(6자리·10분·다섯 번까지). 가입과 로그인이 같은 버튼이다. 만 14세 이상·회원 약관·개인정보(국외 이전 포함) 필수 동의 셋을 받는다.
+- **로그인 상태**: 무작위 토큰을 httpOnly·Secure·SameSite=Lax 쿠키에 두고 Redis에는 SHA-256만(90일). 쿠키를 쓰는 POST는 Origin이 우리 사이트인지 확인한다.
+- **개인정보**: 카카오 회원번호·이메일은 HMAC으로 찾고 원문은 암호화해 둔다. 생일 정보와 대화도 암호화. 이름은 받지 않는다. 탈퇴하면 바로 지우고 카카오 연결도 끊는다(어드민 키).
+- **카카오에서 다른 브라우저로 돌아올 때**: 카카오톡 앱을 거치면 인스타그램이 아닌 브라우저로 돌아올 수 있다. 확인용 쿠키가 없으면 받은 코드를 쓰지 않고 "여기서 이어서 하기"를 보여 준다. 제자·생일·질문은 서버에 맡겨 두어(`ask:draft:`, 1시간, 한 번 읽으면 삭제) 이어진다. 번호는 주소에 넣지 않고 쿠키로만 오간다(광고·통계 도구가 주소를 보낸다).
+- **메일 한도**: 인증 메일은 하루 `LOGIN_MAIL_DAILY`(기본 70)통까지. 넘으면 그날은 카카오만 보인다(리포트 메일을 막지 않게).
+
+### 9-3. 복주머니
+
+- **가격**(`src/config/pouch.ts`): 1개 990원 · 3개 2,900원 · 5개 4,800원 · 11개(10+1) 9,900원. 유효기간 없음.
+- **가입 선물**: 1개. 한 사람 한 번, 같은 폰에서도 한 번. 같은 IP 하루 10개·전체 하루 `GIFT_DAILY_MAX`(기본 500)를 넘으면 버리지 않고 다음 날 준다.
+- **쓰기**: DECR 뒤 0보다 작으면 되돌린다(동시에 눌러도 하나만). 답을 만들지 못하면 바로 돌려준다. 위기 질문은 받지 않고 109를 안내한다.
+- **환불**: 산 지 7일 안이면 안 쓴 만큼. 낸 돈 − 쓴 개수 × 990원. 선물을 먼저 쓴 것으로 보고, 산 것은 먼저 산 것부터 쓴다. 선물은 환불하지 않는다.
