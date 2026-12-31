@@ -1,6 +1,7 @@
 import { discipleMode } from "@/config/disciples";
+import { settleAsk } from "@/lib/disciple/ask";
 import { json } from "@/lib/member/api";
-import { emailLoginOpen } from "@/lib/member/email-code";
+import { emailConfigured } from "@/lib/member/email-code";
 import { giveSignupGift, type GiftResult } from "@/lib/member/gift";
 import { kakaoConfigured } from "@/lib/member/kakao";
 import { birthOf, contactLabel, type LoginVia, type MemberBirth } from "@/lib/member/members";
@@ -31,17 +32,19 @@ export type MeInfo = {
 export async function GET(request: Request) {
   const open = discipleMode() !== "off";
   const member = await readMember(request);
-  if (!member) return json({ open, kakao: kakaoConfigured(), email: await emailLoginOpen(), member: null } satisfies MeInfo);
+  if (!member) return json({ open, kakao: kakaoConfigured(), email: emailConfigured(), member: null } satisfies MeInfo);
   let gift: GiftResult = member.giftAt ? "had" : (member.giftSkip ?? "later");
   const deviceId = deviceIdOf(request);
   if (gift === "later" && open) gift = await giveSignupGift({ member, deviceId, ip: clientIp(request) });
   const withLog = new URL(request.url).searchParams.get("log") === "1";
+  // 답이 끊긴 질문의 복주머니를 먼저 돌려놓는다(환불 금액에서 쓴 것으로 빼지 않게)
+  if (withLog) await settleAsk(member.userId);
   const [balance, log] = await Promise.all([pouchBalance(member.userId), withLog ? pouchLog(member.userId) : undefined]);
   const refunds = log ? await refundablePouches(member.userId, log) : undefined;
   const res = json({
     open,
     kakao: kakaoConfigured(),
-    email: true,
+    email: emailConfigured(),
     member: { via: member.via, label: contactLabel(member), balance, birth: birthOf(member), gift: gift === "given" ? "had" : gift, ...(log ? { log, refunds } : {}) },
   } satisfies MeInfo);
   if (gift === "given") setDeviceCookie(res, deviceId);

@@ -10,9 +10,9 @@ export const KAKAO_CALLBACK = "/api/auth/kakao/callback";
 /** 카카오로 보낸 브라우저가 돌아온 브라우저와 같은지 확인하는 값 */
 export const KAKAO_COOKIE = "saju_kakao";
 
-/** 카카오 버튼을 보일 준비가 됐는가. 탈퇴할 때 연결을 끊어야 하므로(카카오 규칙) 어드민 키까지 있어야 한다 */
+/** 카카오 버튼을 보일 준비가 됐는가. 새 앱은 시크릿이 켜져 있어 없으면 로그인이 되지 않고, 탈퇴할 때 연결을 끊으려면(카카오 규칙) 어드민 키도 있어야 한다 */
 export function kakaoConfigured(env: Record<string, string | undefined> = process.env): boolean {
-  return Boolean(env.KAKAO_REST_API_KEY?.trim() && env.KAKAO_ADMIN_KEY?.trim());
+  return [env.KAKAO_REST_API_KEY, env.KAKAO_CLIENT_SECRET, env.KAKAO_ADMIN_KEY].every((v) => v?.trim());
 }
 
 export function kakaoAuthorizeUrl(redirectUri: string, state: string): string {

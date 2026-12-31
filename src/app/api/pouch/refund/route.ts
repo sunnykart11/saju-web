@@ -1,3 +1,4 @@
+import { settleAsk } from "@/lib/disciple/ask";
 import { json, readPost, refuse } from "@/lib/member/api";
 import { readMember } from "@/lib/member/session";
 import { refundPouchOrder } from "@/lib/pay/pouch-orders";
@@ -12,6 +13,8 @@ export async function POST(request: Request) {
   if (!member) return refuse("login", 401);
   const orderId = typeof r.body.orderId === "string" ? r.body.orderId : "";
   if (!/^p_[A-Za-z0-9_-]{10,60}$/.test(orderId)) return refuse("invalid", 400);
+  // 답이 끊긴 질문은 쓴 것으로 치지 않는다
+  await settleAsk(member.userId);
   const done = await refundPouchOrder(orderId, "CUSTOMER_REQUEST", { userId: member.userId });
   if (done.ok) return json({ ok: true, amount: done.amount });
   return refuse(done.reason, done.reason === "not_found" ? 404 : done.reason === "busy" ? 409 : 400);

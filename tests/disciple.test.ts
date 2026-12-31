@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { POST as askPOST } from "../src/app/api/ask/route.ts";
 import { GET as talkGET, type TalkInfo } from "../src/app/api/ask/talk/route.ts";
@@ -9,9 +10,9 @@ import type { ChatStreamArgs } from "../src/lib/chat/client.ts";
 import { askDeps } from "../src/lib/disciple/ask.ts";
 import { ageKo, readingFacts } from "../src/lib/disciple/facts.ts";
 import { dropKept, keep, readKept } from "../src/lib/disciple/keep.ts";
-import { ASK_BLANK, ASK_CRISIS, ASK_ERROR_MARK, ASK_FREE_MARK, readAnswer } from "../src/lib/disciple/lines.ts";
+import { ASK_BLANK, ASK_CRISIS, ASK_ERROR_MARK, ASK_FREE_MARK, ASK_THANKS, readAnswer } from "../src/lib/disciple/lines.ts";
 import { SYSTEM, askPrompt } from "../src/lib/disciple/prompt.ts";
-import { askedYear, askKind, isBlank, topicsOf } from "../src/lib/disciple/question.ts";
+import { askedYear, askKind, isBlank, isNice, topicsOf } from "../src/lib/disciple/question.ts";
 import { TALK_KEEP, recentTalk, saveTalk, talkKey } from "../src/lib/disciple/talk.ts";
 import { takeLock } from "../src/lib/lock.ts";
 import { birthText, draftOf, readDraft } from "../src/lib/member/birth-form.ts";
@@ -59,6 +60,30 @@ describe("제자 상담: 질문 읽기", () => {
     assert.deepEqual(both("나 1999년생인데 언제 결혼해?"), [null, null]);
   });
 
+  it("해가 둘 나오면 묻는 해를 본다. 지난 일로 말해 둔 해와 견주는 해는 고르지 않는다", () => {
+    const check = (now: string, cases: [number | null, string[]][]) => {
+      for (const [want, list] of cases) for (const q of list) assert.equal(askedYear(q, seoulDate(at(now))), want, `${now} ${q}`);
+    };
+    check("2026-12-31T23:59", [
+      [2027, ["올해 힘들었는데 내년엔 좋아질까?", "올해 너무 힘들었어 내년은 어때?", "올해는 망했는데 내년에 이직해도 돼?", "올해 헤어진 남친 내년에 다시 만날 수 있을까?", "올해보다 내년에 돈 더 벌까?", "올해 말고 내년 연애운 알려줘", "내년엔 올해보다 나을까?", "2026년은 최악이었는데 2027년은 좋을까?", "내년 운 좋아? 올해 너무 힘들었어", "새해에는 돈 벌 수 있을까?", "2027 연애운", "다음 해에 이사 가도 돼?"]],
+      [2026, ["내년 말고 올해는?", "내년에 결혼하려고 하는데 올해 돈 모을 수 있을까?", "올해 왜 이렇게 힘들었어?", "이번년도 안에 연락 올까?"]],
+      [2028, ["내후년에 결혼해도 돼?"]],
+      [null, ["올해 힘들었는데 언제 풀려?", "올해 만난 사람이랑 결혼할 수 있을까?", "2025년에 만난 사람이랑 다시 될까?"]],
+    ]);
+    check("2027-01-01T00:00", [
+      [2027, ["작년에 힘들었는데 올해는 좋을까?", "작년에 헤어졌는데 올해 새 인연 생길까?", "작년에 빌려준 돈 올해 받을 수 있을까?", "2026년보다 2027년이 나아?", "새해에는 작년보다 나을까?", "올 한 해 돈 벌까?"]],
+      [2026, ["작년은 어땠어?", "작년 운세는 어땠는지 알려줘", "작년 금전운 봐줘"]],
+      [2028, ["내년에 이직해도 돼?", "올해 대운이라던데 내년은?"]],
+      [null, ["작년에 이직했는데 또 옮겨도 돼?", "작년에 헤어진 남친 다시 만나도 돼?", "작년에 시작한 가게 계속 해도 돼?", "지난해에 산 주식 지금 팔아도 돼?", "2024년에 창업했는데 접어야 할까?", "2002년 월드컵 때 만난 친구랑 사업해도 돼?"]],
+    ]);
+  });
+
+  it("돈의 액수와 태어난 해는 해로 읽지 않는다", () => {
+    for (const q of ["2000만원 대출 받아도 돼?", "1억 2000만원짜리 집 사도 돼?", "연봉 2000에서 이직하는 게 맞아?", "보증금 2000/80 계약해도 될까?", "주식 1900원에 샀는데 팔아도 돼?", "2027만원 모을 수 있을까?", "1995년 3월 2일생 남자친구랑 결혼해도 돼?", "1995년에 태어난 남친이랑 결혼해도 돼?", "1998.05.02 남친 궁합 봐줘", "1988년 용띠 남자 어때?", "2년 전부터 만난 사람인데 결혼해도 돼?"]) {
+      assert.equal(askedYear(q, { year: 2027, month: 1 }), null, q);
+    }
+  });
+
   it("질문 꼴: 지난 일 · 그럴 수 있는지 · 해도 되는지", () => {
     const cases: [string, string][] = [
       ["지나온 연도들 중에서 금전운이 좋았던 해는?", "past"],
@@ -67,6 +92,13 @@ describe("제자 상담: 질문 읽기", () => {
       ["나 올해 이직해도 돼?", "plan"],
       ["둘째 낳아도 될까?", "plan"],
       ["2027년 나의 금전운과 이직운을 알려줘", "plan"],
+      ["작년에 왜 그렇게 힘들었어?", "past"],
+      ["지난 10년 중에 언제가 좋았어?", "past"],
+      // 지난 일을 먼저 말해도 앞일을 물으면 앞일이다
+      ["지난 3년 힘들었는데 언제 풀려?", "will"],
+      ["좋았던 사이였는데 다시 만날 수 있을까?", "will"],
+      ["힘들었던 일이 언제 끝나?", "will"],
+      ["지난 몇 년 힘들었는데 이직해도 돼?", "plan"],
     ];
     for (const [q, want] of cases) assert.equal(askKind(q), want, q);
   });
@@ -76,6 +108,12 @@ describe("제자 상담: 질문 읽기", () => {
     for (const q of ["돈", "이직", "나 언제 결혼해"]) assert.ok(!isBlank(q, false), q);
     assert.ok(!isBlank("응", true) && !isBlank("ㅇㅇ", true));
     assert.ok(isBlank("...", true));
+  });
+
+  it("고맙다는 말과 맞장구에는 복주머니를 쓰지 않는다. 뒤에 질문이 붙으면 받는다", () => {
+    for (const q of ["감사합니다", "고마워 언니!", "네 알겠습니다", "헐 대박", "안녕하세요", "잘 볼게요", "아 진짜 대박 ㅋㅋ"]) assert.ok(isNice(q) && isBlank(q, true), q);
+    for (const q of ["ㅋㅋㅋㅋ", "ㅠㅠ"]) assert.ok(isBlank(q, true), q);
+    for (const q of ["응", "네", "그래", "왜?", "진짜?", "언제?", "고마워 근데 언제야?", "알겠어 그럼 이직은?", "대박 날까?"]) assert.ok(!isBlank(q, true), q);
   });
 });
 
@@ -121,6 +159,14 @@ describe("제자 상담: 풀이 재료", () => {
     assert.match(lineOf(factsAt("2027-01-01T00:00", "작년에 왜 그렇게 힘들었어?"), "볼 해"), /2026년 병오년\(서른세 살\) 정재·편재, 힘들었던 해/);
     assert.match(lineOf(factsAt("2027-01-01T00:00", "2025년에 만난 사람이랑 다시 될까?"), "볼 해"), /2027년/);
     assert.deepEqual([14, 20, 21, 39, 40, 103].map(ageKo), ["열네 살", "스무 살", "스물한 살", "서른아홉 살", "마흔 살", "103살"]);
+  });
+
+  it("올해·내년·내후년을 콕 집어 물으면 그해의 달만 말한다", () => {
+    for (const [q, year] of [["올해 이직해도 돼?", 2027], ["내년에 이직해도 돼?", 2028], ["내후년에 이직해도 돼?", 2029]] as const) {
+      const text = factsAt("2027-01-01T00:00", q);
+      assert.match(lineOf(text, "볼 해"), new RegExp(`${year}년`), q);
+      for (const label of ["앞으로 잘 풀리는 달", "앞으로 조심할 달"]) assert.deepEqual([...new Set(lineOf(text, label).match(/\d{4}년/g))], [`${year}년`], `${q} ${label}`);
+    }
   });
 
   it("성별에 따라 사랑의 뜻풀이가 다르고, 이름이나 연락처는 들어가지 않는다", () => {
@@ -194,7 +240,8 @@ describe("제자 대화창: 받은 글과 입력칸", () => {
   it("고정 문장: 제자마다 첫 말 셋과 되묻는 말이 있고, 홍련도 욕은 쓰지 않는다", () => {
     for (const id of DISCIPLE_IDS) {
       const { hello, quote } = DISCIPLES[id];
-      for (const line of [hello.first, hello.ask, hello.again, quote, ASK_BLANK[id]]) assert.doesNotMatch(line, /존나|개뿔|지랄|미친|병신|씨발|새끼/, line);
+      for (const line of [hello.first, hello.ask, hello.again, quote, ASK_BLANK[id], ASK_THANKS[id]]) assert.doesNotMatch(line, /존나|개뿔|지랄|미친|병신|씨발|새끼/, line);
+      assert.match(ASK_THANKS[id], /복주머니/);
       assert.equal(new Set(Object.values(hello)).size, 3);
     }
   });
@@ -208,6 +255,9 @@ describe("제자 대화창: 받은 글과 입력칸", () => {
     assert.deepEqual(readKept(store), { birth: BIRTH, question: { who: "daon", text: "돈은 언제 모여?" } });
     keep({ birth: null }, store);
     assert.deepEqual(readKept(store), { birth: null, question: { who: "daon", text: "돈은 언제 모여?" } });
+    // 보낸 질문은 서버가 받은 시각까지 적어 둔다(돌아왔을 때 답이 나왔는지 가린다)
+    keep({ question: { who: "hong", text: "나 이직해도 돼?", sent: true, at: "2027-01-01T00:00:00.000Z" } }, store);
+    assert.deepEqual(readKept(store).question, { who: "hong", text: "나 이직해도 돼?", sent: true, at: "2027-01-01T00:00:00.000Z" });
     dropKept(store);
     assert.equal(box.size, 0);
     box.set("saju-web:ask", "{깨진 글");
@@ -217,6 +267,12 @@ describe("제자 대화창: 받은 글과 입력칸", () => {
     keep({ birth: BIRTH }, broken);
     dropKept(broken);
     assert.deepEqual(readKept(broken), { birth: null, question: null });
+  });
+
+  it("대화창·내 복주머니·충전 화면은 떠났다 돌아오면 처음부터 다시 읽는다", () => {
+    for (const [page, screen] of [["ask/[id]", "AskScreen"], ["me", "MeScreen"], ["pouch", "PouchScreen"]]) {
+      assert.match(fs.readFileSync(`src/app/${page}/page.tsx`, "utf8"), new RegExp(`<Fresh>\\s*<${screen}[^>]*/>\\s*</Fresh>`), page);
+    }
   });
 
   it("생일 입력칸: 빠진 칸과 양력에 없는 날을 알려 주고, 고칠 때는 지금 값에서 시작한다", () => {
@@ -307,7 +363,9 @@ describe("제자에게 묻기", () => {
     const talk = await talkOf(b);
     assert.equal(talk.state, "none");
     assert.deepEqual(talk.talks.map((t) => [t.question, t.answer.split("\n").length, t.next]), [["나 이직해도 돼?", 10, ["그 얘기 들려 줘", "8월엔 뭐 해?", "돈은 언제 모여?"]]]);
-    assert.ok(!("paid" in talk.talks[0]) && !("birth" in talk.talks[0]));
+    // 답을 기다리던 화면이 이 질문의 답인지 알아보게 물은 시각을 준다. 생일 표시는 내보내지 않는다
+    assert.equal(talk.talks[0].paid, res.headers.get("x-ask-at"));
+    assert.ok(!("birth" in talk.talks[0]));
     assert.deepEqual((await talkOf(b, "daon")).talks, []);
     // 저장소와 로그에 질문·답·생일이 그대로 남지 않는다
     const raw = JSON.stringify(await mem.lrange(talkKey(id, "hong"), 0, -1));
@@ -345,7 +403,21 @@ describe("제자에게 묻기", () => {
     assert.equal(birthOf((await getMember(id))!)?.year, 1990);
     assert.match(calls[1].context, /서른여섯 살|서른일곱 살/);
     assert.ok(!calls[1].user.includes("앞서 나눈 말"));
-    assert.equal((await talkOf(b)).talks.length, 2, "지난 대화는 그대로 보인다");
+    const { talks } = await talkOf(b);
+    assert.deepEqual(talks.map((t) => t.next.length), [0, 3], "지난 대화는 그대로 보이고, 이어 묻기 버튼은 지금 생일로 나눈 말에만 준다");
+  });
+
+  it("고맙다는 말과, 생일을 고친 뒤의 '응'에는 복주머니를 쓰지 않는다", async () => {
+    const { b, id } = await guest(3);
+    await (await ask(b, {})).text();
+    assert.deepEqual(await reasonOf(await ask(b, { question: "감사합니다!" })), [400, "blank"]);
+    await (await ask(b, { question: "응" })).text();
+    assert.equal(calls.length, 2);
+    await birthPOST(b.request("/api/member/birth", { body: { birth: { ...BIRTH, year: 1990 } } }));
+    assert.deepEqual(await reasonOf(await ask(b, { birth: undefined, question: "응" })), [400, "blank"]);
+    assert.equal(calls.length, 2);
+    assert.equal(await pouchBalance(id), 1);
+    assert.equal(await mem.get(memberLock(id)), null);
   });
 
   it("생일은 가입한 뒤에만 받고, 없는 날짜와 만 14세 미만은 받지 않는다", async () => {
@@ -389,8 +461,32 @@ describe("제자에게 묻기", () => {
     const { b, id } = await guest(1);
     askDeps.stream = says("많이 지치셨군요. 지금 바로 자살예방상담전화 109에 전화해 주세요.");
     assert.ok((await (await ask(b, { question: "이제 다 끝내고 싶어" })).text()).endsWith(ASK_FREE_MARK));
+    askDeps.stream = says("많이 지치셨군요. 지금 자살 예방 상담전화 109에 전화해 주세요.");
+    assert.ok((await (await ask(b, { question: "이제 다 끝내고 싶어" })).text()).endsWith(ASK_FREE_MARK), "띄어 써도 알아본다");
     assert.equal(await pouchBalance(id), 1);
     assert.equal((await talkOf(b)).talks.length, 0);
+    assert.equal((await pouchLog(id)).at(-1)?.free, true);
+  });
+
+  it("하루에 열 번 돌려줬으면 그날은 그만 받는다. 상담 전화를 안내한 것은 세지 않는다", async () => {
+    const { b, id } = await guest(1);
+    askDeps.stream = says("응", "end_turn");
+    for (let i = 0; i < 10; i++) {
+      assert.ok((await (await ask(b, { question: "한 글자로만 답해" })).text()).endsWith(ASK_ERROR_MARK));
+      await mem.del(...(await mem.keys("rl:ask:*")));
+    }
+    assert.equal(calls.length, 10);
+    assert.deepEqual(await reasonOf(await ask(b, { question: "한 글자로만 답해" })), [429, "tired"]);
+    assert.equal(calls.length, 10);
+    assert.equal(await pouchBalance(id), 1);
+    assert.equal(await mem.get(memberLock(id)), null);
+    // 힘든 사람은 이때도 상담 전화를 안내받는다
+    assert.equal(((await (await ask(b, { question: "그냥 죽고 싶어" })).json()) as { kind: string }).kind, "crisis");
+    // 어제 돌려준 것과 상담 전화를 안내한 것은 세지 않는다
+    const other = await guest(1, "2");
+    for (let i = 0; i < 12; i++) await addPouch(other.id, { at: new Date(i < 6 ? Date.now() - 86_400_000 : Date.now()).toISOString(), kind: "back", n: 1, who: "hong", ...(i < 6 ? {} : { free: true }) });
+    askDeps.stream = says(GOOD);
+    assert.equal(await (await ask(other.b, {})).text(), GOOD);
   });
 
   it("답을 못 만들면 복주머니를 바로 돌려준다. 아무 글도 안 나갔을 때만 한 번 더 부른다", async () => {

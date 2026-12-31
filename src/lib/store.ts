@@ -50,6 +50,8 @@ export type OrderRecord = {
   /** watchdog가 메일 발송을 다시 건 시각(이메일은 있는데 ready에 멈춘 주문, 한 번만) */
   mailRetryAt?: string;
   paymentKey?: string;
+  /** 토스에 승인을 요청한 결제 키와 시각. 응답을 못 받아도 감시 작업이 이 키로 결제가 됐는지 찾는다. 승인·거절이 분명해지면 지운다 */
+  confirming?: { key: string; at: string };
   /** 토스 승인 시각(리포트 연도·시제 기준 asOf) */
   approvedAt?: string;
   failReason?: string;
@@ -113,6 +115,7 @@ const JOB_PREFIX = "job:";
 const REPORT_PREFIX = "report:";
 
 let redisSingleton: Redis | null = null;
+let redisOnce: Redis | null = null;
 
 function encryptionKey(): string {
   const key = process.env.PAYLOAD_ENCRYPTION_KEY;
@@ -125,18 +128,24 @@ const reportKey = (orderId: string) => `${REPORT_PREFIX}${orderId}`;
 /** 호출 원장: 메타와 분리한 리스트(RPUSH) */
 const ledgerKey = (orderId: string) => `${REPORT_PREFIX}${orderId}:ledger`;
 
-export function getRedis(): Redis {
-  if (redisSingleton) return redisSingleton;
+function redisConfig(): { url: string; token: string } {
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
   if (!url || !token) throw new Error("UPSTASH_REDIS_REST_URL/TOKEN missing");
-  redisSingleton = new Redis({ url, token });
-  return redisSingleton;
+  return { url, token };
+}
+export function getRedis(): Redis {
+  return (redisSingleton ??= new Redis(redisConfig()));
 }
 
 /** 테스트에서 Redis 싱글톤 교체 */
+/** 같은 명령이 두 번 들어가면 안 되는 곳(복주머니 잔액)에 쓴다. getRedis는 답을 못 받으면 같은 명령을 저절로 다시 보낸다 */
+export function getRedisOnce(): Redis {
+  return (redisOnce ??= new Redis({ ...redisConfig(), retry: { retries: 0 } }));
+}
 export function setRedisForTest(client: Redis | null) {
   redisSingleton = client;
+  redisOnce = client;
 }
 
 /** 미결제(pending) 주문만 24시간 TTL을 건다. 그 밖의 상태로 저장하면 TTL이 없어진다(법정 보관) */
@@ -151,7 +160,7 @@ export async function getOrder(orderId: string): Promise<OrderRecord | null> {
 
 export async function updateOrderStatus(
   orderId: string,
-  patch: Partial<Pick<OrderRecord, "status" | "releasedAt" | "mailRetryAt" | "sentAt" | "failReason" | "heldReason" | "heldAt" | "heldReminderAt" | "refundNeededAt" | "watchdogAt" | "paymentKey" | "approvedAt" | "refundedAt" | "refundReason" | "yearRoles">>,
+  patch: Partial<Pick<OrderRecord, "status" | "releasedAt" | "mailRetryAt" | "sentAt" | "failReason" | "heldReason" | "heldAt" | "heldReminderAt" | "refundNeededAt" | "watchdogAt" | "paymentKey" | "confirming" | "approvedAt" | "refundedAt" | "refundReason" | "yearRoles">>,
 ): Promise<OrderRecord | null> {
   const order = await getOrder(orderId);
   if (!order) return null;
@@ -191,7 +200,7 @@ export async function listOpenOrderIds(): Promise<string[]> {
     const orders = await getRedis().mget<(OrderRecord | null)[]>(...chunk.map(orderKey));
     chunk.forEach((id, j) => {
       const o = orders[j];
-      if (o && (["paid", "generating", "ready", "held"].includes(o.status) || o.refunding)) open.push(id);
+      if (o && (["paid", "generating", "ready", "held"].includes(o.status) || o.refunding || o.confirming)) open.push(id);
     });
   }
   return open;

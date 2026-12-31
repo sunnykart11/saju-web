@@ -1,10 +1,12 @@
 import { isDiscipleId } from "@/config/disciples";
 import { settleAsk } from "@/lib/disciple/ask";
-import { TALK_KEEP, recentTalk, type TalkTurn } from "@/lib/disciple/talk";
+import { TALK_KEEP, birthMark, recentTalk, type TalkTurn } from "@/lib/disciple/talk";
 import { json, refuse } from "@/lib/member/api";
+import { birthOf } from "@/lib/member/members";
 import { readMember } from "@/lib/member/session";
 
-export type TalkView = Pick<TalkTurn, "at" | "question" | "answer" | "next">;
+/** paid: 물은 시각(답을 기다리던 화면이 그 질문의 답인지 가린다) · next: 생일을 고치기 전의 대화면 빈 배열(이어 물을 수 없다) */
+export type TalkView = Pick<TalkTurn, "at" | "question" | "answer" | "next" | "paid">;
 export type TalkInfo = {
   ok: true;
   /** pending: 방금 보낸 질문에 아직 답하는 중 · returned: 답이 끊겨서 복주머니를 돌려줬다 */
@@ -28,5 +30,8 @@ export async function GET(request: Request) {
   const state = await settleAsk(member.userId);
   const size = query.get("all") === "1" ? TALK_KEEP : PAGE;
   const rows = await recentTalk(member.userId, who, size + 1);
-  return json({ ok: true, state, talks: rows.slice(-size).map(({ at, question, answer, next }) => ({ at, question, answer, next })), more: rows.length > size } satisfies TalkInfo);
+  const birth = birthOf(member);
+  const mark = birth && birthMark(birth);
+  const talks = rows.slice(-size).map(({ at, question, answer, next, paid, birth: seen }) => ({ at, question, answer, next: seen === mark ? next : [], paid }));
+  return json({ ok: true, state, talks, more: rows.length > size } satisfies TalkInfo);
 }

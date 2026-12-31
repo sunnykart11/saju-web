@@ -1,7 +1,6 @@
 import { isDiscipleId } from "@/config/disciples";
 import { json, readPost, refuse } from "@/lib/member/api";
-import { DRAFT_COOKIE, DRAFT_TTL, saveDraft, takeDraft } from "@/lib/member/draft";
-import { cookieOf } from "@/lib/member/http";
+import { DRAFT_COOKIE, DRAFT_TTL, heldDraft, saveDraft, takeDraft, type AskDraft } from "@/lib/member/draft";
 import { parseMemberBirth } from "@/lib/member/members";
 import { cookie } from "@/lib/member/session";
 
@@ -18,10 +17,13 @@ export async function POST(request: Request) {
   return res;
 }
 
+/** mine: 이 브라우저에서 쓴 글(저절로 보내도 된다). 아니면 손님이 보고 직접 보낸다 */
+export type DraftInfo = { draft: AskDraft | null; mine: boolean };
+
 /** 돌아온 뒤 한 번만 꺼낸다(꺼내면 지운다) */
 export async function GET(request: Request) {
-  const id = cookieOf(request, DRAFT_COOKIE);
-  const res = json({ draft: id ? await takeDraft(id) : null });
-  if (id) res.cookies.set(DRAFT_COOKIE, "", cookie(0));
+  const held = heldDraft(request);
+  const res = json({ draft: held ? await takeDraft(held.id) : null, mine: held?.mine ?? false } satisfies DraftInfo);
+  if (held) res.cookies.set(DRAFT_COOKIE, "", cookie(0));
   return res;
 }

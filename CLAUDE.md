@@ -29,13 +29,13 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 
 | 접두어 | 용도 | TTL | 출처 |
 | --- | --- | --- | --- |
-| `order:{orderId}` | 주문 기록(상태·금액·yearRoles·결제 키·승인 시각·held/환불 시각·초대 코드. 복주머니 주문이면 회원 번호·개수·환불 금액, 주문번호가 `p_`로 시작). 미결제(pending) 주문은 24시간 뒤 자동 삭제, 결제되면 TTL 없음 | 미결제 24시간 / 결제 후 법정 보존 | PRD 7-2 |
+| `order:{orderId}` | 주문 기록(상태·금액·yearRoles·결제 키·승인 시각·held/환불 시각·초대 코드·승인 결과를 아직 모르는 결제 표시 `confirming`. 복주머니 주문이면 회원 번호·개수·환불 금액, 주문번호가 `p_`로 시작). 미결제(pending) 주문은 24시간 뒤 자동 삭제, 결제되면 TTL 없음 | 미결제 24시간 / 결제 후 법정 보존 | PRD 7-2 |
 | `order:{orderId}:email` | 결제 뒤 받은 리포트 PDF 이메일과 받은 시각(2026-12-24, 주문 기록과 따로 둬 동시 쓰기에 지워지지 않게). 로그에 남기지 않는다 | 없음(주문 기록과 같이 법정 보존) | `store.ts` |
 | `job:{orderId}` | 암호화한 사주 입력값 | 72시간 | PRD 7-2 |
 | `report:{orderId}` | 리포트(차트·AI JSON·핵심 값·진행률·생성 시각) | 72시간 / 발송 후 30일 | PRD 7-2, `store.ts` |
 | `report:{orderId}:ledger` | API 호출 원장(RPUSH 리스트, 토큰·캐시 토큰·모델) | `report:`와 동일 | `store.ts` |
 | `rl:order:{ip}:{YYYYMMDDHHmm}` | 주문 만들기 요청 제한(리포트·복주머니 합쳐 같은 IP 분당 10회, INCR). IP는 키에만 쓰고 로그에 남기지 않는다 | 2분 | `rate-limit.ts` |
-| `lock:confirm:{orderId}` | 결제 승인 중복 실행 방지(SET NX) | 1분 | `pay/orders.ts` |
+| `lock:confirm:{orderId}` | 결제 승인 중복 실행 방지(SET NX, 끝나면 지움) | 90초 | `pay/orders.ts` |
 | `lock:mail:{orderId}` | 리포트 메일 동시 발송 방지(SET NX, 보낸 뒤·실패 뒤 지움) | 10분 | `jobs/handlers.ts` |
 | `metric:{YYYY-MM-DD}` | 전환 카운터(해시, 필드 `{이벤트}:{mode}`, HINCRBY). 개인정보 없음 | 400일 | `metrics.ts` |
 | `invite:used:{code}` | 초대 링크 코드 사용 횟수(INCR). 코드와 최대 횟수는 환경변수 `INVITE_CODES`(예 `mom:1,friends:10`) | 없음 | `invite.ts` |
@@ -51,13 +51,13 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 | `member:key:{kakao\|email}:{hmac}` | 카카오 회원번호·이메일(HMAC) → userId | 탈퇴까지 | `member/members.ts` |
 | `session:{sha256(토큰)}` | 로그인 상태 → userId. 토큰 원문은 손님 쿠키(httpOnly·Secure·SameSite=Lax)에만 있다 | 90일 | `member/session.ts` |
 | `login:code:{hmac(이메일)}` / `…:try` | 이메일 인증번호(HMAC)와 보낸 시각 / 틀린 횟수(INCR, 5번까지) | 10분 | `member/email-code.ts` |
-| `login:mail:{YYYY-MM-DD}` | 하루 인증 메일 수(INCR). 상한 `LOGIN_MAIL_DAILY`(기본 70), 넘으면 그날은 카카오만 | 2일 | `member/email-code.ts` |
+| `login:mail:{YYYY-MM-DD}` | 하루 인증 메일 수(INCR). 상한 `LOGIN_MAIL_DAILY`(기본 70), 넘으면 그날 새로 가입하는 사람은 카카오만, 이미 가입한 사람은 20통 더 | 2일 | `member/email-code.ts` |
 | `ask:draft:{id}` | 카카오로 넘어가기 직전의 제자·생일·질문(암호화). 한 번 읽으면 지운다 | 1시간 | `member/draft.ts` |
 | `pouch:{userId}` | 복주머니 잔액(INCRBY·DECR) | 탈퇴까지 | `member/pouch.ts` |
 | `pouch:{userId}:log` | 복주머니 받은·산·쓴·돌려준·환불 기록(RPUSH). 구매는 `order:`에도 법정 보존 | 탈퇴까지 | `member/pouch.ts` |
 | `pouch:done:{orderId}` | 같은 복주머니 주문을 두 번 지급하지 않기 | 없음 | `pay/pouch-orders.ts` |
 | `lock:pouch:{orderId}` | 복주머니 지급·환불이 동시에 두 번 돌지 않게(SET NX) | 1~2분 | `pay/pouch-orders.ts` |
-| `gift:{기기 id}` | 같은 폰의 가입 선물 한 번(SET NX) | 400일 | `member/gift.ts` |
+| `gift:{기기 id}` / `gift:{hmac(회원 확인값)}` | 같은 폰 / 같은 사람(탈퇴하고 다시 가입해도)의 가입 선물 한 번 | 400일 | `member/gift.ts` |
 | `gift:count:{YYYY-MM-DD}` | 하루에 나간 가입 선물 수(INCR). 상한 `GIFT_DAILY_MAX`(기본 500), 넘으면 다음 날 준다 | 2일 | `member/gift.ts` |
 | `talk:{userId}:{hong\|daon\|baek}` | 그 제자와 나눈 질문과 답만(암호화), 최근 100개. 답을 만들 때 이 키 하나만 읽는다 | 탈퇴까지 | `disciple/talk.ts` |
 | `lock:ask:{userId}` | 한 회원의 질문·생일 고치기·환불·탈퇴를 한 번에 하나만(SET NX, 끝나면 지움) | 2분 | `disciple/ask.ts`, `api/member/birth`, `pay/pouch-orders.ts` |

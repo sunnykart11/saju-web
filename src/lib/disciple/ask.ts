@@ -4,20 +4,22 @@
  *  - 손님이 화면을 닫아도 끝까지 받아 저장한다(라우트가 after로 끝날 때까지 살려 둔다)
  *  - 답을 못 만들면(오류·거절·끊김) 복주머니를 바로 돌려준다. 서버가 통째로 끊겨 못 돌려준 것은 다음에 들어올 때 돌려준다
  *  - 스스로를 해치려는 뜻이 비쳐 상담 전화를 안내한 답은 복주머니를 받지 않는다
+ *  - 하루에 열 번 돌려줬으면 그날은 그만 받는다(일부러 짧은 답을 시켜 공짜로 계속 묻지 못하게)
  * 로그에는 제자·시간·비용만 남긴다.
  */
 import type { DiscipleId } from "@/config/disciples";
 import { streamChat } from "../chat/client";
 import { cleanExamples, splitChatOutput } from "../chat/prompt";
 import { takeLock } from "../lock";
+import { seoulDay } from "../member/http";
 import { birthOf, getMember, saveBirth, type MemberBirth } from "../member/members";
-import { givePouchBack, memberLock, pouchLog, takePouch } from "../member/pouch";
+import { givePouchBack, memberLock, pouchLog, takePouch, type PouchLog } from "../member/pouch";
 import { isMockAi } from "../report-v2/mock";
 import { readingFacts } from "./facts";
 import { ASK_ERROR_MARK, ASK_FREE_MARK } from "./lines";
 import { HISTORY_TURNS, SYSTEM, askPrompt } from "./prompt";
-import { topicsOf } from "./question";
-import { birthMark, recentTalk, saveTalk } from "./talk";
+import { isBlank, topicsOf } from "./question";
+import { birthMark, recentTalk, saveTalk, type TalkTurn } from "./talk";
 
 /** 답 하나를 만드는 모델(실제로 불러 읽어 보고 정했다). 바꾸면 답을 다시 읽어 봐야 한다 */
 const MODEL = "claude-sonnet-5-5";
@@ -26,6 +28,8 @@ const CALL_MS = 50_000;
 const LOCK_SECONDS = 120;
 /** 이보다 짧으면 답이 아니다(보통 650~790자) */
 const MIN_ANSWER = 200;
+/** 답을 못 만들어 돌려주는 것은 하루에 이만큼까지(서울 날짜) */
+const BACKS_PER_DAY = 10;
 
 /** AI를 부르는 손잡이. 테스트에서 바꿔 끼운다 */
 export const askDeps = { stream: streamChat };
@@ -34,11 +38,11 @@ type Push = (text: string) => void;
 /** birth: 손님이 이번에 새로 적은 생일(있으면 회원 정보에 저장하고 그것으로 본다) */
 export type AskInput = { userId: string; who: DiscipleId; question: string; birth?: MemberBirth; now?: Date };
 export type AskResult = "saved" | "failed" | "crisis";
-export type AskStart = { ok: false; reason: "busy" | "login" | "birth" | "pouch" } | { ok: true; left: number; answer: (push: Push) => Promise<AskResult> };
+export type AskStart = { ok: false; reason: "busy" | "login" | "birth" | "blank" | "tired" | "pouch" } | { ok: true; left: number; at: string; answer: (push: Push) => Promise<AskResult> };
 
 /** 마지막으로 쓴 복주머니의 답이 저장되지 않았으면 그 제자. 질문은 한 번에 하나라 마지막 것만 보면 된다 */
-async function unanswered(userId: string): Promise<DiscipleId | null> {
-  const last = (await pouchLog(userId)).findLast((l) => l.kind === "use" || l.kind === "back");
+async function unanswered(userId: string, log: PouchLog[]): Promise<DiscipleId | null> {
+  const last = log.findLast((l) => l.kind === "use" || l.kind === "back");
   if (last?.kind !== "use" || !last.who) return null;
   const [talk] = await recentTalk(userId, last.who, 1);
   return talk?.paid === last.at ? null : last.who;
@@ -46,11 +50,11 @@ async function unanswered(userId: string): Promise<DiscipleId | null> {
 
 /** 답이 없는 복주머니가 있는가. pending: 지금 답하는 중 · returned: 서버가 끊겨 못 준 것이라 방금 돌려줬다 */
 export async function settleAsk(userId: string): Promise<"none" | "pending" | "returned"> {
-  if (!(await unanswered(userId))) return "none";
+  if (!(await unanswered(userId, await pouchLog(userId)))) return "none";
   const release = await takeLock(memberLock(userId), 20);
   if (!release) return "pending";
   try {
-    const who = await unanswered(userId);
+    const who = await unanswered(userId, await pouchLog(userId));
     if (!who) return "none";
     await givePouchBack(userId, who);
     return "returned";
@@ -71,27 +75,32 @@ export async function startAsk({ userId, who, question, birth: typed, now = new 
     if (typed) await saveBirth(userId, typed);
     const birth = typed ?? birthOf(member);
     if (!birth) return { ok: false, reason: "birth" };
-    const lost = await unanswered(userId);
+    // 이어 묻기: 이 제자와, 지금 생일로 나눈 최근 대화만. 하나도 없으면 '응' 한마디로는 무엇을 묻는지 알 수 없다
+    const mark = birthMark(birth);
+    const history = (await recentTalk(userId, who, HISTORY_TURNS)).filter((t) => t.birth === mark);
+    if (isBlank(question, history.length > 0)) return { ok: false, reason: "blank" };
+    const log = await pouchLog(userId);
+    const lost = await unanswered(userId, log);
     if (lost) await givePouchBack(userId, lost, now);
+    const today = seoulDay(now);
+    if (log.filter((l) => l.kind === "back" && !l.free && seoulDay(new Date(l.at)) === today).length >= BACKS_PER_DAY) return { ok: false, reason: "tired" };
     const pouch = await takePouch(userId, who, now);
     if (!pouch.ok) return { ok: false, reason: "pouch" };
     going = true;
-    return { ok: true, left: pouch.left, answer: (push) => answer({ userId, who, question, birth, now }, push).finally(release) };
+    return { ok: true, left: pouch.left, at: now.toISOString(), answer: (push) => answer({ userId, who, question, birth, now, mark, history }, push).finally(release) };
   } finally {
     if (!going) await release();
   }
 }
 
-async function answer({ userId, who, question, birth, now }: Required<AskInput>, push: Push): Promise<AskResult> {
+async function answer({ userId, who, question, birth, now, mark, history }: Required<AskInput> & { mark: string; history: TalkTurn[] }, push: Push): Promise<AskResult> {
   let result: AskResult = "failed";
   try {
-    const mark = birthMark(birth);
-    const history = (await recentTalk(userId, who, HISTORY_TURNS)).filter((t) => t.birth === mark);
     const topics = topicsOf(question);
     const { text: context, age } = readingFacts({ birth, question, topics, now });
     const r = await callAi({ context, user: askPrompt({ who, age, question, topics, history }) }, who, push);
     const { answer: said, tail } = splitChatOutput(r?.text ?? "");
-    if (said.includes("자살예방") && said.includes("109") && [...said].length < 400) result = "crisis";
+    if (/자살\s*예방/.test(said) && said.includes("109") && [...said].length < 400) result = "crisis";
     else if (r?.stopReason === "end_turn" && [...said].length >= MIN_ANSWER) {
       // 답하는 사이 탈퇴한 회원의 대화는 다시 만들지 않는다
       if (await getMember(userId)) await saveTalk(userId, who, { at: new Date().toISOString(), question, answer: said, next: cleanExamples(tail), paid: now.toISOString(), birth: mark });
@@ -102,7 +111,7 @@ async function answer({ userId, who, question, birth, now }: Required<AskInput>,
   }
   if (result !== "saved") {
     push(result === "crisis" ? ASK_FREE_MARK : ASK_ERROR_MARK);
-    if (await getMember(userId)) await givePouchBack(userId, who);
+    if (await getMember(userId)) await givePouchBack(userId, who, new Date(), result === "crisis");
   }
   return result;
 }

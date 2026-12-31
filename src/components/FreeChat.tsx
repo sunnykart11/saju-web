@@ -63,7 +63,7 @@ export function FreeChat({ name, concern, product, productTitle, birth, accent, 
   const [question2, setQuestion2] = useState<string>(saved?.question2 ?? "");
   const nextId = useRef(saved ? Math.max(...saved.msgs.map((m) => m.id)) + 1 : 2);
   const bottomRef = useRef<HTMLDivElement>(null);
-  /** 이 화면을 떠났는가: 기다리다 건너뛴 뒤에 도착한 답은 '첫 답 받음'으로 세지 않는다 */
+  /** 이 화면을 떠났는가: 기다리다 건너뛰거나 다른 화면으로 간 뒤에 도착한 답은 '첫 답 받음'으로 세지 않는다 */
   const left = useRef(false);
   useEffect(() => {
     left.current = false;
@@ -178,7 +178,6 @@ export function FreeChat({ name, concern, product, productTitle, birth, accent, 
     } catch {
       acc += CHAT_ERROR_MARK;
     }
-    if (left.current) return;
     const failed = acc.includes(CHAT_ERROR_MARK);
     const { answer, tail } = splitChatOutput(acc.replace(CHAT_ERROR_MARK, ""));
     if (!answer) {
@@ -187,8 +186,8 @@ export function FreeChat({ name, concern, product, productTitle, birth, accent, 
       return;
     }
     patchMsg(aiId, { text: answer, streaming: false });
-    // 대화 단계 집계(AI 답을 실제로 받았을 때만, 질문 내용은 보내지 않는다)
-    trackChatStep("chat_turn1");
+    // 대화 단계 집계(AI 답을 이 화면에서 실제로 받았을 때만, 질문 내용은 보내지 않는다). 떠난 사이에 온 답도 돌아오면 보이게 아래는 그대로 이어 간다
+    if (!left.current) trackChatStep("chat_turn1");
     setFirst({ question: q, answer });
     const ex = cleanExamples(tail);
     setExamples(ex.length === 3 ? ex : QUESTION_EXAMPLES[concern]);

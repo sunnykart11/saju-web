@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { isValidEmail } from "@/lib/email-check";
+import { isLoginEmail } from "@/lib/email-check";
 import { trackMemberJoin } from "@/lib/analytics-events";
 import { trackMetaRegistration } from "@/lib/metaPixel";
 import { postJson } from "./post";
@@ -35,13 +35,13 @@ const AGREEMENTS = [
 
 const FAIL: Record<string, string> = {
   wait: "방금 보냈어. 30초 뒤에 다시 받을 수 있어.",
-  limit: "오늘은 이메일로 더 보낼 수 없어. 카카오로 가입하거나 내일 다시 와 줘.",
+  limit: "오늘은 이메일로 더 보낼 수 없어. 내일 다시 해 줘.",
   mail: "메일을 보내지 못했어. 주소가 맞는지 보고 다시 눌러 줘.",
   email: "이메일 주소를 다시 확인해 줘. 예: name@gmail.com",
   wrong: "번호가 달라. 메일에 온 6자리를 다시 넣어 줘.",
   expired: "번호를 쓸 수 있는 시간이 지났어. 새로 받아 줘.",
   busy: "너무 자주 눌렀어. 1분 뒤에 다시 해 줘.",
-  off: "지금은 가입을 받지 않아.",
+  none: "이 주소로 가입한 적이 없어. 지금은 새로 가입을 받지 않아.",
 };
 const failText = (reason?: string) => FAIL[reason ?? ""] ?? "잠깐 문제가 생겼어. 조금 뒤에 다시 눌러 줘.";
 
@@ -98,13 +98,13 @@ export function LoginPanel({ methods, back, accent, beforeKakao, resume = false,
 
   async function sendCode() {
     if (!ready()) return;
-    if (!isValidEmail(email.trim())) return setNotice(FAIL.email);
+    if (!isLoginEmail(email.trim())) return setNotice(FAIL.email);
     setBusy(true);
     setNotice(null);
     const r = await postJson("/api/auth/email/send", { email: email.trim(), agreed: true });
     setBusy(false);
     // 방금 보낸 번호가 있으면 그 번호를 넣는 화면으로 간다
-    if (!r.ok && r.reason !== "wait") return setNotice(failText(r.reason));
+    if (!r.ok && r.reason !== "wait") return setNotice(r.reason === "limit" && methods.kakao ? "오늘은 이메일로 더 보낼 수 없어. 카카오로 시작하거나 내일 다시 해 줘." : failText(r.reason));
     setCode("");
     setStep("code");
     setWait(30);

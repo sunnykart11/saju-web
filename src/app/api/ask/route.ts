@@ -3,8 +3,6 @@ import { isDiscipleId } from "@/config/disciples";
 import { isCrisis } from "@/lib/chat/topics";
 import { startAsk } from "@/lib/disciple/ask";
 import { ASK_CRISIS } from "@/lib/disciple/lines";
-import { isBlank } from "@/lib/disciple/question";
-import { recentTalk } from "@/lib/disciple/talk";
 import { json, readPost, refuse } from "@/lib/member/api";
 import { parseMemberBirth } from "@/lib/member/members";
 import { readMember } from "@/lib/member/session";
@@ -22,7 +20,7 @@ function keepAlive(work: Promise<unknown>): void {
 }
 
 /**
- * 제자에게 묻기(복주머니 1개). 답은 글 그대로 흘려보내고(text/plain, 한 줄이 말풍선 하나), 남은 복주머니 수는 X-Pouch-Left로 알린다.
+ * 제자에게 묻기(복주머니 1개). 답은 글 그대로 흘려보내고(text/plain, 한 줄이 말풍선 하나), 남은 복주머니 수는 X-Pouch-Left, 물은 시각은 X-Ask-At으로 알린다.
  * 답이 없는 경우는 JSON: {ok:false, reason} · 상담 전화를 안내할 때는 {ok:true, kind:"crisis", text}(가입·복주머니를 따지지 않는다).
  */
 export async function POST(request: Request) {
@@ -36,10 +34,9 @@ export async function POST(request: Request) {
   if (!member) return refuse("login", 401);
   const typed = r.body.birth ? parseMemberBirth(r.body.birth) : null;
   if (typed && !typed.ok) return refuse(typed.reason === "age" ? "age" : "birth", 400);
-  if (isBlank(question, false) && (isBlank(question, true) || !(await recentTalk(member.userId, who, 1)).length)) return refuse("blank", 400);
 
   const start = await startAsk({ userId: member.userId, who, question, birth: typed?.birth });
-  if (!start.ok) return refuse(start.reason, { busy: 409, login: 401, birth: 400, pouch: 402 }[start.reason]);
+  if (!start.ok) return refuse(start.reason, { busy: 409, login: 401, birth: 400, blank: 400, tired: 429, pouch: 402 }[start.reason]);
   const enc = new TextEncoder();
   let work: Promise<unknown> = Promise.resolve();
   const stream = new ReadableStream<Uint8Array>({
@@ -61,5 +58,5 @@ export async function POST(request: Request) {
     },
   });
   keepAlive(work);
-  return new Response(stream, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Pouch-Left": String(start.left) } });
+  return new Response(stream, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Pouch-Left": String(start.left), "X-Ask-At": start.at } });
 }

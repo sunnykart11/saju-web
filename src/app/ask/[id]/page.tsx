@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AskScreen } from "@/components/disciple/AskScreen";
+import { Fresh } from "@/components/disciple/Fresh";
 import { DISCIPLE_IDS, DISCIPLES, isDiscipleId } from "@/config/disciples";
 
 type Props = { params: Promise<{ id: string }> };
@@ -16,5 +17,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function AskPage({ params }: Props) {
   const { id } = await params;
   if (!isDiscipleId(id)) notFound();
-  return <AskScreen key={id} id={id} />;
+  return (
+    <Fresh>
+      <AskScreen key={id} id={id} />
+    </Fresh>
+  );
 }

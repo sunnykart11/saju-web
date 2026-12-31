@@ -1,5 +1,5 @@
 /**
- * 가입 선물(복주머니 1개): 한 사람 한 번, 같은 폰에서도 한 번. 계속 새로 가입해 공짜로 쓰는 것을 막는다.
+ * 가입 선물(복주머니 1개): 한 사람 한 번(탈퇴하고 다시 가입해도), 같은 폰에서도 한 번. 계속 새로 가입해 공짜로 쓰는 것을 막는다.
  * 같은 인터넷 주소나 하루 상한에 걸리면 버리지 않고 미뤘다가 다음 날 들어올 때 준다.
  */
 import { SIGNUP_GIFT } from "@/config/pouch";
@@ -8,14 +8,19 @@ import { getRedis } from "../store";
 import { seoulDay } from "./http";
 import type { Member } from "./members";
 import { addPouch } from "./pouch";
+import { hmac } from "./secret";
 import { DEVICE_TTL } from "./session";
 
 /** 같은 IP 하루 선물 수. 통신사는 여러 손님이 한 주소를 함께 쓰므로 넉넉히 둔다 */
 const GIFTS_PER_IP_PER_DAY = 10;
 const TWO_DAYS = 2 * 24 * 60 * 60;
 
-/** given: 방금 줌 · had: 전에 받음 · device: 이 폰에서 이미 나감 · later: 오늘은 못 주고 다음에 줌 */
+/** given: 방금 줌 · had: 받음 · device: 이 폰이나 이 사람에게 이미 나감 · later: 오늘은 못 주고 다음에 줌 */
 export type GiftResult = "given" | "had" | "device" | "later";
+
+const deviceKey = (deviceId: string) => `gift:${deviceId}`;
+/** 탈퇴한 뒤에도 남는 값이라 회원 기록의 확인값을 그대로 쓰지 않고 한 번 더 바꾼다 */
+const personKey = (m: Member) => `gift:${hmac("gift", `${m.via}:${m.keyHash}`)}`;
 
 function dailyMax(env: Record<string, string | undefined>): number {
   const n = Number(env.GIFT_DAILY_MAX);
@@ -34,7 +39,7 @@ export async function giveSignupGift(args: { member: Member; deviceId: string; i
   if (member.giftSkip) return member.giftSkip;
   const redis = getRedis();
   const memberKey = `member:${member.userId}`;
-  if (await redis.get(`gift:${deviceId}`)) {
+  if ((await redis.mget(deviceKey(deviceId), personKey(member))).some(Boolean)) {
     await redis.hset(memberKey, { giftSkip: "device" });
     return "device";
   }
@@ -47,8 +52,9 @@ export async function giveSignupGift(args: { member: Member; deviceId: string; i
     return "later";
   }
   // 이 폰과 이 회원에게 각각 한 번만(동시에 두 번 와도 하나만 통과한다)
-  if ((await redis.set(`gift:${deviceId}`, "1", { nx: true, ex: DEVICE_TTL })) !== "OK") return "had";
+  if ((await redis.set(deviceKey(deviceId), "1", { nx: true, ex: DEVICE_TTL })) !== "OK") return "had";
   if (!(await redis.hsetnx(memberKey, "giftAt", now.toISOString()))) return "had";
+  await redis.set(personKey(member), "1", { ex: DEVICE_TTL });
   await addPouch(member.userId, { at: now.toISOString(), kind: "gift", n: SIGNUP_GIFT });
   return "given";
 }

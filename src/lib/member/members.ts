@@ -36,7 +36,7 @@ export type Member = {
   terms: string;
   /** 가입 선물을 받은 시각 */
   giftAt?: string;
-  /** 같은 폰에서 이미 선물이 나가 이 회원에게는 주지 않는다 */
+  /** 같은 폰에서, 또는 같은 사람이 탈퇴하기 전에 선물을 받아 이 회원에게는 주지 않는다 */
   giftSkip?: "device";
   /** 생일 정보(암호화) */
   birth?: string;
@@ -50,10 +50,18 @@ export async function getMember(userId: string): Promise<Member | null> {
   return m?.userId ? m : null;
 }
 
+const keyHashOf = (via: LoginVia, identity: string) => hmac(`member:${via}`, identity);
+
+/** 이미 가입한 카카오 회원번호·이메일인가 */
+export async function isMember(via: LoginVia, identity: string): Promise<boolean> {
+  const userId = await getRedis().get<string>(identityKey(via, keyHashOf(via, identity)));
+  return userId ? Boolean(await getMember(userId)) : false;
+}
+
 /** 카카오 회원번호·이메일로 회원을 찾고, 없으면 만든다. 같은 사람이 동시에 두 번 가입해도 하나만 남는다 */
 export async function findOrCreateMember(via: LoginVia, identity: string, contact: string, now = new Date()): Promise<{ member: Member; created: boolean }> {
   const redis = getRedis();
-  const keyHash = hmac(`member:${via}`, identity);
+  const keyHash = keyHashOf(via, identity);
   const key = identityKey(via, keyHash);
   const known = await redis.get<string>(key);
   if (known) {

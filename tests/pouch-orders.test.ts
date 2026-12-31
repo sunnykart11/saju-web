@@ -7,12 +7,13 @@ import { POST as orderPOST } from "../src/app/api/pouch/order/route.ts";
 import { POST as refundPOST } from "../src/app/api/pouch/refund/route.ts";
 import { getPouchPack } from "../src/config/pouch.ts";
 import { runHeldChecks } from "../src/lib/jobs/hold.ts";
+import { saveTalk } from "../src/lib/disciple/talk.ts";
 import { runWatchdog } from "../src/lib/jobs/watchdog.ts";
 import { deleteMember, type Member } from "../src/lib/member/members.ts";
 import { addPouch, lotsLeft, memberLock, pouchBalance, pouchLog, takePouch, type PouchLog } from "../src/lib/member/pouch.ts";
 import { confirmOrder, createPouchOrder, payDeps, refundOrder } from "../src/lib/pay/orders.ts";
 import { creditPouchOrder, refundablePouches, refundPouchOrder, refundUntil } from "../src/lib/pay/pouch-orders.ts";
-import { cancelPayment, type TossResult } from "../src/lib/pay/toss.ts";
+import { cancelPayment, type TossPayment, type TossResult } from "../src/lib/pay/toss.ts";
 import { setQstashForTest } from "../src/lib/queue.ts";
 import { getOrder, listOpenOrderIds, setRedisForTest, updateOrderStatus } from "../src/lib/store.ts";
 import { Browser } from "./helpers/browser.ts";
@@ -34,6 +35,7 @@ describe("복주머니 사기와 환불", () => {
   let published: string[] = [];
   let confirmReply: TossResult;
   let cancelReply: () => Promise<TossResult>;
+  let found: TossPayment | null;
 
   beforeEach(async () => {
     mem = new MemoryRedis();
@@ -50,6 +52,8 @@ describe("복주머니 사기와 환불", () => {
     cancelReply = async () => ({ ok: true });
     payDeps.confirm = async (a) => (confirms.push({ orderId: a.orderId, amount: a.amount }), confirmReply);
     payDeps.cancel = async (a) => (cancels.push(a), cancelReply());
+    found = null;
+    payDeps.find = async () => found;
     setQstashForTest({ publishJSON: async (o: { url: string }) => (published.push(o.url), { messageId: "m" }) } as unknown as Client);
     phone = new Browser();
     member = await phone.login("100");
@@ -76,6 +80,8 @@ describe("복주머니 사기와 환불", () => {
   const use = async (n: number) => {
     for (let i = 0; i < n; i++) assert.equal((await takePouch(member.userId, "hong")).ok, true);
   };
+  /** 마지막 질문의 답이 저장됐다 */
+  const answered = async () => saveTalk(member.userId, "hong", { at: BOUGHT, question: "q", answer: "a", next: [], paid: (await pouchLog(member.userId)).at(-1)!.at, birth: "b" });
 
   it("주문은 로그인한 회원만, 금액은 서버 가격표로만 만든다", async () => {
     const res = await orderPOST(phone.request("/api/pouch/order", { body: { pack: "p5", amount: 1, back: "https://evil.com" } }));
@@ -107,7 +113,7 @@ describe("복주머니 사기와 환불", () => {
 
   it("새로고침·동시 요청·감시 작업이 겹쳐도 한 번만 들어간다", async () => {
     const id = await buy();
-    const again = await confirmOrder({ orderId: id, paymentKey: "pk", amount: 4800 });
+    const again = await confirmOrder({ orderId: id, paymentKey: `pk_${id}`, amount: 4800 });
     assert.ok(again.ok && again.already && again.pouch);
     await Promise.all([creditPouchOrder(id), creditPouchOrder(id), creditPouchOrder(id)]);
     await runWatchdog(Date.now() + 3600_000);
@@ -147,6 +153,41 @@ describe("복주머니 사기와 환불", () => {
     confirmReply = { ok: false, code: "REJECT_CARD_COMPANY", message: "", status: 400 };
     assert.deepEqual(await confirmOrder({ orderId: order.orderId, paymentKey: "pk", amount: 990 }), { ok: false, reason: "toss", code: "REJECT_CARD_COMPANY" });
     assert.equal(await balance(), 0);
+  });
+
+  it("한 번 낸 990원으로 다른 묶음을 받지 못한다", async () => {
+    const first = (await createPouchOrder({ userId: member.userId, pack: getPouchPack("p1")!, back: "/pouch", now: at(BOUGHT) })).order;
+    assert.equal((await confirmOrder({ orderId: first.orderId, paymentKey: "pk_1", amount: 990 })).ok, true);
+    const big = (await createPouchOrder({ userId: member.userId, pack: getPouchPack("p11")!, back: "/pouch", now: at(BOUGHT) })).order;
+    confirmReply = { ok: false, code: "ALREADY_PROCESSED_PAYMENT", message: "", status: 400 };
+    found = { orderId: first.orderId, totalAmount: 990, state: "DONE", approvedAt: BOUGHT };
+    assert.deepEqual(await confirmOrder({ orderId: big.orderId, paymentKey: "pk_1", amount: 9900 }), { ok: false, reason: "toss", code: "OTHER_PAYMENT" });
+    assert.equal(await balance(), 1);
+  });
+
+  it("토스의 답을 못 받았어도 결제됐으면 감시 작업이 넣어 준다", async () => {
+    const { order } = await createPouchOrder({ userId: member.userId, pack: getPouchPack("p5")!, back: "/pouch", now: at(BOUGHT) });
+    confirmReply = { ok: false, code: "HTTP_504", message: "", status: 504 };
+    found = { orderId: order.orderId, totalAmount: 4800, state: "IN_PROGRESS" };
+    assert.deepEqual(await confirmOrder({ orderId: order.orderId, paymentKey: "pk", amount: 4800 }), { ok: false, reason: "checking", code: "HTTP_504" });
+    found = { orderId: order.orderId, totalAmount: 4800, state: "DONE", approvedAt: BOUGHT };
+    assert.equal((await runWatchdog(Date.now() + 6 * 60_000)).requeued, 1);
+    assert.equal(await balance(), 5);
+    assert.equal((await getOrder(order.orderId))?.status, "credited");
+  });
+
+  it("넣기 전에 환불이 시작된 주문은 새로고침해도 넣지 않는다", async () => {
+    const { order } = await createPouchOrder({ userId: member.userId, pack: getPouchPack("p11")!, back: "/pouch", now: at(BOUGHT) });
+    await updateOrderStatus(order.orderId, { status: "paid", paymentKey: "pk", approvedAt: BOUGHT });
+    cancelReply = async () => {
+      throw new Error("socket hang up");
+    };
+    assert.deepEqual(await refundPouchOrder(order.orderId, "ERROR", { full: true }), { ok: false, reason: "pending", code: "NETWORK" });
+    assert.deepEqual(await confirmOrder({ orderId: order.orderId, paymentKey: "pk", amount: 9900 }), { ok: false, reason: "refunded" });
+    assert.equal(await balance(), 0);
+    cancelReply = async () => ({ ok: true });
+    await runWatchdog(Date.now() + 16 * 60_000);
+    assert.deepEqual([(await getOrder(order.orderId))?.status, await balance()], ["refunded", 0]);
   });
 
   it("결제하는 사이 탈퇴했으면 승인하지 않고, 승인과 겹쳤으면 전액 환불한다", async () => {
@@ -251,6 +292,7 @@ describe("복주머니 사기와 환불", () => {
     const { order } = await createPouchOrder({ userId: member.userId, pack: getPouchPack("p5")!, back: "/pouch" });
     await confirmOrder({ orderId: order.orderId, paymentKey: "pk", amount: 4800 });
     await use(1);
+    await answered();
     const listed = (await phone.me("?log=1")).member!.refunds!;
     assert.deepEqual(listed.map((x) => [x.orderId, x.count, x.used, x.amount, x.pending]), [[order.orderId, 5, 1, 3810, false]]);
     process.env.DISCIPLE_CHAT = "0";
@@ -259,6 +301,22 @@ describe("복주머니 사기와 환불", () => {
     const res = await refundPOST(phone.request("/api/pouch/refund", { body: { orderId: order.orderId } }));
     assert.deepEqual(await res.json(), { ok: true, amount: 3810 });
     assert.deepEqual((await phone.me("?log=1")).member!.refunds, []);
+  });
+
+  it("답을 못 받은 질문은 쓴 것으로 치지 않는다: 목록도 환불도 전액이다", async () => {
+    confirmReply = { ok: true, approvedAt: new Date().toISOString() };
+    // 가입 선물 하나를 먼저 받아 둔다. 끝까지 이 하나만 남아야 한다
+    assert.equal((await phone.me()).member?.balance, 1);
+    for (const look of [true, false]) {
+      const { order } = await createPouchOrder({ userId: member.userId, pack: getPouchPack("p1")!, back: "/pouch" });
+      await confirmOrder({ orderId: order.orderId, paymentKey: `pk_${look}`, amount: 990 });
+      // 서버가 끊겨 답도 못 주고 못 돌려줬다
+      await use(1);
+      if (look) assert.deepEqual((await phone.me("?log=1")).member!.refunds!.map((x) => [x.used, x.amount]), [[0, 990]]);
+      const res = await refundPOST(phone.request("/api/pouch/refund", { body: { orderId: order.orderId } }));
+      assert.deepEqual(await res.json(), { ok: true, amount: 990 });
+      assert.equal(await balance(), 1);
+    }
   });
 
   it("리포트용 환불·보류 점검은 복주머니 주문을 건드리지 않는다", async () => {

@@ -7,15 +7,16 @@ import { randomBytes } from "node:crypto";
 import { pouchOrderName, pouchProductId, type PouchPack } from "@/config/pouch";
 import { formatProductTitle, getProduct } from "@/config/products";
 import { priceInfo } from "@/config/pricing";
+import { withLock } from "../lock";
 import { getMember } from "../member/members";
 import { enqueueGenerate } from "../queue";
 import { opsMail } from "../ops-mail";
 import { computeChart, type ComputeInput } from "../saju/compute";
 import { devNowOverride } from "../now";
-import { createViewToken, getJob, getOrder, getRedis, initReport, markOrderFailed, saveJob, saveOrder, updateOrderStatus, type OrderRecord } from "../store";
+import { createViewToken, getJob, getOrder, initReport, markOrderFailed, saveJob, saveOrder, updateOrderStatus, type OrderRecord } from "../store";
 import { getReportYears } from "../years";
 import { creditPouchOrder, refundPouchOrder } from "./pouch-orders";
-import { cancelReasonText, payDeps } from "./toss";
+import { cancelReasonText, payDeps, type TossPayment, type TossResult } from "./toss";
 
 export { payDeps };
 
@@ -93,22 +94,46 @@ export async function startOrderGeneration(orderId: string, asOf: string): Promi
 
 export type ConfirmResult =
   | { ok: true; /** 결제 뒤 갈 화면 */ reportUrl: string; orderName: string; amount: number; already?: boolean; /** 복주머니 주문 */ pouch?: boolean }
-  | { ok: false; reason: "not_found" | "amount_mismatch" | "busy" | "refunded" | "member_gone" | "toss"; code?: string };
+  /** checking: 돈이 나갔는지 아직 모른다. 화면이 다시 물어보고, 창을 닫았으면 감시 작업이 마저 확인한다 */
+  | { ok: false; reason: "not_found" | "amount_mismatch" | "busy" | "refunded" | "member_gone" | "toss" | "checking"; code?: string };
+
+/** 승인 요청의 결과. unknown: 돈이 나갔는지 아직 모른다 */
+type Approval = { state: "paid"; approvedAt: string } | { state: "refused" | "unknown"; code: string };
+/** 거절이 아니라 '이미 받은 요청'이라는 답. 우리 주문의 결제인지 찾아봐야 안다 */
+const TAKEN = ["ALREADY_PROCESSED_PAYMENT", "ALREADY_PROCESSING_REQUEST"];
+
+/** 토스에 승인을 요청한다. 분명한 거절(4xx)이 아니면 — 응답을 못 받음·토스 쪽 오류·이미 받은 요청 — 결제를 찾아보고 정한다 */
+async function approve(order: OrderRecord, paymentKey: string): Promise<Approval> {
+  const r = await payDeps.confirm({ paymentKey, orderId: order.orderId, amount: order.amount }).catch((): TossResult => ({ ok: false, code: "NETWORK", message: "", status: 0 }));
+  if (!r.ok) return r.status >= 400 && r.status < 500 && !TAKEN.includes(r.code) ? { state: "refused", code: r.code } : lookUp(order, paymentKey, r.code);
+  if (!r.state || r.state === "DONE") return { state: "paid", approvedAt: r.approvedAt || new Date().toISOString() };
+  // 가상계좌처럼 입금을 기다리는 결제는 받지 않는다(입금을 알려 받는 길이 없다). 나중에 입금하지 못하게 바로 취소한다
+  await payDeps.cancel({ paymentKey, cancelReason: cancelReasonText("NO_DEPOSIT"), idempotencyKey: `nodeposit-${order.orderId}` }).catch(() => undefined);
+  return { state: "refused", code: r.state };
+}
+
+/** 이 결제가 이 주문의 것이고 승인이 끝났는지 토스에 물어본다. 다른 주문의 결제로 이 주문을 끝내지 못한다 */
+async function lookUp(order: OrderRecord, paymentKey: string, code: string): Promise<Approval> {
+  let p: TossPayment | null;
+  try {
+    p = await payDeps.find(paymentKey);
+  } catch {
+    return { state: "unknown", code };
+  }
+  if (!p) return { state: "refused", code: "NOT_FOUND_PAYMENT" };
+  if (p.orderId !== order.orderId || p.totalAmount !== order.amount) return { state: "refused", code: "OTHER_PAYMENT" };
+  if (p.state === "DONE") return { state: "paid", approvedAt: p.approvedAt || new Date().toISOString() };
+  return p.state === "READY" || p.state === "IN_PROGRESS" ? { state: "unknown", code } : { state: "refused", code: p.state || code };
+}
 
 /**
  * 결제 승인. 금액이 주문 금액과 다르면 승인하지 않는다. 이미 처리된 주문(새로고침·뒤로 가기·중복 요청)은 승인을 다시 부르지 않고 리포트 주소를 준다.
- * 토스의 ALREADY_PROCESSED_PAYMENT도 성공으로 본다.
+ * 주소에는 열람 토큰이 들어 있으므로, 이미 처리된 주문은 그 결제를 한 사람(결제 키를 아는 화면)에게만 준다.
  */
 export async function confirmOrder(args: { orderId: string; paymentKey: string; amount: number }): Promise<ConfirmResult> {
   const order = await getOrder(args.orderId);
   if (!order) return { ok: false, reason: "not_found" };
-  if (order.status === "refunded") return { ok: false, reason: "refunded" };
-  const done: ConfirmResult = { ok: true, reportUrl: nextUrlOf(order), orderName: orderNameOf(order), amount: order.amount, ...(order.pouch ? { pouch: true } : {}) };
-  if (order.status !== "pending") {
-    // 넣어 주다 끊긴 복주머니는 새로고침만 해도 채워진다(이미 넣었으면 아무 일도 하지 않는다)
-    if (order.pouch && !(await givePouches(args.orderId))) return { ok: false, reason: "refunded" };
-    return { ...done, already: true };
-  }
+  if (order.status !== "pending") return alreadyPaid(order, args.paymentKey);
   if (!Number.isFinite(args.amount) || args.amount !== order.amount) {
     console.error("pay confirm amount mismatch", args.orderId);
     return { ok: false, reason: "amount_mismatch" };
@@ -116,34 +141,88 @@ export async function confirmOrder(args: { orderId: string; paymentKey: string; 
   // 그사이 탈퇴한 회원의 주문은 승인하지 않는다(돈이 나가지 않는다)
   if (order.pouch && !(await getMember(order.pouch.userId))) return { ok: false, reason: "member_gone" };
   // 같은 주문의 승인이 동시에 두 번 오면 하나만 진행한다
-  const lock = await getRedis().set(`lock:confirm:${args.orderId}`, "1", { nx: true, ex: 60 });
-  if (lock !== "OK") return { ok: false, reason: "busy" };
-  const r = await payDeps.confirm({ paymentKey: args.paymentKey, orderId: args.orderId, amount: order.amount });
-  if (!r.ok && r.code !== "ALREADY_PROCESSED_PAYMENT") {
-    console.error("pay confirm failed", args.orderId, r.code);
-    await getRedis().del(`lock:confirm:${args.orderId}`);
-    return { ok: false, reason: "toss", code: r.code };
+  return (await withLock(confirmLock(args.orderId), CONFIRM_LOCK_SECONDS, () => confirmLocked(args))) ?? { ok: false, reason: "busy" };
+}
+
+const confirmLock = (orderId: string) => `lock:confirm:${orderId}`;
+/** 조회(10초)·승인(40초)·조회(10초)가 모두 늦어져도 남는 시간 */
+const CONFIRM_LOCK_SECONDS = 90;
+const doneOf = (o: OrderRecord) => ({ ok: true as const, reportUrl: nextUrlOf(o), orderName: orderNameOf(o), amount: o.amount, ...(o.pouch ? { pouch: true } : {}) });
+
+/** 이미 처리된 주문을 다시 확인할 때(새로고침 등) */
+async function alreadyPaid(order: OrderRecord, paymentKey: string): Promise<ConfirmResult> {
+  if (order.status === "refunded") return { ok: false, reason: "refunded" };
+  if (order.paymentKey !== paymentKey) return { ok: false, reason: "not_found" };
+  // 넣어 주다 끊긴 복주머니는 새로고침만 해도 채워진다(이미 넣었으면 아무 일도 하지 않는다)
+  if (order.pouch && !(await givePouches(order.orderId))) return { ok: false, reason: "refunded" };
+  return { ...doneOf(order), already: true };
+}
+
+async function confirmLocked({ orderId, paymentKey }: { orderId: string; paymentKey: string }): Promise<ConfirmResult> {
+  // 잠근 뒤에 다시 읽는다: 바로 앞의 요청이나 감시 작업이 방금 끝냈을 수 있다
+  const order = await getOrder(orderId);
+  if (!order) return { ok: false, reason: "not_found" };
+  if (order.status !== "pending") return alreadyPaid(order, paymentKey);
+  // 앞서 승인을 요청하고 답을 못 받은 결제가 있으면 그것부터 확인한다(이미 낸 돈을 놓치거나 한 주문에 두 번 내지 않게)
+  if (order.confirming) {
+    const { key } = order.confirming;
+    const earlier = await lookUp(order, key, "EARLIER");
+    if (earlier.state === "paid") return finishPaid(order, key, earlier.approvedAt);
+    if (earlier.state === "unknown" && key !== paymentKey) return { ok: false, reason: "checking", code: earlier.code };
   }
-  const approvedAt = (r.ok && r.approvedAt) || new Date().toISOString();
-  await updateOrderStatus(args.orderId, { status: "paid", paymentKey: args.paymentKey, approvedAt });
-  console.log("pay confirmed", args.orderId, r.ok ? "" : "already processed");
-  if (order.pouch) return (await givePouches(args.orderId)) ? done : { ok: false, reason: "refunded" };
+  // 토스를 부르기 전에 결제 키를 적어 둔다. 응답을 못 받거나 서버가 꺼져도 감시 작업이 이 키로 결제가 됐는지 찾는다
+  await updateOrderStatus(orderId, { confirming: { key: paymentKey, at: new Date().toISOString() } });
+  const a = await approve(order, paymentKey);
+  if (a.state === "paid") return finishPaid(order, paymentKey, a.approvedAt);
+  console.error("pay confirm", a.state, orderId, a.code);
+  if (a.state === "unknown") return { ok: false, reason: "checking", code: a.code };
+  await updateOrderStatus(orderId, { confirming: undefined });
+  return { ok: false, reason: "toss", code: a.code };
+}
+
+/** 승인이 끝난 주문: paid로 바꾸고 리포트를 만들기 시작하거나 복주머니를 넣어 준다 */
+async function finishPaid(order: OrderRecord, paymentKey: string, approvedAt: string): Promise<ConfirmResult> {
+  await updateOrderStatus(order.orderId, { status: "paid", paymentKey, approvedAt, confirming: undefined });
+  console.log("pay confirmed", order.orderId);
+  if (order.pouch) return (await givePouches(order.orderId)) ? doneOf(order) : { ok: false, reason: "refunded" };
   // 리포트 기준 시각 = 승인 시각(개발에서 DEV_NOW가 있으면 그 시각)
   const asOf = devNowOverride(process.env)?.toISOString() ?? approvedAt;
   try {
-    await startOrderGeneration(args.orderId, asOf);
+    await startOrderGeneration(order.orderId, asOf);
   } catch (e) {
     // 결제는 됐는데 생성을 시작하지 못하면 실패로 두고 환불한다(고객은 리포트 화면에서 실패 안내를 본다)
-    console.error("start generation failed", args.orderId, e instanceof Error ? e.message.slice(0, 80) : "unknown");
-    await markOrderFailed(args.orderId, "start generation failed", { refundNeeded: true });
-    await refundOrder(args.orderId, "GENERATION_FAILED");
+    console.error("start generation failed", order.orderId, e instanceof Error ? e.message.slice(0, 80) : "unknown");
+    await markOrderFailed(order.orderId, "start generation failed", { refundNeeded: true });
+    await refundOrder(order.orderId, "GENERATION_FAILED");
   }
-  return done;
+  return doneOf(order);
 }
 
-/** 산 복주머니를 넣어 준다. 그사이 회원이 사라졌으면 전액 환불하고 false. 넣는 중 오류는 던진다(새로고침하거나 감시 작업이 다시 넣는다) */
+/**
+ * 승인 응답을 못 받고 멈춘 주문을 감시 작업이 다시 본다. 새로 승인하지는 않고, 이미 결제된 것만 이어서 처리한다.
+ * 결제되지 않았으면 표시를 지운다. true면 돈이 나간 주문을 찾아 끝냈다는 뜻이다(손님이 창을 닫았을 수 있어 운영자에게 알린다)
+ */
+export async function recoverPayment(orderId: string): Promise<boolean> {
+  const found = await withLock(confirmLock(orderId), CONFIRM_LOCK_SECONDS, async () => {
+    const order = await getOrder(orderId);
+    if (order?.status !== "pending" || !order.confirming) return false;
+    const { key } = order.confirming;
+    const a = await lookUp(order, key, "UNKNOWN");
+    if (a.state === "refused") await updateOrderStatus(orderId, { confirming: undefined });
+    if (a.state !== "paid") return false;
+    await finishPaid(order, key, a.approvedAt);
+    const next = order.pouch ? "복주머니는 주문한 회원에게 넣었습니다." : "리포트를 만들기 시작했습니다. 손님이 화면을 닫았을 수 있으니, 문의가 오면 이 주문번호로 찾아 주세요.";
+    await opsMail(orderId, `[늦게 확인된 결제] 주문 ${orderId}`, [`주문 ${orderId}은 결제가 됐는데 토스의 응답을 늦게 확인했습니다.`, next], "latepay");
+    return true;
+  });
+  return found ?? false;
+}
+
+/** 산 복주머니를 넣어 준다. 그사이 회원이 사라졌으면 전액 환불하고 false. 환불하는 중인 주문도 false. 넣는 중 오류는 던진다(새로고침하거나 감시 작업이 다시 넣는다) */
 export async function givePouches(orderId: string): Promise<boolean> {
-  if ((await creditPouchOrder(orderId)) !== "gone") return true;
+  const r = await creditPouchOrder(orderId);
+  if (r === "refunding") return false;
+  if (r !== "gone") return true;
   await refundPouchOrder(orderId, "MEMBER_GONE", { full: true });
   return false;
 }

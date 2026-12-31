@@ -3,6 +3,14 @@ export function isValidEmail(v: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 }
 
+/**
+ * 로그인에 쓰는 이메일은 더 좁게 받는다. 쉼표·따옴표·꺾쇠가 섞이면 메일 서비스가 주소 여러 개로 읽을 수 있고,
+ * 그러면 남의 주소로 만든 인증번호가 다른 사람에게 간다.
+ */
+export function isLoginEmail(v: string): boolean {
+  return v.length <= 200 && /^[a-z0-9_][a-z0-9._%+-]*@(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(v);
+}
+
 /** 이메일 형식이 틀린 이유(칸 바로 아래 표시). show가 false면(아직 안 건드림) 표시하지 않는다 */
 export function emailProblem(raw: string, show: boolean): string | null {
   if (!show) return null;

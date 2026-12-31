@@ -8,6 +8,7 @@ import { GET as kakaoStart } from "../src/app/api/auth/kakao/start/route.ts";
 import { POST as logoutPOST } from "../src/app/api/auth/logout/route.ts";
 import { POST as deletePOST } from "../src/app/api/member/delete/route.ts";
 import { discipleMode } from "../src/config/disciples.ts";
+import { isLoginEmail } from "../src/lib/email-check.ts";
 import { checkLoginCode, emailIdentity, sendLoginCode } from "../src/lib/member/email-code.ts";
 import { giveSignupGift } from "../src/lib/member/gift.ts";
 import { safeBack, sameOrigin, siteOrigin } from "../src/lib/member/http.ts";
@@ -159,25 +160,71 @@ describe("제자 상담소 회원", () => {
     assert.equal(await checkLoginCode(email, mails[1].code), "expired", "다섯 번 틀린 번호는 맞는 번호도 받지 않는다");
   });
 
-  it("하루 메일 상한에 닿으면 이메일 가입을 접는다. 메일이 실패하면 상한에서 빼 준다", async () => {
+  it("하루 메일 상한에 닿으면 새 가입 메일은 멈추고, 이미 가입한 회원은 들어온다. 못 보낸 메일은 세지 않는다", async () => {
+    const b = new Browser();
+    await emailLogin(b, "member@naver.com");
+    mem.del(...(await mem.keys("login:*")));
     process.env.LOGIN_MAIL_DAILY = "1";
+    const real = globalThis.fetch;
     globalThis.fetch = (async () => new Response("{}", { status: 500 })) as typeof fetch;
     assert.deepEqual(await sendLoginCode({ email: "a@naver.com", ip: "1.1.1.1" }), { ok: false, reason: "mail" });
-    globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
+    globalThis.fetch = real;
     assert.deepEqual(await sendLoginCode({ email: "a@naver.com", ip: "1.1.1.1" }), { ok: true });
-    const b = new Browser();
-    assert.equal((await b.me()).email, false);
-    const res = await sendPOST(b.request("/api/auth/email/send", { body: { email: "b@naver.com", agreed: true } }));
-    assert.equal(((await res.json()) as { reason: string }).reason, "limit");
+    // 상한에 걸린 요청이 회원 몫까지 채우지 않는다
+    for (let i = 0; i < 15; i++) assert.deepEqual(await sendLoginCode({ email: `new${i}@naver.com`, ip: `2.2.2.${i}` }), { ok: false, reason: "limit" });
+    const other = new Browser("3.3.3.3");
+    assert.equal((await other.me()).email, true, "이메일 칸은 그대로 있다");
+    await emailLogin(other, "member@naver.com");
+    assert.equal((await other.me()).member?.balance, 1);
+    // 회원 몫도 스무 통까지
+    mem.del(...(await mem.keys("login:code:*")));
+    await mem.set((await mem.keys("login:mail:*"))[0], 21);
+    assert.deepEqual(await sendLoginCode({ email: "member@naver.com", ip: "4.4.4.4" }), { ok: false, reason: "limit" });
   });
 
-  it("동의하지 않았거나 다른 사이트에서 부르면 메일을 보내지 않는다", async () => {
+  it("동의하지 않았거나 다른 사이트에서 부르거나 주소가 이상하면 메일을 보내지 않는다", async () => {
     const b = new Browser();
     assert.equal((await sendPOST(b.request("/api/auth/email/send", { body: { email: "a@naver.com" } }))).status, 400);
     assert.equal((await sendPOST(b.request("/api/auth/email/send", { body: { email: "a@naver.com", agreed: true }, origin: "https://evil.com" }))).status, 403);
-    process.env.DISCIPLE_CHAT = "0";
-    assert.equal((await sendPOST(b.request("/api/auth/email/send", { body: { email: "a@naver.com", agreed: true } }))).status, 503);
+    // 지메일은 +뒤를 떼고 견주므로, 이 주소가 통하면 victim의 번호가 attacker에게 갈 수 있다
+    assert.equal(emailIdentity("victim+,attacker@gmail.com"), emailIdentity("victim@gmail.com"));
+    for (const bad of ["victim+,attacker@gmail.com", "a@b.com,c@d.com", '"a b"@naver.com', "<a@naver.com>", "a;b@naver.com", "a@naver", "+x@gmail.com", `${"a".repeat(200)}@naver.com`]) {
+      assert.equal(isLoginEmail(bad), false, bad);
+      assert.equal((await sendPOST(b.request("/api/auth/email/send", { body: { email: bad, agreed: true } }))).status, 400, bad);
+    }
+    for (const ok of ["Guest.Name+tag@gmail.com", "a_b-c%d@mail.co.kr", "_x@naver.com", "1@a-b.kr"]) assert.ok(isLoginEmail(ok), ok);
     assert.equal(mails.length, 0);
+  });
+
+  it("꺼 둔 동안에는 전에 가입한 회원만 들어온다(환불·탈퇴). 새 회원도 새 선물도 없다", async () => {
+    const [email, kakao] = [new Browser("1.1.1.1"), new Browser("2.2.2.2")];
+    await emailLogin(email, "old@naver.com");
+    await kakaoLogin(kakao, "100");
+    mem.del(...(await mem.keys("login:code:*")));
+    process.env.DISCIPLE_CHAT = "0";
+    const members = (await mem.keys("member:m_*")).length;
+    const [mail2, kakao2, stranger] = [new Browser("3.3.3.3"), new Browser("4.4.4.4"), new Browser("5.5.5.5")];
+    assert.deepEqual(await (await emailLogin(mail2, "old@naver.com")).json(), { ok: true, created: false });
+    const me = await mail2.me();
+    assert.deepEqual([me.open, me.member?.balance], [false, 1]);
+    assert.equal((await kakaoLogin(kakao2, "100", { back: "/me" })).headers.get("location"), `${SITE}/me?login=ok`);
+    assert.equal((await kakao2.me()).member?.label, "카카오로 가입");
+    // 처음 온 사람: 번호를 확인한 뒤에만 가입한 적이 없다고 알려 준다
+    const no = await emailLogin(stranger, "new@naver.com");
+    assert.deepEqual([no.status, await no.json()], [403, { ok: false, reason: "none" }]);
+    assert.equal((await kakaoLogin(stranger, "999", { back: "/me" })).headers.get("location"), `${SITE}/me?login=none`);
+    assert.equal((await stranger.me()).member, null);
+    assert.equal((await mem.keys("member:m_*")).length, members);
+  });
+
+  it("카카오 값 셋이 모두 있어야 카카오 버튼을 보인다", async () => {
+    assert.equal((await new Browser().me()).kakao, true);
+    for (const k of ["KAKAO_REST_API_KEY", "KAKAO_CLIENT_SECRET", "KAKAO_ADMIN_KEY"]) {
+      const v = process.env[k];
+      delete process.env[k];
+      assert.equal((await new Browser().me()).kakao, false, k);
+      process.env[k] = v;
+    }
   });
 
   it("카카오: 회원번호만 받는 주소로 보내고, 돌아오면 가입된다", async () => {
@@ -203,12 +250,30 @@ describe("제자 상담소 회원", () => {
     assert.equal((await chrome.me()).member, null);
     // 그 자리에서 한 번 더 누르면 이어진다
     assert.equal((await kakaoLogin(chrome, "777")).headers.get("location"), `${SITE}/ask/hong?login=new`);
-    const draft = (await chrome.take(await draftGET(chrome.request("/api/ask/draft"))).json()) as { draft: { who: string; question: string; birth: { year: number } } };
+    const draft = (await chrome.take(await draftGET(chrome.request("/api/ask/draft"))).json()) as { draft: { who: string; question: string; birth: { year: number } }; mine: boolean };
     assert.equal(draft.draft.question, "나 이직해도 돼?");
     assert.equal(draft.draft.birth.year, 1995);
+    // 주소로 이어받은 글은 남이 썼을 수도 있어 저절로 보내지 않는다
+    assert.equal(draft.mine, false);
     // 한 번 꺼내면 없다
-    assert.deepEqual(await (await draftGET(chrome.request("/api/ask/draft"))).json(), { draft: null });
+    assert.deepEqual(await (await draftGET(chrome.request("/api/ask/draft"))).json(), { draft: null, mine: false });
     assert.deepEqual(await mem.keys("ask:draft:*"), []);
+  });
+
+  it("같은 브라우저로 돌아오면 자기가 쓴 질문이라 바로 이어 간다. 남이 만든 주소로는 그렇게 되지 않는다", async () => {
+    const take = async (b: Browser) => (await b.take(await draftGET(b.request("/api/ask/draft"))).json()) as { draft: { question: string } | null; mine: boolean };
+    const write = async (b: Browser, question: string) => b.take(await draftPOST(b.request("/api/ask/draft", { body: { who: "hong", birth: BIRTH, question } })));
+    const me = new Browser("1.1.1.1");
+    await write(me, "나 이직해도 돼?");
+    await kakaoLogin(me, "777");
+    assert.deepEqual([(await take(me)).mine, me.jar.has("saju_draft")], [true, false]);
+    // 남이 자기 질문을 맡기고 만든 주소를 로그인한 손님이 열었다
+    const evil = new Browser("6.6.6.6");
+    await write(evil, "남이 쓴 질문");
+    const state = packState({ nonce: "x", back: "/ask/hong", draft: evil.jar.get("saju_draft")! });
+    me.take(await kakaoCallback(me.request(`/api/auth/kakao/callback?code=x&state=${encodeURIComponent(state)}`)));
+    const got = await take(me);
+    assert.deepEqual([got.draft?.question, got.mine], ["남이 쓴 질문", false]);
   });
 
   it("카카오에서 취소·오류·깨진 state로 돌아와도 멈추지 않는다", async () => {
@@ -284,7 +349,25 @@ describe("제자 상담소 회원", () => {
     assert.deepEqual(unlinked, ["555"]);
     assert.equal((await pc.me()).member, null);
     for (const p of ["member:*", "pouch:*", "talk:*"]) assert.deepEqual(await mem.keys(p), []);
+    // 남는 것은 선물을 또 주지 않으려는 표시뿐이고, 누구인지는 적혀 있지 않다
+    const left = await mem.keys("gift:*");
+    assert.ok(!left.some((k) => k.includes("555") || k.includes(userId)));
     assert.equal((await deletePOST(phone.request("/api/member/delete", { body: {} }))).status, 401);
     await deleteMember({ userId: "m_none", via: "kakao", keyHash: "k", contact: "", createdAt: "", terms: "" });
+  });
+
+  it("탈퇴하고 다른 폰으로 다시 가입해도 선물은 또 나가지 않는다", async () => {
+    kakaoDeps.unlink = async () => true;
+    const [old, next] = [new Browser("1.1.1.1"), new Browser("2.2.2.2")];
+    await kakaoLogin(old, "555");
+    assert.equal((await old.me()).member?.balance, 1);
+    old.take(await deletePOST(old.request("/api/member/delete", { body: {} })));
+    assert.equal((await kakaoLogin(next, "555")).headers.get("location"), `${SITE}/ask/hong?login=new`);
+    const me = await next.me();
+    assert.deepEqual([me.member?.balance, me.member?.gift], [0, "device"]);
+    // 다른 사람은 받는다
+    const friend = new Browser("3.3.3.3");
+    await kakaoLogin(friend, "556");
+    assert.equal((await friend.me()).member?.balance, 1);
   });
 });

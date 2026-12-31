@@ -1,11 +1,12 @@
 /**
  * 이메일 인증번호(6자리, 10분). 번호는 확인값(HMAC)만 저장하고 다섯 번 틀리면 버린다.
- * 리포트 메일과 같은 Resend 한도를 쓰므로 하루 상한을 둔다. 넘으면 그날은 카카오 가입만 보여 준다. 로그에 이메일·번호를 남기지 않는다.
+ * 리포트 메일과 같은 Resend 한도를 쓰므로 하루 상한을 둔다. 넘으면 그날은 새로 가입하는 메일을 보내지 않는다. 로그에 이메일·번호를 남기지 않는다.
  */
 import { randomInt } from "node:crypto";
 import { sendViaResend } from "../mail/send";
 import { getRedis } from "../store";
 import { seoulDay } from "./http";
+import { isMember } from "./members";
 import { hmac, sameSecret } from "./secret";
 
 const CODE_TTL = 10 * 60;
@@ -13,6 +14,8 @@ const MAX_TRIES = 5;
 /** 다시 보내기까지 */
 export const RESEND_WAIT_SECONDS = 30;
 const MAILS_PER_IP_PER_DAY = 20;
+/** 하루 상한이 차도 이미 가입한 회원에게는 이만큼 더 보낸다(산 복주머니를 쓰거나 환불받으러 들어올 수 있게) */
+const MEMBER_EXTRA = 20;
 const TWO_DAYS = 2 * 24 * 60 * 60;
 
 /** +이름표를 붙여도 같은 메일함인 곳. 지메일은 점도 무시한다 */
@@ -37,11 +40,8 @@ const mailCountKey = (now: Date) => `login:mail:${seoulDay(now)}`;
 const codeKey = (identity: string) => `login:code:${hmac("login:email", identity)}`;
 const codeHash = (key: string, code: string) => hmac("login:code", `${key}\n${code}`);
 
-/** 오늘 이메일로 가입·로그인할 수 있는가(메일 설정이 있고 하루 상한 전) */
-export async function emailLoginOpen(now = new Date(), env: Record<string, string | undefined> = process.env): Promise<boolean> {
-  if (!env.RESEND_API_KEY || !env.MAIL_FROM) return false;
-  return (Number(await getRedis().get<number>(mailCountKey(now))) || 0) < loginMailMax(env);
-}
+/** 이메일 칸을 보일 준비가 됐는가. 하루 상한이 찬 것은 보낼 때 알려 준다(회원은 그때도 들어올 수 있다) */
+export const emailConfigured = (env: Record<string, string | undefined> = process.env): boolean => Boolean(env.RESEND_API_KEY && env.MAIL_FROM);
 
 async function countUp(key: string): Promise<number> {
   const n = await getRedis().incr(key);
@@ -54,11 +54,17 @@ export type SendCodeResult = { ok: true } | { ok: false; reason: "wait" | "limit
 export async function sendLoginCode(args: { email: string; ip: string; now?: Date; fetchImpl?: typeof fetch }): Promise<SendCodeResult> {
   const { email, ip, now = new Date(), fetchImpl } = args;
   const redis = getRedis();
-  const key = codeKey(emailIdentity(email));
+  const identity = emailIdentity(email);
+  const key = codeKey(identity);
   const last = await redis.get<{ at: number }>(key);
   if (last && now.getTime() - last.at < RESEND_WAIT_SECONDS * 1000) return { ok: false, reason: "wait" };
   if ((await countUp(`rl:loginday:${ip}:${seoulDay(now).replace(/-/g, "")}`)) > MAILS_PER_IP_PER_DAY) return { ok: false, reason: "limit" };
-  if ((await countUp(mailCountKey(now))) > loginMailMax()) return { ok: false, reason: "limit" };
+  const max = loginMailMax() + ((await isMember("email", identity)) ? MEMBER_EXTRA : 0);
+  if ((await countUp(mailCountKey(now))) > max) {
+    // 보내지 않은 것은 세지 않는다(회원 몫까지 차 버리지 않게)
+    await redis.decr(mailCountKey(now));
+    return { ok: false, reason: "limit" };
+  }
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   await redis.set(key, { h: codeHash(key, code), at: now.getTime() }, { ex: CODE_TTL });
   await redis.del(`${key}:try`);

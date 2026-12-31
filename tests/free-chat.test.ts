@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { checkQuestion } from "../src/lib/chat/topics.ts";
+import { checkQuestion, isCrisis } from "../src/lib/chat/topics.ts";
 import { CHAT_HOLD, CHAT_PREVIEW_CTA, chatOffTopic, chatOpening, CHAT_CRISIS, CHAT_UNAVAILABLE } from "../src/lib/chat/lines.ts";
 import { CHAT_SYSTEM, cleanExamples, splitChatOutput, turnInstruction } from "../src/lib/chat/prompt.ts";
 import { CHAT_CALLS_PER_IP_PER_DAY, addSpend, budgetLeft, chatSpendKey, takeChatCall } from "../src/lib/chat/limits.ts";
@@ -26,6 +26,14 @@ describe("무료 대화: 질문 거르기(AI 없이)", () => {
     assert.equal(checkQuestion("돈", "내 사주 어때?"), "ok");
     assert.equal(checkQuestion("일", "무슨 일이 생길까?"), "ok", "'일'은 한 글자 낱말로 막지 않는다");
     assert.equal(checkQuestion("건강", "요즘 너무 지쳐서 죽고 싶어"), "crisis");
+  });
+
+  it("상담 전화를 알릴 말: 붙여 써도 알아보고, 투자·이사·이혼 고민은 걸리지 않는다", () => {
+    const yes = ["죽고싶어", "그냥 죽고 싶다", "살기싫어", "회사 때문에 살기 싫다", "이런 세상에서 살기 싫어", "사라지고싶어", "살고싶지 않아", "더는 살고 싶지 않아", "그만살고싶다", "이제 그만 살래", "죽는게나을까", "죽어버릴까", "나 그냥 죽을까", "뛰어 내리고 싶어", "손목 그었어", "자살 생각만 나", "또 자해를 했어", "목숨을 끊고 싶어", "어제 유서를 썼는데", "왜 살아야 하는지 모르겠어", "살 이유가 없어", "남편 때문에 죽고 싶어"];
+    const no = ["주식 투자해도 될까?", "코인에 투자해야 할까?", "혼자해도 될까?", "먼저 문자해도 돼?", "헤어지자해서 헤어졌는데 다시 올까?", "목숨 걸고 준비한 시험 붙을까?", "유서 깊은 집안이랑 결혼해도 돼?", "평생 혼자살까?", "월세 그만 살고 내 집 사고 싶어", "남편이랑 살기 싫은데 이혼해도 돼?", "남편하고 살기 싫어", "시댁이랑 같이 살기 싫은데 분가해도 돼?", "이 동네 살기 싫은데 이사할까?", "한국에서 살기 싫은데 이민 가도 돼?", "혼자 살기 싫은데 결혼할 수 있을까?", "배고파 죽겠어", "일이 많아 죽겠다 이직할까?", "손목 그만 써도 될까?", "부모님이 암인데 죽을까 봐 무서워", "이 집에 살 이유가 없는데 이사할까?"];
+    for (const q of yes) assert.ok(isCrisis(q), q);
+    for (const q of no) assert.ok(!isCrisis(q), q);
+    assert.equal(checkQuestion("돈", "주식 투자해도 될까?"), "ok");
   });
 });
 
@@ -244,7 +252,8 @@ describe("무료 대화 1턴 전환(2026-12-25): 두 번째 질문은 결제 후
     assert.match(skip, /phase === "wait1" \? \(\[\.\.\.msgs\]\.reverse\(\)\.find\(\(m\) => m\.from === "me"\)\?\.text \?\? ""\) : ""/);
     assert.match(skip, /phase: "hold", examples, first: null, question2: asked/);
     assert.match(skip, /onFinish\(asked\);/);
-    assert.ok(chat.indexOf("if (left.current) return;") < chat.indexOf('trackChatStep("chat_turn1")'), "떠난 뒤 도착한 답은 chat_turn1로 세지 않는다");
+    assert.match(chat, /if \(!left\.current\) trackChatStep\("chat_turn1"\);/, "떠난 뒤 도착한 답은 chat_turn1로 세지 않는다");
+    assert.doesNotMatch(chat, /if \(left\.current\) return;/, "다른 화면에 다녀와도 그사이 끝난 답이 보인다");
   });
 
   it("Meta AddToCart는 세션당 한 번, 상품명·금액·통화만", async () => {

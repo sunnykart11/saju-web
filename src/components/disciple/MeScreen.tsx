@@ -5,6 +5,7 @@ import Link from "next/link";
 import { BUSINESS } from "@/config/business";
 import { DISCIPLES } from "@/config/disciples";
 import { POUCH_REFUND_DAYS, POUCH_UNIT_PRICE } from "@/config/pouch";
+import { dropKept, keep } from "@/lib/disciple/keep";
 import { BIRTH_FAIL, birthText } from "@/lib/member/birth-form";
 import type { MemberBirth } from "@/lib/member/members";
 import type { PouchLog } from "@/lib/member/pouch";
@@ -35,7 +36,7 @@ export function logText(l: PouchLog): string {
   if (l.kind === "gift") return "가입 선물";
   if (l.kind === "buy") return "복주머니 샀어";
   if (l.kind === "use") return `${who}에게 질문`;
-  if (l.kind === "back") return `${who}의 답이 오지 않아 돌려줬어`;
+  if (l.kind === "back") return l.free ? `${who}의 답에 복주머니를 받지 않았어` : `${who}의 답이 오지 않아 돌려줬어`;
   return "환불";
 }
 
@@ -54,9 +55,11 @@ export function MeScreen() {
   useEffect(() => {
     queueMicrotask(() => {
       const result = takeLoginResult();
-      if (result) setNotice(LOGIN_RESULT_TEXT[result]);
       setResume(result === "again");
-      void load();
+      void load().then((info) => {
+        // 이미 로그인해 둔 브라우저로 돌아왔으면 더 할 일이 없다
+        if (result && !info?.member) setNotice(LOGIN_RESULT_TEXT[result]);
+      });
     });
   }, [load]);
 
@@ -71,17 +74,23 @@ export function MeScreen() {
   const FAILED = "잠깐 문제가 생겼어. 조금 뒤에 다시 눌러 줘.";
 
   async function logout() {
-    if ((await post("/api/auth/logout")).ok) await load();
-    else setNotice(FAILED);
+    if ((await post("/api/auth/logout")).ok) {
+      dropKept();
+      await load();
+    } else setNotice(FAILED);
   }
   async function leave() {
     const r = await post("/api/member/delete");
-    if (r.ok) setLeft({ unlinked: r.unlinked === true });
-    else setNotice(r.reason === "busy" ? "답을 받는 중이거나 환불하는 중이야. 끝난 뒤에 다시 눌러 줘." : FAILED);
+    if (r.ok) {
+      dropKept();
+      setLeft({ unlinked: r.unlinked === true });
+    } else setNotice(r.reason === "busy" ? "답을 받는 중이거나 환불하는 중이야. 끝난 뒤에 다시 눌러 줘." : FAILED);
   }
   async function saveBirth(birth: MemberBirth): Promise<string | null> {
     const r = await post("/api/member/birth", { birth });
     if (!r.ok) return BIRTH_FAIL[r.reason ?? ""] ?? FAILED;
+    // 대화창에서 가입 전에 적어 둔 옛 생일이 다음 질문에 딸려 가 이것을 덮지 않게 한다
+    keep({ birth: null });
     await load();
     setEditing(false);
     return null;
@@ -121,8 +130,10 @@ export function MeScreen() {
           <p className="py-10 text-center text-[13.5px] text-white/60" role="status">불러오는 중</p>
         ) : !member ? (
           <section className={card}>
-            <h2 className="text-[17px] font-semibold">가입하면 복주머니 1개를 줄게</h2>
-            <p className="mt-1 mb-4 text-[13.5px] leading-relaxed text-white/70">복주머니 하나로 제자에게 질문 하나를 할 수 있어. 전에 가입했으면 그대로 이어져.</p>
+            <h2 className="text-[17px] font-semibold">{me.open ? "가입하면 복주머니 1개를 줄게" : "지금은 제자 상담소를 쉬고 있어"}</h2>
+            <p className="mt-1 mb-4 text-[13.5px] leading-relaxed text-white/70">
+              {me.open ? "복주머니 하나로 제자에게 질문 하나를 할 수 있어. 전에 가입했으면 그대로 이어져." : "새로 가입은 받지 않아. 전에 가입했으면 들어와서 남은 복주머니를 환불받거나 탈퇴할 수 있어."}
+            </p>
             <LoginPanel methods={me} back="/me" accent={ACCENT} resume={resume} onDone={() => { setNotice(null); void load(); }} />
           </section>
         ) : (
@@ -132,7 +143,7 @@ export function MeScreen() {
               <p className="mt-1 text-[24px] font-semibold" data-testid="me-balance">
                 복주머니 {member.balance}개
               </p>
-              {member.gift === "device" ? <p className="mt-1.5 text-[12.5px] leading-relaxed text-white/60">가입 선물은 이 폰에서 이미 한 번 나가서 이번에는 주지 못했어.</p> : null}
+              {member.gift === "device" ? <p className="mt-1.5 text-[12.5px] leading-relaxed text-white/60">가입 선물은 한 사람에 한 번, 한 폰에 한 번이야. 전에 나가서 이번에는 주지 못했어.</p> : null}
               {member.gift === "later" ? <p className="mt-1.5 text-[12.5px] leading-relaxed text-white/60">오늘 선물이 다 나갔어. 내일 다시 들어오면 넣어 줄게.</p> : null}
               {me.open ? (
                 <Link href="/pouch" className="pressable mt-3 block rounded-xl py-3 text-center text-[14.5px] font-semibold text-[#2B1E3F]" style={{ background: ACCENT }}>
@@ -235,7 +246,7 @@ export function MeScreen() {
               {leaving ? (
                 <div className="rounded-2xl border border-red-300/40 p-4 text-white/85" role="alertdialog" aria-label="탈퇴 확인">
                   <p className="leading-relaxed">
-                    탈퇴하면 남은 복주머니 {member.balance}개와 제자들과 나눈 대화가 바로 지워지고 되돌릴 수 없어.
+                    탈퇴하면 남은 복주머니 {member.balance}개와 제자들과 나눈 대화가 바로 지워지고 되돌릴 수 없어. 다시 가입해도 가입 선물은 또 나가지 않아.
                     {member.refunds?.length ? <b className="font-semibold text-red-200"> 환불할 수 있는 복주머니가 있으니 위에서 먼저 환불받아. 탈퇴한 뒤에는 돌려줄 수 없어.</b> : null}
                   </p>
                   <div className="mt-3 flex gap-2">

@@ -211,20 +211,17 @@ export function readingFacts({ birth, question, topics: given, now }: FactsInput
   const was = (r: YearRow) => (r === best ? "가장 좋았던 해" : good.includes(r) ? "좋았던 해" : bad.includes(r) ? "힘들었던 해" : "반반");
   const willBe = (r: YearRow) => (ahead.includes(r) && r.score > 0 ? "좋은 해" : r.score <= -2 ? "힘든 해" : r.score >= 2 ? "괜찮은 해" : "반반");
 
-  // 볼 해: 질문이 콕 집은 해. 없으면 지금 해, 10월부터는 다음 해(남은 달이 석 달뿐이다). 지난 일을 물었으면 정하지 않는다.
-  // "2025년에 만난 사람이랑 다시 될까?"처럼 지난 해를 말하며 앞일을 물으면 그 해를 보지 않는다
-  const kind = askKind(question);
-  const named = askedYear(question, today);
-  const asked = kind === "will" && named !== null && named < today.year ? null : named;
-  const base = asked ?? (kind === "past" ? null : today.month >= 10 ? today.year + 1 : today.year);
+  // 볼 해: 질문이 콕 집은 해. 없으면 지금 해, 10월부터는 다음 해(남은 달이 석 달뿐이다). 지난 일을 물었으면 정하지 않는다
+  const asked = askedYear(question, today);
+  const base = asked ?? (askKind(question) === "past" ? null : today.month >= 10 ? today.year + 1 : today.year);
   const known = [...past, ...next].find((r) => r.year === base);
   const far = base !== null && !known && base >= (chart.birthYear ?? 0) && base <= today.year + 30 ? yearRows(chart, base, base)[0] : undefined;
   const focus = known ?? far;
 
-  // 앞으로 올 달: 며칠 안 남은 달은 빼고 열두 달. 올해나 내년을 콕 집어 물었으면 그해의 달만
+  // 앞으로 올 달: 며칠 안 남은 달은 빼고 열두 달. 올해·내년·내후년을 콕 집어 물었으면 그해의 달만
   const left = new Date(Date.UTC(today.year, today.month, 0)).getUTCDate() - today.day;
   const from = today.year * 12 + today.month + (left <= 5 ? 1 : 0);
-  const coming = monthRows(birth, today.year).filter((m) => m.year * 12 + m.month >= from);
+  const coming = monthRows(birth, asked === today.year + 2 ? today.year + 1 : today.year).filter((m) => m.year * 12 + m.month >= from);
   const inYear = coming.filter((m) => m.year === asked);
   const months = inYear.length >= 3 ? inYear : coming.slice(0, 12);
   const bonus = (row: MonthRow) => row.parts.filter((p) => topics.some((t) => TOPIC_GODS[t].includes(p.god))).length;

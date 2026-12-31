@@ -3,22 +3,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import Link from "next/link";
+import type { DraftInfo } from "@/app/api/ask/draft/route";
 import type { TalkInfo, TalkView } from "@/app/api/ask/talk/route";
 import { DISCIPLES, type DiscipleId } from "@/config/disciples";
 import { trackAskStep } from "@/lib/analytics-events";
 import { isCrisis } from "@/lib/chat/topics";
 import { dropKept, keep, readKept } from "@/lib/disciple/keep";
-import { ASK_BLANK, ASK_CRISIS, bubblesOf, readAnswer } from "@/lib/disciple/lines";
-import { isBlank } from "@/lib/disciple/question";
+import { ASK_BLANK, ASK_CRISIS, ASK_THANKS, bubblesOf, readAnswer } from "@/lib/disciple/lines";
+import { isBlank, isNice } from "@/lib/disciple/question";
 import { BIRTH_FAIL, birthText } from "@/lib/member/birth-form";
-import type { AskDraft } from "@/lib/member/draft";
 import type { MemberBirth } from "@/lib/member/members";
 import { AskBubbles } from "./AskBubbles";
 import { BirthForm } from "./BirthForm";
 import { DiscipleFace } from "./DiscipleFace";
 import { DisciplesHeader } from "./DisciplesHeader";
 import { LoginSheet } from "./LoginSheet";
-import { LOGIN_RESULT_TEXT, takeLoginResult, takePaid, type LoginResult } from "./login-result";
+import { LOGIN_RESULT_TEXT, PAID_ELSEWHERE, takeLoginResult, takePaid, type LoginResult } from "./login-result";
 import { postJson } from "./post";
 import { useMe } from "./use-me";
 
@@ -50,12 +50,12 @@ async function getTalk(who: DiscipleId, all = false): Promise<TalkInfo | null> {
   }
 }
 /** 카카오로 넘어가기 전에 맡긴 질문(한 번만 꺼낼 수 있다) */
-async function takeDraft(): Promise<AskDraft | null> {
+async function takeDraft(): Promise<DraftInfo> {
   try {
     const res = await fetch("/api/ask/draft", { cache: "no-store" });
-    return ((await res.json()) as { draft: AskDraft | null }).draft;
+    return (await res.json()) as DraftInfo;
   } catch {
-    return null;
+    return { draft: null, mine: false };
   }
 }
 
@@ -63,6 +63,7 @@ async function takeDraft(): Promise<AskDraft | null> {
  * 제자와의 대화창. 제자마다 따로이고 그 제자와 나눈 말만 보인다.
  * 생일(한 번만) → 질문 → 답을 듣기 직전에 가입(복주머니 1개) → 답 → 이어 묻기. 복주머니가 없으면 채우고 돌아온다.
  * 가입하거나 채우러 다녀와도 생일과 질문은 그대로 있고, 화면을 닫거나 연결이 끊겨도 답은 서버에 남아 다시 보인다.
+ * 다른 화면에 다녀오면 처음부터 다시 읽는다(Fresh로 감싸 쓴다).
  */
 export function AskScreen({ id }: { id: DiscipleId }) {
   const d = DISCIPLES[id];
@@ -75,7 +76,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
   const [form, setForm] = useState<{ problem: string | null } | null>(null);
   const [chips, setChips] = useState<readonly string[]>(d.examples);
   const [input, setInput] = useState("");
-  const [sheet, setSheet] = useState<{ notice: string | null; resume: boolean } | null>(null);
+  const [sheet, setSheet] = useState<{ title?: string; notice: string | null; resume?: boolean } | null>(null);
   const [more, setMore] = useState(false);
   /** 답을 받는 동안의 잔액(끝나면 회원 정보를 다시 읽는다) */
   const [left, setLeft] = useState<number | null>(null);
@@ -84,10 +85,12 @@ export function AskScreen({ id }: { id: DiscipleId }) {
 
   const nextId = useRef(1);
   const started = useRef(false);
-  /** 가입·충전을 마치고 돌아온 결과(주소에서 한 번만 읽는다) */
-  const landed = useRef<{ result: LoginResult | null; paid: boolean } | null>(null);
+  /** 가입·충전을 마치고 돌아온 결과(주소에서 한 번만 읽는다). here: 이 화면에서 바로 로그인했다(이메일) */
+  const landed = useRef<{ result: LoginResult | null; paid?: boolean; here?: boolean } | null>(null);
   /** 화면에 있는 지난 대화 수(이번에 받은 답까지) */
   const talks = useRef(0);
+  /** 화면에 있는 마지막 대화를 물은 시각. 이보다 새 답만 이번 질문의 답으로 본다 */
+  const seen = useRef<string | null>(null);
   /** 아직 서버에 저장하지 않은 생일. 질문과 함께 보낸다 */
   const typed = useRef<MemberBirth | null>(null);
   /** 가입하거나 채우러 가기 전에 보내려던 질문(브라우저 저장소를 못 쓸 때를 위해 화면에도 둔다) */
@@ -106,10 +109,16 @@ export function AskScreen({ id }: { id: DiscipleId }) {
   const drop = (...ids: number[]) => setMsgs((ms) => ms.filter((m) => !ids.includes(m.id)));
   const note = (text: string, charge = false) => push({ from: "note", text, charge });
   const say = (line: string, call = false) => push({ from: "ai", lines: [line], call });
-  /** 가입하거나 채우러 다녀오는 동안 질문을 맡아 둔다 */
-  const hold = (question: string) => {
+  /** 보내기를 누른 질문을 답을 다 받을 때까지 맡아 둔다(가입하거나 채우러 다녀오고, 답이 끊겨도 남게). at: 서버가 받은 시각 */
+  const hold = (question: string, at?: string) => {
     asked.current = question;
-    keep({ question: { who: id, text: question } });
+    keep({ question: { who: id, text: question, sent: true, at } });
+  };
+  /** 입력칸에 적은 글. 다른 화면에 다녀와도 남지만, 보내기를 누르기 전이라 저절로 보내지는 않는다 */
+  const write = (text: string) => {
+    asked.current = "";
+    setInput(text);
+    keep({ question: text.trim() ? { who: id, text } : null });
   };
 
   /** 지난 대화 → 화면의 말. 날이 바뀔 때마다 날짜를 적는다 */
@@ -126,52 +135,73 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     if (follow.current) bottom.current?.scrollIntoView({ behavior: smooth ? "smooth" : "instant", block: "end" });
   }, []);
 
-  function openSheet(notice: string | null = null, resume = false) {
+  function openSheet(notice: string | null = null, more: { title?: string; resume?: boolean } = {}) {
     trackAskStep("join_view");
-    setSheet({ notice, resume });
+    setSheet({ notice, ...more });
   }
 
-  /** 들어오거나 가입·충전을 마치고 돌아왔을 때: 회원 정보와 지난 대화를 읽고, 보내려던 질문이 있으면 이어 간다 */
-  async function enter() {
+  /**
+   * 들어오거나 가입·충전을 마치고 돌아왔을 때: 회원 정보와 지난 대화를 읽고, 보내려던 질문이 있으면 이어 간다.
+   * waited: 답을 기다리다 다시 부를 때, 기다리기 전의 마지막 대화를 물은 시각
+   */
+  async function enter(waited?: string | null) {
     landed.current ??= { result: takeLoginResult(), paid: takePaid() };
     const info = await load();
     if (!info || gone.current) return;
-    const { result, paid } = landed.current;
-    landed.current = { result: null, paid: false };
+    const { result, paid, here } = landed.current;
+    landed.current = { result: null };
     const { member } = info;
     const joined = Boolean(member) && (result === "new" || result === "ok");
-    const [draft, talk] = await Promise.all([joined ? takeDraft() : null, member ? getTalk(id) : null]);
+    // 이미 로그인해 둔 브라우저로 돌아온 손님(again)도 맡긴 질문을 꺼낸다
+    const [held, talk] = await Promise.all([member && result ? takeDraft() : null, member ? getTalk(id) : null]);
     if (gone.current) return;
+    const list = talk?.talks ?? [];
+    const last = list.at(-1);
+    talks.current = list.length;
+    seen.current = last?.paid ?? null;
 
     const kept = readKept();
-    typed.current = draft?.birth ?? kept.birth;
+    const mine = kept.question?.who === id ? kept.question : null;
+    // 떠나 있는 동안 답이 끝난 질문은 입력칸에 다시 넣지 않는다(모르고 또 보내면 복주머니가 또 나간다)
+    if (mine && (list.some((t) => t.paid === mine.at) || (waited !== undefined && last && last.paid !== waited && last.question === mine.text))) {
+      asked.current = "";
+      kept.question = null;
+      keep({ question: null });
+    }
+    // 여기서 바로 로그인했으면 화면에 있는 질문이 맞다(전에 카카오를 누르며 맡긴 것은 버린다)
+    const draft = here ? null : held?.draft;
+    /** 이 브라우저에서 쓰고 떠난 질문만 저절로 보낸다. 주소로 이어받은 것은 남이 쓴 글일 수도 있어 손님이 보고 누른다 */
+    const own = here || Boolean(draft && held?.mine);
+    typed.current = (own || !member?.birth ? draft?.birth : null) ?? kept.birth;
     const known = typed.current ?? member?.birth ?? null;
-    const question = draft?.who === id ? draft.question : kept.question?.who === id ? kept.question.text : asked.current;
-    const list = talk?.talks ?? [];
-    talks.current = list.length;
+    const wish = draft?.who === id ? { text: draft.question, sent: true } : kept.question?.who === id ? kept.question : { text: asked.current, sent: true };
+    const question = wish.text;
+    if (wish.sent) asked.current = question;
     setBirth(known);
     setForm(null);
     setMsgs(pastMsgs(list));
     setMore(talk?.more ?? false);
-    const next = list.at(-1)?.next ?? [];
-    setChips(next.length === 3 ? next : d.examples);
+    setChips(last?.next.length === 3 ? last.next : d.examples);
     follow.current = true;
     requestAnimationFrame(() => scrollDown(false));
 
     if (member && !talk) note("지난 대화를 불러오지 못했어. 새로 묻는 건 할 수 있어.");
-    if (talk?.state === "returned") {
-      note("아까 답이 끊겼더라. 복주머니는 돌려놨어.");
+    if (talk?.state === "returned" || (waited !== undefined && talk?.state === "none" && seen.current === waited)) {
+      note(`아까 답이 끊겼더라. 복주머니는 돌려놨어.${question ? " 질문은 아래에 그대로 있어." : ""}`);
       void load();
     }
     if (!info.open) return setPhase("open");
     if (talk?.state === "pending") return void waitForAnswer();
-    if (joined && known && question) return void ask(question);
+    if (joined && own && known && question && wish.sent) return void ask(question);
+    if (member && result && known && question) note("아까 쓴 질문을 아래에 넣어 뒀어. 보내기를 누르면 바로 답해 줄게.");
     if (member && paid) note(`복주머니를 채웠어. 지금 ${member.balance}개야.${question ? " 아까 쓴 질문은 아래에 그대로 있어." : ""}`);
     if (question) setInput(question);
     if (!known) say(d.hello.first);
     else if (!question && !paid) say(list.length ? d.hello.again : d.hello.ask);
     setPhase("open");
-    if (!member && result && LOGIN_RESULT_TEXT[result]) openSheet(LOGIN_RESULT_TEXT[result], result === "again");
+    if (member) return;
+    if (paid) openSheet(PAID_ELSEWHERE.sub, { title: PAID_ELSEWHERE.title });
+    else if (result && LOGIN_RESULT_TEXT[result]) openSheet(LOGIN_RESULT_TEXT[result], { resume: result === "again" });
   }
 
   /** 다른 창이나 조금 전 화면에서 보낸 질문에 아직 답하는 중 */
@@ -184,7 +214,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
       const t = await getTalk(id);
       if (t && t.state !== "pending") break;
     }
-    if (!gone.current) void enter();
+    if (!gone.current) void enter(seen.current);
   }
 
   /** 질문을 보내고 답을 받는다. 가입과 생일은 이미 마친 상태다 */
@@ -192,6 +222,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     setPhase("wait");
     setInput("");
     setSheet(null);
+    hold(question);
     follow.current = true;
     const mine = push({ from: "me", text: question });
     const answer = push({ from: "ai", lines: [], streaming: true });
@@ -202,12 +233,14 @@ export function AskScreen({ id }: { id: DiscipleId }) {
       setPhase("open");
     };
     let raw = "";
-    let accepted = false;
+    /** 서버가 질문을 받은 시각. 없으면 아직 받지 않았거나 답을 못 들었다 */
+    let accepted: string | null = null;
     try {
       const res = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ who: id, question, ...(typed.current ? { birth: typed.current } : {}) }) });
       if ((res.headers.get("content-type") ?? "").includes("application/json")) {
         const r = (await res.json()) as { ok?: boolean; kind?: string; text?: string; reason?: string };
         if (r.kind === "crisis" || r.reason === "blank") {
+          write("");
           patch(answer, { lines: [r.text ?? ASK_BLANK[id]], streaming: false, call: r.kind === "crisis" });
           return setPhase("open");
         }
@@ -215,10 +248,10 @@ export function AskScreen({ id }: { id: DiscipleId }) {
         return void refused(question, r.reason ?? "", res.status);
       }
       if (!res.ok || !res.body) throw new Error(String(res.status));
-      accepted = true;
+      accepted = seen.current = res.headers.get("x-ask-at") ?? "";
       typed.current = null;
-      asked.current = "";
-      dropKept();
+      keep({ birth: null });
+      hold(question, accepted);
       setLeft(Number(res.headers.get("x-pouch-left")));
       const reader = res.body.getReader();
       const dec = new TextDecoder();
@@ -239,9 +272,13 @@ export function AskScreen({ id }: { id: DiscipleId }) {
       const saved = await findAnswer(question, accepted);
       if (gone.current) return;
       setRetrying(false);
-      if (saved === null && !accepted) {
+      if (saved === null && accepted === null) {
         undo();
         return void note("질문이 가지 않았어. 다시 보내 줘.");
+      }
+      if (saved && saved !== "lost") {
+        seen.current = saved.paid;
+        typed.current = null;
       }
       if (saved === "lost") problem = "연결이 자꾸 끊겨. 조금 뒤에 다시 들어와 봐. 답이 나왔으면 여기에 남아 있고, 못 나왔으면 복주머니를 돌려놓을게.";
       r = saved && saved !== "lost" ? { bubbles: bubblesOf(saved.answer), next: saved.next, failed: false, free: false, ended: true } : { ...r, failed: true };
@@ -251,24 +288,31 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     if (r.failed) {
       note(problem);
       setInput(question);
-    } else if (r.free) note("이 답에는 복주머니를 받지 않았어.");
-    else {
-      talks.current++;
-      setChips(r.next.length === 3 ? r.next : d.examples);
-      trackAskStep("ask_answer");
+    } else {
+      asked.current = "";
+      dropKept();
+      if (r.free) note("이 답에는 복주머니를 받지 않았어.");
+      else {
+        talks.current++;
+        setChips(r.next.length === 3 ? r.next : d.examples);
+        trackAskStep("ask_answer");
+      }
     }
     setPhase("open");
     if (await load()) setLeft(null);
   }
 
-  /** 연결이 끊긴 답을 서버에서 다시 찾는다. null: 답이 없다(복주머니는 서버가 돌려줬다) · lost: 끝내 연결하지 못했다 */
-  async function findAnswer(question: string, accepted: boolean): Promise<TalkView | null | "lost"> {
+  /**
+   * 연결이 끊긴 답을 서버에서 다시 찾는다. null: 답이 없다(복주머니는 서버가 돌려줬다) · lost: 끝내 연결하지 못했다.
+   * 서버가 받은 시각을 알면 그 질문의 답만, 모르면 같은 질문에 새로 나온 답만 고른다(전에 같은 것을 물었던 답을 새 답처럼 보여 주지 않게)
+   */
+  async function findAnswer(question: string, accepted: string | null): Promise<TalkView | null | "lost"> {
     for (let i = 0; i < RETRY_MAX && !gone.current; i++) {
-      await rest(accepted && !i ? 800 : RETRY_MS);
+      await rest(accepted !== null && !i ? 800 : RETRY_MS);
       const t = await getTalk(id);
       if (!t || t.state === "pending") continue;
       const last = t.talks.at(-1);
-      return t.state === "none" && last?.question === question ? last : null;
+      return last && (accepted !== null ? last.paid === accepted : last.question === question && last.paid !== seen.current) ? last : null;
     }
     return "lost";
   }
@@ -285,11 +329,12 @@ export function AskScreen({ id }: { id: DiscipleId }) {
       // 여러 번 눌러도 안내는 하나만
       setMsgs((ms) => ms.filter((m) => m.from !== "note" || !m.charge));
       const gift = info?.member?.gift;
-      if (gift === "device") return void note("가입 선물은 이 폰에서 이미 한 번 나가서 이번에는 없어. 복주머니를 채우고 오면 이 질문에 바로 답해 줄게.", true);
+      if (gift === "device") return void note("가입 선물은 전에 한 번 나가서 이번에는 없어. 복주머니를 채우고 오면 이 질문에 바로 답해 줄게.", true);
       if (gift === "later") return void note("오늘 줄 선물이 다 나갔어. 내일 다시 오면 하나 넣어 줄게. 지금 듣고 싶으면 복주머니를 채워 줘.", true);
       return void note("복주머니가 없어. 채우고 오면 이 질문에 바로 답해 줄게.", true);
     }
     if (reason === "off") return;
+    if (reason === "tired") return void note("오늘은 답이 자꾸 끊겨서 여기까지만 할게. 내일 다시 물어봐 줘. 복주머니는 그대로 있어.");
     note(status === 409 ? "아직 앞 질문에 답하는 중이야. 끝나면 다시 보내 줘." : status === 429 ? "너무 자주 보냈어. 1분 뒤에 다시 보내 줘." : "잠깐 문제가 생겼어. 조금 뒤에 다시 보내 줘.");
   }
 
@@ -300,9 +345,9 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     // 힘든 사람과 뜻을 알 수 없는 글은 가입을 권하기 전에 여기서 답한다
     const crisis = isCrisis(question);
     if (crisis || isBlank(question, talks.current > 0)) {
-      setInput("");
+      write("");
       push({ from: "me", text: question });
-      return void say(crisis ? ASK_CRISIS : ASK_BLANK[id], crisis);
+      return void say(crisis ? ASK_CRISIS : talks.current > 0 && isNice(question) ? ASK_THANKS[id] : ASK_BLANK[id], crisis);
     }
     trackAskStep("ask_send");
     if (me?.member) return void ask(question);
@@ -334,6 +379,8 @@ export function AskScreen({ id }: { id: DiscipleId }) {
       keep({ birth: b });
     }
     if (!birth && !input) say(d.hello.ask);
+    // 생일을 고치면 앞에서 나눈 말을 이어 볼 수 없다. '그 이야기 들려 줘' 버튼도 거둔다
+    setChips(d.examples);
     setBirth(b);
     setForm(null);
     return null;
@@ -476,7 +523,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
             <div className="flex items-end gap-2">
               <textarea
                 value={input}
-                onChange={(e) => setInput(e.target.value.slice(0, MAX))}
+                onChange={(e) => write(e.target.value.slice(0, MAX))}
                 maxLength={MAX}
                 rows={2}
                 placeholder="직접 물어봐도 돼 (100자)"
@@ -519,7 +566,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
 
       {sheet && me ? (
         <LoginSheet
-          title={sheet.resume ? "거의 다 왔어" : "가입하면 바로 답해 줄게"}
+          title={sheet.title ?? (sheet.resume ? "거의 다 왔어" : "가입하면 바로 답해 줄게")}
           sub={sheet.notice ?? JOIN_TEXT}
           methods={me}
           back={`/ask/${id}`}
@@ -528,7 +575,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
           resume={sheet.resume}
           onDone={() => {
             setSheet(null);
-            landed.current = { result: "ok", paid: false };
+            landed.current = { result: "ok", here: true };
             void enter();
           }}
           onClose={() => setSheet(null)}

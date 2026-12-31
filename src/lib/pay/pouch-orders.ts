@@ -13,19 +13,20 @@ import { getMember } from "../member/members";
 import { addPouch, lotsLeft, memberLock, pouchBalance, pouchKey, pouchLog, pouchLogKey, type PouchLog } from "../member/pouch";
 import { randomToken } from "../member/secret";
 import { opsMail } from "../ops-mail";
-import { getOrder, getRedis, orderKey, saveOrder, updateOrderStatus, type OrderRecord } from "../store";
+import { getOrder, getRedis, getRedisOnce, orderKey, saveOrder, updateOrderStatus, type OrderRecord } from "../store";
 import { cancelReasonText, payDeps, type TossResult } from "./toss";
 
 const doneKey = (orderId: string) => `pouch:done:${orderId}`;
 const lockKey = (orderId: string) => `lock:pouch:${orderId}`;
 
-/** 결제가 끝난 복주머니를 회원에게 넣어 준다. gone: 그사이 탈퇴한 회원(환불해야 한다) · skip: 넣을 주문이 아님 */
-export async function creditPouchOrder(orderId: string, now = new Date()): Promise<"credited" | "already" | "gone" | "busy" | "skip"> {
+/** 결제가 끝난 복주머니를 회원에게 넣어 준다. gone: 그사이 탈퇴한 회원(환불해야 한다) · refunding: 이미 환불하는 중이라 넣지 않는다 · skip: 넣을 주문이 아님 */
+export async function creditPouchOrder(orderId: string, now = new Date()): Promise<"credited" | "already" | "gone" | "refunding" | "busy" | "skip"> {
   const done = await withLock(lockKey(orderId), 60, async () => {
     const order = await getOrder(orderId);
     if (!order?.pouch) return "skip" as const;
     if (order.status === "credited" || order.status === "refunded") return "already" as const;
     if (order.status !== "paid") return "skip" as const;
+    if (order.refunding) return "refunding" as const;
     const redis = getRedis();
     const given = await redis.get(doneKey(orderId));
     if (!given) {
@@ -124,9 +125,9 @@ export async function refundPouchOrder(orderId: string, reasonCode: string, opts
 
 const refundEntry = (o: OrderRecord): PouchLog => ({ at: o.refunding!.at, kind: "refund", n: -o.refunding!.n, orderId: o.orderId });
 
-/** 안 쓴 복주머니를 거두고, 같은 묶음에서 주문에 표시를 남긴다 */
+/** 안 쓴 복주머니를 거두고, 같은 묶음에서 주문에 표시를 남긴다. 저장소의 답을 못 받으면 멈추고, 거뒀는지는 주문에 남은 표시가 알려 준다(감시 작업이 이어서 한다) */
 async function takeBack(order: OrderRecord, userId: string): Promise<void> {
-  const tx = getRedis().multi().set(orderKey(order.orderId), order);
+  const tx = getRedisOnce().multi().set(orderKey(order.orderId), order);
   if (order.refunding!.n > 0) tx.decrby(pouchKey(userId), order.refunding!.n).rpush(pouchLogKey(userId), refundEntry(order));
   await tx.exec();
 }
@@ -134,7 +135,7 @@ async function takeBack(order: OrderRecord, userId: string): Promise<void> {
 /** 토스가 거절하면 거둔 것과 표시를 없던 일로 한다. 그사이 탈퇴한 회원의 통장은 다시 만들지 않는다 */
 async function putBack(order: OrderRecord, userId: string): Promise<void> {
   const alive = Boolean(await getMember(userId));
-  const tx = getRedis().multi().set(orderKey(order.orderId), { ...order, refunding: undefined });
+  const tx = getRedisOnce().multi().set(orderKey(order.orderId), { ...order, refunding: undefined });
   if (alive && order.refunding!.n > 0) tx.incrby(pouchKey(userId), order.refunding!.n).lrem(pouchLogKey(userId), -1, refundEntry(order));
   await tx.exec();
 }
