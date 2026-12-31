@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { HERO_STILL } from "@/components/HeroStill";
+import { LivePrice, SaleCountdown } from "@/components/SaleCountdown";
 import { DISCIPLE_IDS, DISCIPLES } from "@/config/disciples";
 import { priceInfo } from "@/config/pricing";
 import { getReportYears } from "@/lib/years";
@@ -52,20 +53,23 @@ export function HomeScreen({ now }: { now: Date }) {
           <p className="mt-2 text-center text-[11.5px] text-white/50">제자들은 AI야. 답은 재미와 참고로만 봐 줘.</p>
 
           <h2 className={h2}>스승에게 전부 맡기기</h2>
-          <Link href="/lifetime" className="pressable mt-2.5 flex items-stretch overflow-hidden rounded-[18px] border border-[#C9A35B]/50" style={{ background: "linear-gradient(120deg,#43305f,#2f2146)" }} data-testid="home-master">
-            {/* eslint-disable-next-line @next/next/no-img-element -- 정적 이미지(다음 화면에서 그대로 다시 쓴다) */}
-            <img src={HERO_STILL} alt="혜안아씨" width={112} height={150} className="w-[112px] shrink-0 object-cover" style={{ objectPosition: "50% 12%" }} />
-            <span className="min-w-0 flex-1 py-3.5 pr-3.5 pl-3">
-              <b className="block text-[16px] leading-snug font-semibold tracking-tight">혜안아씨의 전체 사주</b>
-              <span className="mt-1.5 inline-block rounded-[10px] rounded-bl-[2px] bg-[#F7EFDC] px-2.5 py-0.5 text-[13px] font-semibold text-[#2B1E3F]">첫 질문은 무료야</span>
-              <span className="mt-1.5 block text-[12.5px] leading-normal break-keep text-white/75">평생 흐름과 {getReportYears(now).main}년 열두 달까지 리포트 한 권으로</span>
-              <span className="mt-2.5 flex items-center justify-between">
-                <b className="text-[16px] font-semibold text-[#E9D08A]" data-testid="home-price">
-                  {price ? `${price.amount.toLocaleString("ko-KR")}원` : null}
-                </b>
-                <span className="rounded-[10px] bg-[#C9A35B] px-3 py-2 text-[13px] font-semibold text-[#2B1E3F]">물어보기</span>
+          <Link href="/lifetime" className="pressable mt-2.5 block overflow-hidden rounded-[18px] border border-[#C9A35B]/50" style={{ background: "linear-gradient(120deg,#43305f,#2f2146)" }} data-testid="home-master">
+            <span className="flex items-stretch">
+              {/* eslint-disable-next-line @next/next/no-img-element -- 정적 이미지(다음 화면에서 그대로 다시 쓴다) */}
+              <img src={HERO_STILL} alt="혜안아씨" width={112} height={150} className="w-[112px] shrink-0 object-cover" style={{ objectPosition: "50% 12%" }} />
+              <span className="min-w-0 flex-1 py-3.5 pr-3.5 pl-3">
+                <b className="block text-[16px] leading-snug font-semibold tracking-tight">혜안아씨의 전체 사주</b>
+                <span className="mt-1.5 inline-block rounded-[10px] rounded-bl-[2px] bg-[#F7EFDC] px-2.5 py-0.5 text-[13px] font-semibold text-[#2B1E3F]">첫 질문은 무료야</span>
+                <span className="mt-1.5 block text-[12.5px] leading-normal break-keep text-white/75">평생 흐름과 {getReportYears(now).main}년 열두 달까지 리포트 한 권으로</span>
+                <span className="mt-2.5 flex items-center justify-between">
+                  <b className="text-[16px] font-semibold text-[#E9D08A]" data-testid="home-price">
+                    {price ? <LivePrice price={price} start={now.getTime()} /> : null}
+                  </b>
+                  <span className="rounded-[10px] bg-[#C9A35B] px-3 py-2 text-[13px] font-semibold text-[#2B1E3F]">물어보기</span>
+                </span>
               </span>
             </span>
+            {price ? <SaleCountdown price={price} start={now.getTime()} look="strip" /> : null}
           </Link>
           <LastReportLink />
 

@@ -16,6 +16,7 @@ import { trackPayClick } from "@/lib/analytics-events";
 import { CONCERN_WORD } from "@/lib/chat/lines";
 import type { Concern } from "@/lib/birth";
 import { displayPrice, priceInfo } from "@/config/pricing";
+import { SaleCountdown, useSaleNow } from "./SaleCountdown";
 import { A4Gallery } from "./A4Gallery";
 import { WallpaperExample } from "./WallpaperExample";
 import { Faq } from "./Faq";
@@ -152,16 +153,9 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
   const agreedAll = AGREE_ITEMS.every((it) => agree[it.key]);
   const agreeBoxRef = useRef<HTMLDivElement | null>(null);
   // 가격: 서버가 준 값(미리보기 응답). 특가가 끝나는 시각이 지나면 화면에서도 정가로 바꾼다(이 화면을 연 채 자정을 넘긴 경우)
-  const [priceNow, setPriceNow] = useState(() => Date.now());
+  const [openedAt] = useState(() => Date.now());
   const serverPrice = preview.price ?? priceInfo(product.id)!;
-  const price = displayPrice(serverPrice, new Date(priceNow));
-  useEffect(() => {
-    if (!serverPrice.promoEndsAt) return;
-    const ms = new Date(serverPrice.promoEndsAt).getTime() - Date.now();
-    if (ms <= 0 || ms > 2_147_000_000) return;
-    const t = setTimeout(() => setPriceNow(Date.now()), ms + 50);
-    return () => clearTimeout(t);
-  }, [serverPrice.promoEndsAt]);
+  const price = displayPrice(serverPrice, new Date(useSaleNow(serverPrice.promoEndsAt, openedAt, "end")));
 
   /** 필수 동의 확인. 통과하면 true(이메일은 결제 뒤에 받는다) */
   function checkReady(): boolean {
@@ -421,6 +415,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
           {won(price.amount)}
           <span className="ml-1 text-[16px] font-medium text-white/70">원</span>
         </p>
+        {onInvite ? null : <SaleCountdown price={price} start={openedAt} look="box" accent={accent} />}
       </section>
 
       {/* 흐르는 후기: 첫 화면과 같은 칸·같은 모양(2026-12-20) — '리포트를 더 정확하게' 바로 위 */}
@@ -492,6 +487,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
 
       {/* 결제 버튼: 화면 아래에 붙어 스크롤 중에도 보인다. 필수 동의는 바로 위에 있다 */}
       <div className="sticky bottom-0 z-20 mt-6 px-4 pt-3 pb-4" style={{ background: `linear-gradient(to top, ${theme.main} 70%, transparent)` }}>
+        {onInvite ? null : <SaleCountdown price={price} start={openedAt} look="line" accent={accent} />}
         {payError ? <p className="mb-2 text-center text-[12.5px] text-red-300" role="alert">{payError} 잠시 뒤 다시 눌러 줘.</p> : notice ? <p className="mb-2 text-center text-[12.5px]" style={{ color: accent }} role="status">{notice}</p> : null}
         <button type="button" onClick={handlePay} className="pressable w-full rounded-xl py-3 text-[15px] font-semibold text-[#2B1E3F] shadow-lg" style={{ background: accent }} data-testid="pay-button">
           {onInvite ? (

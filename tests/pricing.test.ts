@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { displayPrice, priceInfo, PROMO, promoActive, regularPrice } from "../src/config/pricing.ts";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { leftText, LivePrice, SaleCountdown } from "../src/components/SaleCountdown.tsx";
+import { displayPrice, priceAfterPromo, priceInfo, PROMO, promoActive, regularPrice } from "../src/config/pricing.ts";
 import { PRODUCTS } from "../src/config/products.ts";
 import { confirmOrder, createPendingOrder, payDeps } from "../src/lib/pay/orders.ts";
 import { setQstashForTest } from "../src/lib/queue.ts";
@@ -46,6 +49,49 @@ describe("가격 한 곳(config/pricing.ts): 연말 특가 14,900원 → 1/1 0�
     const served = priceInfo("lifetime", kst("2026-12-31T23:00:00"))!;
     assert.equal(displayPrice(served, kst("2026-12-31T23:59:59")).amount, 14900);
     assert.deepEqual(displayPrice(served, kst("2027-01-01T00:00:00")), { amount: 19900, listPrice: null, promoLabel: null, promoEndsAt: null, discountPercent: null });
+  });
+});
+
+describe("가격 카운트다운(2026-12-31): 자정까지 남은 시간과 그 뒤 가격", () => {
+  const at = (s: string) => kst(s).getTime();
+  const draw = (look: "strip" | "box" | "line", now: string, price = priceInfo("lifetime", kst("2026-12-31T21:30:00"))!) => renderToStaticMarkup(createElement(SaleCountdown, { price, start: at(now), look })).replaceAll("<!-- -->", "");
+
+  it("남은 시간은 시:분:초. 마지막 1초까지 00:00:01이고, 오를 가격은 주문 금액과 같은 곳에서 온다", () => {
+    assert.equal(leftText(at("2027-01-01T00:00:00") - at("2026-12-31T21:31:19")), "02:28:41");
+    assert.equal(leftText(1), "00:00:01");
+    assert.equal(leftText(86_400_000), "24:00:00");
+    const sale = priceInfo("lifetime", kst("2026-12-31T21:30:00"))!;
+    assert.equal(priceAfterPromo(sale), priceInfo("lifetime", kst("2027-01-01T00:00:00"))!.amount);
+    assert.equal(priceAfterPromo(sale), 19900);
+    assert.equal(priceAfterPromo(priceInfo("lifetime", kst("2027-01-01T00:00:00"))!), null, "특가가 끝나면 없다");
+    assert.equal(priceAfterPromo({ ...sale, amount: 19900 }), null, "오르지 않으면 오른다고 말하지 않는다");
+  });
+
+  it("세 자리 모두 남은 시간과 19,900원을 보여 주고, 마지막 하루가 아니거나 끝났으면 아무것도 없다", () => {
+    for (const look of ["strip", "box", "line"] as const) {
+      const html = draw(look, "2026-12-31T21:31:19");
+      assert.match(html, /02:28:41/);
+      assert.match(html, /19,900원으로 올라/);
+      assert.equal(draw(look, "2026-12-30T23:59:59"), "", "하루보다 많이 남음");
+      assert.equal(draw(look, "2027-01-01T00:00:00"), "", "끝나는 순간");
+      assert.equal(draw(look, "2027-01-02T12:00:00", priceInfo("lifetime", kst("2027-01-02T12:00:00"))!), "");
+    }
+    assert.match(draw("box", "2026-12-31T21:31:19"), /오늘 밤 12시 지나면/);
+    assert.equal(PROMO.endsAt.slice(11, 16), "00:00", "'밤 12시'는 끝나는 시각과 맞아야 한다");
+  });
+
+  it("화면을 켜 둔 채 자정을 넘기면 가격도 같이 바뀐다", () => {
+    const sale = priceInfo("lifetime", kst("2026-12-31T21:30:00"))!;
+    const shown = (now: string) => renderToStaticMarkup(createElement(LivePrice, { price: sale, start: at(now) }));
+    assert.equal(shown("2026-12-31T23:59:59"), "14,900원");
+    assert.equal(shown("2027-01-01T00:00:00"), "19,900원");
+  });
+
+  it("결제 직전 화면은 가격 아래와 결제 버튼 위에, 초대받은 사람에게는 보이지 않는다", () => {
+    const prepay = fs.readFileSync("src/components/PrePayScreen.tsx", "utf8");
+    assert.match(prepay, /\{onInvite \? null : <SaleCountdown price=\{price\} start=\{openedAt\} look="box"/);
+    assert.match(prepay, /\{onInvite \? null : <SaleCountdown price=\{price\} start=\{openedAt\} look="line"/);
+    assert.ok(prepay.indexOf('look="line"') < prepay.indexOf('data-testid="pay-button"'));
   });
 });
 

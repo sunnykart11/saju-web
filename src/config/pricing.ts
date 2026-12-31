@@ -15,6 +15,8 @@ export const PROMO = {
   endsAt: "2027-01-01T00:00:00+09:00",
   /** 결제 직전 화면 표시 문구 */
   label: "12/31까지 한정 특가",
+  /** 카운트다운에서 endsAt을 부르는 말(마지막 하루에만 보인다). endsAt을 바꾸면 같이 고친다 */
+  endsWord: "오늘 밤 12시",
 } as const;
 
 /**
@@ -61,6 +63,12 @@ export function priceInfo(productId: string, now: Date = new Date()): PriceInfo 
     return { amount: PROMO.price, listPrice: regular, promoLabel: PROMO.label, promoEndsAt: PROMO.endsAt, discountPercent: discountPercentOf(regular, PROMO.price) };
   }
   return { amount: regular, listPrice: null, promoLabel: null, promoEndsAt: null, discountPercent: null };
+}
+
+/** 특가가 끝나면 받을 가격(카운트다운에 쓴다). 특가 중이 아니거나 지금보다 오르지 않으면 null */
+export function priceAfterPromo(info: PriceInfo): number | null {
+  const next = info.promoEndsAt ? regularPrice(PROMO.productId, new Date(info.promoEndsAt)) : null;
+  return next != null && next > info.amount ? next : null;
 }
 
 /** 화면에서 쓴다: 서버가 준 가격이라도 특가 끝 시각이 지났으면 그 시각의 정가로 바꿔 보여 준다(화면을 연 채 자정을 넘긴 경우) */
