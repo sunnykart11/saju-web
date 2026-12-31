@@ -69,7 +69,7 @@ async function alertBudget(spentUsd: number, at: Date, env: NodeJS.ProcessEnv): 
         `오늘 무료 대화 AI 비용: $${spentUsd.toFixed(3)}`,
         `하루 상한(FREE_CHAT_DAILY_USD): $${budget}`,
         pct === 100
-          ? "상한에 닿아 오늘 남은 시간 동안 무료 대화는 AI 없이 '지금 아씨가 잠깐 자리를 비웠어' 안내 + [응, 알려줘]로 결제 직전 화면에 넘어갑니다. 상한을 올리려면 Vercel 환경변수 FREE_CHAT_DAILY_USD를 바꾸고 다시 배포하세요."
+          ? "상한에 닿아 오늘 남은 시간 동안 무료 대화는 AI 없이 '지금 아씨가 잠깐 자리를 비웠어' 안내 + [내 풀이 먼저 보기 · 무료]로 결제 직전 화면에 넘어가고, 손님이 적은 질문은 리포트가 답합니다. 상한을 올리려면 Vercel 환경변수 FREE_CHAT_DAILY_USD를 바꾸고 다시 배포하세요."
           : "이 속도면 오늘 상한에 닿을 수 있어요. 필요하면 Vercel 환경변수 FREE_CHAT_DAILY_USD를 올리세요.",
       ],
       `chatbudget${pct}`,

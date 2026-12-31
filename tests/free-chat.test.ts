@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { checkQuestion, isCrisis } from "../src/lib/chat/topics.ts";
-import { CHAT_HOLD, CHAT_PREVIEW_CTA, chatAskOnly, chatOffTopic, chatOpening, CHAT_CRISIS, CHAT_UNAVAILABLE } from "../src/lib/chat/lines.ts";
+import { CHAT_HOLD, CHAT_LIMIT, CHAT_PREVIEW_CTA, chatAskOnly, chatOffTopic, chatOpening, CHAT_CRISIS, CHAT_UNAVAILABLE } from "../src/lib/chat/lines.ts";
 import { CHAT_SYSTEM, cleanExamples, splitChatOutput, turnInstruction } from "../src/lib/chat/prompt.ts";
 import { CHAT_CALLS_PER_IP_PER_DAY, addSpend, budgetLeft, chatSpendKey, takeChatCall } from "../src/lib/chat/limits.ts";
 import { DEFAULT_BIRTH_VALUES, type BirthFormValues } from "../src/lib/birth.ts";
@@ -49,6 +49,8 @@ describe("무료 대화: 고정 문장(이름은 코드만 넣는다)", () => {
     assert.match(CHAT_HOLD, /여기까지는 무료야/);
     assert.equal(CHAT_PREVIEW_CTA, "내 풀이 먼저 보기 · 무료");
     assert.match(chatOffTopic("사랑"), /^아까 고른 연애 얘기만 물어봐 줘\./);
+    // 답을 주지 못해도 적은 질문은 리포트가 답한다고 알린다(2026-12-31)
+    for (const t of [CHAT_UNAVAILABLE, CHAT_LIMIT]) assert.match(t, /네 질문은 적어 뒀으니까 전체 풀이 맨 앞에서 답해 줄게\. .+ 여기까지는 무료야\.$/);
   });
 
   it("지시문(1턴)에 이름이 없고 때(몇 월·횟수)를 아끼며, 출력은 '---'로 답과 꼬리를 나눈다", () => {
@@ -308,7 +310,8 @@ describe("무료 대화 1턴 전환(2026-12-25): 두 번째 질문은 결제 후
     assert.match(chat, /if \(phase === "ask2"\) \{\s*\n\s*\/\/ 두 번째 질문: AI를 부르지 않는다/);
     assert.match(chat, /setQuestion2\(q\);/);
     assert.match(chat, /trackChatStep\("chat_turn2"\)/, "두 번째 질문 입력을 센다(답은 결제 후)");
-    assert.match(chat, /leaveToPrepay\(phase === "hold" \? question2 : \(first\?\.question \?\? before\)\)/, "오늘 새로 묻지 못했으면 이 사람이 전에 한 질문(사주 목록)");
+    assert.match(chat, /const lastAsked = \[\.\.\.msgs\]\.reverse\(\)\.find\(\(m\) => m\.from === "me"\)\?\.text \?\? "";/);
+    assert.match(chat, /onClick=\{\(\) => leaveToPrepay\(lastAsked\)\}/, "마지막으로 보낸 질문이 리포트로 간다");
     assert.match(chat, /\{phase === "hold" \? CHAT_PREVIEW_CTA : CHAT_CTA\}/);
     assert.ok(!chat.includes("price.listPrice") && !/won\(/.test(chat), "대화 화면에는 가격을 그리지 않는다");
     assert.match(chat, /trackMetaAddToCartOnce\(productTitle, price\.amount\)/, "전체 풀이 선택을 Meta 장바구니 담기로 센다");
@@ -320,11 +323,22 @@ describe("무료 대화 1턴 전환(2026-12-25): 두 번째 질문은 결제 후
     const chat = fs.readFileSync("src/components/FreeChat.tsx", "utf8");
     const skip = chat.slice(chat.indexOf("const skip = () =>"), chat.indexOf("async function send("));
     assert.match(skip, /if \(first\) return onFinish\(first\.question\);/, "첫 답을 받은 뒤면 지금처럼 첫 질문");
-    assert.match(skip, /phase === "wait1" \? \(\[\.\.\.msgs\]\.reverse\(\)\.find\(\(m\) => m\.from === "me"\)\?\.text \?\? ""\) : ""/);
+    assert.match(skip, /const asked = phase === "wait1" \? lastAsked : "";/);
     assert.match(skip, /phase: "hold", examples, first: null, question2: asked/);
     assert.match(skip, /onFinish\(asked \|\| before\);/, "묻지 않고 건너뛰면 이 사람이 전에 한 질문");
     assert.match(chat, /if \(!left\.current\) trackChatStep\("chat_turn1"\);/, "떠난 뒤 도착한 답은 chat_turn1로 세지 않는다");
     assert.doesNotMatch(chat, /if \(left\.current\) return;/, "다른 화면에 다녀와도 그사이 끝난 답이 보인다");
+  });
+
+  it("답을 주지 못하면(비용 상한·한도·AI 실패) 적은 질문을 받아 두고 같은 버튼으로 넘긴다(2026-12-31, 전에는 질문이 사라졌다)", async () => {
+    const fs = await import("node:fs");
+    const chat = fs.readFileSync("src/components/FreeChat.tsx", "utf8");
+    const send = chat.slice(chat.indexOf("async function send("), chat.indexOf('data-testid="free-chat"'));
+    assert.match(send, /const keepQuestion = \(text: string\) => \{\s*patchMsg\(aiId, \{ text, streaming: false \}\);\s*setQuestion2\(q\);\s*setPhase\("hold"\);/);
+    assert.match(send, /if \(d\.kind !== "off_topic" && d\.kind !== "crisis"\) return keepQuestion\(d\.text \?\? CHAT_UNAVAILABLE\);/, "서버가 고정 문장으로 끝냈을 때");
+    assert.match(send, /if \(!answer\) return keepQuestion\(CHAT_UNAVAILABLE\);/, "한 글자도 오지 않았을 때");
+    const [used, kept, call] = ["markChatUsed(browserStore());", "rememberPerson(browserStore(), values, null, q);\n    const aiId", 'fetch("/api/chat"'].map((s) => send.replaceAll("\r\n", "\n").indexOf(s));
+    assert.ok(0 < used && used < kept && kept < call, "기다리다 나가도 남게 보내기 전에 사주 목록에 적는다");
   });
 
   it("Meta AddToCart는 세션당 한 번, 상품명·금액·통화만", async () => {

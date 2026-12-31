@@ -43,7 +43,7 @@ const MS_PER_WORD = 45;
  * 결제 전 무료 대화(1턴, 메신저 모양, 2026-12-25). 아씨 말은 모두 한 어절씩 나타나고, 앞 말이 다 나온 뒤 다음 말이 나온다.
  * 흐름: 고정 첫 말 → 질문 → AI 답(스트리밍, 끝은 되묻는 한 문장) → 손님이 두 번째 질문을 쓰면 AI를 부르지 않고
  * 고정 한마디 + '내 풀이 먼저 보기 · 무료' 버튼 → 결제 직전 화면(두 번째 질문이 리포트의 결론·답변 장이 된다).
- * 첫 답을 기다리다 건너뛰면 방금 쓴 질문을 넘긴다.
+ * 첫 답을 기다리다 건너뛰거나 답을 주지 못하면(비용 상한·한도·AI 실패) 방금 쓴 질문을 넘긴다.
  * 이 기기에서 오늘 이미 무료 대화를 했으면(새로 등록한 사람도) 답 없이 질문만 받아 같은 버튼으로 넘긴다(2026-12-31).
  * 고른 분야 밖 질문·위기 표현은 AI를 부르지 않고 고정 문장으로 답한다(턴으로 세지 않는다).
  */
@@ -65,7 +65,7 @@ export function FreeChat({ name, concern, product, productTitle, birth, accent, 
   const [examples, setExamples] = useState<string[]>(saved?.examples ?? QUESTION_EXAMPLES[concern]);
   const [input, setInput] = useState("");
   const [first, setFirst] = useState<{ question: string; answer: string } | null>(saved?.first ?? null);
-  /** 두 번째 질문이나 답 없이 받아 둔 질문(답은 결제 후 리포트에서) */
+  /** 답 없이 받아 둔 질문(답은 결제 후 리포트에서) */
   const [question2, setQuestion2] = useState<string>(saved?.question2 ?? "");
   const nextId = useRef(saved ? Math.max(...saved.msgs.map((m) => m.id)) + 1 : 2);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -94,6 +94,8 @@ export function FreeChat({ name, concern, product, productTitle, birth, accent, 
     if (m.from === "ai" && !doneIds.has(m.id)) break;
   }
   const allShown = msgs.every((m) => m.from === "me" || doneIds.has(m.id));
+  /** 마지막으로 보낸 질문. 답을 기다리는 중이거나 대화가 끝났으면 이것이 리포트가 답할 질문이다 */
+  const lastAsked = [...msgs].reverse().find((m) => m.from === "me")?.text ?? "";
   const canAsk = allShown && (phase === "ask1" || phase === "ask2");
   const markDone = (id: number) => setDoneIds((d) => (d.has(id) ? d : new Set(d).add(id)));
 
@@ -125,7 +127,7 @@ export function FreeChat({ name, concern, product, productTitle, birth, accent, 
   const skip = () => {
     if (first) return onFinish(first.question);
     trackChatStep("chat_skip");
-    const asked = phase === "wait1" ? ([...msgs].reverse().find((m) => m.from === "me")?.text ?? "") : "";
+    const asked = phase === "wait1" ? lastAsked : "";
     if (asked) {
       const kept = [...msgs.filter((m) => !m.streaming), { id: nextId.current++, from: "ai" as const, text: CHAT_HOLD }];
       saveChatSnapshot(browserStore(), values, { msgs: kept.map(({ id, from, text }) => ({ id, from, text })), phase: "hold", examples, first: null, question2: asked });
@@ -160,7 +162,15 @@ export function FreeChat({ name, concern, product, productTitle, birth, accent, 
     }
     setPhase("wait1");
     markChatUsed(browserStore());
+    // 기다리다 나가거나 답을 못 받아도 사주 목록에서 다시 고르면 이 질문으로 본다
+    rememberPerson(browserStore(), values, null, q);
     const aiId = push({ from: "ai", text: "", streaming: true });
+    /** 답을 주지 못했다: 질문만 받아 둔다 */
+    const keepQuestion = (text: string) => {
+      patchMsg(aiId, { text, streaming: false });
+      setQuestion2(q);
+      setPhase("hold");
+    };
     let acc = "";
     try {
       const res = await fetch("/api/chat", {
@@ -170,10 +180,9 @@ export function FreeChat({ name, concern, product, productTitle, birth, accent, 
       });
       if ((res.headers.get("content-type") ?? "").includes("application/json")) {
         const d = (await res.json()) as { kind?: string; text?: string };
-        patchMsg(aiId, { text: d.text ?? CHAT_UNAVAILABLE, streaming: false });
-        if (d.kind === "off_topic" || d.kind === "crisis") setPhase("ask1");
-        else setPhase("done");
-        return;
+        if (d.kind !== "off_topic" && d.kind !== "crisis") return keepQuestion(d.text ?? CHAT_UNAVAILABLE);
+        patchMsg(aiId, { text: d.text ?? "", streaming: false });
+        return setPhase("ask1");
       }
       if (!res.ok || !res.body) throw new Error(String(res.status));
       const reader = res.body.getReader();
@@ -189,11 +198,7 @@ export function FreeChat({ name, concern, product, productTitle, birth, accent, 
     }
     const failed = acc.includes(CHAT_ERROR_MARK);
     const { answer, tail } = splitChatOutput(acc.replace(CHAT_ERROR_MARK, ""));
-    if (!answer) {
-      patchMsg(aiId, { text: CHAT_UNAVAILABLE, streaming: false });
-      setPhase("done");
-      return;
-    }
+    if (!answer) return keepQuestion(CHAT_UNAVAILABLE);
     patchMsg(aiId, { text: answer, streaming: false });
     // 대화 단계 집계(AI 답을 이 화면에서 실제로 받았을 때만, 질문 내용은 보내지 않는다). 떠난 사이에 온 답도 돌아오면 보이게 아래는 그대로 이어 간다
     if (!left.current) trackChatStep("chat_turn1");
@@ -261,9 +266,9 @@ export function FreeChat({ name, concern, product, productTitle, birth, accent, 
         </div>
       ) : null}
 
-      {/* 질문을 받아 둠: 무료 미리보기로(가격은 다음 화면에서 처음 보인다). 답이 없거나 끊긴 대화 뒤에는 [응, 알려줘] */}
+      {/* 질문을 받아 둠: 무료 미리보기로(가격은 다음 화면에서 처음 보인다). 답이 도중에 끊긴 대화 뒤에는 [응, 알려줘] */}
       {(phase === "hold" || phase === "done") && allShown ? (
-        <button type="button" onClick={() => leaveToPrepay(phase === "hold" ? question2 : (first?.question ?? before))} className="pressable mt-2 w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F]" style={{ background: accent }} data-testid="chat-cta">
+        <button type="button" onClick={() => leaveToPrepay(lastAsked)} className="pressable mt-2 w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F]" style={{ background: accent }} data-testid="chat-cta">
           {phase === "hold" ? CHAT_PREVIEW_CTA : CHAT_CTA}
         </button>
       ) : null}
