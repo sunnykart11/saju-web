@@ -138,11 +138,12 @@ export function getRedis(): Redis {
   return (redisSingleton ??= new Redis(redisConfig()));
 }
 
-/** 테스트에서 Redis 싱글톤 교체 */
 /** 같은 명령이 두 번 들어가면 안 되는 곳(복주머니 잔액)에 쓴다. getRedis는 답을 못 받으면 같은 명령을 저절로 다시 보낸다 */
 export function getRedisOnce(): Redis {
   return (redisOnce ??= new Redis({ ...redisConfig(), retry: { retries: 0 } }));
 }
+
+/** 테스트에서 Redis 싱글톤 교체 */
 export function setRedisForTest(client: Redis | null) {
   redisSingleton = client;
   redisOnce = client;
