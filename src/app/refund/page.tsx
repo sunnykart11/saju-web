@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Art, LegalPage, Ol, Table } from "@/components/legal/LegalPage";
 import { BUSINESS as B } from "@/config/business";
+import { discipleMode } from "@/config/disciples";
 
 export const metadata: Metadata = { title: "환불 규정 · 혜안아씨" };
 
@@ -11,6 +13,15 @@ export default function RefundPage() {
         리포트는 결제하는 즉시 이용자 한 사람을 위해 제작이 시작되는 디지털콘텐츠입니다. 그래서 제작이 시작된 뒤에는 단순 변심으로 인한 환불이 제한되지만, 회사의 잘못이나 시스템
         문제로 리포트를 제대로 받지 못하면 전액 환불합니다.
       </p>
+      {discipleMode() === "open" ? (
+        <p>
+          이 규정은 혜안아씨 리포트에 적용됩니다. 제자 상담소에서 산 복주머니의 환불은{" "}
+          <Link href="/member-terms" className="underline underline-offset-2">
+            회원 약관
+          </Link>{" "}
+          제7조를 따릅니다.
+        </p>
+      ) : null}
 
       <Art n={1} title="청약철회의 제한">
         <Ol

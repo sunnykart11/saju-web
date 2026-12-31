@@ -494,7 +494,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
                 <span>질문 하나에 복주머니 1개</span>
               ) : (
                 <span>
-                  복주머니를 다 썼어.{" "}
+                  복주머니가 없어.{" "}
                   <Link href={`/pouch?back=/ask/${id}`} className="text-[#E9D08A] underline underline-offset-2">
                     채우기
                   </Link>

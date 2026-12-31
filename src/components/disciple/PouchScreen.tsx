@@ -70,7 +70,7 @@ export function PouchScreen() {
 
   return (
     <main className="mx-auto min-h-dvh max-w-[375px] bg-[#2B1E3F] pb-10 text-[#F7EFDC]" data-testid="pouch">
-      <DisciplesHeader title="복주머니 충전" balance={member?.balance} back={back === "/pouch" ? "/" : back} />
+      <DisciplesHeader title="복주머니 충전" balance={member?.balance} back={back === "/pouch" ? "/ask" : back} />
       <div className="space-y-4 px-4">
         {notice ? <p className="rounded-xl bg-white/8 px-3.5 py-3 text-[13.5px] leading-relaxed" role="status">{notice}</p> : null}
 

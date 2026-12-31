@@ -97,7 +97,7 @@ export function PaySuccess() {
       {error ? (
         <>
           <p className="text-[14px] text-white/80" role="alert">{error}</p>
-          <Link href={isPouch ? "/pouch" : "/"} className="rounded-xl border border-white/25 px-5 py-2.5 text-[13px] text-white/80">{isPouch ? "충전 화면으로" : "처음 화면으로"}</Link>
+          <Link href={isPouch ? "/pouch" : "/lifetime"} className="rounded-xl border border-white/25 px-5 py-2.5 text-[13px] text-white/80">{isPouch ? "충전 화면으로" : "처음 화면으로"}</Link>
         </>
       ) : (
         <p className="text-[14px] text-white/70" role="status">결제를 확인하고 있어. 잠깐만 기다려 줘.</p>

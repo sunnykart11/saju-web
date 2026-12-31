@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import RefundPage from "../src/app/refund/page.tsx";
+import { HomeScreen } from "../src/components/disciple/HomeScreen.tsx";
+import { SiteFooter } from "../src/components/SiteFooter.tsx";
+import { homeKind } from "../src/lib/home.ts";
+import { loadRetryUrl, REPORT_RETRY, saveRetryUrl } from "../src/lib/pay-retry.ts";
+
+const home = (at: string) => renderToStaticMarkup(createElement(HomeScreen, { now: new Date(at) }));
+/** 스위치를 잠깐 바꿔 그린다 */
+function withMode<T>(mode: string, run: () => T): T {
+  const before = process.env.DISCIPLE_CHAT;
+  process.env.DISCIPLE_CHAT = mode;
+  try {
+    return run();
+  } finally {
+    if (before === undefined) delete process.env.DISCIPLE_CHAT;
+    else process.env.DISCIPLE_CHAT = before;
+  }
+}
+
+describe("첫 화면 고르기", () => {
+  it("상담소를 열었을 때만 새 첫 화면. 숨김·끔이면 지금 화면", () => {
+    assert.equal(homeKind("open", {}), "shop");
+    assert.equal(homeKind("hidden", {}), "reading");
+    assert.equal(homeKind("off", {}), "reading");
+  });
+  it("지금 광고(utm_*)와 초대 링크로 온 손님은 열린 뒤에도 지금 화면", () => {
+    assert.equal(homeKind("open", { utm_source: "meta", utm_campaign: "newyear", fbclid: "x" }), "reading");
+    assert.equal(homeKind("open", { invite: "mom" }), "reading");
+    assert.equal(homeKind("open", { invite: "mom", utm_source: "ig" }), "reading");
+  });
+  it("인스타그램 프로필 링크와 그냥 붙는 표시(fbclid)는 광고로 보지 않는다", () => {
+    assert.equal(homeKind("open", { utm_source: "ig", utm_medium: "social", utm_content: "link_in_bio" }), "shop");
+    assert.equal(homeKind("open", { fbclid: "x" }), "shop");
+  });
+});
+
+describe("새 첫 화면", () => {
+  const html = home("2027-01-02T12:00:00+09:00");
+  const at = (s: string) => {
+    const i = html.indexOf(s);
+    assert.ok(i >= 0, s);
+    return i;
+  };
+
+  it("가입 선물 → 홍련·다온·백운동자 → 혜안아씨 전체 사주 → 오픈 준비 중", () => {
+    const order = ["회원가입 시 복주머니 1개 증정", "누구한테 물어볼래?", ">홍련<", ">다온<", ">백운동자<", "혜안아씨의 전체 사주", "첫 질문은 무료야", "재회운", "나의 매력 알아보기"].map(at);
+    assert.deepEqual(order, [...order].sort((a, b) => a - b));
+    assert.equal((html.match(/오픈 준비 중/g) ?? []).length, 2);
+    for (const href of ["/ask/hong", "/ask/daon", "/ask/baek", "/lifetime", "/me"]) at(`href="${href}"`);
+    assert.doesNotMatch(html.slice(at("재회운")), /href=/, "준비 중인 상품은 누를 수 없다");
+  });
+
+  it("홍련은 첫 화면에서 욕하지 않고, 제자가 AI임을 적는다", () => {
+    assert.match(html, /욕 주의/);
+    assert.doesNotMatch(html, /존나|개뿔|지랄|미친|씨발|새끼/);
+    assert.match(html, /제자들은 AI야/);
+  });
+
+  it("가격과 해는 들어온 시각으로: 자정에 14,900원 → 19,900원, 2월에도 같은 신년, 7월부터 다음 해", () => {
+    assert.match(home("2026-12-31T23:59:59+09:00"), />14,900원</);
+    assert.match(home("2027-01-01T00:00:00+09:00"), />19,900원</);
+    for (const [when, year] of [["2026-12-31T23:59:59+09:00", 2027], ["2027-01-01T00:00:00+09:00", 2027], ["2027-06-30T12:00:00+09:00", 2027], ["2027-07-01T00:00:00+09:00", 2028]] as const) assert.match(home(when).replaceAll("<!-- -->", ""), new RegExp(`평생 흐름과 ${year}년 열두 달까지`), when);
+    assert.doesNotMatch(html, /올해|내년|작년/);
+  });
+});
+
+describe("첫 화면이 바뀐 뒤의 길과 안내", () => {
+  it("결제를 다시 하러 가면 리포트의 결제 전 화면(/lifetime)으로 간다. 복주머니는 충전 화면으로", () => {
+    const box = new Map<string, string>();
+    const g = globalThis as { sessionStorage?: unknown };
+    const before = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+    Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => void box.set(k, v), removeItem: (k: string) => void box.delete(k) } });
+    try {
+      assert.equal(loadRetryUrl(), REPORT_RETRY);
+      assert.equal(REPORT_RETRY, "/lifetime");
+      saveRetryUrl("/pouch?back=/ask/daon");
+      assert.equal(loadRetryUrl(), "/pouch?back=/ask/daon");
+      saveRetryUrl("https://evil.example/pouch");
+      assert.equal(loadRetryUrl(), "/lifetime");
+    } finally {
+      if (before) Object.defineProperty(globalThis, "sessionStorage", before);
+      else delete g.sessionStorage;
+    }
+  });
+
+  it("하단 안내와 환불 규정: 열었을 때만 제자·회원 약관을 말한다", () => {
+    const footer = (mode: string) => withMode(mode, () => renderToStaticMarkup(createElement(SiteFooter)));
+    assert.match(footer(""), /혜안아씨 리포트는 전통 명리학/);
+    assert.doesNotMatch(footer(""), /제자|회원 약관/);
+    assert.match(footer("1"), /혜안아씨 리포트와 제자들의 답은 전통 명리학/);
+    assert.match(footer("1"), /무료 상담과 제자 상담 질문은/);
+    assert.match(footer("1"), /회원 약관/);
+    const refund = (mode: string) => withMode(mode, () => renderToStaticMarkup(createElement(RefundPage)));
+    assert.doesNotMatch(refund(""), /복주머니/);
+    assert.match(refund("1"), /복주머니의 환불은 <a[^>]*href="\/member-terms"[^>]*>회원 약관<\/a> 제7조/);
+  });
+});
