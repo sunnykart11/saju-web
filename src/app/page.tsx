@@ -11,7 +11,7 @@ import { getReportYears } from "@/lib/years";
 
 type Props = { searchParams: Promise<HomeQuery> };
 
-/** 첫 화면: 제자 상담소를 열었으면 새 첫 화면, 아니면(또는 지금 광고·초대 링크로 왔으면) 혜안아씨 전체 사주 */
+/** 첫 화면: 제자 상담소를 열었으면 새 첫 화면(광고로 와도), 아니면(또는 초대 링크로 왔으면) 혜안아씨 전체 사주 */
 async function Home({ searchParams }: Props) {
   await connection();
   const now = reportNow();

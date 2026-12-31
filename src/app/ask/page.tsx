@@ -11,7 +11,7 @@ import { getReportYears } from "@/lib/years";
 
 export const metadata: Metadata = { title: "제자 상담소 · 혜안아씨", robots: { index: false, follow: false } };
 
-/** 새 광고가 쓰는 주소이자 제자 화면에서 뒤로 돌아오는 곳: 열기 전에도 새 첫 화면을 보여 준다. 상담소를 껐으면 혜안아씨 전체 사주 */
+/** 제자 화면에서 뒤로 돌아오는 곳: 열기 전에도 새 첫 화면을 보여 준다(광고 주소로 써도 된다). 상담소를 껐으면 혜안아씨 전체 사주 */
 async function AskHome() {
   await connection();
   const now = reportNow();

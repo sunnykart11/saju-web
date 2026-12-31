@@ -28,14 +28,14 @@ describe("첫 화면 고르기", () => {
     assert.equal(homeKind("hidden", {}), "reading");
     assert.equal(homeKind("off", {}), "reading");
   });
-  it("지금 광고(utm_*)와 초대 링크로 온 손님은 열린 뒤에도 지금 화면", () => {
-    assert.equal(homeKind("open", { utm_source: "meta", utm_campaign: "newyear", fbclid: "x" }), "reading");
+  it("연 뒤에는 광고(utm_*)·인스타그램 프로필 링크로 온 손님도 새 첫 화면. 열기 전과 끈 뒤에는 지금 화면", () => {
+    const ad = { utm_source: "meta", utm_campaign: "newyear", fbclid: "x" };
+    for (const query of [ad, { utm_source: "ig", utm_medium: "social", utm_content: "link_in_bio" }, { fbclid: "x" }]) assert.equal(homeKind("open", query), "shop");
+    for (const mode of ["hidden", "off"] as const) assert.equal(homeKind(mode, ad), "reading");
+  });
+  it("초대 링크로 온 손님은 광고 표시가 붙어도 리포트를 받는 화면", () => {
     assert.equal(homeKind("open", { invite: "mom" }), "reading");
     assert.equal(homeKind("open", { invite: "mom", utm_source: "ig" }), "reading");
-  });
-  it("인스타그램 프로필 링크와 그냥 붙는 표시(fbclid)는 광고로 보지 않는다", () => {
-    assert.equal(homeKind("open", { utm_source: "ig", utm_medium: "social", utm_content: "link_in_bio" }), "shop");
-    assert.equal(homeKind("open", { fbclid: "x" }), "shop");
   });
 });
 
