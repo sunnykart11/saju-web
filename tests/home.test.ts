@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { describe, it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -47,11 +48,20 @@ describe("새 첫 화면", () => {
   };
 
   it("가입 선물 → 홍련·다온·백운동자 → 혜안아씨 전체 사주 → 오픈 준비 중", () => {
-    const order = ["회원가입 시 복주머니 1개 증정", "누구한테 물어볼래?", ">홍련<", ">다온<", ">백운동자<", "혜안아씨의 전체 사주", "첫 질문은 무료야", "재회운", "나의 매력 알아보기"].map(at);
+    const order = ["가입하면 첫 질문 무료 · 복주머니 1개 증정", "누구한테 물어볼래?", ">홍련<", ">다온<", ">백운동자<", "혜안아씨의 전체 사주", "첫 질문은 무료야", "재회운", "나의 매력 알아보기"].map(at);
     assert.deepEqual(order, [...order].sort((a, b) => a - b));
     assert.equal((html.match(/오픈 준비 중/g) ?? []).length, 2);
     for (const href of ["/ask/hong", "/ask/daon", "/ask/baek", "/lifetime", "/me"]) at(`href="${href}"`);
     assert.doesNotMatch(html.slice(at("재회운")), /href=/, "준비 중인 상품은 누를 수 없다");
+  });
+
+  it("질문 하나의 값을 숫자로 적는다. 대화창 아래도 같은 문구이고, 값은 가격표에서 온다", () => {
+    const text = html.replaceAll("<!-- -->", "");
+    assert.match(text, /질문 하나에 <span[^>]*>복주머니 1개 · 990원<\/span>/);
+    assert.ok(text.indexOf("복주머니 1개 · 990원") < text.indexOf(">홍련<"));
+    const ask = fs.readFileSync("src/components/disciple/AskScreen.tsx", "utf8");
+    assert.match(ask, /질문 하나에 복주머니 1개 · \{QUESTION_WON\}/);
+    for (const f of ["AskScreen", "HomeScreen", "HomeTop", "AskOneLink"]) assert.doesNotMatch(fs.readFileSync(`src/components/disciple/${f}.tsx`, "utf8"), /[">`].*990원/, `${f}에 값을 직접 적지 않는다`);
   });
 
   it("홍련은 첫 화면에서 욕하지 않고, 제자가 AI임을 적는다", () => {

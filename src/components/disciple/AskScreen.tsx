@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { DraftInfo } from "@/app/api/ask/draft/route";
 import type { TalkInfo, TalkView } from "@/app/api/ask/talk/route";
 import { DISCIPLES, type DiscipleId } from "@/config/disciples";
+import { QUESTION_WON } from "@/config/pouch";
 import { trackAskStep } from "@/lib/analytics-events";
 import { browserStore } from "@/lib/chat/device";
 import { isCrisis } from "@/lib/chat/topics";
@@ -571,7 +572,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
               {balance === undefined ? (
                 <span>가입하면 주는 복주머니 1개로 바로 답을 들을 수 있어.</span>
               ) : balance > 0 ? (
-                <span>질문 하나에 복주머니 1개</span>
+                <span>질문 하나에 복주머니 1개 · {QUESTION_WON}</span>
               ) : (
                 <span>
                   복주머니가 없어.{" "}

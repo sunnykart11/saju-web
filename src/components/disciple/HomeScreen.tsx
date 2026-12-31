@@ -2,6 +2,7 @@ import Link from "next/link";
 import { HERO_STILL } from "@/components/HeroStill";
 import { LivePrice, SaleCountdown } from "@/components/SaleCountdown";
 import { DISCIPLE_IDS, DISCIPLES } from "@/config/disciples";
+import { QUESTION_WON } from "@/config/pouch";
 import { priceInfo } from "@/config/pricing";
 import { getReportYears } from "@/lib/years";
 import { DiscipleFace } from "./DiscipleFace";
@@ -12,7 +13,7 @@ import { MasterLink } from "./PeopleSheet";
 const SOON = ["재회운", "나의 매력 알아보기"] as const;
 
 /**
- * 새 첫 화면(2026-12-31 사용자 결정): 가입 선물 띠 → 제자 셋(질문 하나에 복주머니 1개) → 스승 혜안아씨의 전체 사주(따로 결제) → 오픈 준비 중.
+ * 새 첫 화면(2026-12-31 사용자 결정): 가입 선물 띠 → 제자 셋(질문 하나에 복주머니 1개, 값을 숫자로) → 스승 혜안아씨의 전체 사주(따로 결제) → 오픈 준비 중.
  * 제자 셋이 폰 첫 화면 안에 다 보이게 한다. 해와 가격은 now(손님이 들어온 시각)로 정한다.
  * 전체 사주 카드를 누르면 등록한 사람들의 사주 목록이 뜬다(PeopleSheet).
  */
@@ -27,7 +28,7 @@ export function HomeScreen({ now }: { now: Date }) {
           <div className="px-4">
             <h1 className="font-serif text-[21px] leading-snug font-semibold tracking-tight">누구한테 물어볼래?</h1>
             <p className="mt-0.5 text-[13px] text-white/70">
-              질문 하나에 <span className="font-semibold text-[#E9D08A]">복주머니 1개</span>
+              질문 하나에 <span className="font-semibold text-[#E9D08A]">복주머니 1개 · {QUESTION_WON}</span>
             </p>
 
             <ul className="mt-3 space-y-2.5">

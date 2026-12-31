@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import type { MeInfo } from "@/app/api/member/me/route";
+import { giftQuestions, SIGNUP_GIFT } from "@/config/pouch";
 import { loadLastReport } from "@/lib/last-report";
 import { useMe } from "./use-me";
 
@@ -33,7 +34,7 @@ export function HomeTop() {
         className="flex h-[34px] items-center justify-center gap-1.5 bg-[#C9A35B] text-[13.5px] font-semibold tracking-tight text-[#2B1E3F]"
         data-testid="home-gift"
       >
-        {empty ? "복주머니 채우러 가기" : balance ? `복주머니가 ${balance}개 있어` : "회원가입 시 복주머니 1개 증정"}
+        {empty ? "복주머니 채우러 가기" : balance ? `복주머니가 ${balance}개 있어` : `가입하면 ${giftQuestions()} · 복주머니 ${SIGNUP_GIFT}개 증정`}
         <span aria-hidden>›</span>
       </Link>
       <header className="flex h-[46px] items-center justify-between px-4">
