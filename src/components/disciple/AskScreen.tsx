@@ -9,7 +9,7 @@ import { DISCIPLES, type DiscipleId } from "@/config/disciples";
 import { trackAskStep } from "@/lib/analytics-events";
 import { browserStore } from "@/lib/chat/device";
 import { isCrisis } from "@/lib/chat/topics";
-import { dropKept, keep, readKept } from "@/lib/disciple/keep";
+import { dropKept, keep, keptFor, readKept } from "@/lib/disciple/keep";
 import { ASK_BLANK, ASK_CRISIS, ASK_THANKS, bubblesOf, readAnswer } from "@/lib/disciple/lines";
 import { isBlank, isNice } from "@/lib/disciple/question";
 import { BIRTH_FAIL, birthText } from "@/lib/member/birth-form";
@@ -22,7 +22,7 @@ import { DisciplesHeader } from "./DisciplesHeader";
 import { LoginSheet } from "./LoginSheet";
 import { LOGIN_RESULT_TEXT, PAID_ELSEWHERE, takeLoginResult, takePaid, type LoginResult } from "./login-result";
 import { postJson } from "./post";
-import { useMe } from "./use-me";
+import { sendPeople, useMe } from "./use-me";
 
 type NewMsg =
   | { from: "me"; text: string; day?: string }
@@ -65,6 +65,7 @@ async function takeDraft(): Promise<DraftInfo> {
  * 제자와의 대화창. 제자마다 따로이고 그 제자와 나눈 말만 보인다.
  * 생일(한 번만) → 질문 → 답을 듣기 직전에 가입(복주머니 1개) → 답 → 이어 묻기. 복주머니가 없으면 채우고 돌아온다.
  * 가입하거나 채우러 다녀와도 생일과 질문은 그대로 있고, 화면을 닫거나 연결이 끊겨도 답은 서버에 남아 다시 보인다.
+ * 전체 사주의 결제 직전 화면에서 왔으면 보던 사람의 생일과 질문이 이미 들어 있다(AskOneLink).
  * 다른 화면에 다녀오면 처음부터 다시 읽는다(Fresh로 감싸 쓴다).
  */
 export function AskScreen({ id }: { id: DiscipleId }) {
@@ -178,15 +179,19 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     const own = here || Boolean(draft && held?.mine);
     typed.current = (own || !member?.birth ? draft?.birth : null) ?? kept.birth;
     const known = typed.current ?? member?.birth ?? null;
-    const wish = draft?.who === id ? { text: draft.question, sent: true } : kept.question?.who === id ? kept.question : { text: asked.current, sent: true };
+    const wish = draft?.who === id ? { text: draft.question, sent: true } : (keptFor(kept, id) ?? { text: asked.current, sent: true });
     const question = wish.text;
+    /** 전체 사주에서 들고 온 질문 */
+    const carried = "who" in wish && wish.who === null;
     if (wish.sent) asked.current = question;
     setBirth(known);
     setForm(null);
     setPeople(peopleRows(readPeople(browserStore()), member));
     setMsgs(pastMsgs(list));
     setMore(talk?.more ?? false);
-    setChips(last?.next.length ? last.next : d.examples);
+    // 다른 사람의 생일을 들고 왔으면 앞사람과 하던 이야기의 버튼은 보이지 않는다
+    const other = Boolean(typed.current && member?.birth && birthText(typed.current) !== birthText(member.birth));
+    setChips(!other && last?.next.length ? last.next : d.examples);
     follow.current = true;
     requestAnimationFrame(() => scrollDown(false));
 
@@ -198,7 +203,8 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     if (!info.open) return setPhase("open");
     if (talk?.state === "pending") return void waitForAnswer();
     if (joined && own && known && question && wish.sent) return void ask(question);
-    if (member && result && known && question) note("아까 쓴 질문을 아래에 넣어 뒀어. 보내기를 누르면 바로 답해 줄게.");
+    if (carried && known) note(`아씨에게 물은 질문을 아래에 넣어 뒀어. ${question.length > MAX ? `한 번에 ${MAX}자까지 물을 수 있으니 조금 줄여서 보내 줘.` : "보내기를 누르면 답해 줄게."}`);
+    else if (member && result && known && question) note("아까 쓴 질문을 아래에 넣어 뒀어. 보내기를 누르면 바로 답해 줄게.");
     if (member && paid) note(`복주머니를 채웠어. 지금 ${member.balance}개야.${question ? " 아까 쓴 질문은 아래에 그대로 있어." : ""}`);
     if (question) setInput(question);
     if (!known) say(d.hello.first);
@@ -241,6 +247,8 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     /** 서버가 질문을 받은 시각. 없으면 아직 받지 않았거나 답을 못 들었다 */
     let accepted: string | null = null;
     try {
+      // 등록한 사람을 회원 정보로 옮기는 중이면 그것부터 마친다(서버는 한 회원의 일을 한 번에 하나만 한다. 막 가입한 손님의 첫 질문이 여기 걸린다)
+      await sendPeople();
       const res = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ who: id, question, ...(typed.current ? { birth: typed.current } : {}) }) });
       if ((res.headers.get("content-type") ?? "").includes("application/json")) {
         const r = (await res.json()) as { ok?: boolean; kind?: string; text?: string; reason?: string };
@@ -345,8 +353,9 @@ export function AskScreen({ id }: { id: DiscipleId }) {
   }
 
   function send(text: string) {
-    const question = text.replace(/\s+/g, " ").trim().slice(0, MAX);
-    if (!question || !canAsk) return;
+    const question = text.replace(/\s+/g, " ").trim();
+    // 넘치는 글은 말없이 자르지 않는다. 보내기를 막고 글자 수를 빨갛게 보인다
+    if (!question || question.length > MAX || !canAsk) return;
     follow.current = true;
     // 힘든 사람과 뜻을 알 수 없는 글은 가입을 권하기 전에 여기서 답한다
     const crisis = isCrisis(question);
@@ -485,7 +494,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
                 </div>
               </div>
             ) : (
-              <div key={m.id} className="rounded-xl bg-white/8 px-3.5 py-3 text-center text-[13.5px] leading-relaxed" role="status">
+              <div key={m.id} className="rounded-xl bg-white/8 px-3.5 py-3 text-center text-[13.5px] leading-relaxed break-keep" role="status">
                 {m.text}
                 {m.charge ? (
                   <Link href={`/pouch?back=/ask/${id}`} className="pressable mt-2.5 block rounded-xl py-3 text-[14.5px] font-semibold text-[#2B1E3F]" style={{ background: ACCENT }} data-testid="ask-charge">
@@ -547,14 +556,14 @@ export function AskScreen({ id }: { id: DiscipleId }) {
             <div className="flex items-end gap-2">
               <textarea
                 value={input}
-                onChange={(e) => write(e.target.value.slice(0, MAX))}
+                onChange={(e) => write(e.target.value)}
                 maxLength={MAX}
                 rows={2}
                 placeholder="직접 물어봐도 돼 (100자)"
                 aria-label={`${d.name}에게 묻기`}
                 className="min-h-[60px] flex-1 resize-none rounded-xl border border-white/20 bg-white/5 px-3 py-2 text-[16px] leading-snug text-white outline-none placeholder:text-white/40 focus:border-[#C9A35B]"
               />
-              <button type="button" onClick={() => send(input)} disabled={!input.trim()} className="pressable h-[60px] shrink-0 rounded-xl px-4 text-[14.5px] font-semibold text-[#2B1E3F] disabled:opacity-40" style={{ background: ACCENT }}>
+              <button type="button" onClick={() => send(input)} disabled={!input.trim() || input.length > MAX} className="pressable h-[60px] shrink-0 rounded-xl px-4 text-[14.5px] font-semibold text-[#2B1E3F] disabled:opacity-40" style={{ background: ACCENT }}>
                 보내기
               </button>
             </div>
@@ -571,7 +580,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
                   </Link>
                 </span>
               )}
-              <span className="shrink-0">
+              <span className={`shrink-0 ${input.length > MAX ? "font-semibold text-[#FF8A7A]" : ""}`}>
                 {input.length}/{MAX}
               </span>
             </div>

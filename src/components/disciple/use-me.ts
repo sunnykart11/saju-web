@@ -6,19 +6,21 @@ import { browserStore } from "@/lib/chat/device";
 import { markSent, readPeople, type Person } from "@/lib/people";
 import { postJson } from "./post";
 
-let sending = false;
-/** 이 기기에만 적어 둔 사람(사주 목록)을 회원 정보로 옮긴다. 옮기지 않았으면 null이고, 못 옮긴 것은 다음에 화면을 열 때 다시 한다 */
-async function sendPeople(): Promise<Person[] | null> {
+async function movePeople(): Promise<Person[] | null> {
   const store = browserStore();
   const waiting = readPeople(store).filter((p) => !p.sent);
-  if (sending || !waiting.length) return null;
-  sending = true;
+  if (!waiting.length) return null;
   const r = await postJson<{ people: Person[] }>("/api/member/people", { add: waiting.map(({ id, name, birth, concern, at }) => ({ id, name, birth, concern, at })) });
-  sending = false;
   if (!r.ok || !r.people) return null;
   markSent(store, waiting, r.people);
   return r.people;
 }
+let sending: Promise<Person[] | null> | null = null;
+/**
+ * 이 기기에만 적어 둔 사람(사주 목록)을 회원 정보로 옮긴다. 옮기지 않았으면 null이고, 못 옮긴 것은 다음에 화면을 열 때 다시 한다.
+ * 이미 옮기는 중이면 그것이 끝나기를 함께 기다린다
+ */
+export const sendPeople = (): Promise<Person[] | null> => (sending ??= movePeople().finally(() => (sending = null)));
 
 /** 지금 로그인한 회원 정보. load()를 불러야 읽는다(처음 한 번, 로그인·충전 뒤에 다시) */
 export function useMe(withLog = false) {

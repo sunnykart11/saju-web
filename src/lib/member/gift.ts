@@ -21,6 +21,8 @@ export type GiftResult = "given" | "had" | "device" | "later";
 const deviceKey = (deviceId: string) => `gift:${deviceId}`;
 /** 탈퇴한 뒤에도 남는 값이라 회원 기록의 확인값을 그대로 쓰지 않고 한 번 더 바꾼다 */
 const personKey = (m: Member) => `gift:${hmac("gift", `${m.via}:${m.keyHash}`)}`;
+const ipKey = (ip: string, day: string) => `rl:gift:${ip}:${day.replace(/-/g, "")}`;
+const countKey = (day: string) => `gift:count:${day}`;
 
 function dailyMax(env: Record<string, string | undefined>): number {
   const n = Number(env.GIFT_DAILY_MAX);
@@ -31,6 +33,14 @@ async function countUp(key: string): Promise<number> {
   const n = await getRedis().incr(key);
   if (n === 1) await getRedis().expire(key, TWO_DAYS);
   return n;
+}
+
+/** 지금 새로 가입하면 선물을 줄 수 있는가. 세지 않고 보기만 한다(가입을 권하는 화면이 못 줄 선물을 약속하지 않게) */
+export async function giftReady(args: { deviceId: string; ip: string; now?: Date; env?: Record<string, string | undefined> }): Promise<boolean> {
+  const { deviceId, ip, now = new Date(), env = process.env } = args;
+  const day = seoulDay(now);
+  const [device, fromIp, today] = await getRedis().mget<(string | number | null)[]>(deviceKey(deviceId), ipKey(ip, day), countKey(day));
+  return !device && Number(fromIp ?? 0) < GIFTS_PER_IP_PER_DAY && Number(today ?? 0) < dailyMax(env);
 }
 
 export async function giveSignupGift(args: { member: Member; deviceId: string; ip: string; now?: Date; env?: Record<string, string | undefined> }): Promise<GiftResult> {
@@ -44,9 +54,9 @@ export async function giveSignupGift(args: { member: Member; deviceId: string; i
     return "device";
   }
   const day = seoulDay(now);
-  if ((await countUp(`rl:gift:${ip}:${day.replace(/-/g, "")}`)) > GIFTS_PER_IP_PER_DAY) return "later";
+  if ((await countUp(ipKey(ip, day))) > GIFTS_PER_IP_PER_DAY) return "later";
   const max = dailyMax(env);
-  const today = await countUp(`gift:count:${day}`);
+  const today = await countUp(countKey(day));
   if (today > max) {
     if (today === max + 1) await opsMail(`gift-${day}`, `[제자 상담소] 오늘 가입 선물이 상한에 닿았어요 (${day})`, [`하루 상한(GIFT_DAILY_MAX): ${max}개`, "오늘 더 가입한 손님은 다음 날 들어올 때 선물을 받습니다."], "giftmax");
     return "later";

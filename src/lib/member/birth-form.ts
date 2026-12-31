@@ -1,5 +1,11 @@
 /** 생일 입력칸(제자 대화창·내 정보)의 값. 음력에 없는 날과 만 14세는 계산이 필요해서 서버가 본다 */
+import { seoulDate } from "../years";
 import type { MemberBirth } from "./members";
+
+/** 제자에게 물을 수 있는 나이(만) */
+export const MIN_AGE = 14;
+/** 올해 생일이 지나도 만 14세가 안 되는 사람인가. 날짜를 따지지 않아도 확실할 때만 true이고, 나머지는 서버가 본다 */
+export const surelyTooYoung = (b: MemberBirth, now = new Date()): boolean => seoulDate(now).year - b.year < MIN_AGE;
 
 export type BirthDraft = {
   calendar: "solar" | "lunar";

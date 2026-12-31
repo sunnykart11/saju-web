@@ -10,7 +10,8 @@ import { POST as deletePOST } from "../src/app/api/member/delete/route.ts";
 import { discipleMode } from "../src/config/disciples.ts";
 import { isLoginEmail } from "../src/lib/email-check.ts";
 import { checkLoginCode, emailIdentity, sendLoginCode } from "../src/lib/member/email-code.ts";
-import { giveSignupGift } from "../src/lib/member/gift.ts";
+import { giftReady, giveSignupGift } from "../src/lib/member/gift.ts";
+import { surelyTooYoung } from "../src/lib/member/birth-form.ts";
 import { safeBack, sameOrigin, siteOrigin } from "../src/lib/member/http.ts";
 import { kakaoAuthorizeUrl, kakaoDeps, kakaoMemberNumber, packState, readState } from "../src/lib/member/kakao.ts";
 import { contactLabel, deleteMember, findOrCreateMember, getMember, parseMemberBirth, saveBirth, birthOf } from "../src/lib/member/members.ts";
@@ -138,6 +139,27 @@ describe("제자 상담소 회원", () => {
     const me = await b.me();
     assert.equal(me.member?.balance, 0);
     assert.equal(me.member?.gift, "device");
+  });
+
+  it("선물을 줄 수 있는지는 세지 않고 보기만 한다: 회원·이 폰에서 받은 사람·오늘 다 나간 날·같은 곳에서 많이 받은 날은 false", async () => {
+    const ready = async (b: Browser) => (await b.me()).giftReady;
+    const [phone, other] = [new Browser("1.1.1.1"), new Browser("2.2.2.2")];
+    assert.equal(await ready(phone), true);
+    assert.deepEqual(await mem.keys("*gift*"), [], "물어보기만 해서는 선물 수가 줄지 않는다");
+    await emailLogin(phone, "one@naver.com");
+    assert.equal((await phone.me()).member?.balance, 1);
+    assert.equal(await ready(phone), false, "이미 회원");
+    phone.take(await logoutPOST(phone.request("/api/auth/logout", { body: {} })));
+    assert.equal(await ready(phone), false, "이 폰에서 받았다");
+    assert.equal(await ready(other), true);
+    process.env.GIFT_DAILY_MAX = "1";
+    assert.equal(await ready(other), false, "오늘 줄 선물이 다 나갔다");
+    delete process.env.GIFT_DAILY_MAX;
+    process.env.DISCIPLE_CHAT = "0";
+    assert.equal(await ready(other), false, "제자 상담소를 껐다");
+    const ask = (day: string) => giftReady({ deviceId: "x".repeat(22), ip: "9.9.9.9", now: new Date(`${day}T10:00:00+09:00`) });
+    await mem.set("rl:gift:9.9.9.9:20270102", 10);
+    assert.deepEqual([await ask("2027-01-02"), await ask("2027-01-03")], [false, true]);
   });
 
   it("지메일 점·이름표는 같은 메일함으로 본다", () => {
@@ -324,6 +346,8 @@ describe("제자 상담소 회원", () => {
     const now = new Date("2027-01-02T10:00:00+09:00");
     assert.deepEqual(parseMemberBirth({ ...BIRTH, month: 2, day: 30 }, now), { ok: false, reason: "invalid" });
     assert.deepEqual(parseMemberBirth({ ...BIRTH, year: 2015 }, now), { ok: false, reason: "age" });
+    // 화면은 그해 생일이 지나도 14세가 안 되는 사람만 가려낸다. 올해 14세가 되는 사람(2013년생)은 서버가 날짜까지 본다
+    assert.deepEqual([2012, 2013, 2014].map((year) => surelyTooYoung({ ...BIRTH, year }, now)), [false, false, true]);
     assert.deepEqual(parseMemberBirth("x", now), { ok: false, reason: "invalid" });
     const ok = parseMemberBirth(BIRTH, now);
     assert.ok(ok.ok);

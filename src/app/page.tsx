@@ -15,8 +15,9 @@ type Props = { searchParams: Promise<HomeQuery> };
 async function Home({ searchParams }: Props) {
   await connection();
   const now = reportNow();
-  if (homeKind(discipleMode(), await searchParams) === "shop") return <HomeScreen now={now} />;
-  return <ProductFlow productId="lifetime" years={getReportYears(now)} />;
+  const mode = discipleMode();
+  if (homeKind(mode, await searchParams) === "shop") return <HomeScreen now={now} />;
+  return <ProductFlow productId="lifetime" years={getReportYears(now)} askOpen={mode === "open"} />;
 }
 
 export default function HomePage(props: Props) {

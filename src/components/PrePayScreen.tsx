@@ -16,6 +16,8 @@ import { trackPayClick } from "@/lib/analytics-events";
 import { CONCERN_WORD } from "@/lib/chat/lines";
 import type { Concern } from "@/lib/birth";
 import { displayPrice, priceInfo } from "@/config/pricing";
+import type { MemberBirth } from "@/lib/member/members";
+import { AskOneLink } from "./disciple/AskOneLink";
 import { SaleCountdown, useSaleNow } from "./SaleCountdown";
 import { A4Gallery } from "./A4Gallery";
 import { WallpaperExample } from "./WallpaperExample";
@@ -60,6 +62,8 @@ type Props = {
   onPay?: () => void | Promise<void>;
   /** 초대 링크로 들어왔을 때만: 결제 대신 무료로 받기 */
   onInvite?: () => void | Promise<void>;
+  /** 이 질문 하나만 제자에게 물으러 갈 때 들고 갈 생일. 제자 상담소가 열려 있지 않거나 제자에게 물을 수 없는 나이면 null이고, 그 버튼을 두지 않는다 */
+  askBirth?: MemberBirth | null;
   /** 개발 환경 전용: 결제 대신 바로 리포트 생성을 시작한다 */
   onDevPay?: (devAsOf?: string) => void | Promise<void>;
   /** 결제·생성 시작 실패 메시지 */
@@ -104,7 +108,7 @@ function ExtraChips({ label, value, options, accent, onPick }: { label: string; 
   );
 }
 
-export function PrePayScreen({ product, character, productTitle, preview, hash, requestBody, noQuestion = false, picked = false, extras, onExtrasChange, onBack, onPay, onInvite, onDevPay, payError }: Props) {
+export function PrePayScreen({ product, character, productTitle, preview, hash, requestBody, noQuestion = false, picked = false, extras, onExtrasChange, onBack, onPay, onInvite, askBirth, onDevPay, payError }: Props) {
   const { theme } = product;
   const { prepay } = preview;
   const lastQuestion = questionOf(requestBody);
@@ -512,6 +516,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
             `내 ${years.main}년 전체 풀이 받기 · ${won(price.amount)}원`
           )}
         </button>
+        {askBirth && !onInvite ? <AskOneLink birth={askBirth} question={lastQuestion} /> : null}
       </div>
 
       <Faq />

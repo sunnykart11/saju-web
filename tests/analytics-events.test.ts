@@ -93,6 +93,29 @@ describe("결제 뒤 이메일 저장(email_entered)", () => {
   });
 });
 
+/** 보낸 Vercel 이벤트를 모은다(세션 저장소 포함) */
+async function eventsOf(run: () => void): Promise<unknown[][]> {
+  const sent: unknown[][] = [];
+  const store = new Map<string, string>();
+  const g = globalThis as Record<string, unknown>;
+  g.window = { va: (...args: unknown[]) => void sent.push(args), fbq: (...args: unknown[]) => void sent.push(["meta", ...args]) };
+  g.sessionStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+  try {
+    run();
+    return sent;
+  } finally {
+    delete g.window;
+    delete g.sessionStorage;
+  }
+}
+
+describe("결제 직전 화면에서 제자에게 가는 길(prepay_ask_click)", () => {
+  it("세션당 한 번, 값 없이 Vercel에만 보낸다", async () => {
+    const { trackPrepayAsk } = await import("../src/lib/analytics-events.ts");
+    assert.deepEqual(await eventsOf(() => (trackPrepayAsk(), trackPrepayAsk())), [["event", { name: "prepay_ask_click", options: undefined }]]);
+  });
+});
+
 describe("결제 버튼 누름(pay_click)", () => {
   it("세션당 한 번, 값 없이, 이메일·동의 확인보다 먼저", async () => {
     const { trackPayClick } = await import("../src/lib/analytics-events.ts");

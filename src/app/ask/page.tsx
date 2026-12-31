@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "제자 상담소 · 혜안아씨", r
 async function AskHome() {
   await connection();
   const now = reportNow();
-  return discipleMode() === "off" ? <ProductFlow productId="lifetime" years={getReportYears(now)} /> : <HomeScreen now={now} />;
+  return discipleMode() === "off" ? <ProductFlow productId="lifetime" years={getReportYears(now)} askOpen={false} /> : <HomeScreen now={now} />;
 }
 
 export default function AskHomePage() {

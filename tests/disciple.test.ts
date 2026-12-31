@@ -13,7 +13,7 @@ import type { Concern } from "../src/lib/birth.ts";
 import type { ChatStreamArgs } from "../src/lib/chat/client.ts";
 import { askDeps } from "../src/lib/disciple/ask.ts";
 import { ageKo, readingFacts } from "../src/lib/disciple/facts.ts";
-import { dropKept, keep, readKept } from "../src/lib/disciple/keep.ts";
+import { carry, dropKept, keep, keptFor, readKept } from "../src/lib/disciple/keep.ts";
 import { ASK_BLANK, ASK_CRISIS, ASK_ERROR_MARK, ASK_FREE_MARK, ASK_THANKS, bubblesOf, readAnswer } from "../src/lib/disciple/lines.ts";
 import { SYSTEM, askPrompt } from "../src/lib/disciple/prompt.ts";
 import { askedYear, askKind, isBlank, isNice, threadTopics, topicsOf } from "../src/lib/disciple/question.ts";
@@ -391,6 +391,30 @@ describe("제자 대화창: 받은 글과 입력칸", () => {
     keep({ birth: BIRTH }, broken);
     dropKept(broken);
     assert.deepEqual(readKept(broken), { birth: null, question: null });
+  });
+
+  it("결제 직전 화면에서 들고 온 질문은 어느 제자를 골라도 입력칸에 들어가고, 그 제자에게 적거나 보내면 그 제자의 것이 된다", () => {
+    const box = new Map<string, string>();
+    const store = { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => void box.set(k, v), removeItem: (k: string) => void box.delete(k) };
+    const inputOf = () => DISCIPLE_IDS.map((id) => keptFor(readKept(store), id)?.text ?? "");
+    keep({ question: { who: "daon", text: "전에 적다 만 질문" } }, store);
+    carry(BIRTH, "그 사람한테 먼저 연락해도 될까?", store);
+    assert.deepEqual(readKept(store).birth, BIRTH);
+    assert.deepEqual(inputOf(), Array(3).fill("그 사람한테 먼저 연락해도 될까?"));
+    assert.ok(!keptFor(readKept(store), "hong")!.sent, "저절로 보내지 않는다");
+    keep({ question: { who: "hong", text: "그 사람한테 먼저 연락해도 될까?", sent: true } }, store);
+    assert.deepEqual(inputOf(), ["그 사람한테 먼저 연락해도 될까?", "", ""]);
+    // 아씨에게 물은 것이 없으면 입력칸을 비워 둔다
+    carry(BIRTH, "", store);
+    assert.deepEqual(inputOf(), ["", "", ""]);
+    assert.deepEqual(readKept(store), { birth: BIRTH, question: null });
+  });
+
+  it("대화창: 100자를 넘는 질문은 자르지 않고 보내기를 막는다", () => {
+    const ask = fs.readFileSync("src/components/disciple/AskScreen.tsx", "utf8");
+    assert.doesNotMatch(ask, /slice\(0, MAX\)/);
+    assert.match(ask, /question\.length > MAX \|\| !canAsk\) return;/);
+    assert.match(ask, /disabled=\{!input\.trim\(\) \|\| input\.length > MAX\}/);
   });
 
   it("대화창·내 정보·충전 화면은 떠났다 돌아오면 처음부터 다시 읽는다", () => {

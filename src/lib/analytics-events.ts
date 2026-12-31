@@ -20,7 +20,7 @@ export type ChatStepEvent = (typeof CHAT_STEPS)[number];
 export const ASK_STEPS = ["ask_send", "join_view", "ask_answer", "pouch_view"] as const;
 export type AskStepEvent = (typeof ASK_STEPS)[number];
 
-export type AnalyticsEvent = "cta_click" | "form_start" | "form_submit" | "email_entered" | "pay_click" | "checkout_open" | "payment_success" | "payment_fail" | "member_join" | "pouch_buy" | IntakeStepEvent | ChatStepEvent | AskStepEvent;
+export type AnalyticsEvent = "cta_click" | "form_start" | "form_submit" | "email_entered" | "pay_click" | "prepay_ask_click" | "checkout_open" | "payment_success" | "payment_fail" | "member_join" | "pouch_buy" | IntakeStepEvent | ChatStepEvent | AskStepEvent;
 
 const FORM_START_KEY = "va:form_start";
 const CTA_CLICK_KEY = "va:cta_click";
@@ -76,6 +76,8 @@ export const trackEmailEntered = (): void => sendOncePerSession("email_entered",
  * 이메일 안 씀 → pay_click은 있고 email_entered 없음 / 금액에서 멈춤 → pay_click 자체가 없음
  */
 export const trackPayClick = (): void => sendOncePerSession("pay_click", "va:pay_click");
+/** 결제 직전 화면의 결제 버튼 밑 '이 질문 하나만 먼저 물어볼래?'를 누름(2026-12-31). 제자 고르는 화면으로 간다. 세션당 1회, 값 없음(Meta 픽셀에는 보내지 않는다) */
+export const trackPrepayAsk = (): void => sendOncePerSession("prepay_ask_click", "va:prepay_ask_click");
 export const trackCheckoutOpen = (): void => send("checkout_open");
 export const trackPaymentSuccess = (): void => send("payment_success");
 export const trackPaymentFail = (code: unknown): void => send("payment_fail", { code: safeErrorCode(code) });

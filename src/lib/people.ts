@@ -34,19 +34,18 @@ export const newPersonId = (now = new Date()): string => `${now.getTime().toStri
 /** 이름을 모르는 생일을 부르는 말. 처음 것은 '나', 그 뒤에 알려 준 것은 남의 것이다 */
 export const nameless = (list: { concern: Concern | null }[]): string => (list.some((p) => !p.concern) ? "이름 없는 사람" : "나");
 
-const whoIn = (v: BirthFormValues): Who => ({
-  name: v.name.trim(),
-  birth: {
-    gender: v.gender,
-    calendar: v.calendar,
-    year: v.year,
-    month: v.month,
-    day: v.day,
-    isLeapMonth: v.calendar === "lunar" && v.isLeapMonth,
-    hour: v.timeUnknown ? null : v.hour,
-    minute: v.timeUnknown ? null : v.minute,
-  },
+/** 입력 화면의 값 → 생일 정보 */
+export const birthIn = (v: BirthFormValues): MemberBirth => ({
+  gender: v.gender,
+  calendar: v.calendar,
+  year: v.year,
+  month: v.month,
+  day: v.day,
+  isLeapMonth: v.calendar === "lunar" && v.isLeapMonth,
+  hour: v.timeUnknown ? null : v.hour,
+  minute: v.timeUnknown ? null : v.minute,
 });
+const whoIn = (v: BirthFormValues): Who => ({ name: v.name.trim(), birth: birthIn(v) });
 
 /** 목록의 사람 → 입력 화면의 값(나이와 개인정보 동의는 등록할 때 받았다) */
 export const valuesOf = (p: Who & { concern: Concern; question?: string }): BirthFormValues => ({

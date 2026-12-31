@@ -5,6 +5,8 @@
 export type PouchPack = { id: string; count: number; price: number; note?: string };
 
 export const POUCH_UNIT_PRICE = 990;
+/** 화면에 적는 질문 하나의 값 */
+export const QUESTION_WON = `${POUCH_UNIT_PRICE.toLocaleString("ko-KR")}원`;
 export const POUCH_PACKS: readonly PouchPack[] = [
   { id: "p1", count: 1, price: 990 },
   { id: "p3", count: 3, price: 2900 },
@@ -13,6 +15,8 @@ export const POUCH_PACKS: readonly PouchPack[] = [
 ];
 /** 가입 선물 */
 export const SIGNUP_GIFT = 1;
+/** 가입 선물로 할 수 있는 질문을 부르는 말(질문 하나에 복주머니 1개). 선물 개수를 바꾸면 화면도 함께 바뀐다 */
+export const giftQuestions = (n: number = SIGNUP_GIFT): string => (n === 1 ? "첫 질문 무료" : `질문 ${n}개 무료`);
 export const POUCH_REFUND_DAYS = 7;
 
 export const getPouchPack = (id: unknown): PouchPack | undefined => POUCH_PACKS.find((p) => p.id === id);

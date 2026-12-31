@@ -9,6 +9,7 @@ import { parseBirthInput } from "../birth-input";
 import { MAX_PEOPLE, MY_ROW, nameless, newPersonId, personKey, type Person } from "../people";
 import { computeChart, type ComputeInput } from "../saju/compute";
 import { getRedis } from "../store";
+import { MIN_AGE } from "./birth-form";
 import { hmac, open, randomToken, seal } from "./secret";
 
 export type LoginVia = "kakao" | "email";
@@ -87,8 +88,6 @@ export async function findOrCreateMember(via: LoginVia, identity: string, contac
 /** 사주 계산에 넣을 모양. 이름은 받지 않으므로 '손님'이라고만 둔다(AI에도 보내지 않는다) */
 export const birthInput = (birth: MemberBirth, at: Date): ComputeInput => ({ ...birth, name: "손님", concern: "방향", question: null, maritalStatus: "unknown", asOf: at.toISOString() });
 
-/** 이용할 수 있는 나이(만) */
-export const MIN_AGE = 14;
 
 /** 화면이 보낸 생일 정보 확인. 없는 날짜(2월 30일)·계산할 수 없는 날은 invalid, 만 14세 미만은 age */
 export function parseMemberBirth(raw: unknown, now = new Date()): { ok: true; birth: MemberBirth } | { ok: false; reason: "invalid" | "age" } {

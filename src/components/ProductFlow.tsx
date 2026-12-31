@@ -29,7 +29,8 @@ import type { ReportYears } from "@/lib/years";
 import { ANALYZING_MIN_MS } from "@/lib/analyzing";
 import { browserStore } from "@/lib/chat/device";
 import { loadFinishedChat } from "@/lib/chat/snapshot";
-import { EXTRAS_STORAGE_KEY, findPerson, INTAKE_STORAGE_KEY, loadJson, rememberPerson, saveJson } from "@/lib/people";
+import { surelyTooYoung } from "@/lib/member/birth-form";
+import { birthIn, EXTRAS_STORAGE_KEY, findPerson, INTAKE_STORAGE_KEY, loadJson, rememberPerson, saveJson } from "@/lib/people";
 import { AnalyzingLoader } from "./AnalyzingLoader";
 import { INTAKE_ORDER, IntakeSteps, type IntakeStep } from "./IntakeSteps";
 import { Landing } from "./Landing";
@@ -45,6 +46,8 @@ type Step = "landing" | "form" | "analyzing" | "prepay" | "report";
 type Props = {
   productId: ProductId;
   years: ReportYears;
+  /** 제자 상담소가 열려 있는가(서버가 정한다). 열려 있으면 결제 직전 화면에 질문 하나만 제자에게 묻는 길을 둔다 */
+  askOpen: boolean;
 };
 
 function scrollToTop() {
@@ -64,7 +67,7 @@ function isPreviewResult(data: unknown): data is PreviewResponse {
   );
 }
 
-export function ProductFlow({ productId, years }: Props) {
+export function ProductFlow({ productId, years, askOpen }: Props) {
   const product = getProduct(productId);
   const character = product ? getCharacter(product.character) : undefined;
   const productTitle = product ? formatProductTitle(product.title, years) : "";
@@ -329,6 +332,8 @@ export function ProductFlow({ productId, years }: Props) {
     }
   }
 
+  const birth = formValues && birthIn(formValues);
+
   function handlePreviewDone(data: unknown) {
     if (!isPreviewResult(data)) {
       setError("팔자를 읽는 중 문제가 생겼어. 다시 한번 해볼래?");
@@ -420,6 +425,7 @@ export function ProductFlow({ productId, years }: Props) {
             picked={picked}
             onPay={handlePay}
             onInvite={invite ? handleInvite : undefined}
+            askBirth={askOpen && birth && !surelyTooYoung(birth) ? birth : null}
             onDevPay={process.env.NODE_ENV !== "production" ? handleDevPay : undefined}
             payError={error}
           />
