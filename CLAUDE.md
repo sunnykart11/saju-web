@@ -60,7 +60,7 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 | `gift:{기기 id}` | 같은 폰의 가입 선물 한 번(SET NX) | 400일 | `member/gift.ts` |
 | `gift:count:{YYYY-MM-DD}` | 하루에 나간 가입 선물 수(INCR). 상한 `GIFT_DAILY_MAX`(기본 500), 넘으면 다음 날 준다 | 2일 | `member/gift.ts` |
 | `talk:{userId}:{hong\|daon\|baek}` | 그 제자와 나눈 질문과 답만(암호화), 최근 100개. 답을 만들 때 이 키 하나만 읽는다 | 탈퇴까지 | `disciple/talk.ts` |
-| `lock:ask:{userId}` | 한 회원의 질문·환불·탈퇴를 한 번에 하나만(SET NX, 끝나면 지움) | 2분 | `disciple/ask.ts`, `pay/pouch-orders.ts` |
+| `lock:ask:{userId}` | 한 회원의 질문·생일 고치기·환불·탈퇴를 한 번에 하나만(SET NX, 끝나면 지움) | 2분 | `disciple/ask.ts`, `api/member/birth`, `pay/pouch-orders.ts` |
 | `rl:login:` / `rl:ask:` `{ip}:{YYYYMMDDHHmm}` | 로그인·가입(분당 20회)·제자 질문과 복주머니 환불(분당 10회) 요청 제한 | 2분 | `rate-limit.ts` |
 | `rl:loginday:` / `rl:gift:` `{ip}:{YYYYMMDD}` | 같은 IP 하루 인증 메일 수(20통)·가입 선물 수(10개). 서울 날짜 | 2일 | `member/email-code.ts`, `member/gift.ts` |
 

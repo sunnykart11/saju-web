@@ -1,0 +1,150 @@
+/**
+ * 제자에게 묻기: 복주머니 하나를 쓰고, 답을 화면으로 흘려보낸 뒤 저장한다.
+ *  - 한 회원은 한 번에 한 질문만(lock:ask). 환불·탈퇴도 같은 잠금을 쓴다
+ *  - 손님이 화면을 닫아도 끝까지 받아 저장한다(라우트가 after로 끝날 때까지 살려 둔다)
+ *  - 답을 못 만들면(오류·거절·끊김) 복주머니를 바로 돌려준다. 서버가 통째로 끊겨 못 돌려준 것은 다음에 들어올 때 돌려준다
+ *  - 스스로를 해치려는 뜻이 비쳐 상담 전화를 안내한 답은 복주머니를 받지 않는다
+ * 로그에는 제자·시간·비용만 남긴다.
+ */
+import type { DiscipleId } from "@/config/disciples";
+import { streamChat } from "../chat/client";
+import { cleanExamples, splitChatOutput } from "../chat/prompt";
+import { takeLock } from "../lock";
+import { birthOf, getMember, saveBirth, type MemberBirth } from "../member/members";
+import { givePouchBack, memberLock, pouchLog, takePouch } from "../member/pouch";
+import { isMockAi } from "../report-v2/mock";
+import { readingFacts } from "./facts";
+import { ASK_ERROR_MARK, ASK_FREE_MARK } from "./lines";
+import { HISTORY_TURNS, SYSTEM, askPrompt } from "./prompt";
+import { topicsOf } from "./question";
+import { birthMark, recentTalk, saveTalk } from "./talk";
+
+/** 답 하나를 만드는 모델(실제로 불러 읽어 보고 정했다). 바꾸면 답을 다시 읽어 봐야 한다 */
+const MODEL = "claude-sonnet-5-5";
+/** 한 번 부를 때 기다리는 시간. 두 번 불러도 잠금(120초)과 라우트 시간(maxDuration) 안이다 */
+const CALL_MS = 50_000;
+const LOCK_SECONDS = 120;
+/** 이보다 짧으면 답이 아니다(보통 650~790자) */
+const MIN_ANSWER = 200;
+
+/** AI를 부르는 손잡이. 테스트에서 바꿔 끼운다 */
+export const askDeps = { stream: streamChat };
+
+type Push = (text: string) => void;
+/** birth: 손님이 이번에 새로 적은 생일(있으면 회원 정보에 저장하고 그것으로 본다) */
+export type AskInput = { userId: string; who: DiscipleId; question: string; birth?: MemberBirth; now?: Date };
+export type AskResult = "saved" | "failed" | "crisis";
+export type AskStart = { ok: false; reason: "busy" | "login" | "birth" | "pouch" } | { ok: true; left: number; answer: (push: Push) => Promise<AskResult> };
+
+/** 마지막으로 쓴 복주머니의 답이 저장되지 않았으면 그 제자. 질문은 한 번에 하나라 마지막 것만 보면 된다 */
+async function unanswered(userId: string): Promise<DiscipleId | null> {
+  const last = (await pouchLog(userId)).findLast((l) => l.kind === "use" || l.kind === "back");
+  if (last?.kind !== "use" || !last.who) return null;
+  const [talk] = await recentTalk(userId, last.who, 1);
+  return talk?.paid === last.at ? null : last.who;
+}
+
+/** 답이 없는 복주머니가 있는가. pending: 지금 답하는 중 · returned: 서버가 끊겨 못 준 것이라 방금 돌려줬다 */
+export async function settleAsk(userId: string): Promise<"none" | "pending" | "returned"> {
+  if (!(await unanswered(userId))) return "none";
+  const release = await takeLock(memberLock(userId), 20);
+  if (!release) return "pending";
+  try {
+    const who = await unanswered(userId);
+    if (!who) return "none";
+    await givePouchBack(userId, who);
+    return "returned";
+  } finally {
+    await release();
+  }
+}
+
+/** 복주머니 하나를 쓰고 답할 준비를 한다. ok면 answer()를 반드시 한 번 부른다(끝나면 잠금을 푼다) */
+export async function startAsk({ userId, who, question, birth: typed, now = new Date() }: AskInput): Promise<AskStart> {
+  const release = await takeLock(memberLock(userId), LOCK_SECONDS);
+  if (!release) return { ok: false, reason: "busy" };
+  let going = false;
+  try {
+    // 잠근 뒤에 다시 읽는다: 그사이 탈퇴한 회원에게 생일이나 대화를 다시 저장하지 않게
+    const member = await getMember(userId);
+    if (!member) return { ok: false, reason: "login" };
+    if (typed) await saveBirth(userId, typed);
+    const birth = typed ?? birthOf(member);
+    if (!birth) return { ok: false, reason: "birth" };
+    const lost = await unanswered(userId);
+    if (lost) await givePouchBack(userId, lost, now);
+    const pouch = await takePouch(userId, who, now);
+    if (!pouch.ok) return { ok: false, reason: "pouch" };
+    going = true;
+    return { ok: true, left: pouch.left, answer: (push) => answer({ userId, who, question, birth, now }, push).finally(release) };
+  } finally {
+    if (!going) await release();
+  }
+}
+
+async function answer({ userId, who, question, birth, now }: Required<AskInput>, push: Push): Promise<AskResult> {
+  let result: AskResult = "failed";
+  try {
+    const mark = birthMark(birth);
+    const history = (await recentTalk(userId, who, HISTORY_TURNS)).filter((t) => t.birth === mark);
+    const topics = topicsOf(question);
+    const { text: context, age } = readingFacts({ birth, question, topics, now });
+    const r = await callAi({ context, user: askPrompt({ who, age, question, topics, history }) }, who, push);
+    const { answer: said, tail } = splitChatOutput(r?.text ?? "");
+    if (said.includes("자살예방") && said.includes("109") && [...said].length < 400) result = "crisis";
+    else if (r?.stopReason === "end_turn" && [...said].length >= MIN_ANSWER) {
+      // 답하는 사이 탈퇴한 회원의 대화는 다시 만들지 않는다
+      if (await getMember(userId)) await saveTalk(userId, who, { at: new Date().toISOString(), question, answer: said, next: cleanExamples(tail), paid: now.toISOString(), birth: mark });
+      result = "saved";
+    }
+  } catch (e) {
+    console.error("ask broken", who, e instanceof Error ? e.message.slice(0, 60) : "unknown");
+  }
+  if (result !== "saved") {
+    push(result === "crisis" ? ASK_FREE_MARK : ASK_ERROR_MARK);
+    if (await getMember(userId)) await givePouchBack(userId, who);
+  }
+  return result;
+}
+
+type Said = { text: string; stopReason: string | null };
+
+/** AI 호출. 화면에 아직 아무 글도 보내지 않았을 때만 한 번 더 부른다(같은 말이 두 번 나가지 않게) */
+async function callAi(prompt: { context: string; user: string }, who: DiscipleId, push: Push): Promise<Said | null> {
+  if (isMockAi()) return mockAnswer(push);
+  let sent = false;
+  for (let attempt = 1; attempt <= 2 && !sent; attempt++) {
+    try {
+      const r = await askDeps.stream({
+        system: SYSTEM,
+        ...prompt,
+        model: MODEL,
+        maxTokens: 8000,
+        think: true,
+        effort: "low",
+        cache: "system",
+        signal: AbortSignal.timeout(CALL_MS),
+        onText: (t) => {
+          sent = true;
+          push(t);
+        },
+      });
+      console.log("ask ok", who, `${r.ms}ms`, `$${r.usd.toFixed(4)}`, r.stopReason ?? "");
+      return r;
+    } catch (e) {
+      console.error("ask failed", who, `attempt=${attempt}`, e instanceof Error ? e.message.slice(0, 60) : "unknown");
+    }
+  }
+  return null;
+}
+
+/** MOCK_AI=1(개발 기본): AI를 부르지 않고 같은 모양의 가짜 답을 조금씩 흘린다 */
+async function mockAnswer(push: Push): Promise<Said> {
+  const lines = ["결론", "근거", "이 손님에게는 1", "이 손님에게는 2", "하지 말 것", "할 것", "움직일 달", "조심할 달", "나머지", "다음 질문 권하기"];
+  const text = `${lines.map((l) => `[MOCK] ${l} 자리의 말풍선이야. 실제 답은 여기에 쉰 자에서 아흔 자쯤 들어가`).join("\n")}\n---\n[MOCK] 그 이야기 들려 줘\n[MOCK] 두 번째 질문\n[MOCK] 세 번째 질문`;
+  for (const chunk of text.match(/[\s\S]{1,24}/g) ?? []) {
+    push(chunk);
+    await new Promise((ok) => setTimeout(ok, 40));
+  }
+  return { text, stopReason: "end_turn" };
+}

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { isValidEmail } from "@/lib/email-check";
 import { trackMemberJoin } from "@/lib/analytics-events";
 import { trackMetaRegistration } from "@/lib/metaPixel";
+import { postJson } from "./post";
 
 export type LoginMethods = { kakao: boolean; email: boolean };
 
@@ -43,15 +44,6 @@ const FAIL: Record<string, string> = {
   off: "지금은 가입을 받지 않아.",
 };
 const failText = (reason?: string) => FAIL[reason ?? ""] ?? "잠깐 문제가 생겼어. 조금 뒤에 다시 눌러 줘.";
-
-async function post(url: string, body: unknown): Promise<{ ok?: boolean; reason?: string; created?: boolean }> {
-  try {
-    const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    return (await res.json()) as { ok?: boolean; reason?: string; created?: boolean };
-  } catch {
-    return { ok: false };
-  }
-}
 
 /** 가입·로그인: 필수 동의 → 카카오 또는 이메일 인증번호. 처음이면 가입, 다시 오면 로그인이다(손님은 구분하지 않아도 된다) */
 export function LoginPanel({ methods, back, accent, beforeKakao, resume = false, onDone }: Props) {
@@ -109,7 +101,7 @@ export function LoginPanel({ methods, back, accent, beforeKakao, resume = false,
     if (!isValidEmail(email.trim())) return setNotice(FAIL.email);
     setBusy(true);
     setNotice(null);
-    const r = await post("/api/auth/email/send", { email: email.trim(), agreed: true });
+    const r = await postJson("/api/auth/email/send", { email: email.trim(), agreed: true });
     setBusy(false);
     // 방금 보낸 번호가 있으면 그 번호를 넣는 화면으로 간다
     if (!r.ok && r.reason !== "wait") return setNotice(failText(r.reason));
@@ -122,7 +114,7 @@ export function LoginPanel({ methods, back, accent, beforeKakao, resume = false,
     if (busy || value.length !== 6) return;
     setBusy(true);
     setNotice(null);
-    const r = await post("/api/auth/email/verify", { email: email.trim(), code: value });
+    const r = await postJson<{ created: boolean }>("/api/auth/email/verify", { email: email.trim(), code: value });
     if (!r.ok) {
       setBusy(false);
       setCode("");
@@ -135,7 +127,7 @@ export function LoginPanel({ methods, back, accent, beforeKakao, resume = false,
     onDone();
   }
 
-  const field = "w-full rounded-xl border border-white/20 bg-white/5 px-3.5 py-3 text-[15px] text-white outline-none placeholder:text-white/40 focus:border-[var(--accent)]";
+  const field = "w-full rounded-xl border border-white/20 bg-white/5 px-3.5 py-3 text-[16px] text-white outline-none placeholder:text-white/40 focus:border-[var(--accent)]";
 
   if (resume && !restart && methods.kakao) {
     return (

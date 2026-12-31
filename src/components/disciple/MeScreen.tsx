@@ -5,11 +5,15 @@ import Link from "next/link";
 import { BUSINESS } from "@/config/business";
 import { DISCIPLES } from "@/config/disciples";
 import { POUCH_REFUND_DAYS, POUCH_UNIT_PRICE } from "@/config/pouch";
+import { BIRTH_FAIL, birthText } from "@/lib/member/birth-form";
+import type { MemberBirth } from "@/lib/member/members";
 import type { PouchLog } from "@/lib/member/pouch";
 import type { RefundablePouch } from "@/lib/pay/pouch-orders";
+import { BirthForm } from "./BirthForm";
 import { DisciplesHeader } from "./DisciplesHeader";
 import { LoginPanel } from "./LoginPanel";
 import { LOGIN_RESULT_TEXT, takeLoginResult } from "./login-result";
+import { postJson } from "./post";
 import { useMe } from "./use-me";
 
 const ACCENT = "#C9A35B";
@@ -35,7 +39,7 @@ export function logText(l: PouchLog): string {
   return "환불";
 }
 
-/** 내 복주머니: 잔액과 오간 기록, 로그아웃, 탈퇴. 로그인하지 않았으면 가입 화면 */
+/** 내 복주머니: 잔액과 환불, 생일 정보, 오간 기록, 로그아웃, 탈퇴. 로그인하지 않았으면 가입 화면 */
 export function MeScreen() {
   const { me, failed, load } = useMe(true);
   const [notice, setNotice] = useState<string | null>(null);
@@ -43,6 +47,7 @@ export function MeScreen() {
   /** 환불할지 한 번 더 묻는 묶음 */
   const [asking, setAsking] = useState<RefundablePouch | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [left, setLeft] = useState<{ unlinked: boolean } | null>(null);
 
@@ -55,18 +60,13 @@ export function MeScreen() {
     });
   }, [load]);
 
-  async function post(url: string, body: unknown = {}): Promise<{ ok?: boolean; reason?: string; unlinked?: boolean; amount?: number }> {
+  async function post(url: string, body: unknown = {}) {
     if (busy) return {};
     setBusy(true);
     setNotice(null);
-    try {
-      const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-      return (await res.json()) as { ok?: boolean; reason?: string };
-    } catch {
-      return {};
-    } finally {
-      setBusy(false);
-    }
+    const r = await postJson<{ unlinked: boolean; amount: number }>(url, body);
+    setBusy(false);
+    return r;
   }
   const FAILED = "잠깐 문제가 생겼어. 조금 뒤에 다시 눌러 줘.";
 
@@ -78,6 +78,13 @@ export function MeScreen() {
     const r = await post("/api/member/delete");
     if (r.ok) setLeft({ unlinked: r.unlinked === true });
     else setNotice(r.reason === "busy" ? "답을 받는 중이거나 환불하는 중이야. 끝난 뒤에 다시 눌러 줘." : FAILED);
+  }
+  async function saveBirth(birth: MemberBirth): Promise<string | null> {
+    const r = await post("/api/member/birth", { birth });
+    if (!r.ok) return BIRTH_FAIL[r.reason ?? ""] ?? FAILED;
+    await load();
+    setEditing(false);
+    return null;
   }
   async function refund(p: RefundablePouch) {
     const r = await post("/api/pouch/refund", { orderId: p.orderId });
@@ -176,6 +183,23 @@ export function MeScreen() {
                 </ul>
               </section>
             ) : null}
+
+            {editing ? (
+              <BirthForm initial={member.birth} accent={ACCENT} submitLabel={member.birth ? "이걸로 고칠게" : "넣을게"} onSubmit={saveBirth} onCancel={() => setEditing(false)} />
+            ) : (
+              <section className={card} data-testid="me-birth">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="text-[14.5px] font-semibold">내 생일 정보</h2>
+                  {me.open ? (
+                    <button type="button" onClick={() => setEditing(true)} disabled={busy} className="shrink-0 rounded-xl border border-white/25 px-3 py-1.5 text-[13px] disabled:opacity-50">
+                      {member.birth ? "고치기" : "넣기"}
+                    </button>
+                  ) : null}
+                </div>
+                <p className="mt-1.5 text-[13.5px] text-white/80">{member.birth ? birthText(member.birth) : "아직 없어. 제자에게 처음 물을 때 넣어도 돼."}</p>
+                {member.birth ? <p className="mt-1 text-[12px] leading-relaxed text-white/50">고치면 다음 질문부터 새 생일로 봐. 지난 대화는 그대로 있어.</p> : null}
+              </section>
+            )}
 
             <section className={card}>
               <h2 className="text-[14.5px] font-semibold">오간 기록</h2>

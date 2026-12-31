@@ -18,6 +18,9 @@ const CONCERN_GROUPS: Record<string, (gender: "M" | "F") => Group[]> = {
   가족: () => ["인성", "비겁"],
 };
 
+/** 이 고민의 자리를 움직이는 십신 묶음(제자 상담의 '물은 일이 생기기 쉬운 달'도 같은 표를 쓴다) */
+export const concernGroups = (concern: string, gender: "M" | "F"): Group[] => (CONCERN_GROUPS[concern] ?? CONCERN_GROUPS.방향)(gender);
+
 const HAP = new Set(["육합", "반합", "삼합", "방합"]);
 const CHUNG = new Set(["육충"]);
 
@@ -53,7 +56,7 @@ export function hookFacts(chart: ChartFacts): HookFacts {
   // b. 고민 분야 달(결제일이 든 달 이후)
   const payYm = chart.asOf.slice(0, 7);
   const later = a.wolun.filter((w) => w.ym.startsWith(`${main}-`) && w.ym > payYm);
-  const groups = (CONCERN_GROUPS[chart.concern] ?? CONCERN_GROUPS.방향)(chart.gender);
+  const groups = concernGroups(chart.concern, chart.gender);
   let picked = later.filter((w) => groups.includes(groupOfGod(w.stemGod)) || groups.includes(groupOfGod(w.branchGod)));
   let basis: "십신" | "일지 합·충" = "십신";
   if (!picked.length) {

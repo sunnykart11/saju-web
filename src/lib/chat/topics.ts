@@ -15,13 +15,16 @@ export const TOPIC_WORDS: Record<Concern, string[]> = {
   가족: ["가족", "부모", "엄마", "아빠", "어머니", "아버지", "형제", "자매", "언니", "오빠", "누나", "동생", "아이", "자녀", "아들", "딸", "시댁", "처가", "친정", "집안", "육아", "효도"],
 };
 
-const CRISIS_WORDS = ["죽고 싶", "죽고싶", "자살", "자해", "사라지고 싶", "살기 싫", "살고 싶지 않", "목숨"];
+const CRISIS_WORDS = ["죽고 싶", "죽고싶", "죽어 버리", "죽어버리", "죽는 게 나", "죽는게 나", "자살", "자해", "사라지고 싶", "살기 싫", "살고 싶지 않", "그만 살고", "목숨", "유서", "뛰어내리"];
+
+/** 스스로를 해치려는 뜻이 비치는 말이 있는가(무료 대화·제자 상담 공용: 풀이 대신 상담 전화를 알린다) */
+export const isCrisis = (text: string): boolean => CRISIS_WORDS.some((w) => text.replace(/\s+/g, " ").includes(w));
 
 export type QuestionCheck = "ok" | "off_topic" | "crisis";
 
 export function checkQuestion(concern: Concern, text: string): QuestionCheck {
   const t = text.replace(/\s+/g, " ");
-  if (CRISIS_WORDS.some((w) => t.includes(w))) return "crisis";
+  if (isCrisis(t)) return "crisis";
   const has = (c: Concern) => TOPIC_WORDS[c].some((w) => t.includes(w));
   if (has(concern)) return "ok";
   const others = (Object.keys(TOPIC_WORDS) as Concern[]).filter((c) => c !== concern && has(c));

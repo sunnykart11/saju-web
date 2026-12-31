@@ -1,0 +1,539 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import Link from "next/link";
+import type { TalkInfo, TalkView } from "@/app/api/ask/talk/route";
+import { DISCIPLES, type DiscipleId } from "@/config/disciples";
+import { trackAskStep } from "@/lib/analytics-events";
+import { isCrisis } from "@/lib/chat/topics";
+import { dropKept, keep, readKept } from "@/lib/disciple/keep";
+import { ASK_BLANK, ASK_CRISIS, bubblesOf, readAnswer } from "@/lib/disciple/lines";
+import { isBlank } from "@/lib/disciple/question";
+import { BIRTH_FAIL, birthText } from "@/lib/member/birth-form";
+import type { AskDraft } from "@/lib/member/draft";
+import type { MemberBirth } from "@/lib/member/members";
+import { AskBubbles } from "./AskBubbles";
+import { BirthForm } from "./BirthForm";
+import { DiscipleFace } from "./DiscipleFace";
+import { DisciplesHeader } from "./DisciplesHeader";
+import { LoginSheet } from "./LoginSheet";
+import { LOGIN_RESULT_TEXT, takeLoginResult, takePaid, type LoginResult } from "./login-result";
+import { postJson } from "./post";
+import { useMe } from "./use-me";
+
+type NewMsg =
+  | { from: "me"; text: string; day?: string }
+  /** plain: 지난 대화 · call: 상담 전화 버튼을 붙인다 */
+  | { from: "ai"; lines: string[]; streaming?: boolean; plain?: boolean; call?: boolean }
+  | { from: "note"; text: string; charge?: boolean };
+type Msg = NewMsg & { id: number };
+/** load: 읽는 중 · open: 물을 수 있음 · wait: 답을 기다림 */
+type Phase = "load" | "open" | "wait";
+
+const ACCENT = "#C9A35B";
+const MAX = 100;
+const JOIN_TEXT = "가입하면 복주머니 1개를 줄게. 이 질문에 바로 쓸 수 있어. 전에 가입했으면 그대로 이어져.";
+/** 연결이 끊긴 뒤 저장된 답을 찾으러 가는 간격과 횟수(서버가 답을 끝낼 2분까지) */
+const RETRY_MS = 3000;
+const RETRY_MAX = 42;
+
+const rest = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+const dayOf = (at: string) => new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric" }).format(new Date(at));
+
+async function getTalk(who: DiscipleId, all = false): Promise<TalkInfo | null> {
+  try {
+    const res = await fetch(`/api/ask/talk?who=${who}${all ? "&all=1" : ""}`, { cache: "no-store" });
+    return res.ok ? ((await res.json()) as TalkInfo) : null;
+  } catch {
+    return null;
+  }
+}
+/** 카카오로 넘어가기 전에 맡긴 질문(한 번만 꺼낼 수 있다) */
+async function takeDraft(): Promise<AskDraft | null> {
+  try {
+    const res = await fetch("/api/ask/draft", { cache: "no-store" });
+    return ((await res.json()) as { draft: AskDraft | null }).draft;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 제자와의 대화창. 제자마다 따로이고 그 제자와 나눈 말만 보인다.
+ * 생일(한 번만) → 질문 → 답을 듣기 직전에 가입(복주머니 1개) → 답 → 이어 묻기. 복주머니가 없으면 채우고 돌아온다.
+ * 가입하거나 채우러 다녀와도 생일과 질문은 그대로 있고, 화면을 닫거나 연결이 끊겨도 답은 서버에 남아 다시 보인다.
+ */
+export function AskScreen({ id }: { id: DiscipleId }) {
+  const d = DISCIPLES[id];
+  const { me, failed, load } = useMe();
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  /** 끝까지 다 나온 제자의 말(앞 말이 다 나와야 다음 말을 그린다) */
+  const [done, setDone] = useState<Set<number>>(() => new Set());
+  const [phase, setPhase] = useState<Phase>("load");
+  const [birth, setBirth] = useState<MemberBirth | null>(null);
+  const [form, setForm] = useState<{ problem: string | null } | null>(null);
+  const [chips, setChips] = useState<readonly string[]>(d.examples);
+  const [input, setInput] = useState("");
+  const [sheet, setSheet] = useState<{ notice: string | null; resume: boolean } | null>(null);
+  const [more, setMore] = useState(false);
+  /** 답을 받는 동안의 잔액(끝나면 회원 정보를 다시 읽는다) */
+  const [left, setLeft] = useState<number | null>(null);
+  /** 연결이 끊겨 저장된 답을 다시 찾는 중(다른 앱에 다녀오면 자주 끊긴다) */
+  const [retrying, setRetrying] = useState(false);
+
+  const nextId = useRef(1);
+  const started = useRef(false);
+  /** 가입·충전을 마치고 돌아온 결과(주소에서 한 번만 읽는다) */
+  const landed = useRef<{ result: LoginResult | null; paid: boolean } | null>(null);
+  /** 화면에 있는 지난 대화 수(이번에 받은 답까지) */
+  const talks = useRef(0);
+  /** 아직 서버에 저장하지 않은 생일. 질문과 함께 보낸다 */
+  const typed = useRef<MemberBirth | null>(null);
+  /** 가입하거나 채우러 가기 전에 보내려던 질문(브라우저 저장소를 못 쓸 때를 위해 화면에도 둔다) */
+  const asked = useRef("");
+  const gone = useRef(false);
+  const bottom = useRef<HTMLDivElement>(null);
+  /** 새 말이 나올 때 아래로 따라가는가. 손님이 위로 올리면 멈춘다 */
+  const follow = useRef(true);
+
+  const push = (m: NewMsg): number => {
+    const mid = nextId.current++;
+    setMsgs((ms) => [...ms, { ...m, id: mid }]);
+    return mid;
+  };
+  const patch = (mid: number, p: { lines?: string[]; streaming?: boolean; call?: boolean }) => setMsgs((ms) => ms.map((m) => (m.id === mid && m.from === "ai" ? { ...m, ...p } : m)));
+  const drop = (...ids: number[]) => setMsgs((ms) => ms.filter((m) => !ids.includes(m.id)));
+  const note = (text: string, charge = false) => push({ from: "note", text, charge });
+  const say = (line: string, call = false) => push({ from: "ai", lines: [line], call });
+  /** 가입하거나 채우러 다녀오는 동안 질문을 맡아 둔다 */
+  const hold = (question: string) => {
+    asked.current = question;
+    keep({ question: { who: id, text: question } });
+  };
+
+  /** 지난 대화 → 화면의 말. 날이 바뀔 때마다 날짜를 적는다 */
+  const pastMsgs = (list: TalkView[]): Msg[] =>
+    list.flatMap((t, i): Msg[] => {
+      const day = dayOf(t.at);
+      return [
+        { id: nextId.current++, from: "me", text: t.question, day: i && dayOf(list[i - 1].at) === day ? undefined : day },
+        { id: nextId.current++, from: "ai", lines: bubblesOf(t.answer), plain: true },
+      ];
+    });
+
+  const scrollDown = useCallback((smooth = true) => {
+    if (follow.current) bottom.current?.scrollIntoView({ behavior: smooth ? "smooth" : "instant", block: "end" });
+  }, []);
+
+  function openSheet(notice: string | null = null, resume = false) {
+    trackAskStep("join_view");
+    setSheet({ notice, resume });
+  }
+
+  /** 들어오거나 가입·충전을 마치고 돌아왔을 때: 회원 정보와 지난 대화를 읽고, 보내려던 질문이 있으면 이어 간다 */
+  async function enter() {
+    landed.current ??= { result: takeLoginResult(), paid: takePaid() };
+    const info = await load();
+    if (!info || gone.current) return;
+    const { result, paid } = landed.current;
+    landed.current = { result: null, paid: false };
+    const { member } = info;
+    const joined = Boolean(member) && (result === "new" || result === "ok");
+    const [draft, talk] = await Promise.all([joined ? takeDraft() : null, member ? getTalk(id) : null]);
+    if (gone.current) return;
+
+    const kept = readKept();
+    typed.current = draft?.birth ?? kept.birth;
+    const known = typed.current ?? member?.birth ?? null;
+    const question = draft?.who === id ? draft.question : kept.question?.who === id ? kept.question.text : asked.current;
+    const list = talk?.talks ?? [];
+    talks.current = list.length;
+    setBirth(known);
+    setForm(null);
+    setMsgs(pastMsgs(list));
+    setMore(talk?.more ?? false);
+    const next = list.at(-1)?.next ?? [];
+    setChips(next.length === 3 ? next : d.examples);
+    follow.current = true;
+    requestAnimationFrame(() => scrollDown(false));
+
+    if (member && !talk) note("지난 대화를 불러오지 못했어. 새로 묻는 건 할 수 있어.");
+    if (talk?.state === "returned") {
+      note("아까 답이 끊겼더라. 복주머니는 돌려놨어.");
+      void load();
+    }
+    if (!info.open) return setPhase("open");
+    if (talk?.state === "pending") return void waitForAnswer();
+    if (joined && known && question) return void ask(question);
+    if (member && paid) note(`복주머니를 채웠어. 지금 ${member.balance}개야.${question ? " 아까 쓴 질문은 아래에 그대로 있어." : ""}`);
+    if (question) setInput(question);
+    if (!known) say(d.hello.first);
+    else if (!question && !paid) say(list.length ? d.hello.again : d.hello.ask);
+    setPhase("open");
+    if (!member && result && LOGIN_RESULT_TEXT[result]) openSheet(LOGIN_RESULT_TEXT[result], result === "again");
+  }
+
+  /** 다른 창이나 조금 전 화면에서 보낸 질문에 아직 답하는 중 */
+  async function waitForAnswer() {
+    setPhase("wait");
+    note("아까 보낸 질문에 답하는 중이야. 끝나면 이어서 물을 수 있어.");
+    push({ from: "ai", lines: [], streaming: true });
+    for (let i = 0; i < RETRY_MAX && !gone.current; i++) {
+      await rest(RETRY_MS);
+      const t = await getTalk(id);
+      if (t && t.state !== "pending") break;
+    }
+    if (!gone.current) void enter();
+  }
+
+  /** 질문을 보내고 답을 받는다. 가입과 생일은 이미 마친 상태다 */
+  async function ask(question: string) {
+    setPhase("wait");
+    setInput("");
+    setSheet(null);
+    follow.current = true;
+    const mine = push({ from: "me", text: question });
+    const answer = push({ from: "ai", lines: [], streaming: true });
+    /** 보내지 못했다: 질문을 입력칸으로 돌려놓는다 */
+    const undo = () => {
+      drop(mine, answer);
+      setInput(question);
+      setPhase("open");
+    };
+    let raw = "";
+    let accepted = false;
+    try {
+      const res = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ who: id, question, ...(typed.current ? { birth: typed.current } : {}) }) });
+      if ((res.headers.get("content-type") ?? "").includes("application/json")) {
+        const r = (await res.json()) as { ok?: boolean; kind?: string; text?: string; reason?: string };
+        if (r.kind === "crisis" || r.reason === "blank") {
+          patch(answer, { lines: [r.text ?? ASK_BLANK[id]], streaming: false, call: r.kind === "crisis" });
+          return setPhase("open");
+        }
+        undo();
+        return void refused(question, r.reason ?? "", res.status);
+      }
+      if (!res.ok || !res.body) throw new Error(String(res.status));
+      accepted = true;
+      typed.current = null;
+      asked.current = "";
+      dropKept();
+      setLeft(Number(res.headers.get("x-pouch-left")));
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      for (;;) {
+        const { done: end, value } = await reader.read();
+        if (end) break;
+        raw += dec.decode(value, { stream: true });
+        patch(answer, { lines: readAnswer(raw).bubbles });
+      }
+    } catch {
+      // 연결이 끊겼다: 아래에서 저장된 답을 찾는다
+    }
+    if (gone.current) return;
+    let r = readAnswer(raw);
+    let problem = "답이 끊겼어. 복주머니는 돌려놨어. 한 번만 다시 보내 줘.";
+    if (!r.ended) {
+      setRetrying(true);
+      const saved = await findAnswer(question, accepted);
+      if (gone.current) return;
+      setRetrying(false);
+      if (saved === null && !accepted) {
+        undo();
+        return void note("질문이 가지 않았어. 다시 보내 줘.");
+      }
+      if (saved === "lost") problem = "연결이 자꾸 끊겨. 조금 뒤에 다시 들어와 봐. 답이 나왔으면 여기에 남아 있고, 못 나왔으면 복주머니를 돌려놓을게.";
+      r = saved && saved !== "lost" ? { bubbles: bubblesOf(saved.answer), next: saved.next, failed: false, free: false, ended: true } : { ...r, failed: true };
+    }
+    if (r.bubbles.length) patch(answer, { lines: r.bubbles, streaming: false, call: r.free });
+    else drop(answer);
+    if (r.failed) {
+      note(problem);
+      setInput(question);
+    } else if (r.free) note("이 답에는 복주머니를 받지 않았어.");
+    else {
+      talks.current++;
+      setChips(r.next.length === 3 ? r.next : d.examples);
+      trackAskStep("ask_answer");
+    }
+    setPhase("open");
+    if (await load()) setLeft(null);
+  }
+
+  /** 연결이 끊긴 답을 서버에서 다시 찾는다. null: 답이 없다(복주머니는 서버가 돌려줬다) · lost: 끝내 연결하지 못했다 */
+  async function findAnswer(question: string, accepted: boolean): Promise<TalkView | null | "lost"> {
+    for (let i = 0; i < RETRY_MAX && !gone.current; i++) {
+      await rest(accepted && !i ? 800 : RETRY_MS);
+      const t = await getTalk(id);
+      if (!t || t.state === "pending") continue;
+      const last = t.talks.at(-1);
+      return t.state === "none" && last?.question === question ? last : null;
+    }
+    return "lost";
+  }
+
+  async function refused(question: string, reason: string, status: number) {
+    const info = await load();
+    if (reason === "login") {
+      hold(question);
+      return openSheet("로그인이 풀렸어. 다시 들어오면 이 질문부터 이어 줄게.");
+    }
+    if (reason === "birth" || reason === "age") return setForm({ problem: BIRTH_FAIL[reason === "age" ? "age" : "invalid"] });
+    if (reason === "pouch") {
+      hold(question);
+      // 여러 번 눌러도 안내는 하나만
+      setMsgs((ms) => ms.filter((m) => m.from !== "note" || !m.charge));
+      const gift = info?.member?.gift;
+      if (gift === "device") return void note("가입 선물은 이 폰에서 이미 한 번 나가서 이번에는 없어. 복주머니를 채우고 오면 이 질문에 바로 답해 줄게.", true);
+      if (gift === "later") return void note("오늘 줄 선물이 다 나갔어. 내일 다시 오면 하나 넣어 줄게. 지금 듣고 싶으면 복주머니를 채워 줘.", true);
+      return void note("복주머니가 없어. 채우고 오면 이 질문에 바로 답해 줄게.", true);
+    }
+    if (reason === "off") return;
+    note(status === 409 ? "아직 앞 질문에 답하는 중이야. 끝나면 다시 보내 줘." : status === 429 ? "너무 자주 보냈어. 1분 뒤에 다시 보내 줘." : "잠깐 문제가 생겼어. 조금 뒤에 다시 보내 줘.");
+  }
+
+  function send(text: string) {
+    const question = text.replace(/\s+/g, " ").trim().slice(0, MAX);
+    if (!question || !canAsk) return;
+    follow.current = true;
+    // 힘든 사람과 뜻을 알 수 없는 글은 가입을 권하기 전에 여기서 답한다
+    const crisis = isCrisis(question);
+    if (crisis || isBlank(question, talks.current > 0)) {
+      setInput("");
+      push({ from: "me", text: question });
+      return void say(crisis ? ASK_CRISIS : ASK_BLANK[id], crisis);
+    }
+    trackAskStep("ask_send");
+    if (me?.member) return void ask(question);
+    setInput(question);
+    hold(question);
+    openSheet();
+  }
+
+  /** 카카오로 넘어가기 직전: 생일과 질문을 맡긴다. 생일이 잘못됐으면 입력칸으로 돌아간다 */
+  async function beforeKakao(): Promise<boolean> {
+    if (!asked.current) return true;
+    const r = await postJson("/api/ask/draft", { who: id, birth: typed.current, question: asked.current });
+    if (r.reason === "invalid" || r.reason === "age") {
+      setSheet(null);
+      setForm({ problem: BIRTH_FAIL[r.reason] });
+    }
+    return r.ok === true;
+  }
+
+  async function saveBirth(b: MemberBirth): Promise<string | null> {
+    if (me?.member) {
+      const r = await postJson("/api/member/birth", { birth: b });
+      if (!r.ok) return BIRTH_FAIL[r.reason ?? ""] ?? "저장하지 못했어. 조금 뒤에 다시 눌러 줘.";
+      typed.current = null;
+      keep({ birth: null });
+      void load();
+    } else {
+      typed.current = b;
+      keep({ birth: b });
+    }
+    if (!birth && !input) say(d.hello.ask);
+    setBirth(b);
+    setForm(null);
+    return null;
+  }
+
+  async function showAll() {
+    const t = await getTalk(id, true);
+    if (!t) return;
+    const older = pastMsgs(t.talks.slice(0, Math.max(0, t.talks.length - talks.current)));
+    talks.current = t.talks.length;
+    const before = document.documentElement.scrollHeight;
+    // 위에 붙이는 만큼 화면을 내려, 보던 자리를 지킨다
+    flushSync(() => {
+      setMsgs((ms) => [...older, ...ms]);
+      setMore(false);
+    });
+    window.scrollBy(0, document.documentElement.scrollHeight - before);
+  }
+
+  useEffect(() => {
+    gone.current = false;
+    if (!started.current) {
+      started.current = true;
+      queueMicrotask(() => void enter());
+    }
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if ((bottom.current?.getBoundingClientRect().bottom ?? 0) < window.innerHeight + 80) follow.current = true;
+      else if (y < last - 4) follow.current = false;
+      last = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      gone.current = true;
+      window.removeEventListener("scroll", onScroll);
+    };
+    // 들어올 때 한 번만 읽는다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 그릴 말: 아직 다 나오지 않은 제자의 말까지(그 뒤 말은 기다린다)
+  const waiting = msgs.findIndex((m) => m.from === "ai" && !m.plain && !done.has(m.id));
+  const visible = waiting < 0 ? msgs : msgs.slice(0, waiting + 1);
+  const ready = phase === "open" && waiting < 0 && Boolean(me?.open);
+  const asking = ready && (!birth || form !== null);
+  const canAsk = ready && !asking;
+
+  useEffect(() => {
+    scrollDown();
+  }, [msgs, done, canAsk, asking, scrollDown]);
+
+  const balance = left ?? me?.member?.balance;
+  const card = "rounded-2xl border border-[rgba(247,239,220,.14)] bg-[#382a50] p-4";
+
+  return (
+    <main className="mx-auto min-h-dvh max-w-[375px] bg-[#2B1E3F] pb-8 text-[#F7EFDC]" style={{ overflowAnchor: "none" }} data-testid="ask" data-who={id}>
+      <DisciplesHeader title={d.name} balance={balance} />
+      <section className="flex flex-col items-center px-5 pb-4 text-center">
+        <DiscipleFace id={id} size={76} />
+        <p className="mt-2 rounded-full border border-[#C9A35B]/50 px-2.5 py-0.5 text-[12px] text-[#E9D08A]">{d.chip}</p>
+        <p className="mt-1.5 text-[13px] text-white/75">잘 보는 것: {d.good}</p>
+        <p className="mt-1 text-[11.5px] text-white/50">제자들은 AI야. 답은 재미와 참고로만 봐 줘.</p>
+      </section>
+
+      <div className="space-y-3 px-4">
+        {more ? (
+          <button type="button" onClick={() => void showAll()} disabled={phase === "wait"} className="mx-auto block rounded-full border border-white/20 px-3.5 py-1.5 text-[12.5px] text-white/70 disabled:opacity-40">
+            이전 대화 더 보기
+          </button>
+        ) : null}
+
+        <div className="space-y-3" role="log" aria-live="polite">
+          {visible.map((m) =>
+            m.from === "ai" ? (
+              <div key={m.id}>
+                <AskBubbles who={id} lines={m.lines} streaming={m.streaming} plain={m.plain} onGrow={scrollDown} onDone={() => setDone((s) => new Set(s).add(m.id))} />
+                {m.call && done.has(m.id) ? (
+                  <a href="tel:109" className="pressable mt-2 ml-[42px] inline-block rounded-xl bg-[#F7EFDC] px-4 py-2.5 text-[14px] font-semibold text-[#2B1E3F]">
+                    109에 전화하기
+                  </a>
+                ) : null}
+              </div>
+            ) : m.from === "me" ? (
+              <div key={m.id}>
+                {m.day ? <p className="py-1 text-center text-[11.5px] text-white/45">{m.day}</p> : null}
+                <div className="flex justify-end">
+                  <p className="max-w-[78%] rounded-2xl rounded-tr-sm px-3.5 py-2.5 text-[14.5px] leading-relaxed break-keep [overflow-wrap:anywhere] text-[#2B1E3F]" style={{ background: ACCENT }}>
+                    {m.text}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div key={m.id} className="rounded-xl bg-white/8 px-3.5 py-3 text-center text-[13.5px] leading-relaxed" role="status">
+                {m.text}
+                {m.charge ? (
+                  <Link href={`/pouch?back=/ask/${id}`} className="pressable mt-2.5 block rounded-xl py-3 text-[14.5px] font-semibold text-[#2B1E3F]" style={{ background: ACCENT }} data-testid="ask-charge">
+                    복주머니 채우기
+                  </Link>
+                ) : null}
+              </div>
+            ),
+          )}
+          {!me && !failed ? <AskBubbles who={id} lines={[]} streaming /> : null}
+          {retrying ? (
+            <p className="text-center text-[12.5px] text-white/60" role="status">
+              연결이 끊겨서 답을 다시 불러오는 중이야
+            </p>
+          ) : null}
+        </div>
+
+        {failed && !me ? (
+          <section className={card}>
+            <p className="text-[14px]">불러오지 못했어.</p>
+            <button type="button" onClick={() => void enter()} className="mt-3 rounded-xl border border-white/25 px-4 py-2 text-[13.5px]">
+              다시 불러오기
+            </button>
+          </section>
+        ) : null}
+
+        {me && !me.open ? (
+          <section className={card}>
+            <p className="text-[14.5px] leading-relaxed">지금은 제자 상담소를 잠깐 쉬고 있어. {me.member ? "가지고 있는 복주머니와 지난 대화는 그대로야." : "조금 뒤에 다시 와 줘."}</p>
+          </section>
+        ) : null}
+
+        {asking ? (
+          <BirthForm key={form?.problem ?? "birth"} initial={birth} accent={ACCENT} submitLabel={birth ? "이걸로 고칠게" : "이걸로 봐 줘"} problem={form?.problem} onSubmit={saveBirth} onCancel={birth && !form?.problem ? () => setForm(null) : undefined} />
+        ) : null}
+
+        {canAsk ? (
+          <div className="space-y-2.5 pt-1" data-testid="ask-composer">
+            <div className="flex flex-wrap gap-1.5">
+              {chips.map((q) => (
+                <button key={q} type="button" onClick={() => send(q)} className="pressable rounded-2xl border border-[#C9A35B]/55 px-3 py-2 text-left text-[13.5px] text-[#F7EFDC]">
+                  {q}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-end gap-2">
+              <textarea
+                value={input}
+                onChange={(e) => setInput(e.target.value.slice(0, MAX))}
+                maxLength={MAX}
+                rows={2}
+                placeholder="직접 물어봐도 돼 (100자)"
+                aria-label={`${d.name}에게 묻기`}
+                className="min-h-[60px] flex-1 resize-none rounded-xl border border-white/20 bg-white/5 px-3 py-2 text-[16px] leading-snug text-white outline-none placeholder:text-white/40 focus:border-[#C9A35B]"
+              />
+              <button type="button" onClick={() => send(input)} disabled={!input.trim()} className="pressable h-[60px] shrink-0 rounded-xl px-4 text-[14.5px] font-semibold text-[#2B1E3F] disabled:opacity-40" style={{ background: ACCENT }}>
+                보내기
+              </button>
+            </div>
+            <div className="flex justify-between gap-3 text-[11.5px] text-white/50">
+              {balance === undefined ? (
+                <span>가입하면 주는 복주머니 1개로 바로 답을 들을 수 있어.</span>
+              ) : balance > 0 ? (
+                <span>질문 하나에 복주머니 1개</span>
+              ) : (
+                <span>
+                  복주머니를 다 썼어.{" "}
+                  <Link href={`/pouch?back=/ask/${id}`} className="text-[#E9D08A] underline underline-offset-2">
+                    채우기
+                  </Link>
+                </span>
+              )}
+              <span className="shrink-0">
+                {input.length}/{MAX}
+              </span>
+            </div>
+            {birth ? (
+              <p className="border-t border-white/10 pt-2.5 text-[11.5px] text-white/50">
+                {birthText(birth)}{" "}
+                <button type="button" onClick={() => setForm({ problem: null })} className="underline underline-offset-2">
+                  고치기
+                </button>
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+        <div ref={bottom} />
+      </div>
+
+      {sheet && me ? (
+        <LoginSheet
+          title={sheet.resume ? "거의 다 왔어" : "가입하면 바로 답해 줄게"}
+          sub={sheet.notice ?? JOIN_TEXT}
+          methods={me}
+          back={`/ask/${id}`}
+          accent={ACCENT}
+          beforeKakao={beforeKakao}
+          resume={sheet.resume}
+          onDone={() => {
+            setSheet(null);
+            landed.current = { result: "ok", paid: false };
+            void enter();
+          }}
+          onClose={() => setSheet(null)}
+        />
+      ) : null}
+    </main>
+  );
+}
