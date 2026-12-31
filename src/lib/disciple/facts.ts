@@ -186,7 +186,7 @@ function natalLines(chart: ChartFacts): string[] {
   const heavy = (Object.keys(POWER[verdict]) as Group[]).sort((x, y) => weights[y] - weights[x])[0];
   return [
     `- 타고난 힘: ${verdict === "신약" ? "약한 편" : "센 편"}(일간 ${STEM_KO[stemIdx(chart.dayMaster.stem)]}${chart.dayMaster.element}). 약점: ${POWER[verdict][heavy]}`,
-    `- 성격: 남들 눈에는 ${LOOKS[godAt("monthStem")]}. 속은 ${inner}.${habit ? ` 버릇은 ${habit}.` : ""}${lack.length ? ` 늘 아쉬운 것은 ${lack.join(" / ")}` : ""}`,
+    `- 성격: 남들 눈에는 ${LOOKS[godAt("monthStem")]}. 속은 ${inner}.${habit ? ` 버릇은 ${habit}.` : ""}${lack.length ? ` 늘 아쉬운 것은 ${lack.join(". ")}` : ""}`,
   ];
 }
 
@@ -269,7 +269,7 @@ export function readingFacts({ birth, question, topics: given, now, before = [] 
     ...(focus ? [`- 볼 해: ${yearText(focus, focus.year < today.year ? (past.includes(focus) ? was(focus) : focus.score >= 2 ? "좋았던 해" : focus.score <= -1 ? "힘들었던 해" : "반반") : willBe(focus))}`] : []),
     `- 앞으로 잘 풀리는 달: ${monthsText(goodMonths)}`,
     `- 앞으로 조심할 달: ${monthsText(badMonths)}`,
-    `- 앞으로 물은 일이 생기기 쉬운 달: ${topics.map((t) => (topics.length > 1 ? `${CONCERN_WORD[t]} ` : "") + monthsText(moving(t))).join(" / ")} ('연락 올까', '언제 생겨'처럼 일이 생기는 때를 물었을 때만 말한다)`,
+    `- 앞으로 물은 일이 생기기 쉬운 달: ${topics.map((t) => (topics.length > 1 ? `${CONCERN_WORD[t]} ` : "") + monthsText(moving(t))).join(" | ")} ('연락 올까', '언제 생겨'처럼 일이 생기는 때를 물었을 때만 말한다)`,
     `- 지금 해부터: ${next.filter((r) => r !== focus).map((r) => yearText(r, willBe(r))).join(" | ")}`,
     `- 지나온 해: ${past.filter((r) => r !== focus).map((r) => yearText(r, was(r))).join(" | ")}`,
     "- 사주 말의 뜻(앞은 좋은 해·달일 때, 뒤는 힘들거나 조심할 해·달일 때):",

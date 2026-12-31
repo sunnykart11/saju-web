@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getCharacter } from "@/config/characters";
 import {
   formatProductTitle,
@@ -26,8 +26,10 @@ import {
   type PreviewResponse,
 } from "@/lib/prepay-cache";
 import type { ReportYears } from "@/lib/years";
+import { ANALYZING_MIN_MS } from "@/lib/analyzing";
 import { browserStore } from "@/lib/chat/device";
 import { loadFinishedChat } from "@/lib/chat/snapshot";
+import { EXTRAS_STORAGE_KEY, findPerson, INTAKE_STORAGE_KEY, loadJson, rememberPerson, saveJson } from "@/lib/people";
 import { AnalyzingLoader } from "./AnalyzingLoader";
 import { INTAKE_ORDER, IntakeSteps, type IntakeStep } from "./IntakeSteps";
 import { Landing } from "./Landing";
@@ -37,26 +39,6 @@ import { ReportView } from "./ReportView";
 
 /** 초대 링크 코드(이 탭에서만 기억) */
 const INVITE_STORAGE_KEY = "saju-web:invite";
-/** 입력 단계 중간 저장(새로고침하면 그 단계부터 이어 간다) */
-const INTAKE_STORAGE_KEY = "saju-web:intake";
-/** 결제 전 화면의 선택 항목(결혼 여부·자녀·연애·직업). 미리보기 해시와 따로 둔다 */
-const EXTRAS_STORAGE_KEY = "saju-web:extras";
-
-function loadJson<T>(key: string): T | null {
-  try {
-    const raw = sessionStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : null;
-  } catch {
-    return null;
-  }
-}
-function saveJson(key: string, value: unknown) {
-  try {
-    sessionStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* ignore quota / private mode */
-  }
-}
 
 type Step = "landing" | "form" | "analyzing" | "prepay" | "report";
 
@@ -105,6 +87,10 @@ export function ProductFlow({ productId, years }: Props) {
   const [extras, setExtras] = useState<ReportExtras>(DEFAULT_EXTRAS);
   /** 초대 링크(?invite=코드)로 들어왔고 아직 쓸 수 있는 코드. 있으면 결제 버튼 대신 '초대받아 무료로 받기' */
   const [invite, setInvite] = useState<string | null>(null);
+  /** 사주 목록에서 고른 사람이라 계산이 끝나는 대로 결제 직전 화면으로 간다 */
+  const [picked, setPicked] = useState(false);
+  /** 사주 목록에 적어 둔 지금 사람. 뒤로 가서 고치면 새 사람을 만들지 않고 이 사람을 고친다 */
+  const person = useRef<string | null>(null);
 
   // 초대 코드: 주소의 ?invite= 를 이 탭에 기억해 두고(입력 화면을 오가도 유지), 서버에 아직 쓸 수 있는지 묻는다
   useEffect(() => {
@@ -138,18 +124,35 @@ export function ProductFlow({ productId, years }: Props) {
     scrollToTop();
   }, [step]);
 
+  // 들어올 때(다른 화면에 다녀와도): 사주 목록에서 왔으면 고른 대로 연다.
   // 새로고침: 결제 직전 화면까지 갔던 입력이면 같은 해시의 저장본으로 그 화면을 복원한다(다시 요청하지 않는다)
   useEffect(() => {
     let alive = true;
     queueMicrotask(() => {
       if (!alive) return;
       try {
+        const mid = loadJson<{ values: BirthFormValues; step: IntakeStep | "landing" | "prepay" }>(INTAKE_STORAGE_KEY);
+        if (mid?.step === "landing" || mid?.step === "prepay") {
+          // 이 화면은 떠나도 지워지지 않아 앞사람 것이 남아 있을 수 있다
+          person.current = null;
+          setPayOrder(null);
+          setError(null);
+          setExtras({ ...DEFAULT_EXTRAS, ...(loadJson<ReportExtras>(EXTRAS_STORAGE_KEY) ?? {}) });
+          if (mid.step === "prepay") {
+            saveJson(INTAKE_STORAGE_KEY, { values: mid.values, step: "question" });
+            showPrepay(mid.values, true);
+          } else {
+            setFormValues(null);
+            setStep("landing");
+          }
+          return;
+        }
         const last = loadLastPrepay();
         const raw = sessionStorage.getItem(INPUT_STORAGE_KEY);
         if (!last?.onPrepay || !raw) {
           // 입력 단계 중간이었으면 그 단계부터 이어 간다
-          const mid = loadJson<{ values: BirthFormValues; step: IntakeStep }>(INTAKE_STORAGE_KEY);
           if (mid?.values && (INTAKE_ORDER as readonly string[]).includes(mid.step)) {
+            person.current = findPerson(browserStore(), mid.values)?.id ?? null;
             setFormValues({ ...DEFAULT_BIRTH_VALUES, ...mid.values });
             setIntakeStart(mid.step);
             setStep("form");
@@ -158,6 +161,7 @@ export function ProductFlow({ productId, years }: Props) {
           // 같은 폰으로 다시 접속: 이 기기에서 끝낸 무료 대화가 있으면 그 대화의 [응, 알려줘] 화면으로(AI를 다시 부르지 않는다)
           const finished = loadFinishedChat(browserStore());
           if (finished) {
+            person.current = findPerson(browserStore(), finished)?.id ?? null;
             setFormValues({ ...DEFAULT_BIRTH_VALUES, ...finished });
             setIntakeStart("question");
             setStep("form");
@@ -168,6 +172,7 @@ export function ProductFlow({ productId, years }: Props) {
         const body = toPreviewPayload(values, new Date());
         const h = inputHash(body);
         if (h !== last.hash) return;
+        person.current = findPerson(browserStore(), values)?.id ?? null;
         setFormValues(values);
         setPreviewBody(body);
         setHash(h);
@@ -210,13 +215,12 @@ export function ProductFlow({ productId, years }: Props) {
     saveJson(EXTRAS_STORAGE_KEY, next);
   }
 
-  function handleFormSubmit(values: BirthFormValues) {
+  /** 결제 직전 화면으로. fromList: 사주 목록에서 골랐다(입력을 마치고 왔을 때만 3초 연출을 보여 준다) */
+  function showPrepay(values: BirthFormValues, fromList = false) {
     const body = toPreviewPayload(values, new Date());
-    try {
-      sessionStorage.setItem(INPUT_STORAGE_KEY, JSON.stringify(values));
-    } catch {
-      /* ignore quota / private mode */
-    }
+    saveJson(INPUT_STORAGE_KEY, values);
+    person.current = rememberPerson(browserStore(), values, person.current, values.question);
+    setPicked(fromList);
     setFormValues(values);
     setPreviewBody(body);
     setError(null);
@@ -367,8 +371,10 @@ export function ProductFlow({ productId, years }: Props) {
               onProgress={(values, s) => {
                 setFormValues(values);
                 saveJson(INTAKE_STORAGE_KEY, { values, step: s });
+                // 이름과 필수 동의까지 마쳤다: 사주 목록에 적어 둔다
+                if (s === "question") person.current = rememberPerson(browserStore(), values, person.current);
               }}
-              onSubmit={handleFormSubmit}
+              onSubmit={(values) => showPrepay(values)}
               onBack={() => setStep("landing")}
             />
             {error ? (
@@ -384,16 +390,19 @@ export function ProductFlow({ productId, years }: Props) {
 
         {step === "analyzing" && previewBody != null ? (
           <AnalyzingLoader
+            key={hash}
             product={product}
             character={character}
             productTitle={productTitle}
             requestBody={previewBody}
+            minMs={picked ? 0 : ANALYZING_MIN_MS}
             onDone={handlePreviewDone}
           />
         ) : null}
 
         {step === "prepay" && preview ? (
           <PrePayScreen
+            key={hash}
             product={product}
             character={character}
             productTitle={productTitle}
@@ -408,6 +417,7 @@ export function ProductFlow({ productId, years }: Props) {
             extras={extras}
             onExtrasChange={changeExtras}
             noQuestion={!formValues?.question?.trim()}
+            picked={picked}
             onPay={handlePay}
             onInvite={invite ? handleInvite : undefined}
             onDevPay={process.env.NODE_ENV !== "production" ? handleDevPay : undefined}

@@ -7,7 +7,7 @@ import { sameOrigin } from "./http";
 export const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 export const refuse = (reason: string, status: number) => json({ ok: false, reason }, status);
 
-/** POST 공통: 통과하면 본문을, 막히면 응답을 준다. scope를 주면 같은 IP 분당 요청 수를 센다. evenOff: 상담소를 꺼 둔 동안에도 받는다(로그인·환불) */
+/** POST 공통: 통과하면 본문을, 막히면 응답을 준다. scope를 주면 같은 IP 분당 요청 수를 센다. evenOff: 상담소를 꺼 둔 동안에도 받는다(로그인) */
 export async function readPost(request: Request, limit?: { scope: string; max: number }, opts: { evenOff?: boolean } = {}): Promise<{ body: Record<string, unknown> } | { res: NextResponse }> {
   if (discipleMode() === "off" && !opts.evenOff) return { res: refuse("off", 503) };
   if (!sameOrigin(request)) return { res: refuse("origin", 403) };

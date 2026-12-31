@@ -7,12 +7,14 @@ import type { DraftInfo } from "@/app/api/ask/draft/route";
 import type { TalkInfo, TalkView } from "@/app/api/ask/talk/route";
 import { DISCIPLES, type DiscipleId } from "@/config/disciples";
 import { trackAskStep } from "@/lib/analytics-events";
+import { browserStore } from "@/lib/chat/device";
 import { isCrisis } from "@/lib/chat/topics";
 import { dropKept, keep, readKept } from "@/lib/disciple/keep";
 import { ASK_BLANK, ASK_CRISIS, ASK_THANKS, bubblesOf, readAnswer } from "@/lib/disciple/lines";
 import { isBlank, isNice } from "@/lib/disciple/question";
 import { BIRTH_FAIL, birthText } from "@/lib/member/birth-form";
 import type { MemberBirth } from "@/lib/member/members";
+import { peopleRows, readPeople, type PersonRow } from "@/lib/people";
 import { AskBubbles } from "./AskBubbles";
 import { BirthForm } from "./BirthForm";
 import { DiscipleFace } from "./DiscipleFace";
@@ -74,6 +76,8 @@ export function AskScreen({ id }: { id: DiscipleId }) {
   const [phase, setPhase] = useState<Phase>("load");
   const [birth, setBirth] = useState<MemberBirth | null>(null);
   const [form, setForm] = useState<{ problem: string | null } | null>(null);
+  /** 혜안아씨에게 등록해 둔 사람들(생일을 처음 물을 때 골라 쓴다) */
+  const [people, setPeople] = useState<PersonRow[]>([]);
   const [chips, setChips] = useState<readonly string[]>(d.examples);
   const [input, setInput] = useState("");
   const [sheet, setSheet] = useState<{ title?: string; notice: string | null; resume?: boolean } | null>(null);
@@ -179,6 +183,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     if (wish.sent) asked.current = question;
     setBirth(known);
     setForm(null);
+    setPeople(peopleRows(readPeople(browserStore()), member));
     setMsgs(pastMsgs(list));
     setMore(talk?.more ?? false);
     setChips(last?.next.length ? last.next : d.examples);
@@ -513,6 +518,19 @@ export function AskScreen({ id }: { id: DiscipleId }) {
           </section>
         ) : null}
 
+        {asking && !birth && people.length ? (
+          <section className={card} data-testid="ask-people">
+            <p className="text-[14px]">등록해 둔 사주로 물어볼래?</p>
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {people.map((p) => (
+                <button key={p.id} type="button" onClick={() => void saveBirth(p.birth).then((problem) => problem && setForm({ problem }))} className="pressable rounded-2xl border border-[#C9A35B]/55 px-3 py-2 text-left text-[13.5px]">
+                  <b className="font-semibold">{p.name}</b>
+                  <span className="block text-[11.5px] text-white/60">{birthText(p.birth)}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        ) : null}
         {asking ? (
           <BirthForm key={form?.problem ?? "birth"} initial={birth} accent={ACCENT} problem={form?.problem} onSubmit={saveBirth} />
         ) : null}

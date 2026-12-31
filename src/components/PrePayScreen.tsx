@@ -50,6 +50,8 @@ type Props = {
   requestBody: unknown;
   /** 질문을 쓰지 않았으면 질문 장 제목이 달라진다 */
   noQuestion?: boolean;
+  /** 사주 목록에서 골라 왔다(질문은 전에 한 것) */
+  picked?: boolean;
   /** 리포트를 더 정확하게(선택): 결혼 여부·자녀·연애·직업. 혼인 상태에 따라 장 제목이 바뀐다 */
   extras: ReportExtras;
   onExtrasChange: (next: ReportExtras) => void;
@@ -102,7 +104,7 @@ function ExtraChips({ label, value, options, accent, onPick }: { label: string; 
   );
 }
 
-export function PrePayScreen({ product, character, productTitle, preview, hash, requestBody, noQuestion = false, extras, onExtrasChange, onBack, onPay, onInvite, onDevPay, payError }: Props) {
+export function PrePayScreen({ product, character, productTitle, preview, hash, requestBody, noQuestion = false, picked = false, extras, onExtrasChange, onBack, onPay, onInvite, onDevPay, payError }: Props) {
   const { theme } = product;
   const { prepay } = preview;
   const lastQuestion = questionOf(requestBody);
@@ -215,7 +217,7 @@ export function PrePayScreen({ product, character, productTitle, preview, hash, 
         <p className="text-[11px] tracking-wide text-white/55">{productTitle}</p>
         {/* 질문 카드(2026-12-25): 무료 대화의 마지막 질문(없으면 고른 고민) + 엔진 사실 + 전체 풀이 예고. 아씨의 말("후킹 한 줄") 위 */}
         <div className="mx-auto mt-5 max-w-[340px] rounded-2xl border border-white/15 bg-white/5 px-4 py-3.5 text-left" data-testid="chat-card">
-          <p className="text-[11px] tracking-wide text-white/50">{lastQuestion ? "방금 네가 물은 것" : "네가 고른 고민"}</p>
+          <p className="text-[11px] tracking-wide text-white/50">{lastQuestion ? (picked ? "전에 네가 물은 것" : "방금 네가 물은 것") : "네가 고른 고민"}</p>
           <p className="mt-1 text-[14.5px] leading-snug font-semibold" style={{ color: accent }}>
             {lastQuestion ? `“${lastQuestion}”` : CONCERN_WORD[concernOf(requestBody)]}
           </p>

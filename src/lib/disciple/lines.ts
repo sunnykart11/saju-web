@@ -7,8 +7,8 @@ export const ASK_ERROR_MARK = "\n[[ask-error]]";
 /** 상담 전화를 안내한 답이라 복주머니를 받지 않았을 때 */
 export const ASK_FREE_MARK = "\n[[ask-free]]";
 
-/** 답 한 줄이 말풍선 하나다. 글 자체는 고치지 않는다 */
-export const bubblesOf = (answer: string): string[] => answer.split("\n").map((l) => l.trim()).filter(Boolean);
+/** 답 한 줄이 말풍선 하나다. 줄 대신 ' / '로 이어 온 답도 거기서 나눈다(2026-12-31 이전에 저장된 답에 있다). 글 자체는 고치지 않는다 */
+export const bubblesOf = (answer: string): string[] => answer.split(/(?:^|\s+)\/(?:\s+|$)|\n/).map((l) => l.trim()).filter(Boolean);
 
 export type Answer = {
   bubbles: string[];

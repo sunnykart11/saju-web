@@ -1,17 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
+import type { MeInfo } from "@/app/api/member/me/route";
 import { loadLastReport } from "@/lib/last-report";
 import { useMe } from "./use-me";
+
+const HomeMemberContext = createContext<{ me: MeInfo | null; failed: boolean }>({ me: null, failed: false });
+export const useHomeMember = () => useContext(HomeMemberContext);
+
+/** 새 첫 화면이 쓰는 회원 정보를 한 번만 읽어 맨 위(복주머니)와 혜안아씨 카드(사주 목록)가 같이 쓴다. 다른 화면에서 돌아오면 다시 읽는다 */
+export function HomeMember({ children }: { children: ReactNode }) {
+  const { me, failed, load } = useMe();
+  useEffect(() => queueMicrotask(() => void load()), [load]);
+  return <HomeMemberContext value={{ me, failed }}>{children}</HomeMemberContext>;
+}
 
 /**
  * 새 첫 화면의 맨 위: 가입 선물 띠 + 이름 · 복주머니 · 로그인.
  * 처음에는 가입 전 모습으로 그리고, 회원이면 같은 높이 안에서 글만 바꾼다(아래 화면이 밀리지 않게).
  */
 export function HomeTop() {
-  const { me, load } = useMe();
-  useEffect(() => queueMicrotask(() => void load()), [load]);
+  const { me } = useHomeMember();
   const balance = me?.member?.balance;
   const empty = balance === 0;
   const pill = "rounded-full border border-[#C9A35B]/60 px-3 py-1 text-[12.5px] text-[#E9D08A]";

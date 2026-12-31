@@ -2,8 +2,25 @@
 
 import { useCallback, useState } from "react";
 import type { MeInfo } from "@/app/api/member/me/route";
+import { browserStore } from "@/lib/chat/device";
+import { markSent, readPeople, type Person } from "@/lib/people";
+import { postJson } from "./post";
 
-/** 지금 로그인한 회원 정보. load()를 불러야 읽는다(처음 한 번, 로그인·충전·환불 뒤에 다시) */
+let sending = false;
+/** 이 기기에만 적어 둔 사람(사주 목록)을 회원 정보로 옮긴다. 옮기지 않았으면 null이고, 못 옮긴 것은 다음에 화면을 열 때 다시 한다 */
+async function sendPeople(): Promise<Person[] | null> {
+  const store = browserStore();
+  const waiting = readPeople(store).filter((p) => !p.sent);
+  if (sending || !waiting.length) return null;
+  sending = true;
+  const r = await postJson<{ people: Person[] }>("/api/member/people", { add: waiting.map(({ id, name, birth, concern, at }) => ({ id, name, birth, concern, at })) });
+  sending = false;
+  if (!r.ok || !r.people) return null;
+  markSent(store, waiting, r.people);
+  return r.people;
+}
+
+/** 지금 로그인한 회원 정보. load()를 불러야 읽는다(처음 한 번, 로그인·충전 뒤에 다시) */
 export function useMe(withLog = false) {
   const [me, setMe] = useState<MeInfo | null>(null);
   const [failed, setFailed] = useState(false);
@@ -14,6 +31,7 @@ export function useMe(withLog = false) {
       const info = (await res.json()) as MeInfo;
       setMe(info);
       setFailed(false);
+      if (info.member) void sendPeople().then((people) => people && setMe((m) => (m?.member ? { ...m, member: { ...m.member, people } } : m)));
       return info;
     } catch {
       setFailed(true);

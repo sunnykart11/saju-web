@@ -12,7 +12,7 @@ import { streamChat } from "../chat/client";
 import { cleanExamples, splitChatOutput } from "../chat/prompt";
 import { takeLock } from "../lock";
 import { seoulDay } from "../member/http";
-import { birthOf, getMember, saveBirth, type MemberBirth } from "../member/members";
+import { birthOf, getMember, changeBirth, type MemberBirth } from "../member/members";
 import { givePouchBack, memberLock, pouchLog, takePouch, type PouchLog } from "../member/pouch";
 import { isMockAi } from "../report-v2/mock";
 import { readingFacts } from "./facts";
@@ -74,7 +74,7 @@ export async function startAsk({ userId, who, question, birth: typed, now = new 
     // 잠근 뒤에 다시 읽는다: 그사이 탈퇴한 회원에게 생일이나 대화를 다시 저장하지 않게. 답이 빨리 시작되게 한꺼번에 읽는다
     const [member, talks, log] = await Promise.all([getMember(userId), recentTalk(userId, who, HISTORY_TURNS), pouchLog(userId)]);
     if (!member) return { ok: false, reason: "login" };
-    if (typed) await saveBirth(userId, typed);
+    if (typed) await changeBirth(member, typed, now);
     const birth = typed ?? birthOf(member);
     if (!birth) return { ok: false, reason: "birth" };
     // 이어 묻기: 이 제자와, 지금 생일로 나눈 최근 대화만. 하나도 없으면 '응' 한마디로는 무엇을 묻는지 알 수 없다

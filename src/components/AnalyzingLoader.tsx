@@ -20,6 +20,8 @@ type Props = {
   character: Character;
   productTitle: string;
   requestBody: unknown;
+  /** 답이 빨라도 최소로 보여 주는 시간. 사주 목록에서 고른 사람은 0(기다리게 하지 않는다) */
+  minMs?: number;
   onDone: (data: unknown) => void;
 };
 
@@ -98,6 +100,7 @@ export function AnalyzingLoader({
   character,
   productTitle,
   requestBody,
+  minMs = ANALYZING_MIN_MS,
   onDone,
 }: Props) {
   const [phase, setPhase] = useState<AnalyzingPhase>("loading");
@@ -141,7 +144,7 @@ export function AnalyzingLoader({
           previewSettled,
           startedAt,
           now: Date.now(),
-          minMs: ANALYZING_MIN_MS,
+          minMs,
         })
       ) {
         return;
@@ -188,7 +191,7 @@ export function AnalyzingLoader({
       cancelled = true;
       clearWait();
     };
-  }, [requestBody, phase, attempt]);
+  }, [requestBody, phase, attempt, minMs]);
 
   function handleRetry() {
     setLineIndex(0);

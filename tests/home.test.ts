@@ -90,13 +90,15 @@ describe("첫 화면이 바뀐 뒤의 길과 안내", () => {
     }
   });
 
-  it("하단 안내와 환불 규정: 열었을 때만 제자·회원 약관을 말한다", () => {
+  it("하단에는 약관 링크와 사업자 정보만 있고, 열었을 때만 회원 약관 링크와 복주머니 환불을 말한다", () => {
     const footer = (mode: string) => withMode(mode, () => renderToStaticMarkup(createElement(SiteFooter)));
-    assert.match(footer(""), /혜안아씨 리포트는 전통 명리학/);
-    assert.doesNotMatch(footer(""), /제자|회원 약관/);
-    assert.match(footer("1"), /혜안아씨 리포트와 제자들의 답은 전통 명리학/);
-    assert.match(footer("1"), /무료 상담과 제자 상담 질문은/);
-    assert.match(footer("1"), /회원 약관/);
+    for (const mode of ["", "1"]) {
+      const html = footer(mode);
+      assert.doesNotMatch(html, /참고용|보장하지|법정대리인|만 14세|무료 상담|Anthropic/);
+      for (const text of ["이용약관", "개인정보처리방침", "환불 규정", "사업자등록번호", "통신판매업 신고번호", "고객센터"]) assert.ok(html.includes(text), text);
+    }
+    assert.doesNotMatch(footer(""), /회원 약관/);
+    assert.match(footer("1"), /href="\/member-terms"[^>]*>회원 약관/);
     const refund = (mode: string) => withMode(mode, () => renderToStaticMarkup(createElement(RefundPage)));
     assert.doesNotMatch(refund(""), /복주머니/);
     assert.match(refund("1"), /복주머니의 환불은 <a[^>]*href="\/member-terms"[^>]*>회원 약관<\/a> 제7조/);

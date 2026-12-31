@@ -135,7 +135,7 @@ describe("결제 직전 질문 카드(2026-12-25): 마지막 질문 + 엔진 사
     const fs = await import("node:fs");
     const prepay = fs.readFileSync("src/components/PrePayScreen.tsx", "utf8");
     assert.ok(prepay.indexOf('data-testid="chat-card"') < prepay.indexOf('data-testid="hook-line"'));
-    assert.match(prepay, /lastQuestion \? "방금 네가 물은 것" : "네가 고른 고민"/);
+    assert.match(prepay, /lastQuestion \? \(picked \? "전에 네가 물은 것" : "방금 네가 물은 것"\) : "네가 고른 고민"/);
     assert.match(prepay, /CONCERN_WORD\[concernOf\(requestBody\)\]/);
   });
 });

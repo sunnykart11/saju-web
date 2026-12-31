@@ -14,7 +14,7 @@ import type { ChatStreamArgs } from "../src/lib/chat/client.ts";
 import { askDeps } from "../src/lib/disciple/ask.ts";
 import { ageKo, readingFacts } from "../src/lib/disciple/facts.ts";
 import { dropKept, keep, readKept } from "../src/lib/disciple/keep.ts";
-import { ASK_BLANK, ASK_CRISIS, ASK_ERROR_MARK, ASK_FREE_MARK, ASK_THANKS, readAnswer } from "../src/lib/disciple/lines.ts";
+import { ASK_BLANK, ASK_CRISIS, ASK_ERROR_MARK, ASK_FREE_MARK, ASK_THANKS, bubblesOf, readAnswer } from "../src/lib/disciple/lines.ts";
 import { SYSTEM, askPrompt } from "../src/lib/disciple/prompt.ts";
 import { askedYear, askKind, isBlank, isNice, threadTopics, topicsOf } from "../src/lib/disciple/question.ts";
 import { TALK_KEEP, recentTalk, saveTalk, talkKey } from "../src/lib/disciple/talk.ts";
@@ -238,7 +238,7 @@ describe("제자 상담: 풀이 재료", () => {
 
   it("고민이 둘이면 일이 생기기 쉬운 달을 따로 적는다", () => {
     const line = (topics: Concern[]) => lineOf(readingFacts({ birth: BIRTH, question: "걔한테 연락 올까?", topics, now: at("2027-01-01T00:00") }).text, "앞으로 물은 일이 생기기 쉬운 달");
-    assert.match(line(["일", "사랑"]), /달: 일 2027년 .* \/ 연애 2027년 /);
+    assert.match(line(["일", "사랑"]), /달: 일 2027년 .* \| 연애 2027년 /);
     assert.match(line(["사랑"]), /달: 2027년 /);
   });
 
@@ -299,7 +299,18 @@ describe("제자 상담: 지시문", () => {
     const p = askPrompt({ who: "daon", ...base, history });
     assert.ok(!p.includes("물음1.") && p.includes("물음2."));
     assert.ok(p.includes("나: 결론8.\n") && !p.includes("풀이8."));
-    assert.ok(p.includes("나: 결론9. / 풀이9. / 권함9."));
+    assert.ok(p.includes("나: 결론9.\n풀이9.\n권함9.\n손님: 물음10."));
+  });
+
+  it("지시문 어디에도 ' / '로 이은 말이 없다(AI가 그 모양을 따라 한 말풍선에 몰아 쓰지 않게). ' / '로 저장된 답도 줄로 나눠 준다", () => {
+    const history = Array.from({ length: 5 }, (_, i) => ({ question: `물음${i}.`, answer: `결론${i}. / 풀이${i}. / 권함${i}.` }));
+    const births: MemberBirth[] = [BIRTH, { ...BIRTH, year: 1988, month: 11, day: 3, hour: null, minute: null }, { ...BIRTH, gender: "M", year: 2001, month: 2, day: 20 }];
+    for (const who of DISCIPLE_IDS) for (const birth of births) for (const question of ["2027년 나의 금전운과 이직운을 알려줘", "공부가 잘됐던 해는?"]) {
+      const whole = [SYSTEM, readingFacts({ birth, question, topics: topicsOf(question), now: at("2026-12-31T22:00") }).text, askPrompt({ who, age: 33, question, topics: topicsOf(question), history })].join("\n");
+      assert.doesNotMatch(whole, /\s\/\s/);
+    }
+    const p = askPrompt({ who: "hong", ...base, history });
+    assert.ok(p.includes("나: 결론1.\n손님: 물음2.\n나: 결론2.\n풀이2.\n권함2.\n손님: 물음3."));
   });
 
   it("마지막 줄의 본보기는 손님이 물은 일(집·공부)을 벗어나지 않는다", () => {
@@ -324,6 +335,18 @@ describe("제자 대화창: 받은 글과 입력칸", () => {
         assert.ok(bubbles.every((b, n) => (n < bubbles.length - 1 ? b === all[n] : all[n].startsWith(b))), JSON.stringify(text.slice(0, i)));
       }
     }
+  });
+
+  it("줄 대신 ' / '로 이어 온 답도 말풍선으로 나눈다. 받는 동안에도 빗금은 보이지 않는다", () => {
+    const joined = "결론부터 말하면 4월이다 / 정미년에는 자리가 들어온다 / 너는 힘이 약한 편이잖아\n오늘은 표 하나만 적어 / 4월이 좋거든";
+    const want = ["결론부터 말하면 4월이다", "정미년에는 자리가 들어온다", "너는 힘이 약한 편이잖아", "오늘은 표 하나만 적어", "4월이 좋거든"];
+    assert.deepEqual(bubblesOf(joined), want);
+    for (let i = 1; i <= joined.length; i++) {
+      const { bubbles } = readAnswer(joined.slice(0, i));
+      assert.ok(bubbles.every((b, n) => !b.includes("/") && (n < bubbles.length - 1 ? b === want[n] : want[n].startsWith(b))), JSON.stringify(joined.slice(0, i)));
+    }
+    // 낱말 안의 빗금은 그대로 둔다
+    assert.deepEqual(bubblesOf("주 5일/주말 근무"), ["주 5일/주말 근무"]);
   });
 
   it("끝까지 받았는지, 복주머니를 돌려줬는지 가려낸다", () => {
@@ -370,7 +393,7 @@ describe("제자 대화창: 받은 글과 입력칸", () => {
     assert.deepEqual(readKept(broken), { birth: null, question: null });
   });
 
-  it("대화창·내 복주머니·충전 화면은 떠났다 돌아오면 처음부터 다시 읽는다", () => {
+  it("대화창·내 정보·충전 화면은 떠났다 돌아오면 처음부터 다시 읽는다", () => {
     for (const [page, screen] of [["ask/[id]", "AskScreen"], ["me", "MeScreen"], ["pouch", "PouchScreen"]]) {
       assert.match(fs.readFileSync(`src/app/${page}/page.tsx`, "utf8"), new RegExp(`<Fresh>\\s*<${screen}[^>]*/>\\s*</Fresh>`), page);
     }

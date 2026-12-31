@@ -41,13 +41,13 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 | `invite:used:{code}` | 초대 링크 코드 사용 횟수(INCR). 코드와 최대 횟수는 환경변수 `INVITE_CODES`(예 `mom:1,friends:10`) | 없음 | `invite.ts` |
 | `review:{orderId}` | 후기 1건(별점·보여 줄 이름·글·노출 동의·노출 상태·초대 주문 여부·시각). 로그에 글·이름을 남기지 않는다 | 없음 | `reviews.ts` |
 | `reviews:index` | 후기 목록(정렬 집합, 점수=처음 쓴 시각) | 없음 | `reviews.ts` |
-| `rl:invite:` / `rl:review:` / `rl:admin:` `{ip}:{YYYYMMDDHHmm}` | 초대 받기(분당 5회)·초대 확인(20회)·후기 쓰기(10회)·관리 화면(30회) 요청 제한 | 2분 | `rate-limit.ts` |
+| `rl:invite:` / `rl:review:` / `rl:admin:` `{ip}:{YYYYMMDDHHmm}` | 초대 받기(분당 5회)·초대 확인(20회)·후기 쓰기(10회)·관리 화면(후기·복주머니 환불, 30회) 요청 제한 | 2분 | `rate-limit.ts` |
 | `rl:email:` / `rl:pdf:` `{ip}:{YYYYMMDDHHmm}` | 결제 뒤 이메일 저장(분당 10회)·웹 PDF 받기(3회) 요청 제한 | 2분 | `rate-limit.ts` |
 | `rl:chat:{ip}:{YYYYMMDDHHmm}` | 무료 대화 분당 요청 제한(6회) | 2분 | `rate-limit.ts` |
 | `rl:chatday:{ip}:{YYYYMMDD}` | 무료 대화 같은 IP 하루 호출 수(10회 — 2026-12-25 1턴 전환 뒤 대화 10번, INCR). 서울 날짜. 기기당 하루 1번은 브라우저 저장소(Redis 아님) | 2일 | `chat/limits.ts` |
 | `chat:spend:{YYYY-MM-DD}` | 무료 대화 하루 AI 비용 합계(마이크로달러, INCRBY). 상한 `FREE_CHAT_DAILY_USD`(기본 10) | 2일 | `chat/limits.ts` |
 | `chat:alert:{YYYY-MM-DD}:{80|100}` | 무료 대화 하루 상한 80%·100% 운영자 알림 메일을 하루 한 번씩만 보내기(SET NX) | 2일 | `chat/limits.ts` |
-| `member:{userId}` | 회원 기록(해시: 가입 방법·가입 시각·선물 시각·암호화한 카카오 회원번호나 이메일·암호화한 생일 정보). 로그에 남기지 않는다 | 탈퇴까지 | `member/members.ts` |
+| `member:{userId}` | 회원 기록(해시: 가입 방법·가입 시각·선물 시각·암호화한 카카오 회원번호나 이메일·암호화한 생일 정보(제자들이 보는 것)·사주 목록 `p:{id}`(혜안아씨에게 등록한 사람마다 한 칸, 이름·생일·고민을 암호화, 20명까지, 2026-12-31)). 로그에 남기지 않는다 | 탈퇴까지 | `member/members.ts` |
 | `member:key:{kakao\|email}:{hmac}` | 카카오 회원번호·이메일(HMAC) → userId | 탈퇴까지 | `member/members.ts` |
 | `session:{sha256(토큰)}` | 로그인 상태 → userId. 토큰 원문은 손님 쿠키(httpOnly·Secure·SameSite=Lax)에만 있다 | 90일 | `member/session.ts` |
 | `login:code:{hmac(이메일)}` / `…:try` | 이메일 인증번호(HMAC)와 보낸 시각 / 틀린 횟수(INCR, 5번까지) | 10분 | `member/email-code.ts` |
@@ -60,8 +60,8 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 | `gift:{기기 id}` / `gift:{hmac(회원 확인값)}` | 같은 폰 / 같은 사람(탈퇴하고 다시 가입해도)의 가입 선물 한 번 | 400일 | `member/gift.ts` |
 | `gift:count:{YYYY-MM-DD}` | 하루에 나간 가입 선물 수(INCR). 상한 `GIFT_DAILY_MAX`(기본 500), 넘으면 다음 날 준다 | 2일 | `member/gift.ts` |
 | `talk:{userId}:{hong\|daon\|baek}` | 그 제자와 나눈 질문과 답, 하던 이야기의 고민 분야만(암호화), 최근 100개. 답을 만들 때 이 키 하나만 읽는다 | 탈퇴까지 | `disciple/talk.ts` |
-| `lock:ask:{userId}` | 한 회원의 질문·생일 고치기·환불·탈퇴를 한 번에 하나만(SET NX, 끝나면 지움) | 2분 | `disciple/ask.ts`, `api/member/birth`, `pay/pouch-orders.ts` |
-| `rl:login:` / `rl:ask:` `{ip}:{YYYYMMDDHHmm}` | 로그인·가입(분당 20회)·제자 질문과 복주머니 환불(분당 10회) 요청 제한 | 2분 | `rate-limit.ts` |
+| `lock:ask:{userId}` | 한 회원의 질문·생일과 사주 목록 고치기·환불·탈퇴를 한 번에 하나만(SET NX, 끝나면 지움) | 2분 | `disciple/ask.ts`, `api/member/birth`, `api/member/people`, `pay/pouch-orders.ts` |
+| `rl:login:` / `rl:ask:` `{ip}:{YYYYMMDDHHmm}` | 로그인·가입(분당 20회)·제자 질문과 생일·사주 목록 고치기(분당 10회) 요청 제한 | 2분 | `rate-limit.ts` |
 | `rl:loginday:` / `rl:gift:` `{ip}:{YYYYMMDD}` | 같은 IP 하루 인증 메일 수(20통)·가입 선물 수(10개). 서울 날짜 | 2일 | `member/email-code.ts`, `member/gift.ts` |
 
 ## 작업 방식

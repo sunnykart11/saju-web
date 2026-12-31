@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { PaySheet, type PayOrder } from "@/components/PaySheet";
 import { DISCIPLE_IDS, DISCIPLES } from "@/config/disciples";
-import { POUCH_PACKS, POUCH_REFUND_DAYS, POUCH_UNIT_PRICE, type PouchPack } from "@/config/pouch";
+import { POUCH_PACKS, type PouchPack } from "@/config/pouch";
 import { trackAskStep } from "@/lib/analytics-events";
 import { safeBack } from "@/lib/member/http";
 import { DisciplesHeader } from "./DisciplesHeader";
@@ -21,7 +21,7 @@ const FAIL: Record<string, string> = {
   off: "지금은 충전을 받지 않아.",
 };
 
-/** 복주머니 충전: 묶음을 고르고 결제한다. 환불 규칙은 결제 버튼 바로 위에 둔다 */
+/** 복주머니 충전: 묶음을 고르고 결제한다. 환불 안내는 화면에 두지 않고 회원 약관 제7조에만 있다(2026-12-31 사용자 결정) */
 export function PouchScreen() {
   const { me, failed, load } = useMe();
   const [pick, setPick] = useState<PouchPack>(POUCH_PACKS[2]);
@@ -86,7 +86,7 @@ export function PouchScreen() {
         ) : !me.open ? (
           <section className={card}>
             <p className="text-[14.5px] leading-relaxed">지금은 제자 상담소를 잠깐 쉬고 있어. 가지고 있는 복주머니는 그대로야.</p>
-            <Link href="/me" className="mt-3 inline-block text-[13.5px] underline underline-offset-4">내 복주머니 보기</Link>
+            <Link href="/me" className="mt-3 inline-block text-[13.5px] underline underline-offset-4">내 정보 보기</Link>
           </section>
         ) : !member ? (
           <section className={card}>
@@ -138,14 +138,6 @@ export function PouchScreen() {
                   );
                 })}
               </div>
-            </section>
-
-            <section className="px-1 text-[12.5px] leading-relaxed text-white/60">
-              <p>
-                산 지 {POUCH_REFUND_DAYS}일 안이면 안 쓴 만큼 환불해. 낸 돈에서 쓴 개수 × {won(POUCH_UNIT_PRICE)}원을 빼고 돌려줘. 답을 받은 질문과 선물로 받은 복주머니는 환불하지 않아. 환불은{" "}
-                <Link href="/me" className="underline underline-offset-2">내 복주머니</Link>에서 바로 할 수 있어.{" "}
-                <Link href="/member-terms" className="underline underline-offset-2">회원 약관</Link>
-              </p>
             </section>
 
             <button type="button" onClick={() => void pay()} disabled={busy} className="pressable w-full rounded-xl py-4 text-[16px] font-semibold text-[#2B1E3F] disabled:opacity-50" style={{ background: "linear-gradient(135deg,#E9D08A,#C9A35B)" }} data-testid="pouch-pay">

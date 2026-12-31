@@ -237,7 +237,7 @@ describe("무료 대화 1턴 전환(2026-12-25): 두 번째 질문은 결제 후
     assert.match(chat, /if \(phase === "ask2"\) \{\s*\n\s*\/\/ 두 번째 질문: AI를 부르지 않는다/);
     assert.match(chat, /setQuestion2\(q\);/);
     assert.match(chat, /trackChatStep\("chat_turn2"\)/, "두 번째 질문 입력을 센다(답은 결제 후)");
-    assert.match(chat, /leaveToPrepay\(phase === "hold" \? question2 : \(first\?\.question \?\? ""\)\)/);
+    assert.match(chat, /leaveToPrepay\(phase === "hold" \? question2 : \(first\?\.question \?\? before\)\)/, "오늘 새로 묻지 못했으면 이 사람이 전에 한 질문(사주 목록)");
     assert.match(chat, /\{phase === "hold" \? CHAT_PREVIEW_CTA : CHAT_CTA\}/);
     assert.ok(!chat.includes("price.listPrice") && !/won\(/.test(chat), "대화 화면에는 가격을 그리지 않는다");
     assert.match(chat, /trackMetaAddToCartOnce\(productTitle, price\.amount\)/, "전체 풀이 선택을 Meta 장바구니 담기로 센다");
@@ -251,7 +251,7 @@ describe("무료 대화 1턴 전환(2026-12-25): 두 번째 질문은 결제 후
     assert.match(skip, /if \(first\) return onFinish\(first\.question\);/, "첫 답을 받은 뒤면 지금처럼 첫 질문");
     assert.match(skip, /phase === "wait1" \? \(\[\.\.\.msgs\]\.reverse\(\)\.find\(\(m\) => m\.from === "me"\)\?\.text \?\? ""\) : ""/);
     assert.match(skip, /phase: "hold", examples, first: null, question2: asked/);
-    assert.match(skip, /onFinish\(asked\);/);
+    assert.match(skip, /onFinish\(asked \|\| before\);/, "묻지 않고 건너뛰면 이 사람이 전에 한 질문");
     assert.match(chat, /if \(!left\.current\) trackChatStep\("chat_turn1"\);/, "떠난 뒤 도착한 답은 chat_turn1로 세지 않는다");
     assert.doesNotMatch(chat, /if \(left\.current\) return;/, "다른 화면에 다녀와도 그사이 끝난 답이 보인다");
   });

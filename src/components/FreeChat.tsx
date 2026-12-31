@@ -13,6 +13,7 @@ import { trackMetaAddToCartOnce } from "@/lib/metaPixel";
 import { CHAT_CRISIS, CHAT_CTA, CHAT_DEVICE_USED, CHAT_ERROR_MARK, CHAT_HOLD, CHAT_PREVIEW_CTA, CHAT_UNAVAILABLE, chatOffTopic, chatOpening } from "@/lib/chat/lines";
 import { cleanExamples, splitChatOutput } from "@/lib/chat/prompt";
 import { loadChatSnapshot, saveChatSnapshot, type ChatPhase } from "@/lib/chat/snapshot";
+import { findPerson } from "@/lib/people";
 import { WordReveal } from "./WordReveal";
 
 type Msg = { id: number; from: "ai" | "me"; text: string; streaming?: boolean };
@@ -30,7 +31,7 @@ type Props = {
   accent: string;
   /** 대화를 이 기기에 저장·복원할 때 쓰는 입력값(같은 사람·같은 고민인지) */
   values: BirthFormValues;
-  /** 버튼 또는 건너뛰기: 리포트가 답할 질문(두 번째 질문 → 없으면 첫 질문, 답을 기다리던 중이면 방금 쓴 질문 → 없으면 빈 문자열)을 넘긴다 */
+  /** 버튼 또는 건너뛰기: 리포트가 답할 질문(두 번째 질문 → 없으면 첫 질문, 답을 기다리던 중이면 방금 쓴 질문 → 없으면 이 사람이 전에 한 질문 → 빈 문자열)을 넘긴다 */
   onFinish: (question: string) => void;
 };
 
@@ -48,6 +49,8 @@ const MS_PER_WORD = 45;
 export function FreeChat({ name, concern, product, productTitle, birth, accent, values, onFinish }: Props) {
   // 이 사람·이 고민으로 이 기기에서 나눈 대화가 있으면 그대로 다시 보여 준다(AI를 다시 부르지 않는다, 뒤로 가기·다시 접속)
   const [saved] = useState(() => loadChatSnapshot(browserStore(), values));
+  // 대화는 마지막 한 사람 것만 남는다. 사주 목록에서 고른 사람은 전에 한 질문을 그대로 넘긴다
+  const [before] = useState(() => findPerson(browserStore(), values)?.question ?? "");
   // 저장된 대화가 없고 이 기기에서 오늘 이미 무료 대화를 했으면 바로 안내 + [응, 알려줘](개발 서버에서는 세지 않는다 — 화면 확인용)
   const [usedToday] = useState(() => !saved && process.env.NODE_ENV === "production" && chatUsedToday(browserStore()));
   const [msgs, setMsgs] = useState<Msg[]>(() => saved?.msgs ?? [{ id: 1, from: "ai", text: usedToday ? CHAT_DEVICE_USED : chatOpening(name, concern) }]);
@@ -123,7 +126,7 @@ export function FreeChat({ name, concern, product, productTitle, birth, accent, 
       const kept = [...msgs.filter((m) => !m.streaming), { id: nextId.current++, from: "ai" as const, text: CHAT_HOLD }];
       saveChatSnapshot(browserStore(), values, { msgs: kept.map(({ id, from, text }) => ({ id, from, text })), phase: "hold", examples, first: null, question2: asked });
     }
-    onFinish(asked);
+    onFinish(asked || before);
   };
 
   async function send(raw: string) {
@@ -254,7 +257,7 @@ export function FreeChat({ name, concern, product, productTitle, birth, accent, 
 
       {/* 질문을 받아 둠: 무료 미리보기로(가격은 다음 화면에서 처음 보인다). 끝난 대화·한도 안내 뒤에는 [응, 알려줘] */}
       {(phase === "hold" || phase === "done") && allShown ? (
-        <button type="button" onClick={() => leaveToPrepay(phase === "hold" ? question2 : (first?.question ?? ""))} className="pressable mt-2 w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F]" style={{ background: accent }} data-testid="chat-cta">
+        <button type="button" onClick={() => leaveToPrepay(phase === "hold" ? question2 : (first?.question ?? before))} className="pressable mt-2 w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F]" style={{ background: accent }} data-testid="chat-cta">
           {phase === "hold" ? CHAT_PREVIEW_CTA : CHAT_CTA}
         </button>
       ) : null}

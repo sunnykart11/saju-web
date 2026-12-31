@@ -5,11 +5,13 @@
  *  - 지급은 pouch:done:{주문}과 잔액·기록을 한 묶음(MULTI)으로 쓴다 → 새로고침·감시 작업이 여러 번 불러도 한 번만 들어간다
  *  - 환불은 복주머니를 먼저 거두면서 주문에 표시(refunding)를 남긴 뒤 토스를 부른다 → 중간에 끊겨도 같은 멱등 키로 이어서 끝낸다
  *  - 질문과 환불은 같은 회원 잠금(lock:ask)을 쓴다 → 쓰는 중인 복주머니를 환불하지 않는다
+ *
+ * 환불은 손님이 고객센터 이메일로 신청하고(회원 약관 제7조) 운영자가 관리 화면(/admin/pouch)에서 한다. 손님 화면에는 환불 버튼이 없다(2026-12-31 사용자 결정).
  */
 import { POUCH_REFUND_DAYS, pouchRefundAmount } from "@/config/pouch";
 import { withLock } from "../lock";
 import { seoulDay } from "../member/http";
-import { getMember } from "../member/members";
+import { contactLabel, getMember } from "../member/members";
 import { addPouch, lotsLeft, memberLock, pouchBalance, pouchKey, pouchLog, pouchLogKey, type PouchLog } from "../member/pouch";
 import { randomToken } from "../member/secret";
 import { opsMail } from "../ops-mail";
@@ -45,38 +47,51 @@ const addDays = (day: string, n: number): string => new Date(Date.parse(`${day}T
 /** 환불을 신청할 수 있는 마지막 날(산 날 다음 날부터 7일째, 서울 날짜) */
 export const refundUntil = (o: Pick<OrderRecord, "approvedAt" | "createdAt">): string => addDays(seoulDay(new Date(o.approvedAt ?? o.createdAt)), POUCH_REFUND_DAYS);
 
-export type RefundablePouch = { orderId: string; at: string; count: number; used: number; amount: number; /** YYYY-MM-DD */ until: string; /** 환불을 진행하는 중 */ pending: boolean };
+export type PouchOrderRow = {
+  orderId: string;
+  /** 결제한 시각 */
+  at: string;
+  /** 누구인가(이메일은 가운데를 가린다) */
+  who: string;
+  count: number;
+  price: number;
+  used: number;
+  /** 안 쓴 만큼 돌려줄 금액. 환불했으면 돌려준 금액 */
+  amount: number;
+  /** 환불을 신청할 수 있는 마지막 날(YYYY-MM-DD) */
+  until: string;
+  state: "ok" | "refunding" | "refunded";
+};
 
-/** 지금 환불할 수 있는 묶음(산 지 7일 안이고 안 쓴 것이 남은 것) */
-export async function refundablePouches(userId: string, log: PouchLog[], now = new Date()): Promise<RefundablePouch[]> {
-  const left = lotsLeft(log);
-  const recent = log.filter((l) => l.kind === "buy" && l.orderId && now.getTime() - Date.parse(l.at) < (POUCH_REFUND_DAYS + 2) * 86_400_000);
-  const orders = await Promise.all(recent.map((l) => getOrder(l.orderId!)));
-  const out: RefundablePouch[] = [];
-  for (const o of orders) {
-    if (!o?.pouch || o.pouch.userId !== userId || o.status !== "credited") continue;
-    const used = o.pouch.count - (left.get(o.orderId) ?? 0);
-    const amount = o.refunding?.amount ?? pouchRefundAmount(o.amount, o.pouch.count, used);
-    if (amount <= 0 || (!o.refunding && seoulDay(now) > refundUntil(o))) continue;
-    out.push({ orderId: o.orderId, at: o.approvedAt ?? o.createdAt, count: o.pouch.count, used: o.refunding ? o.pouch.count - o.refunding.n : used, amount, until: refundUntil(o), pending: Boolean(o.refunding) });
-  }
-  return out.reverse();
+/** 운영자가 보는 복주머니 결제(최근 것부터) */
+export async function pouchOrderRows(limit = 50): Promise<PouchOrderRow[]> {
+  const ids = (await getRedis().keys(orderKey("p_*"))).map((k) => k.slice(orderKey("").length)).filter((id) => !id.includes(":"));
+  const paidAt = (o: OrderRecord) => o.approvedAt ?? o.createdAt;
+  const orders = (await Promise.all(ids.map(getOrder))).filter((o): o is OrderRecord => Boolean(o?.pouch) && o!.status !== "pending");
+  const recent = orders.sort((a, b) => Date.parse(paidAt(b)) - Date.parse(paidAt(a))).slice(0, limit);
+  return Promise.all(
+    recent.map(async (o): Promise<PouchOrderRow> => {
+      const { userId, count } = o.pouch!;
+      const [member, log] = await Promise.all([getMember(userId), pouchLog(userId)]);
+      const state = o.status === "refunded" ? "refunded" : o.refunding ? "refunding" : "ok";
+      // 결제만 되고 아직 못 넣어 준 주문은 하나도 안 쓴 것이다
+      const left = o.refunding?.n ?? (o.status === "paid" ? count : (lotsLeft(log).get(o.orderId) ?? 0));
+      const used = count - left;
+      const amount = state === "refunded" ? (o.refundAmount ?? 0) : (o.refunding?.amount ?? pouchRefundAmount(o.amount, count, used));
+      return { orderId: o.orderId, at: paidAt(o), who: member ? contactLabel(member) : "탈퇴한 회원", count, price: o.amount, used, amount, until: refundUntil(o), state };
+    }),
+  );
 }
 
-export type PouchRefundResult = { ok: true; amount: number; already?: boolean } | { ok: false; reason: "not_found" | "no_payment" | "late" | "used" | "busy" | "pending" | "toss"; code?: string };
+export type PouchRefundResult = { ok: true; amount: number; already?: boolean } | { ok: false; reason: "not_found" | "no_payment" | "used" | "busy" | "pending" | "toss"; code?: string };
 
-/**
- * 복주머니 환불: 안 쓴 것을 거두고 낸 돈 − 쓴 개수 × 990원을 취소한다.
- *  - userId: 손님이 직접 누른 환불. 자기 주문이고 산 지 7일 안이어야 한다
- *  - full: 운영자가 전액을 돌려줄 때(미성년자 결제 취소 등)
- */
-export async function refundPouchOrder(orderId: string, reasonCode: string, opts: { userId?: string; full?: boolean; now?: Date } = {}): Promise<PouchRefundResult> {
+/** 복주머니 환불: 안 쓴 것을 거두고 낸 돈 − 쓴 개수 × 990원을 취소한다. full: 전액을 돌려줄 때(미성년자 결제 취소 등) */
+export async function refundPouchOrder(orderId: string, reasonCode: string, opts: { full?: boolean; now?: Date } = {}): Promise<PouchRefundResult> {
   const now = opts.now ?? new Date();
   const first = await getOrder(orderId);
-  if (!first?.pouch || (opts.userId !== undefined && first.pouch.userId !== opts.userId)) return { ok: false, reason: "not_found" };
+  if (!first?.pouch) return { ok: false, reason: "not_found" };
   if (first.status === "refunded") return { ok: true, already: true, amount: first.refundAmount ?? 0 };
   if (!first.paymentKey) return { ok: false, reason: "no_payment" };
-  if (opts.userId !== undefined && !first.refunding && seoulDay(now) > refundUntil(first)) return { ok: false, reason: "late" };
   const { userId, count } = first.pouch;
   const redis = getRedis();
   const done = await withLock(memberLock(userId), 120, () =>
