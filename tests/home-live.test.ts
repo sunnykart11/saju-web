@@ -52,10 +52,9 @@ describe("첫 화면의 접속자 수와 '인기'(2027-01-01): 실제로 센 수
     await markOnline(tab(1), null, NOW);
     await markOnline(tab(2), "hong", NOW);
     await markOnline(tab(3), "hong", NOW + 1000);
-    const none = { hong: 0, daon: 0, baek: 0 };
-    assert.deepEqual(await markOnline(tab(1), null, NOW + 2000), { hong: 2, daon: 0, baek: 0, total: 3, today: baseAt(NOW), visits: none });
+    assert.deepEqual(await markOnline(tab(1), null, NOW + 2000), { hong: 2, daon: 0, baek: 0, total: 3, today: baseAt(NOW) });
     // 홍련에게 묻다가 다온에게 갔다
-    const seen = { hong: 1, daon: 1, baek: 0, total: 3, today: baseAt(NOW), visits: none };
+    const seen = { hong: 1, daon: 1, baek: 0, total: 3, today: baseAt(NOW) };
     assert.deepEqual(await markOnline(tab(3), "daon", NOW + 3000), seen);
     assert.deepEqual(await markOnline(tab(1), null, NOW + 4000), seen);
   });
@@ -63,7 +62,7 @@ describe("첫 화면의 접속자 수와 '인기'(2027-01-01): 실제로 센 수
   it("소식이 끊긴 사람은 2분 남짓이면 빠지고 번호도 지워진다. 적어 두는 것은 번호와 시각뿐이다", async () => {
     await markOnline(tab(1), "baek", NOW);
     assert.equal((await markOnline(tab(2), null, NOW + 2 * MIN)).baek, 1, "한 번 놓친 소식은 기다려 준다");
-    assert.deepEqual(await markOnline(tab(2), null, NOW + 3 * MIN), { hong: 0, daon: 0, baek: 0, total: 1, today: baseAt(NOW), visits: { hong: 0, daon: 0, baek: 0 } });
+    assert.deepEqual(await markOnline(tab(2), null, NOW + 3 * MIN), { hong: 0, daon: 0, baek: 0, total: 1, today: baseAt(NOW) });
     assert.deepEqual(await mem.zrange("online", 0, -1), [tab(2)]);
     const ttl = await mem.ttl("online");
     assert.ok(ttl > 0 && ttl <= 300, `${ttl}`);
@@ -87,21 +86,6 @@ describe("첫 화면의 접속자 수와 '인기'(2027-01-01): 실제로 센 수
     assert.equal(VISIT_BASE.day, "2027-01-01");
     assert.equal((await markOnline(tab(1), null, NOW)).today, VISIT_BASE.count);
     assert.equal((await markOnline(tab(1), null, Date.parse("2027-01-02T09:00:00+09:00"), "visitor-number-0001")).today, 1);
-  });
-
-  it("제자마다 오늘 그 대화창에 다녀간 사람: 브라우저마다 한 번. 세기 시작한 날만 그 전에 첫 화면에서 누른 수가 더 크면 그 수를 쓰고, 다음 날부터는 센 수만", async () => {
-    const who = (n: number) => `visitor-number-${n}0`;
-    await markOnline(tab(1), "hong", NOW, who(1));
-    await markOnline(tab(2), "hong", NOW + 1000, who(1));
-    assert.deepEqual((await markOnline(tab(3), "daon", NOW + 2000, who(2))).visits, { hong: 1, daon: 1, baek: 0 });
-    assert.deepEqual((await markOnline(tab(4), "baek", NOW + 2500)).visits, { hong: 1, daon: 1, baek: 0 }, "번호를 보내지 않는 화면은 세지 않는다");
-    await mem.hset(metricKey(new Date(NOW)), { "home_click:hong": 7, "home_click:baek": 2 });
-    assert.deepEqual((await markOnline(tab(1), null, NOW + 3000)).visits, { hong: 7, daon: 1, baek: 2 });
-    const next = Date.parse("2027-01-02T09:00:00+09:00");
-    await mem.hset(metricKey(new Date(next)), { "home_click:hong": 9 });
-    assert.deepEqual((await markOnline(tab(1), "hong", next, who(1))).visits, { hong: 1, daon: 0, baek: 0 });
-    const ttl = await mem.ttl(`${visitKey(new Date(next))}:hong`);
-    assert.ok(ttl > 0 && ttl <= 2 * 24 * 60 * 60, `${ttl}`);
   });
 
   it("브라우저는 창 번호와 저장해 둔 번호를 함께 보낸다. 저장해 둔 번호는 다시 열어도 같다", async () => {
@@ -143,9 +127,8 @@ describe("첫 화면의 접속자 수와 '인기'(2027-01-01): 실제로 센 수
     const call = (body: unknown, headers: Record<string, string> = {}) => ONLINE_POST(new Request("https://www.hyeanassi.kr/api/online", { method: "POST", headers: { host: "www.hyeanassi.kr", "x-forwarded-for": "9.9.9.1", ...headers }, body: JSON.stringify(body) }));
     // 경로는 지금 시각으로 센다
     const base = baseAt(Date.now());
-    const visits = { hong: 0, daon: 0, baek: 0 };
-    assert.deepEqual(await (await call({ id: tab(1), where: "hong" })).json(), { hong: 1, daon: 0, baek: 0, total: 1, today: base, visits, popular: null });
-    assert.deepEqual(await (await call({ id: tab(2), where: "/admin", visitor: "x" })).json(), { hong: 1, daon: 0, baek: 0, total: 2, today: base, visits, popular: null });
+    assert.deepEqual(await (await call({ id: tab(1), where: "hong" })).json(), { hong: 1, daon: 0, baek: 0, total: 1, today: base, popular: null });
+    assert.deepEqual(await (await call({ id: tab(2), where: "/admin", visitor: "x" })).json(), { hong: 1, daon: 0, baek: 0, total: 2, today: base, popular: null });
     const seen = (await (await call({ id: tab(2), where: null, visitor: "visitor-number-0001" })).json()) as { today: number };
     assert.equal(seen.today, base + 1);
     for (const body of [{}, { id: 3 }, { id: "x" }, { id: "가".repeat(20) }, { id: "a".repeat(60) }]) assert.equal((await call(body)).status, 400);
@@ -165,8 +148,7 @@ describe("첫 화면의 접속자 수와 '인기'(2027-01-01): 실제로 센 수
   it("화면의 숫자는 서버가 센 것뿐이다: 지어내는 수(난수)나 정해 둔 수가 없다", () => {
     const show = fs.readFileSync("src/components/disciple/OnlineNow.tsx", "utf8");
     assert.doesNotMatch(show, /random|Date\.now|getHours/i);
-    assert.match(show, /\{n \? `오늘 \$\{n\.toLocaleString\("ko-KR"\)\}명이 찾아왔어` : "상담 가능"\}/);
-    assert.doesNotMatch(show, /접속 중/);
+    assert.match(show, /\{n \? `\$\{n\}명 접속 중` : "상담 가능"\}/);
     // 한 명부터 적는다(10명부터 적었더니 배포 직후에 안 보였다)
     assert.match(show, /return n > 0 \? \(/);
     assert.match(show, /오늘 다녀간 사람 \{n\.toLocaleString\("ko-KR"\)\}명/);

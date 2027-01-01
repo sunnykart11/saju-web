@@ -121,6 +121,13 @@ export const PRIVACY_REVISION_9 = {
   changes: ["제9조(방문 수): 첫 화면의 접속 중 표시를 오늘 다녀간 사람 수(전체와 제자별)로 바꾸며, 어느 제자의 대화창에 다녀갔는지는 날짜별로 몇 명인지 어림하는 값으로만 2일 동안 둔다는 내용을 반영"],
 } as const;
 
+/** 10차 개정(2027-01-01 시행, 같은 날의 여섯 번째 개정): 제자 카드를 다시 "N명 접속 중"으로. 제자별 하루 방문 수는 더 세지 않는다 */
+export const PRIVACY_REVISION_10 = {
+  previousEndDate: "2027년 1월 1일",
+  effectiveDate: "2027년 1월 1일",
+  changes: ["제9조(방문 수): 제자별로는 다시 지금 접속 중인 사람 수를 보여 주며, 제자별 하루 방문 수는 더 세지 않고 이미 센 값은 2일 안에 지워진다는 내용을 반영"],
+} as const;
+
 export const PRIVACY_REVISION_3 = {
   previousEndDate: "2026년 12월 23일",
   effectiveDate: "2026년 12월 24일",
