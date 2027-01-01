@@ -7,7 +7,7 @@ import { getReportYears } from "@/lib/years";
 import { SEED_LINES } from "@/config/seed-reviews";
 import { DiscipleFace } from "./DiscipleFace";
 import { DiscipleLink, HomeMember, HomeTop, LastReportLink, MasterSays } from "./HomeTop";
-import { DiscipleOnline, PopularSticker, TodayVisits } from "./OnlineNow";
+import { DiscipleVisits, PopularSticker, TodayVisits } from "./OnlineNow";
 import { MasterLink } from "./PeopleSheet";
 import { ReviewStrip } from "./ReviewStrip";
 import { SoonCards } from "./SoonCards";
@@ -53,16 +53,15 @@ export function HomeScreen({ now }: { now: Date }) {
                         <PopularSticker who={id} />
                       </span>
                       <span className="min-w-0 flex-1">
-                        {/* 좁은 폰에서는 접속 중 표시가 다음 줄로 내려간다 */}
                         <span className="flex flex-wrap items-center gap-x-1.5">
                           <b className="text-[16px] font-semibold tracking-tight">{d.name}</b>
                           <span className="rounded-full bg-[#C9A35B]/18 px-2 py-0.5 text-[11px] whitespace-nowrap text-[#ECCF94]">{d.chip}</span>
-                          <DiscipleOnline who={id} />
                         </span>
                         <span className="mt-0.5 flex items-center gap-2">
                           <span className="min-w-0 flex-1">
                             <span className="block text-[13px] leading-snug break-keep text-white/85">{d.quote}</span>
                             <span className="mt-0.5 block text-[11.5px] text-white/60">{d.good}</span>
+                            <DiscipleVisits who={id} />
                           </span>
                           <span aria-hidden className="shrink-0 text-[18px] text-[#C9A35B]">
                             ›

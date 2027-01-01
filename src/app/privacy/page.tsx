@@ -3,7 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { connection } from "next/server";
 import { Art, LegalPage, Ol, Table } from "@/components/legal/LegalPage";
 import { BUSINESS as B } from "@/config/business";
-import { PRIVACY_REVISION as R, PRIVACY_REVISION_2 as R2, PRIVACY_REVISION_3 as R3, PRIVACY_REVISION_4 as R4, PRIVACY_REVISION_5 as R5, PRIVACY_REVISION_6 as R6, PRIVACY_REVISION_7 as R7, PRIVACY_REVISION_8 as R8, privacyRevision2InEffect, privacyRevisionInEffect } from "@/config/privacy-revision";
+import { PRIVACY_REVISION as R, PRIVACY_REVISION_2 as R2, PRIVACY_REVISION_3 as R3, PRIVACY_REVISION_4 as R4, PRIVACY_REVISION_5 as R5, PRIVACY_REVISION_6 as R6, PRIVACY_REVISION_7 as R7, PRIVACY_REVISION_8 as R8, PRIVACY_REVISION_9 as R9, privacyRevision2InEffect, privacyRevisionInEffect } from "@/config/privacy-revision";
 
 export const metadata: Metadata = { title: "개인정보처리방침 · 혜안아씨" };
 
@@ -125,6 +125,7 @@ const CHANGE_LIST_5 = <Ol items={[...R5.changes]} />;
 const CHANGE_LIST_6 = <Ol items={[...R6.changes]} />;
 const CHANGE_LIST_7 = <Ol items={[...R7.changes]} />;
 const CHANGE_LIST_8 = <Ol items={[...R8.changes]} />;
+const CHANGE_LIST_9 = <Ol items={[...R9.changes]} />;
 
 const REVISION_NOTICE = (
   <section className="rounded-xl border border-[#E9D08A]/40 bg-[#E9D08A]/10 px-4 py-3" aria-label="개인정보처리방침 개정 안내">
@@ -212,14 +213,14 @@ const ART9_R6_LINE = (
 /** 7차 개정: 접속자 수(lib/online.ts)와 많이 고른 제자(metric home_click), 후기 칸을 보여 준 표시(disciple/keep.ts) */
 const ART9_R7_LINE = (
   <p className="mt-2">
-    첫 화면에 지금 접속 중인 사람 수를 보여 주기 위해, 화면을 열어 둔 동안 창마다 무작위로 만든 번호와 어느 화면에 있는지를 회사 서버로 보냅니다. 이 번호로는 누구인지 알 수 없고, 마지막 신호 뒤 최대
+    첫 화면에 다녀간 사람 수를 보여 주기 위해, 화면을 열어 둔 동안 창마다 무작위로 만든 번호와 어느 화면에 있는지를 회사 서버로 보냅니다. 이 번호로는 누구인지 알 수 없고, 마지막 신호 뒤 최대
     5분 안에 지웁니다. 많이 고른 제자를 표시하기 위해 첫 화면에서 고른 제자의 수도 익명으로 셉니다. 제자 상담 후기를 적는 칸은 한 번만 보여 주기 위해 보여 준 사실을 이용자 브라우저 저장소에 보관합니다.
   </p>
 );
 /** 8차 개정: 오늘 다녀간 사람 수(lib/online.ts visit:) */
 const ART9_R8_LINE = (
   <p className="mt-2">
-    첫 화면에 오늘 다녀간 사람 수를 보여 주기 위해 이용자 브라우저 저장소에 무작위 번호를 하나 보관해 접속 신호와 함께 보냅니다. 회사는 이 번호를 저장하지 않고, 날짜별로 몇 명인지 어림하는 값만 2일 동안
+    첫 화면에 오늘 다녀간 사람 수(전체와 제자별)를 보여 주기 위해 이용자 브라우저 저장소에 무작위 번호를 하나 보관해 접속 신호와 함께 보냅니다. 회사는 이 번호를 저장하지 않고, 날짜별·제자별로 몇 명인지 어림하는 값만 2일 동안
     둡니다. 브라우저 저장 기록을 지우면 번호도 지워집니다.
   </p>
 );
@@ -238,11 +239,15 @@ const ART13_BEFORE = <p>이 처리방침은 {B.effectiveDate}부터 적용됩니
 const art13New = (r1: boolean) => (
   <>
     <p>
-      이 처리방침은 {R8.effectiveDate}부터 적용됩니다. 처리방침이 바뀌면 바뀌는 내용과 시행일을 사이트에 공지하고, 바뀌기 전과 후를 비교해 볼 수 있게
+      이 처리방침은 {R9.effectiveDate}부터 적용됩니다. 처리방침이 바뀌면 바뀌는 내용과 시행일을 사이트에 공지하고, 바뀌기 전과 후를 비교해 볼 수 있게
       합니다.
     </p>
     <p className="mt-2">
-      변경 이력: {R8.effectiveDate} 4차 개정(이전 처리방침 적용 기간 {R7.effectiveDate} ~ {R8.previousEndDate})
+      변경 이력: {R9.effectiveDate} 5차 개정(이전 처리방침 적용 기간 {R8.effectiveDate} ~ {R9.previousEndDate})
+    </p>
+    <div className="mt-1">{CHANGE_LIST_9}</div>
+    <p className="mt-2">
+      {R8.effectiveDate} 4차 개정(이전 처리방침 적용 기간 {R7.effectiveDate} ~ {R8.previousEndDate})
     </p>
     <div className="mt-1">{CHANGE_LIST_8}</div>
     <p className="mt-2">

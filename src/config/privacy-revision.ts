@@ -114,6 +114,13 @@ export const PRIVACY_REVISION_8 = {
   changes: ["제9조(오늘 다녀간 사람 수): 오늘 다녀간 사람 수를 세기 위해 이용자 브라우저 저장소에 무작위 번호를 보관해 접속 신호와 함께 보내며, 회사는 번호를 저장하지 않고 날짜별 사람 수를 어림하는 값만 2일 동안 보관한다는 내용을 추가"],
 } as const;
 
+/** 9차 개정(2027-01-01 시행, 같은 날의 다섯 번째 개정): 제자 카드의 "N명 접속 중"을 "오늘 N명이 찾아왔어"로. 새 기능과 새 문구가 한 배포로 함께 나간다 */
+export const PRIVACY_REVISION_9 = {
+  previousEndDate: "2027년 1월 1일",
+  effectiveDate: "2027년 1월 1일",
+  changes: ["제9조(방문 수): 첫 화면의 접속 중 표시를 오늘 다녀간 사람 수(전체와 제자별)로 바꾸며, 어느 제자의 대화창에 다녀갔는지는 날짜별로 몇 명인지 어림하는 값으로만 2일 동안 둔다는 내용을 반영"],
+} as const;
+
 export const PRIVACY_REVISION_3 = {
   previousEndDate: "2026년 12월 23일",
   effectiveDate: "2026년 12월 24일",

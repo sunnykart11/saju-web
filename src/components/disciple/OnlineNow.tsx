@@ -8,13 +8,13 @@ const useOnline = () => useSyncExternalStore(onOnline, onlineNow, () => null);
 
 const Dot = () => <span aria-hidden className="h-[7px] w-[7px] shrink-0 rounded-full bg-[#3DDC84] shadow-[0_0_6px_#3DDC84]" />;
 
-/** 제자 이름 옆의 초록 불: 지금 그 대화창을 열어 둔 사람 수. 아무도 없으면 숫자 대신 바로 물을 수 있다고만 적는다 */
-export function DiscipleOnline({ who }: { who: DiscipleId }) {
-  const n = useOnline()?.[who] ?? 0;
+/** 제자 카드의 초록 불: 오늘 그 대화창에 다녀간 사람 수(실제로 센 수). 아직 없으면 숫자 대신 바로 물을 수 있다고만 적는다 */
+export function DiscipleVisits({ who }: { who: DiscipleId }) {
+  const n = useOnline()?.visits?.[who] ?? 0;
   return (
-    <span className="ml-auto flex shrink-0 items-center gap-1 text-[11px] whitespace-nowrap text-[#A8E6C1]" data-testid="home-online" data-n={n}>
+    <span className="mt-1 flex items-center gap-1 text-[11px] whitespace-nowrap text-[#A8E6C1]" data-testid="home-online" data-n={n}>
       <Dot />
-      {n ? `${n}명 접속 중` : "상담 가능"}
+      {n ? `오늘 ${n.toLocaleString("ko-KR")}명이 찾아왔어` : "상담 가능"}
     </span>
   );
 }

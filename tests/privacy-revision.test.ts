@@ -76,14 +76,25 @@ describe("7차 개정(후기·접속자 수·결제한 리포트만 기억하기
   });
 });
 
+describe("9차 개정(제자별 오늘 찾아온 수)", () => {
+  it("같은 날 다섯 번째로 바뀌었다고 적는다. 접속 중 사람 수를 보여 준다고는 더 적지 않는다", async () => {
+    const { PRIVACY_REVISION_9 } = await import("../src/config/privacy-revision.ts");
+    assert.deepEqual([PRIVACY_REVISION_9.effectiveDate, PRIVACY_REVISION_9.previousEndDate], Array(2).fill("2027년 1월 1일"));
+    const page = fs.readFileSync("src/app/privacy/page.tsx", "utf8").replace(/\s+/g, " ");
+    assert.match(page, /이 처리방침은 \{R9\.effectiveDate\}부터 적용됩니다/);
+    assert.match(page, /\{R9\.effectiveDate\} 5차 개정.*\{R8\.effectiveDate\} 4차 개정/);
+    assert.match(page, /오늘 다녀간 사람 수\(전체와 제자별\)를 보여 주기 위해/);
+    assert.doesNotMatch(page, /지금 접속 중인 사람 수를 보여 주기 위해/);
+  });
+});
+
 describe("8차 개정(오늘 다녀간 사람 수)", () => {
   it("같은 날 네 번째로 바뀌었다고 적는다. 브라우저에 두는 번호, 서버에 남기는 것, 보관 기간이 있다", async () => {
     const { PRIVACY_REVISION_8 } = await import("../src/config/privacy-revision.ts");
     assert.deepEqual([PRIVACY_REVISION_8.effectiveDate, PRIVACY_REVISION_8.previousEndDate], Array(2).fill("2027년 1월 1일"));
     const page = fs.readFileSync("src/app/privacy/page.tsx", "utf8").replace(/\s+/g, " ");
-    assert.match(page, /이 처리방침은 \{R8\.effectiveDate\}부터 적용됩니다/);
     assert.match(page, /\{R8\.effectiveDate\} 4차 개정.*\{R7\.effectiveDate\} 3차 개정/);
-    assert.match(page, /회사는 이 번호를 저장하지 않고, 날짜별로 몇 명인지 어림하는 값만 2일 동안 둡니다/);
+    assert.match(page, /회사는 이 번호를 저장하지 않고, 날짜별·제자별로 몇 명인지 어림하는 값만 2일 동안 둡니다/);
     assert.match(page, /\{ART9_R7_LINE\}\{ART9_R8_LINE\}/);
   });
 });
