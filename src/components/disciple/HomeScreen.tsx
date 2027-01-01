@@ -7,9 +7,7 @@ import { getReportYears } from "@/lib/years";
 import { DiscipleFace } from "./DiscipleFace";
 import { DiscipleLink, HomeMember, HomeTop, LastReportLink, MasterSays } from "./HomeTop";
 import { MasterLink } from "./PeopleSheet";
-
-/** 아직 만들지 않은 상품(흑백으로만 보여 준다) */
-const SOON = ["재회운", "나의 매력 알아보기"] as const;
+import { SoonCards } from "./SoonCards";
 
 /**
  * 새 첫 화면(2026-12-31 사용자 결정): 가입 선물 띠 → 제자 셋(질문 하나에 복주머니 1개, 값을 숫자로) → 스승 혜안아씨의 전체 사주(따로 결제) → 오픈 준비 중.
@@ -89,14 +87,7 @@ export function HomeScreen({ now }: { now: Date }) {
             </MasterLink>
 
             <h2 className={h2}>곧 열려</h2>
-            <ul className="mt-2.5 grid grid-cols-2 gap-2.5">
-              {SOON.map((name) => (
-                <li key={name} className="flex min-h-[104px] flex-col justify-between rounded-2xl border border-white/14 p-3 opacity-60 grayscale" style={{ background: "linear-gradient(160deg,#6b4a5c,#3a2b4e)" }} data-testid="home-soon">
-                  <b className="text-[15px] leading-snug font-semibold tracking-tight break-keep">{name}</b>
-                  <span className="text-[11.5px]">오픈 준비 중</span>
-                </li>
-              ))}
-            </ul>
+            <SoonCards />
           </div>
         </main>
       </div>

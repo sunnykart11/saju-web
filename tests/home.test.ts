@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import RefundPage from "../src/app/refund/page.tsx";
 import { DiscipleBust } from "../src/components/disciple/DiscipleFace.tsx";
 import { HomeScreen } from "../src/components/disciple/HomeScreen.tsx";
+import { SOON, SOON_MESSAGE } from "../src/components/disciple/SoonCards.tsx";
 import { AI_NOTICE, LoginPanel } from "../src/components/disciple/LoginPanel.tsx";
 import { SiteFooter } from "../src/components/SiteFooter.tsx";
 import { DISCIPLE_IDS, DISCIPLES } from "../src/config/disciples.ts";
@@ -51,11 +52,28 @@ describe("새 첫 화면", () => {
   };
 
   it("가입 선물 → 홍련·다온·백운동자 → 혜안아씨 전체 사주 → 오픈 준비 중", () => {
-    const order = ["가입하면 첫 질문 무료 · 복주머니 1개 증정", "누구한테 물어볼래?", ">홍련<", ">다온<", ">백운동자<", "혜안아씨의 전체 사주", "첫 질문은 무료야", "재회운", "나의 매력 알아보기"].map(at);
+    const order = ["가입하면 첫 질문 무료 · 복주머니 1개 증정", "누구한테 물어볼래?", ">홍련<", ">다온<", ">백운동자<", "혜안아씨의 전체 사주", "첫 질문은 무료야", "곧 열려", "돈복이 터지는 시기", "이성을 사로잡는 나만의 매력"].map(at);
     assert.deepEqual(order, [...order].sort((a, b) => a - b));
     assert.equal((html.match(/오픈 준비 중/g) ?? []).length, 2);
     for (const href of ["/ask/hong", "/ask/daon", "/ask/baek", "/lifetime", "/me"]) at(`href="${href}"`);
-    assert.doesNotMatch(html.slice(at("재회운")), /href=/, "준비 중인 상품은 누를 수 없다");
+    assert.doesNotMatch(html.slice(at("곧 열려")), /href=/, "준비 중인 상품은 어디로도 가지 않는다");
+  });
+
+  it("곧 열려: 한 줄에 하나씩 그림이 카드를 다 채우고(돈복이 위), 조금만 흐리게 둔다. 누르면 '오픈 준비 중이야'가 뜬다(2027-01-01 사용자 결정)", () => {
+    const section = html.slice(at("곧 열려"));
+    assert.doesNotMatch(section, /grid-cols-2|오픈 준비 중이야/, "누르기 전에는 안내가 없다");
+    assert.equal((section.match(/<button [^>]*aspect-\[8\/3\] w-full[^>]*data-testid="home-soon"/g) ?? []).length, 2);
+    assert.deepEqual([...section.matchAll(/<img src="([^"]+)"[^>]*class="h-full w-full object-cover opacity-90 grayscale-\[25%\]"/g)].map((m) => m[1]), SOON.map((p) => p.img));
+    for (const p of SOON) {
+      const b = fs.readFileSync(`public${p.img}`);
+      assert.equal(b.toString("latin1", 8, 16), "WEBPVP8 ", p.img);
+      const [w, h] = [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
+      assert.ok(w >= 343 * 2.5 && Math.abs(w / h - 8 / 3) < 0.01 && b.length < 100 * 1024, `${p.img} ${w}x${h} ${b.length}`);
+    }
+    assert.equal(SOON_MESSAGE, "오픈 준비 중이야");
+    const card = fs.readFileSync("src/components/disciple/SoonCards.tsx", "utf8");
+    assert.match(card, /onClick=\{\(\) => setShown\(p\.id\)\}/);
+    assert.match(card, /setTimeout\(\(\) => setShown\(null\), SHOW_MS\)/, "잠깐 뒤에 사라진다");
   });
 
   it("오른쪽 위는 '내 정보'이고 복주머니 수는 맨 위 띠에만 적는다. 만들던 리포트로 돌아가는 길은 제자들보다 위에 있다(2027-01-01 사용자 결정)", () => {
