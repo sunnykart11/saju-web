@@ -122,8 +122,8 @@ describe("새 첫 화면과 생일(home_view·home_disciple·home_full·ask_birt
   it("세션당 한 번씩, 값 없이 Vercel에만 보낸다", async () => {
     const { trackAskStep, trackHomeStep, trackHomeView } = await import("../src/lib/analytics-events.ts");
     const sent = await eventsOf(async () => {
-      await trackHomeView();
-      await trackHomeView();
+      trackHomeView();
+      trackHomeView();
       for (const step of ["home_disciple", "home_disciple", "home_full"] as const) trackHomeStep(step);
       trackAskStep("ask_birth");
       trackAskStep("ask_birth");
@@ -131,17 +131,6 @@ describe("새 첫 화면과 생일(home_view·home_disciple·home_full·ask_birt
     assert.deepEqual(sent, ["home_view", "home_disciple", "home_full", "ask_birth"].map(event));
   });
 
-  it("첫 화면을 본 것은 Vercel 대기열이 생길 때까지 기다렸다 보낸다(화면이 먼저 그려지면 버려지지 않게)", async () => {
-    const { trackHomeView } = await import("../src/lib/analytics-events.ts");
-    const late: unknown[][] = [];
-    const sent = await eventsOf(async () => {
-      const w = globalThis.window as unknown as Record<string, unknown>;
-      delete w.va;
-      setTimeout(() => (w.va = (...args: unknown[]) => void late.push(args)), 150);
-      await trackHomeView(2000);
-    });
-    assert.deepEqual([sent, late], [[], [event("home_view")]]);
-  });
 
   it("보내는 자리: 첫 화면을 그릴 때, 제자 카드와 전체 사주 카드를 누를 때, 생일을 처음 알려 줬을 때", async () => {
     const fs = await import("node:fs");
@@ -156,6 +145,79 @@ describe("새 첫 화면과 생일(home_view·home_disciple·home_full·ask_birt
     const save = ask.slice(ask.indexOf("async function saveBirth("), ask.indexOf("async function showAll("));
     assert.match(save, /if \(!birth\) trackAskStep\("ask_birth"\);/);
     assert.ok(save.indexOf("if (!r.ok) return") < save.indexOf('trackAskStep("ask_birth")'));
+  });
+});
+
+describe("화면이 열리자마자 보내는 이벤트: 계측 도구(window.va)가 화면보다 늦게 붙는다(2027-01-01)", () => {
+  const event = (name: string, data?: { code: string }) => ["event", { name, ...(data ? { data } : {}), options: undefined }];
+  type Page = { window: Record<string, unknown>; sent: unknown[][]; install: () => void; pass: (ms: number) => void };
+  /** window.va가 아직 없는 화면. install()이 붙는 때이고, 시계는 손으로 넘긴다 */
+  async function beforeVa(run: (page: Page) => void | Promise<void>): Promise<void> {
+    const { mock } = await import("node:test");
+    mock.timers.enable({ apis: ["setInterval", "Date"] });
+    const sent: unknown[][] = [];
+    const store = new Map<string, string>();
+    const g = globalThis as Record<string, unknown>;
+    const window: Record<string, unknown> = {};
+    g.window = window;
+    g.sessionStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    try {
+      await run({
+        window,
+        sent,
+        install: () => void (window.va = (...args: unknown[]) => void sent.push(args)),
+        pass: (ms) => {
+          for (let t = 0; t < ms; t += 100) mock.timers.tick(100);
+        },
+      });
+    } finally {
+      delete g.window;
+      delete g.sessionStorage;
+      mock.timers.reset();
+    }
+  }
+
+  it("member_join·payment_fail·home_view는 붙을 때까지 기다렸다 보낸 차례대로 한 번씩 나간다. 붙은 뒤에는 바로 보낸다", async () => {
+    const { trackAskStep, trackHomeView, trackMemberJoin, trackPaymentFail } = await import("../src/lib/analytics-events.ts");
+    await beforeVa(({ sent, install, pass }) => {
+      trackMemberJoin();
+      trackPaymentFail("USER_CANCEL");
+      trackHomeView();
+      trackHomeView();
+      pass(3000);
+      assert.deepEqual(sent, [], "아직 붙지 않았다");
+      install();
+      // 붙은 직후, 모아 둔 것이 나가기 전에 보낸 것은 뒤에 선다
+      trackAskStep("pouch_view");
+      pass(100);
+      assert.deepEqual(sent, [event("member_join"), event("payment_fail", { code: "USER_CANCEL" }), event("home_view"), event("pouch_view")]);
+      trackMemberJoin();
+      assert.equal(sent.length, 5);
+    });
+  });
+
+  it("카카오에서 새로 가입하고 돌아온 화면(?login=new): 계측 도구가 붙기 전에 읽어도 member_join이 나간다", async () => {
+    const { takeLoginResult } = await import("../src/components/disciple/login-result.ts");
+    await beforeVa(({ window, sent, install, pass }) => {
+      Object.assign(window, { location: { search: "?login=new", pathname: "/ask/hong" }, history: { replaceState() {} }, fbq: () => {} });
+      assert.equal(takeLoginResult(), "new");
+      install();
+      pass(100);
+      assert.deepEqual(sent, [event("member_join")]);
+    });
+  });
+
+  it("끝내 붙지 않으면 10초 뒤 버린다. 그 뒤에 붙으면 새로 보내는 것만 나간다", async () => {
+    const { trackMemberJoin, trackPouchBuy } = await import("../src/lib/analytics-events.ts");
+    await beforeVa(({ sent, install, pass }) => {
+      trackMemberJoin();
+      pass(10_200);
+      install();
+      pass(200);
+      assert.deepEqual(sent, []);
+      trackPouchBuy();
+      assert.deepEqual(sent, [event("pouch_buy")]);
+    });
   });
 });
 

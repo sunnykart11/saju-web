@@ -597,7 +597,7 @@ saju-web/
 
 ### 9-7. 측정 (Vercel 이벤트, 값은 보내지 않는다)
 
-- **첫 화면(2027-01-01)**: `home_view`(새 첫 화면을 봄) → `home_disciple`(제자 카드를 누름) 또는 `home_full`(혜안아씨 전체 사주를 누름) → `ask_birth`(제자에게 물으려고 생일을 처음 알려 줌 — 적은 것과 등록한 사주를 고른 것, 고친 것과 결제 직전 화면에서 들고 온 것은 빼고). 모두 세션당 1회. 어느 제자인지는 페이지 조회의 주소(`/ask/{제자}`)로, 전체 사주 쪽 생일은 `step_birth`로 본다. `home_view`는 화면이 그려지자마자 보내서, Vercel의 대기열(`window.va`)이 생길 때까지 최대 5초 기다린다(없을 때 보내면 버려진다).
+- **첫 화면(2027-01-01)**: `home_view`(새 첫 화면을 봄) → `home_disciple`(제자 카드를 누름) 또는 `home_full`(혜안아씨 전체 사주를 누름) → `ask_birth`(제자에게 물으려고 생일을 처음 알려 줌 — 적은 것과 등록한 사주를 고른 것, 고친 것과 결제 직전 화면에서 들고 온 것은 빼고). 모두 세션당 1회. 어느 제자인지는 페이지 조회의 주소(`/ask/{제자}`)로, 전체 사주 쪽 생일은 `step_birth`로 본다. **모든 Vercel 이벤트는 대기열(`window.va`)이 생길 때까지 모아 뒀다가 보낸 차례대로 보낸다(최대 10초, `analytics-events.ts`, 2027-01-01)**: 계측 컴포넌트가 Suspense 안이라 화면보다 늦게 붙어, 그전에 보내면 버려진다. 화면이 열리자마자 보내는 `home_view`, 카카오에서 돌아온 화면의 `member_join`, 결제 실패 화면의 `payment_fail`이 이 경우다(고치기 전의 `member_join`은 카카오 가입이 빠졌을 수 있다).
 - 결제 직전 화면에서 온 사람은 `prepay_ask_click`(S2)으로 센다. 복주머니 결제는 `agree_prompt`·`paysheet_open`·`paysheet_error`·`checkout_open`에 넣지 않는다(리포트 결제 단계만 센다).
 - `ask_send`(질문을 보냄) → `ask_preview`(가입 전에 답의 앞부분을 다 듣고 [가입하고 마저 듣기]를 봄, 2027-01-01) → `join_view`(가입 화면을 봄) → `member_join`(새로 가입함) → `ask_answer`(답을 끝까지 받음) → `pouch_view`(충전 화면을 봄) → `pouch_buy`(복주머니를 삼). `member_join`과 `pouch_buy`는 일어날 때마다, 나머지는 세션당 1회 센다.
 - **가입 권유와 24시간 할인(2027-01-01)**: `wait_join_view`(결제하고 리포트를 기다리는 화면에서 가입 창을 봄 — 여기서 가입하면 `member_join`도 센다. `join_view`에는 넣지 않는다), `deal_view`(할인 창을 봄) → `deal_click`(창에서 사러 감). 모두 세션당 1회. 할인가로 실제로 산 수는 주문의 `pouch.deal` 표시로 안다.

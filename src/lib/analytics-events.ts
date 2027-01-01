@@ -42,12 +42,45 @@ export function safeErrorCode(raw: unknown): string {
   return typeof raw === "string" && /^[A-Za-z0-9_]{1,64}$/.test(raw) ? raw : "UNKNOWN";
 }
 
-function send(name: AnalyticsEvent, props?: { code: string }): void {
+/*
+ * window.va는 Vercel의 <Analytics />(SiteAnalytics)가 붙은 뒤에야 생긴다. 그 컴포넌트는 Suspense 안에 있어(useSearchParams) 화면보다 늦게 붙고,
+ * 그전에 track()을 부르면 조용히 버려진다. 화면이 열리자마자 보내는 것이 그랬다(카카오에서 돌아온 member_join, 결제 실패 화면의 payment_fail, 첫 화면의 home_view).
+ * 그래서 없으면 모아 뒀다가 생기면 보낸 차례대로 보낸다(2027-01-01). WAIT_MS가 지나도 안 생기면 버린다.
+ */
+const WAIT_MS = 10_000;
+const POLL_MS = 100;
+let waiting: (() => void)[] = [];
+let poll: ReturnType<typeof setInterval> | null = null;
+
+const ready = (): boolean => typeof window !== "undefined" && typeof window.va === "function";
+
+function deliver(name: AnalyticsEvent, props?: { code: string }): void {
   try {
     track(name, props);
   } catch {
     // 무시
   }
+}
+
+function flushWhenReady(): ReturnType<typeof setInterval> {
+  const started = Date.now();
+  const timer = setInterval(() => {
+    if (!ready() && Date.now() - started < WAIT_MS) return;
+    clearInterval(timer);
+    poll = null;
+    const list = waiting;
+    waiting = [];
+    if (ready()) for (const run of list) run();
+  }, POLL_MS);
+  return timer;
+}
+
+function send(name: AnalyticsEvent, props?: { code: string }): void {
+  if (typeof window === "undefined") return;
+  // 기다리는 것이 남아 있으면 그 뒤에 붙인다(보낸 차례가 바뀌지 않게)
+  if (ready() && !waiting.length) return deliver(name, props);
+  waiting.push(() => deliver(name, props));
+  poll ??= flushWhenReady();
 }
 
 /** 브라우저 세션(sessionStorage)당 1회만 보낸다 */
@@ -74,12 +107,8 @@ export const trackChatStep = (step: ChatStepEvent): void => sendOncePerSession(s
 
 /** 새 첫 화면에서 누른 것. 세션당 1회 */
 export const trackHomeStep = (step: HomeStepEvent): void => sendOncePerSession(step, `va:${step}`);
-/** 새 첫 화면을 봄. 화면이 그려지자마자 부르므로 Vercel의 대기열(window.va)이 생길 때까지 기다린다(없을 때 보내면 버려진다). 세션당 1회 */
-export async function trackHomeView(timeoutMs = 5000): Promise<void> {
-  const start = Date.now();
-  while (typeof window.va !== "function" && Date.now() - start < timeoutMs) await new Promise((ok) => setTimeout(ok, 100));
-  trackHomeStep("home_view");
-}
+/** 새 첫 화면을 봄. 화면이 그려지자마자 부른다(send가 window.va를 기다린다). 세션당 1회 */
+export const trackHomeView = (): void => trackHomeStep("home_view");
 
 /** 제자 상담소 단계. 세션당 1회 */
 export const trackAskStep = (step: AskStepEvent): void => sendOncePerSession(step, `va:${step}`);
