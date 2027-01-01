@@ -6,7 +6,8 @@
 export const VISIT_BASE = { day: "2027-01-01", count: 192 } as const;
 
 /**
- * 제자마다 대화창에 들어온 사람을 세기 전에 이미 다녀간 사람. 확인한 수가 있을 때만 적는다.
- * 0이면 세기 시작할 때 그 제자와 대화 기록이 있던 회원 수를 쓴다(lib/online.ts roomBase). 둘 중 큰 쪽을 쓴다
+ * 제자마다 대화창에 들어온 사람을 세기 전에 이미 다녀간 사람.
+ * 2027-01-01 22시 11분에 Vercel 방문 통계(운영, 최근 7일 — 대화창은 2026-12-31 밤에 열렸다)에서 읽은 쪽별 방문자 수: /ask/hong 106, /ask/daon 34, /ask/baek 19.
+ * 세기 시작할 때 대화 기록이 있던 회원 수(lib/online.ts roomBase)가 더 크면 그 수를 쓴다
  */
-export const ROOM_BASE = { hong: 0, daon: 0, baek: 0 } as const;
+export const ROOM_BASE = { hong: 106, daon: 34, baek: 19 } as const;
