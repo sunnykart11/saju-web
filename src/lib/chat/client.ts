@@ -1,13 +1,24 @@
 /**
  * 대화 AI 호출(무료 대화·제자 상담 공용, fetch 스트리밍, 새 라이브러리 없음). 받는 글을 조각마다 onText로 넘겨 화면으로 바로 흘린다.
  * 키는 환경변수에서만 읽고 로그에 남기지 않는다.
- * 둘 다 생각을 끄고 바로 쓴다. 제자 상담은 생각을 켜 두었더니 첫 글자까지 20초 넘게 걸렸다(2026-12-31 실측 23.6초).
- *  - 무료 대화: effort medium, 캐시 지점은 명식 데이터 표(context) 뒤
- *  - 제자 상담: effort low, 캐시 지점은 모든 손님에게 같은 공통 지시문(system) 뒤 — 손님마다 다른 재료는 캐시에 쓰지 않는다
+ * 둘 다 답하기 전에 생각하지 않고 바로 쓰게 한다. 제자 상담은 Sonnet 5.5로 생각을 켜 두었더니 첫 글자까지 20초 넘게 걸렸다(2026-12-31 실측 23.6초).
+ *  - 무료 대화: Sonnet 5.5, effort medium, 캐시 지점은 명식 데이터 표(context) 뒤
+ *  - 제자 상담: Opus 5.6(2027-01-01부터, disciple/ask.ts가 모델을 정한다), effort low, 캐시 지점은 모든 손님에게 같은 공통 지시문(system) 뒤 — 손님마다 다른 재료는 캐시에 쓰지 않는다
  */
 import { estimateUsd } from "../report-v2/pricing";
 
 const DEFAULT_CHAT_MODEL = "claude-sonnet-5-5";
+/**
+ * 모델마다 다른 요청 모양. 표에 없는 모델에는 아무것도 붙이지 않는다(그 모델의 기본값으로 돈다).
+ *  - Sonnet 5.5: thinking을 빼면 생각을 켠 채(adaptive)로 돌아 짧은 max_tokens를 생각에 다 쓴다(2026-12-21 실측: 답 0자, max_tokens).
+ *    생각 끄기 = between_tools(effort high 이하에서, 이 모델만 받는다)
+ *  - Opus 5.6: 생각을 끌 수 없다(between_tools·disabled 모두 400). thinking을 보내지 않고 effort low로 두면 대개 생각 없이 바로 쓴다
+ *    (2027-01-01 실측: 답 10개 모두 첫 글자 1.4초 안). 안전 분류기가 답을 거절하면 서버가 다른 모델로 이어서 답하게 한다(fallbacks, 베타 헤더가 있어야 한다)
+ */
+const MODEL_SHAPE: Record<string, { thinking?: { type: string }; beta?: string; fallbacks?: string }> = {
+  "claude-sonnet-5-5": { thinking: { type: "between_tools" } },
+  "claude-opus-5-6": { beta: "server-side-fallback-2026-07-01", fallbacks: "default" },
+};
 export const chatModel = (): string => (process.env.CHAT_MODEL ?? "").trim() || DEFAULT_CHAT_MODEL;
 
 export type ChatStreamResult = { text: string; usd: number; ms: number; stopReason: string | null };
@@ -33,18 +44,19 @@ export async function streamChat(args: ChatStreamArgs): Promise<ChatStreamResult
   const model = args.model ?? chatModel();
   const mark = { cache_control: { type: "ephemeral" } };
   const shared = args.cache === "system";
+  const shape = MODEL_SHAPE[model] ?? {};
   const started = Date.now();
   const res = await (args.fetchImpl ?? fetch)("https://api.anthropic.com/v1/messages", {
     method: "POST",
-    headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+    headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", ...(shape.beta ? { "anthropic-beta": shape.beta } : {}) },
     signal: args.signal,
     body: JSON.stringify({
       model,
       max_tokens: args.maxTokens ?? 900,
       stream: true,
-      // Sonnet 5.5는 thinking을 빼면 생각을 켠 채(adaptive)로 돌아 짧은 max_tokens를 생각에 다 쓴다(2026-12-21 실측: 답 0자, max_tokens).
-      // 생각 끄기 = between_tools(효과 high 이하에서). 짧은 답이라 effort는 medium
-      thinking: { type: "between_tools" },
+      ...(shape.thinking ? { thinking: shape.thinking } : {}),
+      ...(shape.fallbacks ? { fallbacks: shape.fallbacks } : {}),
+      // 짧은 답이라 effort는 medium(제자 상담은 low를 준다)
       output_config: { effort: args.effort ?? "medium" },
       system: shared ? [{ type: "text", text: args.system, ...mark }] : args.system,
       messages: [

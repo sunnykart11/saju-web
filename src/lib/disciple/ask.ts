@@ -22,10 +22,14 @@ import { isBlank, threadTopics } from "./question";
 import type { Push } from "./stream";
 import { birthMark, recentTalk, saveTalk, type TalkTurn } from "./talk";
 
-/** 답 하나를 만드는 모델(실제로 불러 읽어 보고 정했다). 바꾸면 답을 다시 읽어 봐야 한다 */
-const MODEL = "claude-sonnet-5-5";
-/** 답 하나의 길이 한도(토큰). 보통 1,000 안팎이다 */
-const MAX_TOKENS = 3000;
+/**
+ * 답 하나를 만드는 모델. 앞의 것으로 부르고, 화면에 한 글자도 보내기 전에 실패하면(혼잡·한도·거절·요청 오류) 다음 것으로 한 번 더 부른다.
+ * 2027-01-01 같은 질문으로 나란히 받아 사용자가 읽어 보고 Opus 5.6으로 정했다: 첫 글자 1.2초로 Sonnet 5.5(1.0초)와 같고 글이 더 자연스럽다. 값은 약 2배(답 하나 약 58원).
+ * Sonnet 5.6은 생각을 끌 수 없어 첫 글자까지 9초가 걸려 쓰지 않는다. 바꾸면 답을 다시 읽어 보고 첫 글자 시간을 재야 한다
+ */
+const MODELS = ["claude-opus-5-6", "claude-sonnet-5-5"] as const;
+/** 답 하나의 길이 한도(토큰). 답은 보통 1,000 안팎이고, 생각을 끌 수 없는 모델이 생각에 쓰는 몫까지 넉넉히 둔다 */
+const MAX_TOKENS = 6000;
 /** 한 번 부를 때 기다리는 시간. 두 번 불러도 잠금(120초)과 라우트 시간(maxDuration) 안이다 */
 const CALL_MS = 50_000;
 const LOCK_SECONDS = 120;
@@ -130,18 +134,19 @@ export async function writeAnswer({ who, question, birth, now, history }: Requir
 
 type Said = { text: string; stopReason: string | null; usd: number };
 
-/** AI 호출. 화면에 아직 아무 글도 보내지 않았을 때만 한 번 더 부른다(같은 말이 두 번 나가지 않게) */
+/** AI 호출. 화면에 아직 아무 글도 보내지 않았을 때만 다음 모델로 한 번 더 부른다(같은 말이 두 번 나가지 않게) */
 async function callAi(prompt: { context: string; user: string }, who: DiscipleId, push: Push): Promise<Said | null> {
   if (isMockAi()) return mockAnswer(push);
   let sent = false;
-  for (let attempt = 1; attempt <= 2 && !sent; attempt++) {
+  for (const model of MODELS) {
+    if (sent) break;
     const started = Date.now();
     let first = 0;
     try {
       const r = await askDeps.stream({
         system: SYSTEM,
         ...prompt,
-        model: MODEL,
+        model,
         maxTokens: MAX_TOKENS,
         effort: "low",
         cache: "system",
@@ -152,10 +157,15 @@ async function callAi(prompt: { context: string; user: string }, who: DiscipleId
           push(t);
         },
       });
-      console.log("ask ok", who, `first=${first}ms`, `${r.ms}ms`, `$${r.usd.toFixed(4)}`, r.stopReason ?? "");
+      // 모델이 답하기를 거절해 한 글자도 오지 않았으면 다음 모델에게 묻는다
+      if (r.stopReason === "refusal" && !sent) {
+        console.error("ask refused", who, model);
+        continue;
+      }
+      console.log("ask ok", who, model, `first=${first}ms`, `${r.ms}ms`, `$${r.usd.toFixed(4)}`, r.stopReason ?? "");
       return r;
     } catch (e) {
-      console.error("ask failed", who, `attempt=${attempt}`, e instanceof Error ? e.message.slice(0, 60) : "unknown");
+      console.error("ask failed", who, model, e instanceof Error ? e.message.slice(0, 60) : "unknown");
     }
   }
   return null;

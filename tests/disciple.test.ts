@@ -558,9 +558,40 @@ describe("제자에게 묻기", () => {
     const { b } = await guest(1);
     await (await ask(b, {})).text();
     const [a] = calls;
-    assert.deepEqual([a.model, a.maxTokens, a.effort, a.cache], ["claude-sonnet-5-5", 3000, "low", "system"]);
+    assert.deepEqual([a.model, a.maxTokens, a.effort, a.cache], ["claude-opus-5-6", 6000, "low", "system"]);
     assert.equal(a.system, SYSTEM);
     assert.ok(a.signal);
+    assert.equal(calls.length, 1, "잘 나왔으면 한 번만 부른다");
+  });
+
+  it("Opus 5.6으로 먼저 부르고(2027-01-01 사용자 결정), 한 글자도 보내기 전에 실패하거나 거절하면 전에 쓰던 Sonnet 5.5로 한 번 더 부른다", async () => {
+    const { b, id } = await guest(3);
+    const models: string[] = [];
+    // 혼잡·한도·요청 오류
+    askDeps.stream = async (a) => {
+      models.push(a.model ?? "");
+      if (a.model === "claude-opus-5-6") throw new Error("anthropic 529");
+      return says(GOOD)(a);
+    };
+    assert.equal(await (await ask(b, {})).text(), GOOD);
+    // 거절(글 없이 끝남)
+    askDeps.stream = async (a) => {
+      models.push(a.model ?? "");
+      return a.model === "claude-opus-5-6" ? { text: "", usd: 0, ms: 5, stopReason: "refusal" } : says(GOOD)(a);
+    };
+    assert.equal(await (await ask(b, { question: "돈은 언제 모여?" })).text(), GOOD);
+    assert.deepEqual(models, ["claude-opus-5-6", "claude-sonnet-5-5", "claude-opus-5-6", "claude-sonnet-5-5"]);
+    assert.equal(await pouchBalance(id), 1);
+    // 글이 나간 뒤에 거절당했으면 다시 부르지 않는다(같은 말이 두 번 나가지 않게). 복주머니는 돌려준다
+    models.length = 0;
+    askDeps.stream = async (a) => {
+      models.push(a.model ?? "");
+      a.onText("결론부터");
+      return { text: "결론부터", usd: 0, ms: 5, stopReason: "refusal" };
+    };
+    assert.ok((await (await ask(b, { question: "그럼 언제 옮겨?" })).text()).endsWith(ASK_ERROR_MARK));
+    assert.deepEqual(models, ["claude-opus-5-6"]);
+    assert.equal(await pouchBalance(id), 1);
   });
 
   it("제자는 자기와 나눈 말만 안다. 이어 물으면 그 제자의 앞 대화만 넣는다", async () => {

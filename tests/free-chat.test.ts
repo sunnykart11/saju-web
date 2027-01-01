@@ -235,6 +235,42 @@ describe("무료 대화: 호출 설정", () => {
     assert.equal(r.stopReason, "end_turn");
     assert.deepEqual(chunks, ["답\n---\n일, 돈"]);
   });
+
+  it("제자 상담의 Opus 5.6에는 thinking을 보내지 않고(끌 수 없다), 거절하면 서버가 다른 모델로 이어 답하게 한다. 비용은 실제로 답한 모델 값으로 센다", async () => {
+    const { streamChat } = await import("../src/lib/chat/client.ts");
+    let sent: Record<string, unknown> = {};
+    let headers: Record<string, string> = {};
+    // 생각 조각이 먼저 오고 답이 온다
+    const sse = (model: string) =>
+      [
+        `event: message_start\ndata: {"type":"message_start","message":{"model":"${model}","usage":{"input_tokens":1000000}}}`,
+        'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"속생각"}}',
+        'event: content_block_delta\ndata: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"답"}}',
+        'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":1000000}}',
+      ].join("\n\n") + "\n\n";
+    const served = (model: string) =>
+      (async (_u: string, init: { body: string; headers: Record<string, string> }) => {
+        sent = JSON.parse(init.body);
+        headers = init.headers;
+        return new Response(sse(model), { status: 200 });
+      }) as unknown as typeof fetch;
+    const opus = { system: "s", context: "표", user: "u", model: "claude-opus-5-6", effort: "low" as const, maxTokens: 6000, cache: "system" as const, onText: () => {} };
+    process.env.ANTHROPIC_API_KEY = "test";
+    try {
+      const r = await streamChat({ ...opus, fetchImpl: served("claude-opus-5-6") });
+      assert.ok(!("thinking" in sent));
+      assert.deepEqual([sent.model, sent.fallbacks, sent.max_tokens, sent.output_config], ["claude-opus-5-6", "default", 6000, { effort: "low" }]);
+      assert.equal(headers["anthropic-beta"], "server-side-fallback-2026-07-01");
+      assert.equal(r.text, "답", "생각 조각은 화면으로 보내지 않는다");
+      assert.equal(r.usd, 4 + 20);
+      assert.equal((await streamChat({ ...opus, fetchImpl: served("claude-opus-4-8") })).usd, 5 + 25, "서버가 다른 모델로 이어 답했으면 그 모델 값");
+      // Sonnet 5.5(무료 대화, 제자 상담의 두 번째 시도)에는 베타 헤더도 fallbacks도 붙이지 않는다
+      await streamChat({ system: "s", context: "표", user: "u", onText: () => {}, fetchImpl: served("claude-sonnet-5-5") });
+      assert.deepEqual([sent.model, sent.thinking, "fallbacks" in sent, "anthropic-beta" in headers], ["claude-sonnet-5-5", { type: "between_tools" }, false, false]);
+    } finally {
+      delete process.env.ANTHROPIC_API_KEY;
+    }
+  });
 });
 
 describe("무료 대화: 이 기기에 저장·복원(AI를 다시 부르지 않는다)", () => {
