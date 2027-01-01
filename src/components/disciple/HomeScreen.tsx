@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { HERO_STILL } from "@/components/HeroStill";
 import { LivePrice, SaleCountdown } from "@/components/SaleCountdown";
 import { DISCIPLE_IDS, DISCIPLES } from "@/config/disciples";
@@ -6,7 +5,7 @@ import { QUESTION_WON } from "@/config/pouch";
 import { priceInfo } from "@/config/pricing";
 import { getReportYears } from "@/lib/years";
 import { DiscipleFace } from "./DiscipleFace";
-import { HomeMember, HomeTop, LastReportLink } from "./HomeTop";
+import { DiscipleLink, HomeMember, HomeTop, LastReportLink } from "./HomeTop";
 import { MasterLink } from "./PeopleSheet";
 
 /** 아직 만들지 않은 상품(흑백으로만 보여 준다) */
@@ -36,7 +35,7 @@ export function HomeScreen({ now }: { now: Date }) {
                 const d = DISCIPLES[id];
                 return (
                   <li key={id}>
-                    <Link href={`/ask/${id}`} className="pressable flex items-center gap-3 rounded-2xl border border-[rgba(247,239,220,.14)] bg-[#382a50] p-3" data-testid="home-disciple" data-who={id}>
+                    <DiscipleLink href={`/ask/${id}`} className="pressable flex items-center gap-3 rounded-2xl border border-[rgba(247,239,220,.14)] bg-[#382a50] p-3" data-testid="home-disciple" data-who={id}>
                       <DiscipleFace id={id} size={62} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5">
@@ -49,7 +48,7 @@ export function HomeScreen({ now }: { now: Date }) {
                       <span aria-hidden className="shrink-0 text-[18px] text-[#C9A35B]">
                         ›
                       </span>
-                    </Link>
+                    </DiscipleLink>
                   </li>
                 );
               })}

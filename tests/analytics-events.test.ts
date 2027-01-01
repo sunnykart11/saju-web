@@ -94,14 +94,14 @@ describe("결제 뒤 이메일 저장(email_entered)", () => {
 });
 
 /** 보낸 Vercel 이벤트를 모은다(세션 저장소 포함) */
-async function eventsOf(run: () => void): Promise<unknown[][]> {
+async function eventsOf(run: () => void | Promise<void>): Promise<unknown[][]> {
   const sent: unknown[][] = [];
   const store = new Map<string, string>();
   const g = globalThis as Record<string, unknown>;
   g.window = { va: (...args: unknown[]) => void sent.push(args), fbq: (...args: unknown[]) => void sent.push(["meta", ...args]) };
   g.sessionStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
   try {
-    run();
+    await run();
     return sent;
   } finally {
     delete g.window;
@@ -113,6 +113,49 @@ describe("결제 직전 화면에서 제자에게 가는 길(prepay_ask_click)",
   it("세션당 한 번, 값 없이 Vercel에만 보낸다", async () => {
     const { trackPrepayAsk } = await import("../src/lib/analytics-events.ts");
     assert.deepEqual(await eventsOf(() => (trackPrepayAsk(), trackPrepayAsk())), [["event", { name: "prepay_ask_click", options: undefined }]]);
+  });
+});
+
+describe("새 첫 화면과 생일(home_view·home_disciple·home_full·ask_birth)", () => {
+  const event = (name: string) => ["event", { name, options: undefined }];
+
+  it("세션당 한 번씩, 값 없이 Vercel에만 보낸다", async () => {
+    const { trackAskStep, trackHomeStep, trackHomeView } = await import("../src/lib/analytics-events.ts");
+    const sent = await eventsOf(async () => {
+      await trackHomeView();
+      await trackHomeView();
+      for (const step of ["home_disciple", "home_disciple", "home_full"] as const) trackHomeStep(step);
+      trackAskStep("ask_birth");
+      trackAskStep("ask_birth");
+    });
+    assert.deepEqual(sent, ["home_view", "home_disciple", "home_full", "ask_birth"].map(event));
+  });
+
+  it("첫 화면을 본 것은 Vercel 대기열이 생길 때까지 기다렸다 보낸다(화면이 먼저 그려지면 버려지지 않게)", async () => {
+    const { trackHomeView } = await import("../src/lib/analytics-events.ts");
+    const late: unknown[][] = [];
+    const sent = await eventsOf(async () => {
+      const w = globalThis.window as unknown as Record<string, unknown>;
+      delete w.va;
+      setTimeout(() => (w.va = (...args: unknown[]) => void late.push(args)), 150);
+      await trackHomeView(2000);
+    });
+    assert.deepEqual([sent, late], [[], [event("home_view")]]);
+  });
+
+  it("보내는 자리: 첫 화면을 그릴 때, 제자 카드와 전체 사주 카드를 누를 때, 생일을 처음 알려 줬을 때", async () => {
+    const fs = await import("node:fs");
+    const src = (f: string) => fs.readFileSync(`src/components/disciple/${f}.tsx`, "utf8").replaceAll("\r\n", "\n");
+    assert.match(src("HomeTop"), /useEffect\(\(\) => void trackHomeView\(\), \[\]\);/);
+    assert.match(src("HomeTop"), /DiscipleLink = .*onClick=\{\(\) => trackHomeStep\("home_disciple"\)\}/);
+    assert.match(src("HomeScreen"), /<DiscipleLink href=\{`\/ask\/\$\{id\}`\}/);
+    // 사주 목록이 뜨든 바로 입력 화면으로 가든 누른 때 센다(화면이 대신 눌러 준 것은 빼고)
+    assert.match(src("PeopleSheet"), /if \(pass\.current\) return void \(pass\.current = false\);\s*trackHomeStep\("home_full"\);/);
+    // 고친 생일은 세지 않고, 회원이면 서버가 받은 다음에
+    const ask = src("AskScreen");
+    const save = ask.slice(ask.indexOf("async function saveBirth("), ask.indexOf("async function showAll("));
+    assert.match(save, /if \(!birth\) trackAskStep\("ask_birth"\);/);
+    assert.ok(save.indexOf("if (!r.ok) return") < save.indexOf('trackAskStep("ask_birth")'));
   });
 });
 

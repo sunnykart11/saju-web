@@ -402,6 +402,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
       typed.current = b;
       keep({ birth: b });
     }
+    if (!birth) trackAskStep("ask_birth");
     if (!birth && !input) say(d.hello.ask);
     // 생일을 고치면 앞에서 나눈 말을 이어 볼 수 없다. '그 이야기 들려 줘' 버튼도 거둔다
     setChips(d.examples);

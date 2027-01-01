@@ -1,9 +1,10 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import Link from "next/link";
 import type { MeInfo } from "@/app/api/member/me/route";
 import { giftQuestions, SIGNUP_GIFT } from "@/config/pouch";
+import { trackHomeStep, trackHomeView } from "@/lib/analytics-events";
 import { loadLastReport } from "@/lib/last-report";
 import { useMe } from "./use-me";
 
@@ -14,8 +15,12 @@ export const useHomeMember = () => useContext(HomeMemberContext);
 export function HomeMember({ children }: { children: ReactNode }) {
   const { me, failed, load } = useMe();
   useEffect(() => queueMicrotask(() => void load()), [load]);
+  useEffect(() => void trackHomeView(), []);
   return <HomeMemberContext value={{ me, failed }}>{children}</HomeMemberContext>;
 }
+
+/** 제자 카드의 링크. 눌렀다는 것만 센다 */
+export const DiscipleLink = (props: ComponentProps<typeof Link>) => <Link {...props} onClick={() => trackHomeStep("home_disciple")} />;
 
 /**
  * 새 첫 화면의 맨 위: 가입 선물 띠 + 이름 · 복주머니 · 로그인.

@@ -13,17 +13,21 @@ export type IntakeStepEvent = (typeof INTAKE_STEPS)[number];
 export const CHAT_STEPS = ["chat_turn1", "chat_turn2", "chat_skip", "chat_cta"] as const;
 export type ChatStepEvent = (typeof CHAT_STEPS)[number];
 
+/** 새 첫 화면(2027-01-01): 봄 → 제자를 누름 / 혜안아씨 전체 사주를 누름. 어느 제자인지는 페이지 조회의 주소(/ask/{제자})로 본다 */
+export const HOME_STEPS = ["home_view", "home_disciple", "home_full"] as const;
+export type HomeStepEvent = (typeof HOME_STEPS)[number];
+
 /**
- * 제자 상담소 단계(2026-12-31): 질문을 보냄 → 가입 화면을 봄 → 새로 가입함 → 답을 끝까지 받음 → 충전 화면을 봄 → 복주머니를 삼.
+ * 제자 상담소 단계(2026-12-31): 생일을 처음 알려 줌(2027-01-01) → 질문을 보냄 → 가입 화면을 봄 → 새로 가입함 → 답을 끝까지 받음 → 충전 화면을 봄 → 복주머니를 삼.
  * member_join과 pouch_buy는 일어날 때마다, 나머지는 세션당 1회 센다
  */
-export const ASK_STEPS = ["ask_send", "join_view", "ask_answer", "pouch_view"] as const;
+export const ASK_STEPS = ["ask_birth", "ask_send", "join_view", "ask_answer", "pouch_view"] as const;
 export type AskStepEvent = (typeof ASK_STEPS)[number];
 
 /** 결제 단계(2026-12-31): 결제 버튼을 누름 → (동의하지 않았으면) 동의 창이 뜸 → 토스 결제 시트가 뜸·못 뜸 → 시트의 [결제하기]를 누름 → 승인·실패 */
 export type PayStepEvent = "pay_click" | "agree_prompt" | "paysheet_open" | "paysheet_error" | "checkout_open" | "payment_success" | "payment_fail";
 
-export type AnalyticsEvent = "cta_click" | "form_start" | "form_submit" | "email_entered" | "prepay_ask_click" | "member_join" | "pouch_buy" | IntakeStepEvent | ChatStepEvent | AskStepEvent | PayStepEvent;
+export type AnalyticsEvent = "cta_click" | "form_start" | "form_submit" | "email_entered" | "prepay_ask_click" | "member_join" | "pouch_buy" | IntakeStepEvent | ChatStepEvent | HomeStepEvent | AskStepEvent | PayStepEvent;
 
 const FORM_START_KEY = "va:form_start";
 const CTA_CLICK_KEY = "va:cta_click";
@@ -62,6 +66,15 @@ export const trackIntakeStep = (step: IntakeStepEvent): void => sendOncePerSessi
 
 /** 무료 대화 단계. 세션당 1회(저장된 대화를 다시 보여 줄 때는 부르지 않는다) */
 export const trackChatStep = (step: ChatStepEvent): void => sendOncePerSession(step, `va:${step}`);
+
+/** 새 첫 화면에서 누른 것. 세션당 1회 */
+export const trackHomeStep = (step: HomeStepEvent): void => sendOncePerSession(step, `va:${step}`);
+/** 새 첫 화면을 봄. 화면이 그려지자마자 부르므로 Vercel의 대기열(window.va)이 생길 때까지 기다린다(없을 때 보내면 버려진다). 세션당 1회 */
+export async function trackHomeView(timeoutMs = 5000): Promise<void> {
+  const start = Date.now();
+  while (typeof window.va !== "function" && Date.now() - start < timeoutMs) await new Promise((ok) => setTimeout(ok, 100));
+  trackHomeStep("home_view");
+}
 
 /** 제자 상담소 단계. 세션당 1회 */
 export const trackAskStep = (step: AskStepEvent): void => sendOncePerSession(step, `va:${step}`);

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { CONCERN_BUTTONS } from "@/config/intake-lines";
+import { trackHomeStep } from "@/lib/analytics-events";
 import type { Concern } from "@/lib/birth";
 import { browserStore } from "@/lib/chat/device";
 import { birthText } from "@/lib/member/birth-form";
@@ -57,6 +58,7 @@ export function MasterLink({ className, style, children }: { className?: string;
         aria-busy={wanted}
         onClick={(e) => {
           if (pass.current) return void (pass.current = false);
+          trackHomeStep("home_full");
           const saved = readPeople(browserStore());
           setDevice(saved);
           if (peopleRows(saved, me?.member).length) setOpen(true);
