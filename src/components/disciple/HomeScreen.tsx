@@ -33,12 +33,11 @@ export function HomeScreen({ now }: { now: Date }) {
           <ReviewStrip first={SEED_LINES} />
           <div className="px-4">
             <LastReportLink />
-            {/* 폰에서는 소개말 옆에 다 들어가지 않아 바로 윗줄 오른쪽에 둔다(소개말은 제목 바로 위에 남게) */}
-            <div className="flex justify-end">
+            <p className="text-[13.5px] text-[#E9D08A]">혜안아씨의 제자들을 소개할게</p>
+            <div className="flex flex-wrap items-center justify-between gap-x-2">
+              <h1 className="font-serif text-[21px] leading-snug font-semibold tracking-tight">누구한테 물어볼래?</h1>
               <TodayVisits />
             </div>
-            <p className="text-[13.5px] text-[#E9D08A]">혜안아씨의 제자들을 소개할게</p>
-            <h1 className="font-serif text-[21px] leading-snug font-semibold tracking-tight">누구한테 물어볼래?</h1>
             <p className="mt-0.5 text-[13px] text-white/70">
               질문 하나에 <span className="font-semibold text-[#E9D08A]">복주머니 1개 · {QUESTION_WON}</span>
             </p>

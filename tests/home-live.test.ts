@@ -137,8 +137,10 @@ describe("첫 화면의 접속자 수와 '인기'(2027-01-01): 실제로 센 수
     const show = fs.readFileSync("src/components/disciple/OnlineNow.tsx", "utf8");
     assert.doesNotMatch(show, /random|Date\.now|getHours/i);
     assert.match(show, /\{n \? `\$\{n\}명 접속 중` : "상담 가능"\}/);
-    assert.match(show, /const TODAY_MIN = 10;/);
-    assert.match(show, /오늘 하루에만 \{n\.toLocaleString\("ko-KR"\)\}명이 다녀갔어/);
+    // 한 명부터 적는다(10명부터 적었더니 배포 직후에 안 보였다)
+    assert.match(show, /return n > 0 \? \(/);
+    assert.match(show, /오늘 다녀간 사람 \{n\.toLocaleString\("ko-KR"\)\}명/);
+    assert.match(fs.readFileSync("src/components/disciple/HomeScreen.tsx", "utf8"), /누구한테 물어볼래\?<\/h1>\s*<TodayVisits \/>/);
     assert.doesNotMatch(fs.readFileSync("src/lib/online.ts", "utf8"), /random/i);
   });
 });
