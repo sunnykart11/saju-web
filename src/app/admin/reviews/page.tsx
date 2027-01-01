@@ -1,18 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-
-type Review = {
-  orderId: string;
-  rating: number;
-  name: string;
-  text: string;
-  consent: boolean;
-  status: "pending" | "approved" | "hidden";
-  invited: boolean;
-  createdAt: string;
-  updatedAt: string;
-};
+import { DISCIPLES } from "@/config/disciples";
+import type { Review } from "@/lib/reviews";
 
 const KEY_STORAGE = "saju-web:admin-key";
 
@@ -110,14 +100,16 @@ export default function AdminReviewsPage() {
         </section>
       ) : null}
       <h1 className="text-lg font-semibold">후기 관리 ({reviews?.length ?? 0})</h1>
-      <p className="mt-1 text-[12px] text-white/55">노출 중이고 본인이 동의한 후기 중 최근 6개가 첫 화면에 보여요(5분 안에 반영).</p>
+      <p className="mt-1 text-[12px] leading-relaxed text-white/55">
+        본인이 동의한 후기를 [노출]로 바꾸면 5분 안에 보여요. 첫 화면의 후기 줄에는 최근 30개가 한 줄씩, 결제 직전 화면에는 리포트 후기 최근 6개가 나와요.
+      </p>
       {msg ? <p className="mt-3 text-sm text-red-300">{msg}</p> : null}
       <ul className="mt-4 space-y-3">
         {(reviews ?? []).map((r) => (
           <li key={r.orderId} className="rounded-xl border border-white/10 bg-white/5 p-4">
             <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-white/60">
               <span className="text-[#C9A35B]">{"★".repeat(r.rating)}</span>
-              <span className="text-[#F5F0E8]">{r.name}</span>
+              <span className="text-[#F5F0E8]">{r.who ? `${DISCIPLES[r.who].name} 상담` : r.name}</span>
               <span>{r.createdAt.slice(0, 10)}</span>
               {r.invited ? <span className="rounded bg-white/10 px-1.5">초대 주문</span> : null}
               {!r.consent ? <span className="rounded bg-red-500/20 px-1.5 text-red-200">노출 동의 안 함</span> : null}

@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import type React from "react";
 import { Noto_Sans_KR, Noto_Serif_KR } from "next/font/google";
 import "./globals.css";
 import { MetaPixel } from "@/components/MetaPixel";
+import { OnlinePing } from "@/components/OnlinePing";
 import { SiteAnalytics } from "@/components/SiteAnalytics";
 import { SiteFooter } from "@/components/SiteFooter";
 
@@ -48,6 +50,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <SiteFooter />
         <SiteAnalytics />
         <MetaPixel />
+        <Suspense fallback={null}>
+          <OnlinePing />
+        </Suspense>
       </body>
     </html>
   );

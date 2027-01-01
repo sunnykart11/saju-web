@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { Character } from "@/config/characters";
 import type { Product } from "@/config/products";
 import { CONCERN_BUTTONS, INTAKE_ASK, INTAKE_ASK_SUB } from "@/config/intake-lines";
@@ -9,7 +9,7 @@ import { trackFormStart, trackIntakeStep } from "@/lib/analytics-events";
 import { trackMetaWhenLoaded } from "@/lib/metaPixel";
 import { priceInfo } from "@/config/pricing";
 import { HeroStill } from "./HeroStill";
-import { loadLastReport } from "@/lib/last-report";
+import { useLastReport } from "./use-last-report";
 
 type Props = {
   product: Product;
@@ -25,11 +25,8 @@ type Props = {
  */
 export function Landing({ product, character, productTitle, onPickConcern }: Props) {
   const viewSent = useRef(false);
-  // 이 브라우저에서 만든 리포트가 있으면(30일 안) 맨 아래에 "만들던 리포트 보기"(2026-12-24: 이메일 없이 닫은 사람이 돌아올 길)
-  const [lastReport, setLastReport] = useState<string | null>(null);
-  useEffect(() => {
-    queueMicrotask(() => setLastReport(loadLastReport()));
-  }, []);
+  // 이 브라우저에서 만든, 결제한 리포트가 있으면(30일 안) 맨 아래에 "만들던 리포트 보기"(2026-12-24: 이메일 없이 닫은 사람이 돌아올 길)
+  const lastReport = useLastReport();
 
   // 상품 소개 화면 진입(Meta ViewContent). 값은 상품명·가격만
   useEffect(() => {

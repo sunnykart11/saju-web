@@ -112,6 +112,9 @@ export class MemoryRedis {
       ltrim: (key: string, start: number, stop: number) => (jobs.push(() => this.ltrim(key, start, stop)), chain),
       lrem: (key: string, count: number, value: unknown) => (jobs.push(() => this.lrem(key, count, value)), chain),
       set: (key: string, value: unknown, opts?: { ex?: number; nx?: boolean }) => (jobs.push(() => this.set(key, value, opts)), chain),
+      zadd: (key: string, item: { score: number; member: string }) => (jobs.push(() => this.zadd(key, item)), chain),
+      zrange: (key: string, start: number, stop: number, opts?: { rev?: boolean; withScores?: boolean }) => (jobs.push(() => this.zrange(key, start, stop, opts)), chain),
+      expire: (key: string, seconds: number) => (jobs.push(() => this.expire(key, seconds)), chain),
       exec: async () => {
         const out: unknown[] = [];
         for (const job of jobs) out.push(await job());
@@ -131,11 +134,22 @@ export class MemoryRedis {
     return added;
   }
 
-  async zrange(key: string, start: number, stop: number, opts?: { rev?: boolean }): Promise<string[]> {
+  /** withScores면 [번호, 점수, 번호, 점수, …](Upstash와 같다) */
+  async zrange(key: string, start: number, stop: number, opts?: { rev?: boolean; withScores?: boolean }): Promise<(string | number)[]> {
     const z = (this.map.get(key)?.value ?? {}) as Record<string, number>;
-    const sorted = Object.entries(z).sort((a, b) => (opts?.rev ? b[1] - a[1] : a[1] - b[1])).map(([m]) => m);
+    const sorted = Object.entries(z).sort((a, b) => (opts?.rev ? b[1] - a[1] : a[1] - b[1]));
     const end = stop < 0 ? sorted.length + stop + 1 : stop + 1;
-    return sorted.slice(start, end);
+    return sorted.slice(start, end).flatMap(([m, s]) => (opts?.withScores ? [m, s] : [m]));
+  }
+
+  async zrem(key: string, ...members: string[]): Promise<number> {
+    const z = (this.map.get(key)?.value ?? {}) as Record<string, number>;
+    return members.filter((m) => m in z && delete z[m]).length;
+  }
+
+  async zremrangebyscore(key: string, min: number, max: number): Promise<number> {
+    const z = (this.map.get(key)?.value ?? {}) as Record<string, number>;
+    return this.zrem(key, ...Object.keys(z).filter((m) => z[m] >= min && z[m] <= max));
   }
 
   async expire(key: string, seconds: number): Promise<number> {
@@ -150,6 +164,12 @@ export class MemoryRedis {
     const cur = (e?.value && typeof e.value === "object" ? (e.value as Record<string, unknown>) : {}) as Record<string, unknown>;
     this.map.set(key, { value: { ...cur, ...fields }, expiresAt: e?.expiresAt ?? null });
     return Object.keys(fields).length;
+  }
+
+  async hincrby(key: string, field: string, by: number): Promise<number> {
+    const n = Number((this.map.get(key)?.value as Record<string, unknown> | undefined)?.[field] ?? 0) + by;
+    await this.hset(key, { [field]: n });
+    return n;
   }
 
   async hsetnx(key: string, field: string, value: unknown): Promise<0 | 1> {

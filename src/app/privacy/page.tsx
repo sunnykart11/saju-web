@@ -3,7 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { connection } from "next/server";
 import { Art, LegalPage, Ol, Table } from "@/components/legal/LegalPage";
 import { BUSINESS as B } from "@/config/business";
-import { PRIVACY_REVISION as R, PRIVACY_REVISION_2 as R2, PRIVACY_REVISION_3 as R3, PRIVACY_REVISION_4 as R4, PRIVACY_REVISION_5 as R5, PRIVACY_REVISION_6 as R6, privacyRevision2InEffect, privacyRevisionInEffect } from "@/config/privacy-revision";
+import { PRIVACY_REVISION as R, PRIVACY_REVISION_2 as R2, PRIVACY_REVISION_3 as R3, PRIVACY_REVISION_4 as R4, PRIVACY_REVISION_5 as R5, PRIVACY_REVISION_6 as R6, PRIVACY_REVISION_7 as R7, privacyRevision2InEffect, privacyRevisionInEffect } from "@/config/privacy-revision";
 
 export const metadata: Metadata = { title: "개인정보처리방침 · 혜안아씨" };
 
@@ -29,6 +29,11 @@ const ART1_MEMBER_ROWS: ReactNode[][] = [
   ["복주머니 기록", "받은·산·쓴·환불한 개수와 일시", "복주머니 제공과 환불"],
   ["가입 선물 확인 정보(자동 수집)", "기기 번호(무작위로 만든 쿠키 값), 카카오 회원번호나 이메일 주소를 원래 값으로 되돌릴 수 없게 바꾼 확인값, 접속 IP 주소", "가입 선물 중복 방지"],
 ];
+/** 7차 개정(2027-01-01): 후기 — lib/reviews.ts가 저장하는 것과 같아야 한다 */
+const ART1_REVIEW_ROWS: ReactNode[][] = [
+  ["리포트 후기(선택)", "별점, 이용자가 적은 보여 줄 이름, 후기 글, 사이트에 보여도 되는지", "서비스 개선. 이용자가 동의한 후기는 회사가 확인한 뒤 사이트에 보이기"],
+  ["제자 상담 후기(선택)", "별점, 한 줄 후기, 상담한 제자, 쓴 일시, 사이트에 보여도 되는지", "서비스 개선. 회원이 동의한 후기는 회사가 확인한 뒤 이름 없이 사이트에 보이기"],
+];
 const ART1_KAKAO_NOTE = (
   <p className="mt-2">카카오 로그인을 이용하면 회사는 주식회사 카카오에서 회원번호만 받습니다. 이름, 이메일 주소, 전화번호, 친구 목록은 요청하지 않습니다.</p>
 );
@@ -43,7 +48,7 @@ const ART4_ROWS = (anthropic: string): ReactNode[][] => [
   ["토스페이먼츠 주식회사", "결제 처리, 결제 취소·환불"],
   ["Anthropic, PBC", anthropic],
   ["Vercel Inc.", "웹사이트 호스팅, 리포트 화면 제공, 방문 통계"],
-  ["Upstash, Inc.", "주문·리포트 임시 저장, 작업 처리, 가입 전 제자 상담 정보 임시 저장, 제자 상담소 회원 정보·사주 목록·상담 내용·복주머니 기록 저장"],
+  ["Upstash, Inc.", "주문·리포트 임시 저장, 작업 처리, 가입 전 제자 상담 정보 임시 저장, 제자 상담소 회원 정보·사주 목록·상담 내용·복주머니 기록 저장, 후기 저장"],
   ["Plus Five Five, Inc.(Resend)", "이메일 발송(리포트, 로그인 인증번호)"],
 ];
 const ART4_TABLE = <Table head={["수탁자", "위탁 업무"]} rows={ART4_ROWS("리포트 문장 작성(생성형 인공지능)")} />;
@@ -59,7 +64,7 @@ const ART5_ROWS: ReactNode[][] = [
     "받은 날부터 30일 안에 삭제, 인공지능 학습에 이용하지 않음",
   ],
   ["Vercel Inc. (privacy@vercel.com)", "미국", "접속 기록, 리포트 화면에 표시되는 내용", "웹사이트 호스팅, 방문 통계", "제3조의 기간"],
-  ["Upstash, Inc. (support@upstash.com)", "일본", "리포트 입력 정보, 이메일 주소, 작성된 리포트, 가입 전 제자 상담 정보, 제자 상담소 회원 정보·사주 목록·상담 내용·복주머니 기록", "주문·리포트·회원 정보 저장과 작업 처리", "제3조의 기간"],
+  ["Upstash, Inc. (support@upstash.com)", "일본", "리포트 입력 정보, 이메일 주소, 작성된 리포트, 가입 전 제자 상담 정보, 제자 상담소 회원 정보·사주 목록·상담 내용·복주머니 기록, 후기", "주문·리포트·회원 정보·후기 저장과 작업 처리", "제3조의 기간"],
   [
     "Plus Five Five, Inc.(Resend) (support@resend.com)",
     "미국",
@@ -118,6 +123,7 @@ const CHANGE_LIST_3 = <Ol items={[...R3.changes]} />;
 const CHANGE_LIST_4 = <Ol items={[...R4.changes]} />;
 const CHANGE_LIST_5 = <Ol items={[...R5.changes]} />;
 const CHANGE_LIST_6 = <Ol items={[...R6.changes]} />;
+const CHANGE_LIST_7 = <Ol items={[...R7.changes]} />;
 
 const REVISION_NOTICE = (
   <section className="rounded-xl border border-[#E9D08A]/40 bg-[#E9D08A]/10 px-4 py-3" aria-label="개인정보처리방침 개정 안내">
@@ -169,8 +175,13 @@ const ART9_AFTER = (
 
 /** 2차 개정: 무료 상담 하루 한 번(기기별 이용 날짜를 브라우저 저장소에) */
 const ART9_R2_LINE = <p className="mt-2">결제 전 무료 상담을 기기마다 하루 한 번 제공하기 위해 이용한 날짜만 이용자 브라우저 저장소에 보관하며, 회사 서버로 보내지 않습니다.</p>;
-/** 3차 개정: 마지막으로 연 리포트 주소(lib/last-report.ts) */
-const ART9_R3_LINE = <p className="mt-2">이메일 없이 화면을 닫아도 리포트로 돌아올 수 있게 마지막으로 연 리포트 화면 주소를 이용자 브라우저 저장소에 30일 동안 보관하며, 회사 서버로 보내지 않습니다.</p>;
+/** 3차 개정: 마지막으로 연 리포트 주소(lib/last-report.ts). 7차 개정부터 결제한 것만 적고 환불됐는지 서버에 묻는다 */
+const ART9_R3_LINE = (
+  <p className="mt-2">
+    이메일 없이 화면을 닫아도 리포트로 돌아올 수 있게 결제한 리포트 가운데 마지막으로 연 것의 화면 주소를 이용자 브라우저 저장소에 30일 동안 보관합니다. 첫 화면을 열 때 환불된 리포트가 아닌지
+    확인하려고 그 주소로 회사 서버에 물어보며, 다른 데에는 쓰지 않습니다.
+  </p>
+);
 
 /** 4차 개정: 무료 상담 대화 내용의 브라우저 저장(chat/snapshot.ts, 7일 — 결제 전 화면 질문 카드 포함) */
 const ART9_R4_LINE = (
@@ -197,6 +208,13 @@ const ART9_R6_LINE = (
     내용으로 옮긴 뒤 바로 지우고, 보지 않으면 저절로 지워집니다.
   </p>
 );
+/** 7차 개정: 접속자 수(lib/online.ts)와 많이 고른 제자(metric home_click), 후기 칸을 보여 준 표시(disciple/keep.ts) */
+const ART9_R7_LINE = (
+  <p className="mt-2">
+    첫 화면에 지금 접속 중인 사람 수를 보여 주기 위해, 화면을 열어 둔 동안 창마다 무작위로 만든 번호와 어느 화면에 있는지를 회사 서버로 보냅니다. 이 번호로는 누구인지 알 수 없고, 마지막 신호 뒤 최대
+    5분 안에 지웁니다. 많이 고른 제자를 표시하기 위해 첫 화면에서 고른 제자의 수도 익명으로 셉니다. 제자 상담 후기를 적는 칸은 한 번만 보여 주기 위해 보여 준 사실을 이용자 브라우저 저장소에 보관합니다.
+  </p>
+);
 /** 5차 개정: 사주 목록의 브라우저 저장(lib/people.ts, 7일). 로그인하면 질문을 뺀 것만 회원 정보로 옮긴다 */
 const ART9_PEOPLE_LINE = (
   <p className="mt-2">
@@ -212,11 +230,15 @@ const ART13_BEFORE = <p>이 처리방침은 {B.effectiveDate}부터 적용됩니
 const art13New = (r1: boolean) => (
   <>
     <p>
-      이 처리방침은 {R6.effectiveDate}부터 적용됩니다. 처리방침이 바뀌면 바뀌는 내용과 시행일을 사이트에 공지하고, 바뀌기 전과 후를 비교해 볼 수 있게
+      이 처리방침은 {R7.effectiveDate}부터 적용됩니다. 처리방침이 바뀌면 바뀌는 내용과 시행일을 사이트에 공지하고, 바뀌기 전과 후를 비교해 볼 수 있게
       합니다.
     </p>
     <p className="mt-2">
-      변경 이력: {R6.effectiveDate} 2차 개정(이전 처리방침 적용 기간 {R5.effectiveDate} ~ {R6.previousEndDate})
+      변경 이력: {R7.effectiveDate} 3차 개정(이전 처리방침 적용 기간 {R6.effectiveDate} ~ {R7.previousEndDate})
+    </p>
+    <div className="mt-1">{CHANGE_LIST_7}</div>
+    <p className="mt-2">
+      {R6.effectiveDate} 2차 개정(이전 처리방침 적용 기간 {R5.effectiveDate} ~ {R6.previousEndDate})
     </p>
     <div className="mt-1">{CHANGE_LIST_6}</div>
     <p className="mt-2">
@@ -257,7 +279,7 @@ export default function PrivacyPage() {
 
       <Art n={1} title="처리하는 개인정보와 목적">
         <p className="mb-2">회사는 리포트 작성과 발송, 제자 상담, 결제 처리에 필요한 최소한의 개인정보만 처리합니다. 제자 상담소 회원의 정보는 가입한 이용자에게서만 받습니다. 가입하지 않은 이용자가 제자에게 질문을 보내면 답을 보여 주는 데 필요한 정보만 잠시 처리합니다.</p>
-        <Rev pick={(r1, r2) => <Table head={ART1_HEAD} rows={[...ART1_ROWS, ...(r2 ? [ART1_CHAT_ROW] : []), ...ART1_MEMBER_ROWS, ...(r1 ? [ART1_META_ROW] : [])]} />} />
+        <Rev pick={(r1, r2) => <Table head={ART1_HEAD} rows={[...ART1_ROWS, ...(r2 ? [ART1_CHAT_ROW] : []), ...ART1_MEMBER_ROWS, ...ART1_REVIEW_ROWS, ...(r1 ? [ART1_META_ROW] : [])]} />} />
         {ART1_KAKAO_NOTE}
         <p className="mt-2">카드번호 등 결제 수단 정보는 결제대행사(토스페이먼츠)가 직접 처리하며, 회사는 이를 저장하지 않습니다.</p>
       </Art>
@@ -278,6 +300,7 @@ export default function PrivacyPage() {
             ["작성된 리포트", "완성일(화면 공개일)로부터 30일(열람 기간). 기간이 끝나면 자동 파기"],
             ["이메일 주소와 결제 기록", "계약 또는 청약철회 등에 관한 기록, 대금결제와 재화 등의 공급에 관한 기록 5년"],
             ["제자 상담소 회원 정보, 사주 목록, 상담 내용, 복주머니 기록", "탈퇴할 때까지(탈퇴하면 바로 파기). 사주 목록에서 지운 사람의 정보는 바로 파기. 상담 내용은 제자마다 최근 100개까지"],
+            ["후기", "리포트 후기는 이용자가 삭제를 요구할 때까지, 제자 상담 후기는 탈퇴하거나 삭제를 요구할 때까지(바로 파기)"],
             ["가입 전 제자 상담 정보", "답을 만든 때부터 최대 1시간(자동 파기). 그 안에 가입해 나머지 답을 보면 회원 정보와 상담 내용으로 옮기고 바로 파기"],
             ["로그인 상태 / 이메일 인증번호 / 카카오 로그인 중에 맡긴 생년월일과 질문", "90일 / 10분 / 1시간"],
             ["가입 선물 확인용 기기 번호와 확인값", "선물을 준 날부터 400일(탈퇴해도 이 기간까지 보관한 뒤 자동 파기)"],
@@ -331,7 +354,7 @@ export default function PrivacyPage() {
             "이용자는 회사에 개인정보 열람, 정정, 삭제, 처리정지를 요구할 수 있습니다.",
             `요구는 ${B.email}로 할 수 있으며, 회사는 본인 확인 후 10일 안에 조치합니다.`,
             "이용자가 리포트 삭제를 요구하면 30일 보관 기간 전이라도 즉시 파기합니다. 다만 법령에 따라 보관하는 결제 기록은 삭제할 수 없습니다.",
-            "제자 상담소 회원은 '내 정보' 화면에서 사주 목록을 고치거나 지울 수 있고, 언제든 탈퇴할 수 있습니다. 탈퇴하면 회원 정보와 사주 목록, 상담 내용을 바로 파기하고, 카카오로 가입한 회원은 카카오와의 연결도 끊습니다. 가입 선물을 다시 받지 못하게 하는 확인값은 제3조의 기간까지 보관합니다.",
+            "제자 상담소 회원은 '내 정보' 화면에서 사주 목록을 고치거나 지울 수 있고, 언제든 탈퇴할 수 있습니다. 탈퇴하면 회원 정보와 사주 목록, 상담 내용, 제자 상담 후기를 바로 파기하고, 카카오로 가입한 회원은 카카오와의 연결도 끊습니다. 가입 선물을 다시 받지 못하게 하는 확인값은 제3조의 기간까지 보관합니다.",
           ]}
         />
       </Art>
@@ -348,7 +371,7 @@ export default function PrivacyPage() {
       </Art>
 
       <Art n={9} title="자동 수집 장치">
-        <Rev pick={(r1, r2) => (<>{r1 ? ART9_AFTER : ART9_BEFORE}{r2 ? ART9_R2_LINE : null}{ART9_R4_LINE}{ART9_PEOPLE_LINE}{ART9_R3_LINE}{ART9_R5_LINE}{ART9_R6_LINE}</>)} />
+        <Rev pick={(r1, r2) => (<>{r1 ? ART9_AFTER : ART9_BEFORE}{r2 ? ART9_R2_LINE : null}{ART9_R4_LINE}{ART9_PEOPLE_LINE}{ART9_R3_LINE}{ART9_R5_LINE}{ART9_R6_LINE}{ART9_R7_LINE}</>)} />
       </Art>
 
       <Art n={10} title="만 14세 미만 아동">

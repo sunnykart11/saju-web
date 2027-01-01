@@ -1,0 +1,236 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { POST as METRICS_POST } from "../src/app/api/metrics/route.ts";
+import { POST as ONLINE_POST } from "../src/app/api/online/route.ts";
+import { GET as REPORT_GET } from "../src/app/api/report/[orderId]/route.ts";
+import { GET as REVIEWS_GET } from "../src/app/api/reviews/route.ts";
+import { ReviewStrip } from "../src/components/disciple/ReviewStrip.tsx";
+import { SEED_LINES, SEED_REVIEWS } from "../src/config/seed-reviews.ts";
+import { checkLastReport, isPaidReport, loadLastReport, rememberReport } from "../src/lib/last-report.ts";
+import { metricKey } from "../src/lib/metrics.ts";
+import { markOnline, popularDisciple } from "../src/lib/online.ts";
+import { countable, countHomeClick, placeOf } from "../src/lib/online-client.ts";
+import { agoText, LINE_MAX, lineOf, shuffled } from "../src/lib/review-strip.ts";
+import { deleteMemberReview, publicReviews, saveLineReview, saveReview, setReviewStatus } from "../src/lib/reviews.ts";
+import { saveOrder, setRedisForTest, type OrderRecord } from "../src/lib/store.ts";
+import { MemoryRedis } from "./helpers/memory-redis.ts";
+
+/** 브라우저 저장소와 fetch를 잠깐 흉내 낸다 */
+async function inBrowser<T>(fetchMock: (url: string, init?: RequestInit) => Promise<Response>, run: (box: Map<string, string>) => Promise<T>): Promise<T> {
+  const box = new Map<string, string>();
+  const store = { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => void box.set(k, v), removeItem: (k: string) => void box.delete(k) };
+  const names = ["localStorage", "sessionStorage", "fetch"] as const;
+  const before = names.map((n) => Object.getOwnPropertyDescriptor(globalThis, n));
+  for (const n of names) Object.defineProperty(globalThis, n, { configurable: true, writable: true, value: n === "fetch" ? (u: unknown, i?: RequestInit) => fetchMock(String(u), i) : store });
+  try {
+    return await run(box);
+  } finally {
+    names.forEach((n, i) => (before[i] ? Object.defineProperty(globalThis, n, before[i]) : delete (globalThis as Record<string, unknown>)[n]));
+  }
+}
+
+const NOW = Date.parse("2027-01-01T20:00:00+09:00");
+const MIN = 60_000;
+const DAY = 86_400_000;
+const tab = (n: number) => `tab-number-0000${n}`;
+
+describe("첫 화면의 접속자 수와 '인기'(2027-01-01): 실제로 센 수만", () => {
+  let mem: MemoryRedis;
+  beforeEach(() => {
+    mem = new MemoryRedis();
+    setRedisForTest(mem as never);
+  });
+  afterEach(() => setRedisForTest(null));
+
+  it("화면을 열어 둔 사람을 있는 곳마다 센다. 한 사람이 옮겨 다녀도 한 번이고, 누가 물어도 같은 숫자다", async () => {
+    await markOnline(tab(1), null, NOW);
+    await markOnline(tab(2), "hong", NOW);
+    await markOnline(tab(3), "hong", NOW + 1000);
+    assert.deepEqual(await markOnline(tab(1), null, NOW + 2000), { hong: 2, daon: 0, baek: 0, total: 3 });
+    // 홍련에게 묻다가 다온에게 갔다
+    const seen = { hong: 1, daon: 1, baek: 0, total: 3 };
+    assert.deepEqual(await markOnline(tab(3), "daon", NOW + 3000), seen);
+    assert.deepEqual(await markOnline(tab(1), null, NOW + 4000), seen);
+  });
+
+  it("소식이 끊긴 사람은 2분 남짓이면 빠지고 번호도 지워진다. 적어 두는 것은 번호와 시각뿐이다", async () => {
+    await markOnline(tab(1), "baek", NOW);
+    assert.equal((await markOnline(tab(2), null, NOW + 2 * MIN)).baek, 1, "한 번 놓친 소식은 기다려 준다");
+    assert.deepEqual(await markOnline(tab(2), null, NOW + 3 * MIN), { hong: 0, daon: 0, baek: 0, total: 1 });
+    assert.deepEqual(await mem.zrange("online", 0, -1), [tab(2)]);
+    const ttl = await mem.ttl("online");
+    assert.ok(ttl > 0 && ttl <= 300, `${ttl}`);
+    assert.deepEqual(await mem.keys("*"), ["online"]);
+  });
+
+  it("'인기'는 최근 7일에 첫 화면에서 가장 많이 눌린 제자에게만. 적게 눌렸거나 똑같이 눌렸으면 없다", async () => {
+    const clicks = (ago: number, n: Partial<Record<"hong" | "daon" | "baek", number>>) => mem.hset(metricKey(new Date(NOW - ago * DAY)), Object.fromEntries(Object.entries(n).map(([who, v]) => [`home_click:${who}`, v])));
+    assert.equal(await popularDisciple(NOW), null);
+    await clicks(0, { hong: 6, daon: 2 });
+    assert.equal(await popularDisciple(NOW), null, "아직 열 번이 안 된다");
+    await clicks(1, { hong: 5, baek: 11 });
+    await clicks(7, { daon: 500 });
+    assert.equal(await popularDisciple(NOW), null, "홍련 11 · 백운동자 11");
+    await clicks(6, { daon: 30 });
+    assert.equal(await popularDisciple(NOW), "daon", "7일 전 것은 세지 않는다");
+  });
+
+  it("누른 수는 한 손님이 한 제자에 한 번만 보낸다. 서버는 아는 제자만 센다", async () => {
+    const sent: string[] = [];
+    await inBrowser(async (url, init) => (sent.push(`${url} ${String(init?.body)}`), new Response("{}")), async () => {
+      for (const who of ["hong", "hong", "daon", "hong"] as const) countHomeClick(who);
+    });
+    assert.deepEqual(sent, ["hong", "daon"].map((who) => `/api/metrics {"event":"home_click","mode":"${who}"}`));
+    const post = (mode: string) => METRICS_POST(new Request("http://x/api/metrics", { method: "POST", body: JSON.stringify({ event: "home_click", mode }) })).then((r) => r.status);
+    assert.deepEqual([await post("hong"), await post("kim")], [200, 400]);
+    assert.equal(Number((await mem.hgetall(metricKey(new Date())))?.["home_click:hong"]), 1);
+  });
+
+  it("API: 번호와 있는 곳만 받고 숫자만 돌려준다. 다른 사이트에서 부르거나 번호가 이상하면 받지 않고, 저장소가 멈추면 조용히 실패한다", async () => {
+    const call = (body: unknown, headers: Record<string, string> = {}) => ONLINE_POST(new Request("https://www.hyeanassi.kr/api/online", { method: "POST", headers: { host: "www.hyeanassi.kr", "x-forwarded-for": "9.9.9.1", ...headers }, body: JSON.stringify(body) }));
+    assert.deepEqual(await (await call({ id: tab(1), where: "hong" })).json(), { hong: 1, daon: 0, baek: 0, total: 1, popular: null });
+    assert.deepEqual(await (await call({ id: tab(2), where: "/admin" })).json(), { hong: 1, daon: 0, baek: 0, total: 2, popular: null });
+    for (const body of [{}, { id: 3 }, { id: "x" }, { id: "가".repeat(20) }, { id: "a".repeat(60) }]) assert.equal((await call(body)).status, 400);
+    assert.equal((await call({ id: tab(3) }, { origin: "https://evil.example" })).status, 403);
+    mem.multi = () => {
+      throw new Error("down");
+    };
+    assert.equal((await call({ id: tab(1) })).status, 503);
+  });
+
+  it("운영자 화면은 세지 않는다. 주소로 어느 대화창인지 안다", () => {
+    assert.deepEqual(["/", "/ask/hong", "/ask/baek/", "/ask/kim", "/report/o_1", "/asks/hong"].map(placeOf), [null, "hong", "baek", null, null, null]);
+    assert.deepEqual(["/", "/ask/hong", "/administrator", "/admin", "/admin/pouch", "/dev/report"].map(countable), [true, true, true, false, false, false]);
+    assert.match(fs.readFileSync("src/app/layout.tsx", "utf8"), /<Suspense fallback=\{null\}>\s*<OnlinePing \/>/);
+  });
+
+  it("화면의 숫자는 서버가 센 것뿐이다: 지어내는 수(난수)나 정해 둔 수가 없다", () => {
+    const show = fs.readFileSync("src/components/disciple/OnlineNow.tsx", "utf8");
+    assert.doesNotMatch(show, /random|Date\.now|getHours/i);
+    assert.match(show, /\{n \? `\$\{n\}명 접속 중` : "상담 가능"\}/);
+    assert.doesNotMatch(fs.readFileSync("src/lib/online.ts", "utf8"), /random/i);
+  });
+});
+
+describe("첫 화면의 후기 줄(2027-01-01): 실제 후기만", () => {
+  beforeEach(() => setRedisForTest(new MemoryRedis() as never));
+  afterEach(() => setRedisForTest(null));
+
+  it("늘 흐르는 다섯 줄은 받은 후기에서 글자 그대로 따온 것이고 30자를 넘지 않는다", () => {
+    assert.equal(SEED_LINES.length, SEED_REVIEWS.length);
+    SEED_LINES.forEach((l, i) => {
+      assert.ok(SEED_REVIEWS[i].text.includes(l.text), l.text);
+      assert.ok([...l.text].length <= LINE_MAX, l.text);
+      assert.deepEqual([l.who, agoText(l, NOW)], [null, "2026년 12월"]);
+    });
+  });
+
+  it("긴 후기는 첫 문장만, 그것도 길면 …으로 줄인다. 짧은 것은 그대로", () => {
+    assert.equal(lineOf("잼네요ㅋㅋㅋㅋ"), "잼네요ㅋㅋㅋㅋ");
+    assert.equal(lineOf("딱 내 얘기라 놀랐어요. 특히 작년에 힘들었던 이유를 짚어 줘서 위로가 됐습니다."), "딱 내 얘기라 놀랐어요.");
+    const cut = lineOf("처음에는 별로 기대를 안 했는데 읽다 보니 제가 평소에 고민하던 부분을 정확히 짚어 줘서 놀랐어요");
+    assert.ok([...cut].length <= LINE_MAX && cut.endsWith("…"), cut);
+  });
+
+  it("'몇 분 전'은 실제로 쓴 시각에서 센다: 시간이 가면 늘어난다", () => {
+    const r = { text: "", who: null, at: new Date(NOW).toISOString() };
+    for (const [ms, text] of [[0, "방금 전"], [2 * MIN, "2분 전"], [59 * MIN, "59분 전"], [60 * MIN, "1시간 전"], [DAY, "1일 전"], [29 * DAY, "29일 전"], [40 * DAY, "2027년 1월"]] as const) assert.equal(agoText(r, NOW + ms), text);
+  });
+
+  it("같은 때에 들어오면 누구에게나 같은 순서이고, 한 바퀴 안에서는 겹치지 않는다", () => {
+    const list = Array.from({ length: 30 }, (_, i) => i);
+    assert.deepEqual(shuffled(list, 2982101), shuffled(list, 2982101));
+    assert.notDeepEqual(shuffled(list, 2982101), shuffled(list, 2982102));
+    assert.deepEqual([...shuffled(list, 7)].sort((a, b) => a - b), list);
+  });
+
+  it("관리 화면에서 노출로 바꾸고 본인이 동의한 것만 흐른다. 결제 직전 화면에는 리포트 후기만 나온다", async () => {
+    const line = { rating: 5, text: "홍련 말투 너무 웃겨요", consent: true };
+    assert.equal(await saveLineReview("m_1", "hong", line, new Date(NOW)), true);
+    assert.equal(await saveLineReview("m_1", "daon", line, new Date(NOW)), false, "한 사람에 하나");
+    assert.equal(await saveLineReview("m_2", "daon", { ...line, text: "위로가 됐어요", consent: false }, new Date(NOW + 1)), true);
+    await saveReview({ orderId: "o_1" }, { rating: 5, name: "김*수", text: "생각보다 훨씬 자세했어요. 다음 해에도 볼게요!! 정말로요", consent: true }, new Date(NOW + 2));
+    const strip = async () => ((await (await REVIEWS_GET(new Request("http://x/api/reviews?strip=1"))).json()) as { reviews: unknown[] }).reviews;
+    assert.deepEqual(await strip(), [], "확인하기 전에는 흐르지 않는다");
+    assert.ok(await setReviewStatus("d_m_1", "approved"));
+    assert.ok(await setReviewStatus("o_1", "approved"));
+    assert.equal(await setReviewStatus("d_m_2", "approved"), null, "동의하지 않은 것은 노출할 수 없다");
+    assert.deepEqual(await strip(), [
+      { text: "생각보다 훨씬 자세했어요.", who: null, at: new Date(NOW + 2).toISOString() },
+      { text: "홍련 말투 너무 웃겨요", who: "hong", at: new Date(NOW).toISOString() },
+    ]);
+    assert.deepEqual((await publicReviews()).map((r) => r.name), ["김*수"]);
+    await deleteMemberReview("m_1");
+    assert.equal((await strip()).length, 1, "탈퇴하면 첫 화면에서도 사라진다");
+  });
+
+  it("받아 오기 전에도 자리를 비워 둬 아래가 밀리지 않고, 왼쪽에서 오른쪽으로 흐른다", () => {
+    const html = renderToStaticMarkup(createElement(ReviewStrip, { first: SEED_LINES }));
+    assert.match(html, /^<section class="mb-3 h-\[46px\][^>]*><\/section>$/);
+    const css = fs.readFileSync("src/app/globals.css", "utf8");
+    assert.match(css, /\.review-strip \{\s*animation: review-marquee [^;]* reverse;/);
+    assert.match(css, /prefers-reduced-motion: reduce\) \{[\s\S]*?\.review-strip,[\s\S]*?animation: none/);
+  });
+});
+
+describe("'만들던 내 리포트 보기'는 결제한 리포트에만(2027-01-01 사용자 결정)", () => {
+  const url = "/report/o_abc?t=tok";
+  const order = (p: Partial<OrderRecord>): OrderRecord => ({ orderId: "o_abc", productId: "lifetime", amount: 19900, email: "", status: "sent", viewToken: "tok", yearRoles: {} as never, createdAt: new Date().toISOString(), ...p }) as OrderRecord;
+  const api = (path: string) => REPORT_GET(new Request(`http://x${path}`), { params: Promise.resolve({ orderId: "o_abc" }) });
+  beforeEach(() => setRedisForTest(new MemoryRedis() as never));
+  afterEach(() => setRedisForTest(null));
+
+  it("결제하지 않은 것·초대로 받은 것·환불한 것은 결제한 리포트가 아니다. 만드는 중이거나 실패한 것은 결제한 것이다", () => {
+    assert.deepEqual(["paid", "generating", "ready", "sent", "held", "failed"].map((status) => isPaidReport({ status })), Array(6).fill(true));
+    assert.deepEqual([{ status: "pending" }, { status: "refunded" }, { status: "sent", free: true }].map(isPaidReport), [false, false, false]);
+  });
+
+  it("리포트를 열면 결제한 것만 적는다. 전에 적어 둔 것이 환불됐으면 지우고, 다른 리포트는 그대로 둔다", async () => {
+    await inBrowser(async () => new Response("{}"), async () => {
+      rememberReport(url, false);
+      assert.equal(loadLastReport(), null);
+      rememberReport(url, true);
+      assert.deepEqual([loadLastReport()?.url, loadLastReport()?.paid], [url, true]);
+      rememberReport("/report/o_free?t=x", false);
+      assert.equal(loadLastReport()?.url, url);
+      assert.equal(loadLastReport(Date.now() + 31 * DAY), null, "보관 기간 30일");
+      rememberReport(url, false);
+      assert.equal(loadLastReport(), null);
+    });
+  });
+
+  it("전에 적어 둔 것은 서버에 물어본다: 결제한 것이면 남기고, 초대·환불·없는 주문이면 지운다. 서버가 답하지 못하면 그대로 둔다", async () => {
+    const old = { url, savedAt: Date.now() - DAY };
+    const ask = (save: Partial<OrderRecord> | null, status?: number) =>
+      inBrowser(
+        async (u) => (status ? new Response("", { status }) : api(u.replace(/^\/api/, "/api"))),
+        async (box) => {
+          setRedisForTest(new MemoryRedis() as never);
+          if (save) await saveOrder(order(save));
+          box.set("saju-web:last-report", JSON.stringify(old));
+          const paid = await checkLastReport(old);
+          const left = loadLastReport();
+          return [paid, left && { ...left }];
+        },
+      );
+    assert.deepEqual(await ask({}), [true, { ...old, paid: true }]);
+    assert.deepEqual(await ask({ amount: 0, invite: "mom" }), [false, null]);
+    assert.deepEqual(await ask({ status: "refunded" }), [false, null]);
+    assert.deepEqual(await ask(null), [false, null]);
+    assert.deepEqual(await ask({}, 500), [null, old]);
+  });
+
+  it("서버는 결제한 것인지만 답한다(본문은 보내지 않는다). 보기 번호가 틀리면 알려 주지 않는다", async () => {
+    await saveOrder(order({}));
+    assert.deepEqual(await (await api("/api/report/o_abc?t=tok&brief=1")).json(), { paid: true });
+    assert.equal((await api("/api/report/o_abc?t=bad&brief=1")).status, 403);
+  });
+
+  it("두 첫 화면이 같은 방법으로 보여 준다", () => {
+    for (const f of ["src/components/Landing.tsx", "src/components/disciple/HomeTop.tsx"]) assert.match(fs.readFileSync(f, "utf8"), /= useLastReport\(\)/);
+    assert.match(fs.readFileSync("src/components/use-last-report.ts", "utf8"), /setHref\(saved\?\.paid \? saved\.url : null\)/);
+  });
+});

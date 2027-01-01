@@ -1,11 +1,13 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { createContext, useContext, useEffect, type ComponentProps, type ReactNode } from "react";
 import Link from "next/link";
 import type { MeInfo } from "@/app/api/member/me/route";
+import type { DiscipleId } from "@/config/disciples";
 import { giftQuestions, SIGNUP_GIFT } from "@/config/pouch";
 import { trackHomeStep, trackHomeView } from "@/lib/analytics-events";
-import { loadLastReport } from "@/lib/last-report";
+import { countHomeClick } from "@/lib/online-client";
+import { useLastReport } from "../use-last-report";
 import { DealOffer, DealStrip, useOnSale } from "./DealOffer";
 import { useMe } from "./use-me";
 
@@ -25,8 +27,14 @@ export function HomeMember({ children }: { children: ReactNode }) {
   );
 }
 
-/** 제자 카드의 링크. 눌렀다는 것만 센다 */
-export const DiscipleLink = (props: ComponentProps<typeof Link>) => <Link {...props} onClick={() => trackHomeStep("home_disciple")} />;
+/** 제자 카드의 링크. 누가 많이 눌렸는지 센다('인기' 딱지). 누른 사람이 누구인지는 세지 않는다 */
+export function DiscipleLink({ who, ...props }: Omit<ComponentProps<typeof Link>, "href"> & { who: DiscipleId }) {
+  const click = () => {
+    trackHomeStep("home_disciple");
+    countHomeClick(who);
+  };
+  return <Link {...props} href={`/ask/${who}`} onClick={click} />;
+}
 
 /** 혜안아씨 카드의 말풍선. 무료 첫 질문은 가입하지 않은 손님에게만 있다(2027-01-01 사용자 결정) */
 export function MasterSays() {
@@ -78,10 +86,9 @@ export function HomeTop() {
   );
 }
 
-/** 이 브라우저에서 만들던 리포트가 있으면 돌아가는 길. 리포트를 기다리다 가입하러 온 손님이 바로 찾게 맨 위에 둔다(2027-01-01) */
+/** 이 브라우저에서 만들던, 결제한 리포트가 있으면 돌아가는 길. 리포트를 기다리다 가입하러 온 손님이 바로 찾게 맨 위에 둔다(2027-01-01) */
 export function LastReportLink() {
-  const [href, setHref] = useState<string | null>(null);
-  useEffect(() => queueMicrotask(() => setHref(loadLastReport())), []);
+  const href = useLastReport();
   return href ? (
     <a href={href} className="pressable mb-3.5 flex h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#C9A35B]/55 bg-[#382a50] text-[13.5px] font-semibold text-[#E9D08A]" data-testid="last-report">
       만들던 내 리포트 보기

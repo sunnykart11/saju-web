@@ -228,7 +228,7 @@ describe("24시간 할인: 화면", () => {
   it("창은 첫 화면과 내 정보에서 바로(적는 중이 아닐 때), 대화창에서는 답을 다 들은 뒤에만 띄운다. 충전 화면에는 없다", () => {
     const src = (f: string) => fs.readFileSync(`src/components/disciple/${f}.tsx`, "utf8");
     assert.match(src("HomeTop"), /<DealOffer me=\{me\} \/>/);
-    assert.match(src("AskScreen"), /<DealOffer me=\{me\} on=\{heardAll && canAsk && !sheet && !input\.trim\(\)\} delay=\{DEAL_AFTER_MS\} \/>/);
+    assert.match(src("AskScreen"), /<DealOffer me=\{me\} on=\{heardAll && canAsk && !sheet && !input\.trim\(\) && review !== "writing"\} delay=\{DEAL_AFTER_MS\} \/>/);
     assert.match(src("MeScreen"), /<DealOffer me=\{me\} on=\{Boolean\(member\) && !moving && !adding && !editing && !naming\} \/>/);
     assert.doesNotMatch(src("PouchScreen"), /<DealOffer/);
     // 할인을 보여 주는 화면만 할인을 열어 달라고 부른다. 결제 직전 화면의 작은 링크는 부르지 않는다
@@ -259,6 +259,6 @@ describe("24시간 할인: 화면", () => {
     assert.match(fs.readFileSync("src/components/disciple/HomeTop.tsx", "utf8"), /const onSale = useOnSale\(dealEnds\);[\s\S]*\{onSale && dealEnds \? \(\s*<DealStrip endsAt=\{dealEnds\} balance=\{balance\} \/>/);
     const css = fs.readFileSync("src/app/globals.css", "utf8").replaceAll("\r\n", "\n");
     assert.match(css, /\.deal-marquee \{\n  animation: review-marquee 13s linear infinite;/);
-    assert.match(css, /prefers-reduced-motion: reduce\) \{\n  \.screen-enter,\n  \.fade-up,\n  \.review-marquee,\n  \.deal-marquee \{\n    animation: none;/);
+    assert.match(css, /prefers-reduced-motion: reduce\) \{\n  \.screen-enter,\n  \.fade-up,\n  \.review-marquee,\n  \.review-strip,\n  \.deal-marquee \{\n    animation: none;/);
   });
 });

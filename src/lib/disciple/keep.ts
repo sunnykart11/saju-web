@@ -58,6 +58,23 @@ export function dropKept(store: KV | null = tab()): void {
   }
 }
 
+/** 이 폰에서 상담 후기 칸을 이미 보여 줬는가(한 번만 보여 준다) */
+const REVIEW_KEY = "saju-web:review-asked";
+export function reviewAsked(store: KV | null): boolean {
+  try {
+    return store?.getItem(REVIEW_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+export function markReviewAsked(store: KV | null): void {
+  try {
+    store?.setItem(REVIEW_KEY, "1");
+  } catch {
+    // 저장소를 못 쓰면 후기를 남길 때까지 답마다 보인다
+  }
+}
+
 /**
  * 가입 전 미리 듣기를 한 때(이 폰의 브라우저 저장소). 하루 한 번만 들려주고, 한 시간 안에 다시 오면 서버에 맡겨 둔 그 답을 이어 보여 준다.
  * 시각이 아니라 날짜만 있으면 나머지를 마저 들었거나 다른 것을 묻겠다고 한 것이다

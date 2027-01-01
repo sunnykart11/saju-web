@@ -50,10 +50,30 @@ describe("6차 개정(제자 상담소의 가입 전 미리 듣기)", () => {
     assert.match(page, /\["가입 전 제자 상담 정보", "답을 만든 때부터 최대 1시간/);
     assert.match(page, /가입하기 전에 제자에게 질문을 보낼 때도 성별, 생년월일·출생 시각과 질문을 같은 방식으로 전송합니다/);
     assert.match(page, /\{ART9_R5_LINE\}\{ART9_R6_LINE\}/);
-    assert.match(page, /이 처리방침은 \{R6\.effectiveDate\}부터 적용됩니다/);
-    assert.match(page, /\{R6\.effectiveDate\} 2차 개정.*\{R5\.effectiveDate\} 1차 개정/);
+    assert.match(page, /\{R7\.effectiveDate\} 3차 개정.*\{R6\.effectiveDate\} 2차 개정.*\{R5\.effectiveDate\} 1차 개정/);
     const { DRAFT_TTL } = await import("../src/lib/member/draft.ts");
     assert.equal(DRAFT_TTL, 3600, "처리방침의 1시간과 같다");
+  });
+});
+
+describe("7차 개정(후기·접속자 수·결제한 리포트만 기억하기)", () => {
+  it("같은 날 세 번째로 바뀌었다고 적는다. 후기의 항목·보유 기간·저장 위탁과 접속자 수를 세는 방법이 있다", async () => {
+    const { PRIVACY_REVISION_7 } = await import("../src/config/privacy-revision.ts");
+    assert.deepEqual([PRIVACY_REVISION_7.effectiveDate, PRIVACY_REVISION_7.previousEndDate], Array(2).fill("2027년 1월 1일"));
+    const page = fs.readFileSync("src/app/privacy/page.tsx", "utf8").replace(/\s+/g, " ");
+    assert.match(page, /이 처리방침은 \{R7\.effectiveDate\}부터 적용됩니다/);
+    assert.match(page, /\["리포트 후기\(선택\)", "별점, 이용자가 적은 보여 줄 이름, 후기 글/);
+    assert.match(page, /\["제자 상담 후기\(선택\)", "별점, 한 줄 후기, 상담한 제자, 쓴 일시/);
+    assert.match(page, /\.\.\.ART1_REVIEW_ROWS/);
+    assert.match(page, /\["후기", "리포트 후기는 이용자가 삭제를 요구할 때까지, 제자 상담 후기는 탈퇴하거나/);
+    assert.match(page, /복주머니 기록 저장, 후기 저장"/);
+    assert.match(page, /복주머니 기록, 후기", "주문·리포트·회원 정보·후기 저장과 작업 처리"/);
+    assert.match(page, /마지막 신호 뒤 최대 5분 안에 지웁니다/);
+    assert.match(page, /\{ART9_R6_LINE\}\{ART9_R7_LINE\}/);
+    // 리포트 주소는 이제 서버에 묻는다: 보내지 않는다는 말이 본문에 남아 있으면 안 된다
+    const r3 = page.slice(page.indexOf("const ART9_R3_LINE"), page.indexOf("const ART9_R4_LINE"));
+    assert.match(r3, /결제한 리포트 가운데 마지막으로 연 것의 화면 주소/);
+    assert.doesNotMatch(r3, /회사 서버로 보내지 않습니다/);
   });
 });
 

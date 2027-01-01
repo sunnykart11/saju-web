@@ -52,7 +52,7 @@ describe("새 첫 화면", () => {
   };
 
   it("가입 선물 → 홍련·다온·백운동자 → 혜안아씨 전체 사주 → 오픈 준비 중", () => {
-    const order = ["가입하면 첫 질문 무료 · 복주머니 1개 증정", "누구한테 물어볼래?", ">홍련<", ">다온<", ">백운동자<", "혜안아씨의 전체 사주", "첫 질문은 무료야", "곧 열려", "돈복이 터지는 시기", "이성을 사로잡는 나만의 매력"].map(at);
+    const order = ["가입하면 첫 질문 무료 · 복주머니 1개 증정", 'data-testid="home-reviews"', "혜안아씨의 제자들을 소개할게", "누구한테 물어볼래?", ">홍련<", ">다온<", ">백운동자<", "혜안아씨의 전체 사주", "첫 질문은 무료야", "곧 열려", "돈복이 터지는 시기", "이성을 사로잡는 나만의 매력"].map(at);
     assert.deepEqual(order, [...order].sort((a, b) => a - b));
     assert.equal((html.match(/오픈 준비 중/g) ?? []).length, 2);
     for (const href of ["/ask/hong", "/ask/daon", "/ask/baek", "/lifetime", "/me"]) at(`href="${href}"`);
@@ -112,7 +112,7 @@ describe("새 첫 화면", () => {
     };
     for (const id of DISCIPLE_IDS) {
       const { face, bust, name } = DISCIPLES[id];
-      assert.match(html, new RegExp(`data-who="${id}"[^>]*><img src="${face}"`), name);
+      assert.match(html, new RegExp(`data-who="${id}"[^>]*><span[^>]*><img src="${face}"`), name);
       assert.ok(!html.includes(bust), `${name}: 첫 화면에 상반신을 쓰지 않는다`);
       const top = renderToStaticMarkup(createElement(DiscipleBust, { id }));
       assert.ok(top.includes(`<img src="${bust}"`), name);

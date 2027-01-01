@@ -37,11 +37,13 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 | `rl:order:{ip}:{YYYYMMDDHHmm}` | 주문 만들기 요청 제한(리포트·복주머니 합쳐 같은 IP 분당 10회, INCR). IP는 키에만 쓰고 로그에 남기지 않는다 | 2분 | `rate-limit.ts` |
 | `lock:confirm:{orderId}` | 결제 승인 중복 실행 방지(SET NX, 끝나면 지움) | 90초 | `pay/orders.ts` |
 | `lock:mail:{orderId}` | 리포트 메일 동시 발송 방지(SET NX, 보낸 뒤·실패 뒤 지움) | 10분 | `jobs/handlers.ts` |
-| `metric:{YYYY-MM-DD}` | 전환 카운터(해시, 필드 `{이벤트}:{mode}`, HINCRBY). 개인정보 없음 | 400일 | `metrics.ts` |
+| `metric:{YYYY-MM-DD}` | 전환 카운터(해시, 필드 `{이벤트}:{mode}`, HINCRBY). 첫 화면에서 누른 제자(`home_click:{hong\|daon\|baek}`)도 여기서 세어 최근 7일에 가장 많이 누른 제자에게 '인기'를 붙인다(2027-01-01). 개인정보 없음 | 400일 | `metrics.ts`, `online.ts` |
+| `online` | 지금 사이트를 열어 둔 사람(정렬 집합: 창마다 새로 만든 번호 → 시각×10 + 있는 곳). 60초마다 소식을 받고, 끊긴 번호는 다음 소식이 올 때 지운다. 누구인지는 모른다(2027-01-01) | 마지막 소식 뒤 5분 | `online.ts` |
 | `invite:used:{code}` | 초대 링크 코드 사용 횟수(INCR). 코드와 최대 횟수는 환경변수 `INVITE_CODES`(예 `mom:1,friends:10`) | 없음 | `invite.ts` |
-| `review:{orderId}` | 후기 1건(별점·보여 줄 이름·글·노출 동의·노출 상태·초대 주문 여부·시각). 로그에 글·이름을 남기지 않는다 | 없음 | `reviews.ts` |
-| `reviews:index` | 후기 목록(정렬 집합, 점수=처음 쓴 시각) | 없음 | `reviews.ts` |
-| `rl:invite:` / `rl:review:` / `rl:admin:` `{ip}:{YYYYMMDDHHmm}` | 초대 받기(분당 5회)·초대 확인(20회)·후기 쓰기(10회)·관리 화면(후기·복주머니 환불, 30회) 요청 제한 | 2분 | `rate-limit.ts` |
+| `review:{orderId}` | 리포트 후기 1건(별점·보여 줄 이름·글·노출 동의·노출 상태·초대 주문 여부·시각). 로그에 글·이름을 남기지 않는다 | 없음 | `reviews.ts` |
+| `review:d_{userId}` | 제자와의 첫 상담 뒤에 회원이 남긴 한 줄 후기(어느 제자·별점·글 30자·노출 동의·노출 상태·시각, 이름 없음, 회원마다 1개, 2027-01-01) | 탈퇴까지 | `reviews.ts` |
+| `reviews:index` | 두 가지 후기의 목록(정렬 집합, 점수=처음 쓴 시각). 탈퇴하면 그 회원의 것은 뺀다 | 없음 | `reviews.ts` |
+| `rl:invite:` / `rl:review:` / `rl:admin:` `{ip}:{YYYYMMDDHHmm}` | 초대 받기(분당 5회)·초대 확인(20회)·후기 쓰기(리포트·제자 상담 합쳐 10회)·관리 화면(후기·복주머니 환불, 30회) 요청 제한 | 2분 | `rate-limit.ts` |
 | `rl:email:` / `rl:pdf:` `{ip}:{YYYYMMDDHHmm}` | 결제 뒤 이메일 저장(분당 10회)·웹 PDF 받기(3회) 요청 제한 | 2분 | `rate-limit.ts` |
 | `rl:chat:{ip}:{YYYYMMDDHHmm}` | 무료 대화 분당 요청 제한(6회) | 2분 | `rate-limit.ts` |
 | `rl:chatday:{ip}:{YYYYMMDD}` | 무료 대화 같은 IP 하루 호출 수(10회 — 2026-12-25 1턴 전환 뒤 대화 10번, INCR). 서울 날짜. 기기당 하루 1번은 브라우저 저장소(Redis 아님) | 2일 | `chat/limits.ts` |
@@ -63,9 +65,9 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 | `gift:count:{YYYY-MM-DD}` | 하루에 나간 가입 선물 수(INCR). 상한 `GIFT_DAILY_MAX`(기본 500), 넘으면 다음 날 준다 | 2일 | `member/gift.ts` |
 | `talk:{userId}:{hong\|daon\|baek}` | 그 제자와 나눈 질문과 답, 하던 이야기의 고민 분야만(암호화), 최근 100개. 답을 만들 때 이 키 하나만 읽는다 | 탈퇴까지 | `disciple/talk.ts` |
 | `lock:ask:{userId}` | 한 회원의 질문·생일과 사주 목록 고치기·환불·탈퇴를 한 번에 하나만(SET NX, 끝나면 지움) | 2분 | `disciple/ask.ts`, `api/member/birth`, `api/member/people`, `pay/pouch-orders.ts` |
+| `rl:hook:{ip}:{YYYYMMDDHHmm}` | 토스 웹훅 요청 제한(분당 60회, 2027-01-01) | 2분 | `rate-limit.ts` |
 | `rl:login:` / `rl:ask:` `{ip}:{YYYYMMDDHHmm}` | 로그인·가입(분당 20회)·제자 질문과 생일·사주 목록 고치기(분당 10회) 요청 제한 | 2분 | `rate-limit.ts` |
 | `rl:loginday:` / `rl:gift:` `{ip}:{YYYYMMDD}` | 같은 IP 하루 인증 메일 수(20통)·가입 선물 수(10개). 서울 날짜 | 2일 | `member/email-code.ts`, `member/gift.ts` |
-| `rl:hook:{ip}:{YYYYMMDDHHmm}` | 토스 웹훅 요청 제한(분당 60회, 2027-01-01) | 2분 | `rate-limit.ts` |
 
 ## 작업 방식
 

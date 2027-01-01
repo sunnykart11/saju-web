@@ -9,17 +9,22 @@ import { buildOrderIcs } from "@/lib/mail/ics";
 import { buildLuckyCalendar } from "@/lib/saju/lucky-days";
 import { profileOf } from "@/lib/saju/profile-line";
 import { getOrder, getOrderEmail, getReport, isReleased } from "@/lib/store";
+import { isPaidReport } from "@/lib/last-report";
 import { maskEmail } from "@/lib/mask-name";
 
 type RouteCtx = { params: Promise<{ orderId: string }> };
 
 export async function GET(request: Request, ctx: RouteCtx) {
   const { orderId } = await ctx.params;
-  const token = new URL(request.url).searchParams.get("t");
+  const query = new URL(request.url).searchParams;
+  const token = query.get("t");
   if (!orderId || !token) return NextResponse.json({ error: "missing" }, { status: 400 });
 
   const order = await getOrder(orderId);
   if (!order || order.viewToken !== token) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+
+  // ?brief=1: 첫 화면의 "만들던 내 리포트 보기"가 지금도 결제한 리포트인지만 묻는다
+  if (query.get("brief") === "1") return NextResponse.json({ paid: isPaidReport({ status: order.status, free: order.amount === 0 }) }, { headers: { "Cache-Control": "no-store" } });
 
   const report = await getReport(orderId);
   const years = order.yearRoles;

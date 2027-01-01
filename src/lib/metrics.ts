@@ -1,12 +1,13 @@
 /**
  * 전환 측정(우리 서버 Redis 카운터만). 이름·생일·질문·이메일은 이벤트에 넣지 않고, 외부 분석·광고 도구로도 보내지 않는다.
- * 키: `metric:{YYYY-MM-DD}`(해시, 필드 `{이벤트}:{mode}`, HINCRBY). mode는 첫마디 생성 방식(code/ai).
+ * 키: `metric:{YYYY-MM-DD}`(해시, 필드 `{이벤트}:{mode}`, HINCRBY). mode는 첫마디 생성 방식(code/ai)이고, home_click은 첫 화면에서 누른 제자다('인기' 딱지, online.ts).
  */
+import { DISCIPLE_IDS } from "@/config/disciples";
 import { getRedis } from "./store";
 
-const METRIC_EVENTS = ["preview_view", "chapters_scroll", "pay_click", "pay_complete", "invite_start"] as const;
+const METRIC_EVENTS = ["preview_view", "chapters_scroll", "pay_click", "pay_complete", "invite_start", "home_click"] as const;
 type MetricEvent = (typeof METRIC_EVENTS)[number];
-const METRIC_MODES = ["bank", "code", "ai"] as const;
+const METRIC_MODES = ["bank", "code", "ai", ...DISCIPLE_IDS] as const;
 type MetricMode = (typeof METRIC_MODES)[number];
 
 /** 보존: 400일 */

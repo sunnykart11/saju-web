@@ -7,6 +7,7 @@ import { MEMBER_TERMS } from "@/config/member-terms";
 import { CONCERNS } from "../birth";
 import { parseBirthInput } from "../birth-input";
 import { isNameless, MAX_PEOPLE, MY_ROW, nameless, newPersonId, personKey, type Person } from "../people";
+import { deleteMemberReview } from "../reviews";
 import { computeChart, type ComputeInput } from "../saju/compute";
 import { getRedis } from "../store";
 import { MIN_AGE } from "./birth-form";
@@ -206,4 +207,5 @@ export function contactLabel(m: Member): string {
 /** 탈퇴: 회원 기록·복주머니·제자와 나눈 대화를 바로 지운다. 로그인은 회원 기록이 없어지면서 모두 풀린다. 결제 기록(order:)은 법에 따라 남는다 */
 export async function deleteMember(m: Member): Promise<void> {
   await getRedis().del(identityKey(m.via, m.keyHash), memberKey(m.userId), `pouch:${m.userId}`, `pouch:${m.userId}:log`, ...DISCIPLE_IDS.map((id) => `talk:${m.userId}:${id}`));
+  await deleteMemberReview(m.userId);
 }

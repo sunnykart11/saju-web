@@ -2,6 +2,7 @@
  * 관리 화면을 거치지 않고 첫 화면에 바로 보이는 후기(사용자가 리포트를 받은 분들께 직접 받아 옮긴 실제 후기, 2026-12-18 사용자 확인).
  * 글은 받은 그대로 둔다. 관리 화면에서 노출로 바꾼 후기 뒤에 이 순서대로 붙는다.
  */
+import type { StripReview } from "@/lib/review-strip";
 import type { PublicReview } from "@/lib/reviews";
 
 export const SEED_REVIEWS: readonly PublicReview[] = [
@@ -11,3 +12,12 @@ export const SEED_REVIEWS: readonly PublicReview[] = [
   { name: "이*은", rating: 5, month: "2026.12", text: "월별 운세에 날짜별로 좋은 날, 조심할 날까지 알려주는 게 ㄹㅇ 좋네요. 달력 저장해두고 내년 내내 볼 듯ㅋㅋ" },
   { name: "박*현", rating: 5, month: "2026.12", text: "여기저기 사주 많이 봤는데 뻔한 소리가 별로 없어서 좋았어요. 타고난 기질이나 신살 풀이도 꽤 디테일함. 가격 대비 퀄 진짜 괜찮네요." },
 ];
+
+/** 첫 화면의 후기 줄에 흐르는 한 줄(2027-01-01): 위 후기에서 한 마디씩 글자 그대로 따왔다(30자까지) */
+export const SEED_LINES: readonly StripReview[] = [
+  "제 성격 설명하는 부분에서 소름 돋음ㅋㅋㅋ",
+  "웬만한 오프라인 사주보다 나은 듯요.",
+  "올해 복기 부분에서 소름...",
+  "달력 저장해두고 내년 내내 볼 듯ㅋㅋ",
+  "가격 대비 퀄 진짜 괜찮네요.",
+].map((text, i) => ({ text, who: null, month: SEED_REVIEWS[i].month }));

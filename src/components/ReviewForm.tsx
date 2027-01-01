@@ -68,8 +68,9 @@ export function ReviewForm({ orderId, viewToken, defaultName }: { orderId: strin
       <p className="mt-1 text-center text-[12px] leading-relaxed text-white/55">리포트가 어땠는지 한마디 남겨 줘.</p>
       <div className="mt-3 flex justify-center gap-2" role="radiogroup" aria-label="별점">
         {[1, 2, 3, 4, 5].map((n) => (
-          <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={`${n}점`} onClick={() => setRating(n)} className="px-0.5 text-[40px] leading-none" style={{ color: n <= rating ? "#C9A35B" : "rgba(255,255,255,.25)" }}>
-            ★
+          <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={`${n}점`} onClick={() => setRating(n)} className="px-0.5" style={{ color: n <= rating ? "#C9A35B" : "rgba(255,255,255,.25)" }}>
+            {/* 버튼에 바로 준 글자 크기는 globals.css의 font: inherit에 눌려 별이 16px로 나왔다(2027-01-01) */}
+            <span className="block text-[40px] leading-none">★</span>
           </button>
         ))}
       </div>

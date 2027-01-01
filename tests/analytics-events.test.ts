@@ -136,8 +136,9 @@ describe("새 첫 화면과 생일(home_view·home_disciple·home_full·ask_birt
     const fs = await import("node:fs");
     const src = (f: string) => fs.readFileSync(`src/components/disciple/${f}.tsx`, "utf8").replaceAll("\r\n", "\n");
     assert.match(src("HomeTop"), /useEffect\(\(\) => void trackHomeView\(\), \[\]\);/);
-    assert.match(src("HomeTop"), /DiscipleLink = .*onClick=\{\(\) => trackHomeStep\("home_disciple"\)\}/);
-    assert.match(src("HomeScreen"), /<DiscipleLink href=\{`\/ask\/\$\{id\}`\}/);
+    // 같은 때에 '인기' 딱지를 정할 우리 서버의 수(countHomeClick)도 센다
+    assert.match(src("HomeTop"), /function DiscipleLink\([\s\S]*?const click = \(\) => \{\s*trackHomeStep\("home_disciple"\);\s*countHomeClick\(who\);\s*\};\s*return <Link \{\.\.\.props\} href=\{`\/ask\/\$\{who\}`\} onClick=\{click\} \/>;/);
+    assert.match(src("HomeScreen"), /<DiscipleLink\s+who=\{id\}/);
     // 사주 목록이 뜨든 바로 입력 화면으로 가든 누른 때 센다(화면이 대신 눌러 준 것은 빼고)
     assert.match(src("PeopleSheet"), /if \(pass\.current\) return void \(pass\.current = false\);\s*trackHomeStep\("home_full"\);/);
     // 고친 생일은 세지 않고, 회원이면 서버가 받은 다음에

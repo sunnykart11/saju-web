@@ -13,7 +13,7 @@ import { ReviewForm } from "./ReviewForm";
 import { MailBox, PdfDownload } from "./report/MailBox";
 import { JoinWhileWaiting } from "./disciple/JoinWhileWaiting";
 import { InAppGuideProvider, InAppLinkGuard } from "./report/InAppGuide";
-import { saveLastReport } from "@/lib/last-report";
+import { isPaidReport, rememberReport } from "@/lib/last-report";
 import {
   createReportPoller,
   isReportTerminal,
@@ -121,10 +121,11 @@ export function ReportView({ orderId, viewToken, showTimings = false, showDevDia
   const started = useRef(0);
   // 문서가 나중에 그려져도 동작하도록 처음 한 번 문서 전체에 붙인다(요소는 누를 때 찾는다)
   useEffect(() => installReportDocBehavior(document), []);
-  // 이메일을 안 적고 닫아도 첫 화면의 "만들던 리포트 보기"로 돌아오게 이 브라우저에만 주소를 기억한다
+  // 이메일을 안 적고 닫아도 첫 화면의 "만들던 리포트 보기"로 돌아오게 이 브라우저에만 주소를 기억한다. 결제한 리포트만(초대·환불은 아니다)
+  const paid = data ? isPaidReport(data) : null;
   useEffect(() => {
-    if (!showDevDiagnostics) saveLastReport(`/report/${encodeURIComponent(orderId)}?t=${encodeURIComponent(viewToken)}`);
-  }, [orderId, viewToken, showDevDiagnostics]);
+    if (!showDevDiagnostics && paid !== null) rememberReport(`/report/${encodeURIComponent(orderId)}?t=${encodeURIComponent(viewToken)}`, paid);
+  }, [orderId, viewToken, showDevDiagnostics, paid]);
   const clockRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
   useEffect(() => {

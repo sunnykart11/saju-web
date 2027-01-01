@@ -27,6 +27,6 @@ export async function POST(request: Request) {
   if (typeof body.orderId !== "string" || !STATUSES.includes(body.status as ReviewStatus)) return NextResponse.json({ error: "invalid" }, { status: 400 });
   const r = await setReviewStatus(body.orderId, body.status as ReviewStatus);
   if (!r) return NextResponse.json({ error: "not_allowed" }, { status: 409 });
-  console.log("review status", body.orderId, r.status);
+  console.log("review status", r.who ?? body.orderId, r.status);
   return NextResponse.json({ ok: true, status: r.status });
 }

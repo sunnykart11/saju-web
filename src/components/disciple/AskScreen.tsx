@@ -10,7 +10,7 @@ import { QUESTION_WON } from "@/config/pouch";
 import { trackAskStep } from "@/lib/analytics-events";
 import { browserStore } from "@/lib/chat/device";
 import { isCrisis } from "@/lib/chat/topics";
-import { closeHeard, dropKept, heardHeld, heardToday, keep, keptFor, markHeard, readKept } from "@/lib/disciple/keep";
+import { closeHeard, dropKept, heardHeld, heardToday, keep, keptFor, markHeard, markReviewAsked, readKept, reviewAsked } from "@/lib/disciple/keep";
 import { ASK_BLANK, ASK_CRISIS, ASK_THANKS, bubblesOf, readAnswer } from "@/lib/disciple/lines";
 import type { Rest } from "@/lib/disciple/preview";
 import { isBlank, isNice } from "@/lib/disciple/question";
@@ -27,6 +27,7 @@ import { LoginSheet } from "./LoginSheet";
 import { LOGIN_RESULT_TEXT, PAID_ELSEWHERE, takeLoginResult, takePaid, type LoginResult } from "./login-result";
 import { PreviewCard } from "./PreviewCard";
 import { postJson } from "./post";
+import { TalkReview } from "./TalkReview";
 import { sendPeople, useMe } from "./use-me";
 
 type NewMsg =
@@ -123,6 +124,8 @@ export function AskScreen({ id }: { id: DiscipleId }) {
   const [retrying, setRetrying] = useState(false);
   /** 이 화면에서 답을 하나 끝까지 들었다. 여기서 막 가입한 손님의 할인 창은 그 뒤에 띄운다 */
   const [heardAll, setHeardAll] = useState(false);
+  /** 첫 상담을 마친 뒤의 후기 칸. writing: 쓰는 중이라 할인 창을 미룬다 */
+  const [review, setReview] = useState<null | "show" | "writing">(null);
 
   const nextId = useRef(1);
   const started = useRef(false);
@@ -167,6 +170,20 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     setChips(next);
     setHeardAll(true);
     trackAskStep("ask_answer");
+    void askReview();
+  };
+  /** 아직 후기를 남기지 않은 회원이면 답 아래에 후기 칸을 보여 준다(폰마다 한 번) */
+  const askReview = async () => {
+    const store = browserStore();
+    if (reviewAsked(store)) return;
+    try {
+      const { ask: wanted } = (await (await fetch("/api/member/review", { cache: "no-store" })).json()) as { ask?: boolean };
+      if (!wanted || gone.current) return;
+      markReviewAsked(store);
+      setReview("show");
+    } catch {
+      // 다음 답 뒤에 다시 묻는다
+    }
   };
   /** 보내기를 누른 질문을 답을 다 받을 때까지 맡아 둔다(가입하거나 채우러 다녀오고, 답이 끊겨도 남게). at: 서버가 받은 시각 */
   const hold = (question: string, at?: string) => {
@@ -363,6 +380,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
       setInput(question);
     } else if (r.free) {
       write("");
+      setHeardAll(false);
       note("이 답에는 복주머니를 받지 않았어.");
     } else answered(r.next);
     setPhase("open");
@@ -508,10 +526,14 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     // 넘치는 글은 말없이 자르지 않는다. 보내기를 막고 글자 수를 빨갛게 보인다
     if (!question || question.length > MAX || !canAsk) return;
     follow.current = true;
+    // 후기 칸을 두고 다음 것을 적어 보내면 거둔다
+    setReview(null);
     // 힘든 사람과 뜻을 알 수 없는 글은 가입을 권하기 전에 여기서 답한다
     const crisis = isCrisis(question);
     if (crisis || isBlank(question, talks.current > 0)) {
       write("");
+      // 상담 전화를 안내한 다음에 할인 창이 뜨지 않게 한다
+      if (crisis) setHeardAll(false);
       push({ from: "me", text: question });
       return void say(crisis ? ASK_CRISIS : talks.current > 0 && isNice(question) ? ASK_THANKS[id] : ASK_BLANK[id], crisis);
     }
@@ -610,7 +632,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
 
   useEffect(() => {
     scrollDown();
-  }, [msgs, done, canAsk, asking, part, scrollDown]);
+  }, [msgs, done, canAsk, asking, part, review, scrollDown]);
 
   const balance = left ?? me?.member?.balance;
   const card = "rounded-2xl border border-[rgba(247,239,220,.14)] bg-[#382a50] p-4";
@@ -700,6 +722,8 @@ export function AskScreen({ id }: { id: DiscipleId }) {
           <BirthForm key={form?.problem ?? "birth"} initial={birth} accent={ACCENT} problem={form?.problem} onSubmit={saveBirth} />
         ) : null}
 
+        {review && canAsk ? <TalkReview who={id} accent={ACCENT} onWriting={(on) => setReview(on ? "writing" : "show")} onClose={() => setReview(null)} /> : null}
+
         {canAsk ? (
           <div className="space-y-2.5 pt-1" data-testid="ask-composer">
             <div className="flex flex-wrap gap-1.5">
@@ -785,7 +809,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
           onClose={() => setSheet(null)}
         />
       ) : null}
-      <DealOffer me={me} on={heardAll && canAsk && !sheet && !input.trim()} delay={DEAL_AFTER_MS} />
+      <DealOffer me={me} on={heardAll && canAsk && !sheet && !input.trim() && review !== "writing"} delay={DEAL_AFTER_MS} />
     </main>
   );
 }

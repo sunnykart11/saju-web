@@ -4,13 +4,17 @@ import { DISCIPLE_IDS, DISCIPLES } from "@/config/disciples";
 import { QUESTION_WON } from "@/config/pouch";
 import { firstPrice, priceInfo } from "@/config/pricing";
 import { getReportYears } from "@/lib/years";
+import { SEED_LINES } from "@/config/seed-reviews";
 import { DiscipleFace } from "./DiscipleFace";
 import { DiscipleLink, HomeMember, HomeTop, LastReportLink, MasterSays } from "./HomeTop";
+import { DiscipleOnline, PopularSticker, TotalOnline } from "./OnlineNow";
 import { MasterLink } from "./PeopleSheet";
+import { ReviewStrip } from "./ReviewStrip";
 import { SoonCards } from "./SoonCards";
 
 /**
- * 새 첫 화면(2026-12-31 사용자 결정): 가입 선물 띠 → 제자 셋(질문 하나에 복주머니 1개, 값을 숫자로) → 스승 혜안아씨의 전체 사주(따로 결제) → 오픈 준비 중.
+ * 새 첫 화면(2026-12-31 사용자 결정): 가입 선물 띠 → 후기 줄 → 제자 셋(질문 하나에 복주머니 1개, 값을 숫자로) → 스승 혜안아씨의 전체 사주(따로 결제) → 오픈 준비 중.
+ * 후기 줄·접속 중인 사람 수·'인기'는 실제 후기와 실제로 센 수만 쓴다(2027-01-01, ReviewStrip·OnlineNow).
  * 제자가 AI라는 안내는 이 화면에서 빼고 가입 창의 동의 칸 아래로 옮겼다(2027-01-01 사용자 결정, LoginPanel).
  * 제자 셋이 폰 첫 화면 안에 다 보이게 한다. 해와 가격은 now(손님이 들어온 시각)로 정한다.
  * 전체 사주 카드를 누르면 등록한 사람들의 사주 목록이 뜬다(PeopleSheet).
@@ -26,8 +30,13 @@ export function HomeScreen({ now }: { now: Date }) {
       <div className="flex min-h-dvh justify-center bg-[#1a1228]">
         <main className="w-full max-w-[375px] bg-[#2B1E3F] pb-8 text-[#F7EFDC]" data-testid="home">
           <HomeTop />
+          <ReviewStrip first={SEED_LINES} />
           <div className="px-4">
             <LastReportLink />
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[13.5px] text-[#E9D08A]">혜안아씨의 제자들을 소개할게</p>
+              <TotalOnline />
+            </div>
             <h1 className="font-serif text-[21px] leading-snug font-semibold tracking-tight">누구한테 물어볼래?</h1>
             <p className="mt-0.5 text-[13px] text-white/70">
               질문 하나에 <span className="font-semibold text-[#E9D08A]">복주머니 1개 · {QUESTION_WON}</span>
@@ -38,18 +47,27 @@ export function HomeScreen({ now }: { now: Date }) {
                 const d = DISCIPLES[id];
                 return (
                   <li key={id}>
-                    <DiscipleLink href={`/ask/${id}`} className="pressable flex items-center gap-3 rounded-2xl border border-[rgba(247,239,220,.14)] bg-[#382a50] p-3" data-testid="home-disciple" data-who={id}>
-                      <DiscipleFace id={id} size={62} />
+                    <DiscipleLink who={id} className="pressable flex items-center gap-3 rounded-2xl border border-[rgba(247,239,220,.14)] bg-[#382a50] p-3" data-testid="home-disciple" data-who={id}>
+                      <span className="relative shrink-0">
+                        <DiscipleFace id={id} size={62} />
+                        <PopularSticker who={id} />
+                      </span>
                       <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5">
+                        {/* 좁은 폰에서는 접속 중 표시가 다음 줄로 내려간다 */}
+                        <span className="flex flex-wrap items-center gap-x-1.5">
                           <b className="text-[16px] font-semibold tracking-tight">{d.name}</b>
                           <span className="rounded-full bg-[#C9A35B]/18 px-2 py-0.5 text-[11px] whitespace-nowrap text-[#ECCF94]">{d.chip}</span>
+                          <DiscipleOnline who={id} />
                         </span>
-                        <span className="mt-0.5 block text-[13px] leading-snug break-keep text-white/85">{d.quote}</span>
-                        <span className="mt-0.5 block text-[11.5px] text-white/60">{d.good}</span>
-                      </span>
-                      <span aria-hidden className="shrink-0 text-[18px] text-[#C9A35B]">
-                        ›
+                        <span className="mt-0.5 flex items-center gap-2">
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-[13px] leading-snug break-keep text-white/85">{d.quote}</span>
+                            <span className="mt-0.5 block text-[11.5px] text-white/60">{d.good}</span>
+                          </span>
+                          <span aria-hidden className="shrink-0 text-[18px] text-[#C9A35B]">
+                            ›
+                          </span>
+                        </span>
                       </span>
                     </DiscipleLink>
                   </li>
