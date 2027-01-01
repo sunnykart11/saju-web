@@ -99,6 +99,16 @@ summary::-webkit-details-marker {
   }
 }
 
+/* 첫 화면 "누적 N명 접속" 앞의 초록 불. 움직임을 줄인 기기에서는 켜 둔 채로 둔다 */
+.blink-dot {
+  animation: dot-pulse 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .blink-dot {
+    animation: none;
+  }
+}
+
 /* 무료 대화: 나온 어절만 그릴 때(말풍선이 글과 함께 늘어난다) 새 어절이 부드럽게 나타난다 */
 @keyframes word-in {
   from {

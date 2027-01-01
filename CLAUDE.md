@@ -38,7 +38,7 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 | `lock:confirm:{orderId}` | 결제 승인 중복 실행 방지(SET NX, 끝나면 지움) | 90초 | `pay/orders.ts` |
 | `lock:mail:{orderId}` | 리포트 메일 동시 발송 방지(SET NX, 보낸 뒤·실패 뒤 지움) | 10분 | `jobs/handlers.ts` |
 | `metric:{YYYY-MM-DD}` | 전환 카운터(해시, 필드 `{이벤트}:{mode}`, HINCRBY). 첫 화면에서 누른 제자(`home_click:{hong\|daon\|baek}`)도 여기서 세어 최근 7일에 가장 많이 누른 제자에게 '인기'를 붙인다(2027-01-01). 개인정보 없음 | 400일 | `metrics.ts`, `online.ts` |
-| `visit:all` | 첫 화면의 "다녀간 사람 N명"(HyperLogLog, 지금까지의 누적). 브라우저에 저장해 둔 무작위 번호를 PFADD해 사람 수만 어림하고, 번호는 남지 않는다. 날짜별로 세던 `visit:{YYYY-MM-DD}`(2027-01-01 밤까지)는 여기로 옮긴 뒤 이틀 안에 저절로 지워지고, 접속 중인 사람을 세던 `online`은 더 만들지 않는다(2027-01-01) | 없음 | `online.ts` |
+| `visit:all` | 첫 화면의 "누적 N명 접속"(HyperLogLog, 지금까지의 누적). 브라우저에 저장해 둔 무작위 번호를 PFADD해 사람 수만 어림하고, 번호는 남지 않는다. 날짜별로 세던 `visit:{YYYY-MM-DD}`(2027-01-01 밤까지)는 여기로 옮긴 뒤 이틀 안에 저절로 지워지고, 접속 중인 사람을 세던 `online`은 더 만들지 않는다(2027-01-01) | 없음 | `online.ts` |
 | `visit:all:{hong\|daon\|baek}` | 제자 카드의 "N명 대화"에 들어가는, 그 제자의 대화창에 들어온 사람(HyperLogLog, 지금까지의 누적. 가입하지 않은 사람도 센다). 번호는 남지 않는다(2027-01-01) | 없음 | `online.ts` |
 | `visit:base` | 위 수를 세기 전에 그 제자와 대화한 회원 수(해시 `hong`·`daon`·`baek`, 처음 한 번만 적고 바꾸지 않는다). "N명 대화" = 이 값 + 위 값(2027-01-01) | 없음 | `online.ts` |
 | `invite:used:{code}` | 초대 링크 코드 사용 횟수(INCR). 코드와 최대 횟수는 환경변수 `INVITE_CODES`(예 `mom:1,friends:10`) | 없음 | `invite.ts` |
