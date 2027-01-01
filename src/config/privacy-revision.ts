@@ -128,6 +128,13 @@ export const PRIVACY_REVISION_10 = {
   changes: ["제9조(방문 수): 제자별로는 다시 지금 접속 중인 사람 수를 보여 주며, 제자별 하루 방문 수는 더 세지 않고 이미 센 값은 2일 안에 지워진다는 내용을 반영"],
 } as const;
 
+/** 11차 개정(2027-01-01 시행, 같은 날의 일곱 번째 개정): 첫 화면의 숫자를 쌓이는 수로("N명 대화", "다녀간 사람 N명"). 접속 중인 사람은 더 세지 않는다 */
+export const PRIVACY_REVISION_11 = {
+  previousEndDate: "2027년 1월 1일",
+  effectiveDate: "2027년 1월 1일",
+  changes: ["제9조(방문 수): 접속 중인 사람 수를 더 세지 않아 창마다 만든 번호와 있는 화면을 받지 않으며, 다녀간 사람 수는 날짜별이 아니라 지금까지를 어림한 값으로 두고, 제자마다 대화한 회원 수를 회원의 대화 기록 개수로 보여 준다는 내용을 반영"],
+} as const;
+
 export const PRIVACY_REVISION_3 = {
   previousEndDate: "2026년 12월 23일",
   effectiveDate: "2026년 12월 24일",

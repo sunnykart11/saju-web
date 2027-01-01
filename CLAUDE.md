@@ -38,8 +38,7 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 | `lock:confirm:{orderId}` | 결제 승인 중복 실행 방지(SET NX, 끝나면 지움) | 90초 | `pay/orders.ts` |
 | `lock:mail:{orderId}` | 리포트 메일 동시 발송 방지(SET NX, 보낸 뒤·실패 뒤 지움) | 10분 | `jobs/handlers.ts` |
 | `metric:{YYYY-MM-DD}` | 전환 카운터(해시, 필드 `{이벤트}:{mode}`, HINCRBY). 첫 화면에서 누른 제자(`home_click:{hong\|daon\|baek}`)도 여기서 세어 최근 7일에 가장 많이 누른 제자에게 '인기'를 붙인다(2027-01-01). 개인정보 없음 | 400일 | `metrics.ts`, `online.ts` |
-| `online` | 지금 사이트를 열어 둔 사람(정렬 집합: 창마다 새로 만든 번호 → 시각×10 + 있는 곳). 60초마다 소식을 받고, 끊긴 번호는 다음 소식이 올 때 지운다. 누구인지는 모른다(2027-01-01) | 마지막 소식 뒤 5분 | `online.ts` |
-| `visit:{YYYY-MM-DD}` | 첫 화면의 "오늘 다녀간 사람 N명"(HyperLogLog, 서울 날짜). 브라우저에 저장해 둔 무작위 번호를 PFADD해 사람 수만 어림하고, 번호는 남지 않는다(2027-01-01) | 2일 | `online.ts` |
+| `visit:all` | 첫 화면의 "다녀간 사람 N명"(HyperLogLog, 지금까지의 누적). 브라우저에 저장해 둔 무작위 번호를 PFADD해 사람 수만 어림하고, 번호는 남지 않는다. 날짜별로 세던 `visit:{YYYY-MM-DD}`(2027-01-01 밤까지)는 여기로 옮긴 뒤 이틀 안에 저절로 지워지고, 접속 중인 사람을 세던 `online`은 더 만들지 않는다(2027-01-01) | 없음 | `online.ts` |
 | `invite:used:{code}` | 초대 링크 코드 사용 횟수(INCR). 코드와 최대 횟수는 환경변수 `INVITE_CODES`(예 `mom:1,friends:10`) | 없음 | `invite.ts` |
 | `review:{orderId}` | 리포트 후기 1건(별점·보여 줄 이름·글·노출 동의·노출 상태·초대 주문 여부·시각). 로그에 글·이름을 남기지 않는다 | 없음 | `reviews.ts` |
 | `review:d_{userId}` | 제자와의 첫 상담 뒤에 회원이 남긴 한 줄 후기(어느 제자·별점·글 30자·노출 동의·노출 상태·시각, 이름 없음, 회원마다 1개, 2027-01-01) | 탈퇴까지 | `reviews.ts` |
@@ -64,7 +63,7 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 | `lock:pouch:{orderId}` | 복주머니 지급·환불이 동시에 두 번 돌지 않게(SET NX) | 1~2분 | `pay/pouch-orders.ts` |
 | `gift:{기기 id}` / `gift:{hmac(회원 확인값)}` | 같은 폰 / 같은 사람(탈퇴하고 다시 가입해도)의 가입 선물 한 번 | 400일 | `member/gift.ts` |
 | `gift:count:{YYYY-MM-DD}` | 하루에 나간 가입 선물 수(INCR). 상한 `GIFT_DAILY_MAX`(기본 500), 넘으면 다음 날 준다 | 2일 | `member/gift.ts` |
-| `talk:{userId}:{hong\|daon\|baek}` | 그 제자와 나눈 질문과 답, 하던 이야기의 고민 분야만(암호화), 최근 100개. 답을 만들 때 이 키 하나만 읽는다 | 탈퇴까지 | `disciple/talk.ts` |
+| `talk:{userId}:{hong\|daon\|baek}` | 그 제자와 나눈 질문과 답, 하던 이야기의 고민 분야만(암호화), 최근 100개. 답을 만들 때 이 키 하나만 읽는다. 첫 화면의 "N명 대화"는 제자마다 이 키가 몇 개인지 센 것이다(2027-01-01) | 탈퇴까지 | `disciple/talk.ts` |
 | `lock:ask:{userId}` | 한 회원의 질문·생일과 사주 목록 고치기·환불·탈퇴를 한 번에 하나만(SET NX, 끝나면 지움) | 2분 | `disciple/ask.ts`, `api/member/birth`, `api/member/people`, `pay/pouch-orders.ts` |
 | `rl:hook:{ip}:{YYYYMMDDHHmm}` | 토스 웹훅 요청 제한(분당 60회, 2027-01-01) | 2분 | `rate-limit.ts` |
 | `rl:login:` / `rl:ask:` `{ip}:{YYYYMMDDHHmm}` | 로그인·가입(분당 20회)·제자 질문과 생일·사주 목록 고치기(분당 10회) 요청 제한 | 2분 | `rate-limit.ts` |

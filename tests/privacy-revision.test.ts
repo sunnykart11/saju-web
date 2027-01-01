@@ -57,7 +57,7 @@ describe("6차 개정(제자 상담소의 가입 전 미리 듣기)", () => {
 });
 
 describe("7차 개정(후기·접속자 수·결제한 리포트만 기억하기)", () => {
-  it("같은 날 세 번째로 바뀌었다고 적는다. 후기의 항목·보유 기간·저장 위탁과 접속자 수를 세는 방법이 있다", async () => {
+  it("같은 날 세 번째로 바뀌었다고 적는다. 후기의 항목·보유 기간·저장 위탁과 많이 고른 제자를 세는 방법이 있다(접속자 수를 세던 문장은 11차 개정에서 뺐다)", async () => {
     const { PRIVACY_REVISION_7 } = await import("../src/config/privacy-revision.ts");
     assert.deepEqual([PRIVACY_REVISION_7.effectiveDate, PRIVACY_REVISION_7.previousEndDate], Array(2).fill("2027년 1월 1일"));
     const page = fs.readFileSync("src/app/privacy/page.tsx", "utf8").replace(/\s+/g, " ");
@@ -67,7 +67,7 @@ describe("7차 개정(후기·접속자 수·결제한 리포트만 기억하기
     assert.match(page, /\["후기", "리포트 후기는 이용자가 삭제를 요구할 때까지, 제자 상담 후기는 탈퇴하거나/);
     assert.match(page, /복주머니 기록 저장, 후기 저장"/);
     assert.match(page, /복주머니 기록, 후기", "주문·리포트·회원 정보·후기 저장과 작업 처리"/);
-    assert.match(page, /마지막 신호 뒤 최대 5분 안에 지웁니다/);
+    assert.match(page, /많이 고른 제자를 표시하기 위해 첫 화면에서 고른 제자의 수를 익명으로 셉니다/);
     assert.match(page, /\{ART9_R6_LINE\}\{ART9_R7_LINE\}/);
     // 리포트 주소는 이제 서버에 묻는다: 보내지 않는다는 말이 본문에 남아 있으면 안 된다
     const r3 = page.slice(page.indexOf("const ART9_R3_LINE"), page.indexOf("const ART9_R4_LINE"));
@@ -76,15 +76,26 @@ describe("7차 개정(후기·접속자 수·결제한 리포트만 기억하기
   });
 });
 
-describe("10차 개정(제자 카드를 다시 접속 중으로)", () => {
-  it("같은 날 여섯 번째로 바뀌었다고 적는다. 접속 중인 사람 수를 보여 준다고 다시 적고, 제자별 하루 방문 수는 더 적지 않는다", async () => {
+describe("11차 개정(첫 화면의 숫자를 쌓이는 수로)", () => {
+  it("같은 날 일곱 번째로 바뀌었다고 적는다. 접속 중인 사람을 센다는 말이 없고, 다녀간 사람은 지금까지를 어림한 값만 둔다고 적는다", async () => {
+    const { PRIVACY_REVISION_11 } = await import("../src/config/privacy-revision.ts");
+    assert.deepEqual([PRIVACY_REVISION_11.effectiveDate, PRIVACY_REVISION_11.previousEndDate], Array(2).fill("2027년 1월 1일"));
+    const page = fs.readFileSync("src/app/privacy/page.tsx", "utf8").replace(/\s+/g, " ");
+    assert.match(page, /이 처리방침은 \{R11\.effectiveDate\}부터 적용됩니다/);
+    assert.match(page, /\{R11\.effectiveDate\} 7차 개정.*\{R10\.effectiveDate\} 6차 개정/);
+    assert.match(page, /첫 화면에 지금까지 다녀간 사람 수를 보여 주기 위해/);
+    assert.match(page, /회사는 이 번호를 저장하지 않고, 몇 명인지 어림하는 값만 둡니다/);
+    assert.match(page, /제자마다 대화한 회원 수는 회원의 대화 기록이 있는지만 세어 숫자로 보여 줍니다/);
+    assert.doesNotMatch(page, /접속 중인 사람 수를 보여 주기 위해|창마다 무작위로 만든 번호/);
+  });
+});
+
+describe("10차 개정(제자 카드를 다시 접속 중으로, 같은 날 11차 개정으로 바뀜)", () => {
+  it("같은 날 여섯 번째로 바뀌었다고 이력에 남는다", async () => {
     const { PRIVACY_REVISION_10 } = await import("../src/config/privacy-revision.ts");
     assert.deepEqual([PRIVACY_REVISION_10.effectiveDate, PRIVACY_REVISION_10.previousEndDate], Array(2).fill("2027년 1월 1일"));
     const page = fs.readFileSync("src/app/privacy/page.tsx", "utf8").replace(/\s+/g, " ");
-    assert.match(page, /이 처리방침은 \{R10\.effectiveDate\}부터 적용됩니다/);
     assert.match(page, /\{R10\.effectiveDate\} 6차 개정.*\{R9\.effectiveDate\} 5차 개정/);
-    assert.match(page, /첫 화면에 지금 접속 중인 사람 수를 보여 주기 위해/);
-    assert.doesNotMatch(page, /제자별/);
   });
 });
 
@@ -103,7 +114,7 @@ describe("8차 개정(오늘 다녀간 사람 수)", () => {
     assert.deepEqual([PRIVACY_REVISION_8.effectiveDate, PRIVACY_REVISION_8.previousEndDate], Array(2).fill("2027년 1월 1일"));
     const page = fs.readFileSync("src/app/privacy/page.tsx", "utf8").replace(/\s+/g, " ");
     assert.match(page, /\{R8\.effectiveDate\} 4차 개정.*\{R7\.effectiveDate\} 3차 개정/);
-    assert.match(page, /회사는 이 번호를 저장하지 않고, 날짜별로 몇 명인지 어림하는 값만 2일 동안 둡니다/);
+    assert.match(page, /회사는 이 번호를 저장하지 않고, 몇 명인지 어림하는 값만 둡니다/);
     assert.match(page, /\{ART9_R7_LINE\}\{ART9_R8_LINE\}/);
   });
 });

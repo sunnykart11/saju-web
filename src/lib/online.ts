@@ -1,56 +1,49 @@
 /**
- * 첫 화면의 초록 불(지금 접속 중인 사람 수), 오늘 다녀간 사람 수, '인기' 딱지(2027-01-01). 지어낸 숫자는 쓰지 않는다: 화면을 실제로 열어 본 사람만 세고(세기 시작한 날만 그 전에 다녀간 사람을 더한다, config/visit-base.ts), 어느 기기로 봐도 같은 숫자가 나온다.
- * 화면이 보이는 동안 60초마다 소식을 받고(components/OnlinePing.tsx) ALIVE_MS 안에 소식이 있던 사람을 센다. 창마다 새로 만든 번호뿐이라 누구인지는 모른다.
- * 키 `online`(정렬 집합): 번호 → 시각×10 + 있는 곳. 있는 곳을 점수에 넣어 한 사람이 화면을 옮겨 다녀도 한 번만 센다
- * 키 `visit:{날짜}`(HyperLogLog): 브라우저마다 저장해 둔 번호로 그날 다녀간 사람을 한 번씩 센다. 번호는 남지 않고 몇 명인지 어림하는 값만 남는다
+ * 첫 화면의 숫자와 '인기' 딱지(2027-01-01). 지어낸 숫자는 쓰지 않는다: 실제로 다녀간 사람과 실제로 대화한 회원만 세고, 어느 기기로 봐도 같은 숫자가 나온다.
+ * - 다녀간 사람(지금까지): 화면을 열면 브라우저에 저장해 둔 번호를 받아(components/OnlinePing.tsx) 한 번씩만 센다.
+ *   키 `visit:all`(HyperLogLog): 번호는 남지 않고 몇 명인지 어림하는 값만 남는다. 세기 전에 다녀간 사람은 따로 더한다(config/visit-base.ts)
+ * - 대화한 사람(지금까지): 제자마다 대화 기록(`talk:{회원}:{제자}`)이 있는 회원 수. 따로 적어 두지 않고 있는 기록을 센다
+ * - '인기': 최근 7일 동안 첫 화면에서 가장 많이 눌린 제자
+ * 접속 중인 사람 수는 화면에서 빼면서 더 세지 않는다(2027-01-01 밤. 창마다 만든 번호와 있는 곳도 받지 않는다)
  */
-import { DISCIPLE_IDS, type DiscipleId } from "@/config/disciples";
+import { DISCIPLE_IDS, isDiscipleId, type DiscipleId } from "@/config/disciples";
 import { VISIT_BASE } from "@/config/visit-base";
 import { seoulDay } from "./member/http";
 import { metricKey } from "./metrics";
 import { getRedis } from "./store";
 
-const KEY = "online";
-/** 소식이 이만큼 없으면 나간 것으로 본다(한 번은 놓쳐도 남는다) */
-const ALIVE_MS = 130_000;
-/** 있는 곳. 0은 제자의 대화창이 아닌 곳 */
-const PLACES: readonly (DiscipleId | null)[] = [null, ...DISCIPLE_IDS];
+const DAY_MS = 86_400_000;
 
-/** 날짜(서울)마다 하나씩 */
-export const visitKey = (at: Date): string => `visit:${seoulDay(at)}`;
-const VISIT_TTL = 2 * 24 * 60 * 60;
+export const VISIT_KEY = "visit:all";
+const BASE_AT = Date.parse(`${VISIT_BASE.day}T00:00:00+09:00`);
+/** 날짜별로 세던 때의 키(그날과, 배포가 자정을 넘길 때를 생각해 다음 날). 이틀 뒤 저절로 지워지므로 그 전에 누적 쪽으로 옮긴다. 여러 번 옮겨도 값은 같다 */
+const OLD_DAY_KEYS = [0, 1].map((d) => `visit:${seoulDay(new Date(BASE_AT + d * DAY_MS))}`);
+const OLD_DAYS_UNTIL = BASE_AT + 3 * DAY_MS;
 
-/** 제자마다 그 대화창을 열어 둔 사람 수, total: 사이트 전체(나를 포함해서), today: 오늘 다녀간 사람 */
-export type OnlineCount = Record<DiscipleId, number> & { total: number; today: number };
-export type OnlineInfo = OnlineCount & { popular: DiscipleId | null };
+export type TalkCount = Record<DiscipleId, number>;
+/** visited: 지금까지 다녀간 사람, talks: 제자마다 지금까지 대화한 회원, popular: '인기'를 붙일 제자 */
+export type OnlineInfo = { visited: number; talks: TalkCount; popular: DiscipleId | null };
 
-/** 나 여기 있다고 적고, 지금 있는 사람과 오늘 다녀간 사람을 센다. visitor: 브라우저에 저장해 둔 번호(없으면 오늘 다녀간 사람에는 넣지 않는다) */
-export async function markOnline(id: string, where: DiscipleId | null, nowMs: number, visitor?: string): Promise<OnlineCount> {
-  const day = visitKey(new Date(nowMs));
-  const tx = getRedis()
-    .multi()
-    .zadd(KEY, { score: nowMs * 10 + PLACES.indexOf(where), member: id })
-    .zrange(KEY, 0, -1, { withScores: true })
-    .expire(KEY, 300);
-  if (visitor) {
-    tx.pfadd(day, visitor);
-    tx.expire(day, VISIT_TTL);
-  }
-  tx.pfcount(day);
+/** 다녀갔다고 적고 지금까지 다녀간 사람을 센다. visitor: 브라우저에 저장해 둔 번호(없으면 적지 않고 세기만 한다) */
+export async function markVisit(visitor: string | undefined, nowMs: number): Promise<number> {
+  const tx = getRedis().multi();
+  if (visitor) tx.pfadd(VISIT_KEY, visitor);
+  if (nowMs < OLD_DAYS_UNTIL) tx.pfmerge(VISIT_KEY, ...OLD_DAY_KEYS);
+  tx.pfcount(VISIT_KEY);
   const out = (await tx.exec()) as unknown[];
-  const rows = out[1] as (string | number)[];
-  // 세기 시작한 날만 그 전에 다녀간 사람을 더한다(config/visit-base.ts)
-  const today = Number(out.at(-1)) + (seoulDay(new Date(nowMs)) === VISIT_BASE.day ? VISIT_BASE.count : 0);
-  const gone = (nowMs - ALIVE_MS) * 10;
-  // [번호, 점수, 번호, 점수, …]
-  const scores = rows.filter((_, i) => i % 2).map(Number);
-  const here = scores.filter((s) => s >= gone);
-  if (here.length < scores.length) await getRedis().zremrangebyscore(KEY, 0, gone - 1);
-  const at = (who: DiscipleId) => here.filter((s) => PLACES[s % 10] === who).length;
-  return { hong: at("hong"), daon: at("daon"), baek: at("baek"), total: here.length, today };
+  return Number(out.at(-1)) + VISIT_BASE.count;
 }
 
-const DAY_MS = 86_400_000;
+/** 제자마다 대화 기록이 있는 회원 수. 탈퇴해 기록이 지워진 회원은 빠진다 */
+export async function talkCounts(): Promise<TalkCount> {
+  const count: TalkCount = { hong: 0, daon: 0, baek: 0 };
+  for (const key of new Set((await getRedis().keys("talk:*")) as string[])) {
+    const who = key.slice(key.lastIndexOf(":") + 1);
+    if (isDiscipleId(who)) count[who] += 1;
+  }
+  return count;
+}
+
 /** 이만큼은 눌려야 '인기'를 붙인다(한두 명이 누른 것으로 정하지 않게) */
 const POPULAR_MIN = 10;
 

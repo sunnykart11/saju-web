@@ -117,6 +117,7 @@ export class MemoryRedis {
       expire: (key: string, seconds: number) => (jobs.push(() => this.expire(key, seconds)), chain),
       pfadd: (key: string, ...elements: string[]) => (jobs.push(() => this.pfadd(key, ...elements)), chain),
       pfcount: (key: string) => (jobs.push(() => this.pfcount(key)), chain),
+      pfmerge: (dest: string, ...sources: string[]) => (jobs.push(() => this.pfmerge(dest, ...sources)), chain),
       exec: async () => {
         const out: unknown[] = [];
         for (const job of jobs) out.push(await job());
@@ -139,6 +140,18 @@ export class MemoryRedis {
   async pfcount(key: string): Promise<number> {
     const v = this.map.get(key)?.value;
     return v instanceof Set ? v.size : 0;
+  }
+
+  /** sources를 dest에 합친다(dest에 있던 것도 남는다). 없는 키는 빈 것으로 본다 */
+  async pfmerge(dest: string, ...sources: string[]): Promise<"OK"> {
+    const e = this.map.get(dest);
+    const set = e?.value instanceof Set ? (e.value as Set<string>) : new Set<string>();
+    for (const key of sources) {
+      const v = this.map.get(key)?.value;
+      if (v instanceof Set) for (const x of v as Set<string>) set.add(x);
+    }
+    this.map.set(dest, { value: set, expiresAt: e?.expiresAt ?? null });
+    return "OK";
   }
 
   /** 정렬 집합(점수 순): 값은 { member: score } */

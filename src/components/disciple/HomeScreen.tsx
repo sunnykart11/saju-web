@@ -7,14 +7,14 @@ import { getReportYears } from "@/lib/years";
 import { SEED_LINES } from "@/config/seed-reviews";
 import { DiscipleFace } from "./DiscipleFace";
 import { DiscipleLink, HomeMember, HomeTop, LastReportLink, MasterSays } from "./HomeTop";
-import { DiscipleOnline, PopularSticker, TodayVisits } from "./OnlineNow";
+import { DiscipleTalks, PopularSticker, VisitCount } from "./OnlineNow";
 import { MasterLink } from "./PeopleSheet";
 import { ReviewStrip } from "./ReviewStrip";
 import { SoonCards } from "./SoonCards";
 
 /**
  * 새 첫 화면(2026-12-31 사용자 결정): 가입 선물 띠 → 후기 줄 → 제자 셋(질문 하나에 복주머니 1개, 값을 숫자로) → 스승 혜안아씨의 전체 사주(따로 결제) → 오픈 준비 중.
- * 후기 줄·접속 중인 사람 수·오늘 다녀간 수·'인기'는 실제 후기와 실제로 센 수만 쓴다(2027-01-01, ReviewStrip·OnlineNow).
+ * 후기 줄·대화한 사람 수·다녀간 사람 수·'인기'는 실제 후기와 실제로 센 수만 쓴다(2027-01-01, ReviewStrip·OnlineNow).
  * 제자가 AI라는 안내는 이 화면에서 빼고 가입 창의 동의 칸 아래로 옮겼다(2027-01-01 사용자 결정, LoginPanel).
  * 제자 셋이 폰 첫 화면 안에 다 보이게 한다. 해와 가격은 now(손님이 들어온 시각)로 정한다.
  * 전체 사주 카드를 누르면 등록한 사람들의 사주 목록이 뜬다(PeopleSheet).
@@ -36,7 +36,7 @@ export function HomeScreen({ now }: { now: Date }) {
             <p className="text-[13.5px] text-[#E9D08A]">혜안아씨의 제자들을 소개할게</p>
             <div className="flex flex-wrap items-center justify-between gap-x-2">
               <h1 className="font-serif text-[21px] leading-snug font-semibold tracking-tight">누구한테 물어볼래?</h1>
-              <TodayVisits />
+              <VisitCount />
             </div>
             <p className="mt-0.5 text-[13px] text-white/70">
               질문 하나에 <span className="font-semibold text-[#E9D08A]">복주머니 1개 · {QUESTION_WON}</span>
@@ -53,11 +53,11 @@ export function HomeScreen({ now }: { now: Date }) {
                         <PopularSticker who={id} />
                       </span>
                       <span className="min-w-0 flex-1">
-                        {/* 좁은 폰에서는 접속 중 표시가 다음 줄로 내려간다 */}
+                        {/* 좁은 폰에서는 대화한 사람 수가 다음 줄로 내려간다 */}
                         <span className="flex flex-wrap items-center gap-x-1.5">
                           <b className="text-[16px] font-semibold tracking-tight">{d.name}</b>
                           <span className="rounded-full bg-[#C9A35B]/18 px-2 py-0.5 text-[11px] whitespace-nowrap text-[#ECCF94]">{d.chip}</span>
-                          <DiscipleOnline who={id} />
+                          <DiscipleTalks who={id} />
                         </span>
                         <span className="mt-0.5 flex items-center gap-2">
                           <span className="min-w-0 flex-1">
