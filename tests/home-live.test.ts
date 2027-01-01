@@ -9,12 +9,12 @@ import { GET as REPORT_GET } from "../src/app/api/report/[orderId]/route.ts";
 import { GET as REVIEWS_GET } from "../src/app/api/reviews/route.ts";
 import { ReviewStrip } from "../src/components/disciple/ReviewStrip.tsx";
 import { SEED_LINES, SEED_REVIEWS } from "../src/config/seed-reviews.ts";
-import { VISIT_BASE } from "../src/config/visit-base.ts";
+import { ROOM_BASE, VISIT_BASE } from "../src/config/visit-base.ts";
 import { talkKey } from "../src/lib/disciple/talk.ts";
 import { checkLastReport, isPaidReport, loadLastReport, rememberReport } from "../src/lib/last-report.ts";
 import { metricKey } from "../src/lib/metrics.ts";
-import { markVisit, popularDisciple, talkCounts, VISIT_KEY } from "../src/lib/online.ts";
-import { countable, countHomeClick, pingOnline } from "../src/lib/online-client.ts";
+import { markVisit, popularDisciple, ROOM_BASE_KEY, roomBase, roomKey, talkCounts, VISIT_KEY, type TalkCount } from "../src/lib/online.ts";
+import { countable, countHomeClick, pingOnline, placeOf } from "../src/lib/online-client.ts";
 import { agoText, LINE_MAX, lineOf, shuffled } from "../src/lib/review-strip.ts";
 import { deleteMemberReview, publicReviews, saveLineReview, saveReview, setReviewStatus } from "../src/lib/reviews.ts";
 import { saveOrder, setRedisForTest, type OrderRecord } from "../src/lib/store.ts";
@@ -50,46 +50,69 @@ describe("첫 화면의 숫자와 '인기'(2027-01-01): 실제로 센 수만", (
 
   it("다녀간 사람은 지금까지를 센다: 같은 브라우저는 몇 번을 열어도, 다른 날 다시 와도 한 번. 번호가 없으면 세지 않는다. 세기 전에 다녀간 사람을 늘 더한다", async () => {
     const base = VISIT_BASE.count;
-    assert.equal(await markVisit(visitor(1), NOW), base + 1);
-    assert.equal(await markVisit(visitor(1), NOW + MIN), base + 1, "다시 열었다");
-    assert.equal(await markVisit(visitor(2), NOW + 2 * MIN), base + 2);
-    assert.equal(await markVisit(undefined, NOW + 3 * MIN), base + 2, "번호를 보내지 않는 화면은 세지 않는다");
+    const visited = async (id: string | undefined, at: number) => (await markVisit(id, null, at)).visited;
+    assert.equal(await visited(visitor(1), NOW), base + 1);
+    assert.equal(await visited(visitor(1), NOW + MIN), base + 1, "다시 열었다");
+    assert.equal(await visited(visitor(2), NOW + 2 * MIN), base + 2);
+    assert.equal(await visited(undefined, NOW + 3 * MIN), base + 2, "번호를 보내지 않는 화면은 세지 않는다");
     const later = NOW + 40 * DAY;
-    assert.equal(await markVisit(visitor(1), later), base + 2, "다른 날 다시 와도 한 번");
-    assert.equal(await markVisit(visitor(3), later), base + 3, "날이 바뀌어도 이어서 쌓인다");
+    assert.equal(await visited(visitor(1), later), base + 2, "다른 날 다시 와도 한 번");
+    assert.equal(await visited(visitor(3), later), base + 3, "날이 바뀌어도 이어서 쌓인다");
     assert.equal(await mem.ttl(VISIT_KEY), -1, "지우지 않는다");
-    assert.deepEqual(await mem.keys("*"), [VISIT_KEY], "적어 두는 것은 몇 명인지 어림하는 값 하나뿐이다");
+    assert.deepEqual((await mem.keys("*")).sort(), [VISIT_KEY, roomKey("baek"), roomKey("daon"), roomKey("hong")], "적어 두는 것은 몇 명인지 어림하는 값뿐이다");
   });
 
-  it("날짜별로 세던 때(2027-01-01과 다음 날)의 값은 지워지기 전에 누적으로 옮긴다. 사흘이 지나면 더 옮기지 않는다", async () => {
+  it("제자마다 대화창에 들어온 사람: 가입하지 않아도, 질문하지 않아도 센다. 같은 브라우저는 제자마다 한 번이고, 첫 화면만 본 사람은 넣지 않는다", async () => {
+    const rooms = async (id: string | undefined, where: "hong" | "daon" | "baek" | null, at: number) => (await markVisit(id, where, at)).rooms;
+    assert.deepEqual(await rooms(visitor(1), "hong", NOW), { hong: 1, daon: 0, baek: 0 });
+    assert.deepEqual(await rooms(visitor(1), "hong", NOW + MIN), { hong: 1, daon: 0, baek: 0 }, "다시 들어왔다");
+    assert.deepEqual(await rooms(visitor(1), "daon", NOW + 2 * MIN), { hong: 1, daon: 1, baek: 0 }, "다른 제자에게도 갔다");
+    assert.deepEqual(await rooms(visitor(2), "hong", NOW + 3 * MIN), { hong: 2, daon: 1, baek: 0 });
+    assert.deepEqual(await rooms(visitor(3), null, NOW + 4 * MIN), { hong: 2, daon: 1, baek: 0 }, "첫 화면만 본 사람");
+    assert.deepEqual(await rooms(undefined, "baek", NOW + 5 * MIN), { hong: 2, daon: 1, baek: 0 }, "번호가 없으면 세지 않는다");
+    assert.deepEqual(await rooms(visitor(4), "baek", NOW + 40 * DAY), { hong: 2, daon: 1, baek: 1 }, "날이 바뀌어도 이어서 쌓인다");
+    assert.equal(roomKey("hong"), "visit:all:hong");
+    assert.equal(await mem.ttl(roomKey("hong")), -1, "지우지 않는다");
+  });
+
+  it("날짜별로 세던 때(2027-01-01과 다음 날)의 값은 지워지기 전에 누적으로 옮긴다(제자별로 세던 값도). 사흘이 지나면 더 옮기지 않는다", async () => {
     assert.equal(VISIT_BASE.day, "2027-01-01");
     await mem.pfadd("visit:2027-01-01", visitor(1), visitor(2), visitor(3));
     await mem.pfadd("visit:2027-01-02", visitor(3), visitor(4));
-    assert.equal(await markVisit(visitor(1), Date.parse("2027-01-03T23:59:00+09:00")), VISIT_BASE.count + 4, "두 날에 센 네 명(한 명은 이틀 다 왔다)");
-    await mem.del("visit:2027-01-01", "visit:2027-01-02");
-    assert.equal(await markVisit(visitor(5), Date.parse("2027-01-04T00:00:01+09:00")), VISIT_BASE.count + 5, "옮겨 둔 것은 남는다");
+    await mem.pfadd("visit:2027-01-01:hong", visitor(2), visitor(3));
+    const first = await markVisit(visitor(1), null, Date.parse("2027-01-03T23:59:00+09:00"));
+    assert.equal(first.visited, VISIT_BASE.count + 4, "두 날에 센 네 명(한 명은 이틀 다 왔다)");
+    assert.deepEqual(first.rooms, { hong: 2, daon: 0, baek: 0 });
+    await mem.del("visit:2027-01-01", "visit:2027-01-02", "visit:2027-01-01:hong");
+    assert.equal((await markVisit(visitor(5), null, Date.parse("2027-01-04T00:00:01+09:00"))).visited, VISIT_BASE.count + 5, "옮겨 둔 것은 남는다");
     await mem.pfadd("visit:2027-01-01", visitor(9));
-    assert.equal(await markVisit(undefined, Date.parse("2027-01-04T00:00:02+09:00")), VISIT_BASE.count + 5, "그 뒤로는 옮기지 않는다");
+    const last = await markVisit(undefined, null, Date.parse("2027-01-04T00:00:02+09:00"));
+    assert.deepEqual([last.visited, last.rooms.hong], [VISIT_BASE.count + 5, 2], "그 뒤로는 옮기지 않는다");
   });
 
-  it("제자마다 대화한 사람: 대화 기록이 있는 회원 수. 탈퇴해 기록이 지워지면 빠진다", async () => {
+  it("세기 전의 몫: 처음 한 번 그때 대화 기록이 있는 회원 수를 적어 두고, 그 뒤에 회원이 늘어도 바꾸지 않는다(들어온 사람으로 이미 센다)", async () => {
+    const atLeast = (n: TalkCount): TalkCount => ({ hong: Math.max(n.hong, ROOM_BASE.hong), daon: Math.max(n.daon, ROOM_BASE.daon), baek: Math.max(n.baek, ROOM_BASE.baek) });
     assert.equal(talkKey("u_1", "hong"), "talk:u_1:hong");
-    assert.deepEqual(await talkCounts(), { hong: 0, daon: 0, baek: 0 });
-    for (const key of ["talk:u_1:hong", "talk:u_2:hong", "talk:u_2:daon", "talk:u_3:baek", "talk:u_3:hong", "talker:u_9:hong", "pouch:u_1:log", "talk:u_4:kim"]) await mem.rpush(key, "x");
-    assert.deepEqual(await talkCounts(), { hong: 3, daon: 1, baek: 1 });
-    await mem.del("talk:u_3:hong", "talk:u_3:baek");
+    for (const key of ["talk:u_1:hong", "talk:u_2:hong", "talk:u_2:daon", "talker:u_9:hong", "pouch:u_1:log", "talk:u_4:kim"]) await mem.rpush(key, "x");
     assert.deepEqual(await talkCounts(), { hong: 2, daon: 1, baek: 0 });
+    assert.deepEqual(await roomBase(), atLeast({ hong: 2, daon: 1, baek: 0 }));
+    const saved = (await mem.hgetall(ROOM_BASE_KEY)) as Record<string, unknown>;
+    assert.deepEqual([saved.hong, saved.daon, saved.baek].map(Number), [2, 1, 0]);
+    await mem.rpush("talk:u_3:hong", "x");
+    await mem.rpush("talk:u_3:baek", "x");
+    assert.deepEqual(await roomBase(), atLeast({ hong: 2, daon: 1, baek: 0 }), "한 번 적은 뒤로는 그대로");
   });
 
-  it("브라우저는 저장해 둔 번호만 보낸다. 다시 열어도 같은 번호다", async () => {
-    const bodies: Record<string, string>[] = [];
+  it("브라우저는 저장해 둔 번호와 지금 있는 대화창의 제자만 보낸다. 번호는 다시 열어도 같다", async () => {
+    const bodies: Record<string, string | null>[] = [];
     await inBrowser(async (_url, init) => (bodies.push(JSON.parse(String(init?.body))), new Response("{}")), async (box) => {
-      await pingOnline();
-      await pingOnline();
-      assert.deepEqual(Object.keys(bodies[0]), ["visitor"]);
+      await pingOnline(null);
+      await pingOnline("hong");
+      assert.deepEqual(bodies.map((b) => Object.keys(b)), [["visitor", "where"], ["visitor", "where"]]);
+      assert.deepEqual(bodies.map((b) => b.where), [null, "hong"]);
       assert.equal(bodies[0].visitor, bodies[1].visitor);
       assert.equal(box.get("saju-web:visitor"), bodies[0].visitor);
-      assert.match(bodies[0].visitor, /^[a-z0-9-]{16,40}$/);
+      assert.match(String(bodies[0].visitor), /^[a-z0-9-]{16,40}$/);
     });
   });
 
@@ -116,23 +139,26 @@ describe("첫 화면의 숫자와 '인기'(2027-01-01): 실제로 센 수만", (
     assert.equal(Number((await mem.hgetall(metricKey(new Date())))?.["home_click:hong"]), 1);
   });
 
-  it("API: 저장해 둔 번호만 읽고 숫자만 돌려준다. 다른 사이트에서 부르면 받지 않고, 번호가 이상하면 세지 않으며, 저장소가 멈추면 조용히 실패한다", async () => {
+  it("API: 저장해 둔 번호와 있는 대화창만 읽고 숫자만 돌려준다. 다른 사이트에서 부르면 받지 않고, 번호가 이상하면 세지 않으며, 저장소가 멈추면 조용히 실패한다", async () => {
     const call = (body: unknown, headers: Record<string, string> = {}) => ONLINE_POST(new Request("https://www.hyeanassi.kr/api/online", { method: "POST", headers: { host: "www.hyeanassi.kr", "x-forwarded-for": "9.9.9.1", ...headers }, body: JSON.stringify(body) }));
+    // 세기 전에 홍련과 대화한 회원이 한 명 있었다
     await mem.rpush("talk:u_1:hong", "x");
-    const seen = { visited: VISIT_BASE.count + 1, talks: { hong: 1, daon: 0, baek: 0 }, popular: null };
-    assert.deepEqual(await (await call({ visitor: visitor(1) })).json(), seen);
-    // 전에 열어 둔 화면이 함께 보내던 창 번호와 있는 곳은 읽지 않는다
-    assert.deepEqual(await (await call({ id: "tab-number-00001", where: "hong", visitor: visitor(1) })).json(), seen);
-    for (const body of [{}, { visitor: 3 }, { visitor: "x" }, { visitor: "가".repeat(20) }, { visitor: "a".repeat(60) }, null]) assert.deepEqual(await (await call(body)).json(), seen);
-    assert.deepEqual((await mem.keys("*")).sort(), ["talk:u_1:hong", VISIT_KEY]);
-    assert.equal((await call({ visitor: visitor(2) }, { origin: "https://evil.example" })).status, 403);
+    const before: TalkCount = { hong: Math.max(1, ROOM_BASE.hong), daon: ROOM_BASE.daon, baek: ROOM_BASE.baek };
+    const seen = (daon = 0) => ({ visited: VISIT_BASE.count + 1, talks: { ...before, daon: before.daon + daon }, popular: null });
+    assert.deepEqual(await (await call({ visitor: visitor(1), where: null })).json(), seen());
+    assert.deepEqual(await (await call({ visitor: visitor(1), where: "daon" })).json(), seen(1), "가입하지 않은 사람이 다온의 대화창에 들어왔다");
+    // 전에 열어 둔 화면이 함께 보내던 창 번호는 읽지 않는다. 모르는 곳은 어느 제자에도 넣지 않는다
+    assert.deepEqual(await (await call({ id: "tab-number-00001", where: "/admin", visitor: visitor(1) })).json(), seen(1));
+    for (const body of [{}, { visitor: 3, where: "hong" }, { visitor: "x", where: "hong" }, { visitor: "가".repeat(20) }, { visitor: "a".repeat(60) }, null]) assert.deepEqual(await (await call(body)).json(), seen(1));
+    assert.equal((await call({ visitor: visitor(2), where: "hong" }, { origin: "https://evil.example" })).status, 403);
     mem.multi = () => {
       throw new Error("down");
     };
     assert.equal((await call({ visitor: visitor(1) })).status, 503);
   });
 
-  it("운영자 화면은 세지 않는다", () => {
+  it("운영자 화면은 세지 않는다. 주소로 어느 대화창인지 안다", () => {
+    assert.deepEqual(["/", "/ask/hong", "/ask/baek/", "/ask/kim", "/report/o_1", "/asks/hong"].map(placeOf), [null, "hong", "baek", null, null, null]);
     assert.deepEqual(["/", "/ask/hong", "/administrator", "/admin", "/admin/pouch", "/dev/report"].map(countable), [true, true, true, false, false, false]);
     assert.match(fs.readFileSync("src/app/layout.tsx", "utf8"), /<Suspense fallback=\{null\}>\s*<OnlinePing \/>/);
   });

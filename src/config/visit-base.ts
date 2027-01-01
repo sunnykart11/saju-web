@@ -4,3 +4,9 @@
  * day: 날짜별로 세기 시작한 날. 그때의 값은 누적으로 옮긴다(lib/online.ts)
  */
 export const VISIT_BASE = { day: "2027-01-01", count: 192 } as const;
+
+/**
+ * 제자마다 대화창에 들어온 사람을 세기 전에 이미 다녀간 사람. 확인한 수가 있을 때만 적는다.
+ * 0이면 세기 시작할 때 그 제자와 대화 기록이 있던 회원 수를 쓴다(lib/online.ts roomBase). 둘 중 큰 쪽을 쓴다
+ */
+export const ROOM_BASE = { hong: 0, daon: 0, baek: 0 } as const;

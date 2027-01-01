@@ -132,7 +132,7 @@ export const PRIVACY_REVISION_10 = {
 export const PRIVACY_REVISION_11 = {
   previousEndDate: "2027년 1월 1일",
   effectiveDate: "2027년 1월 1일",
-  changes: ["제9조(방문 수): 접속 중인 사람 수를 더 세지 않아 창마다 만든 번호와 있는 화면을 받지 않으며, 다녀간 사람 수는 날짜별이 아니라 지금까지를 어림한 값으로 두고, 제자마다 대화한 회원 수를 회원의 대화 기록 개수로 보여 준다는 내용을 반영"],
+  changes: ["제9조(방문 수): 접속 중인 사람 수를 더 세지 않아 창마다 만든 번호를 받지 않으며, 다녀간 사람 수는 날짜별이 아니라 지금까지를 어림한 값으로 두고, 제자마다 그 대화창에 들어온 사람 수도 같은 방법으로 어림해 보여 준다는 내용을 반영"],
 } as const;
 
 export const PRIVACY_REVISION_3 = {

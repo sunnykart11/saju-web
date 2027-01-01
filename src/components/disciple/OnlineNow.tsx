@@ -15,7 +15,7 @@ const Bubble = () => (
   </svg>
 );
 
-/** 제자 이름 옆: 지금까지 그 제자와 대화한 회원 수(실제 대화 기록을 센 수, 쌓여 간다). 아직 없거나 받기 전이면 바로 물을 수 있다고만 적는다 */
+/** 제자 이름 옆: 지금까지 그 제자의 대화창에 들어온 사람 수(가입하지 않은 사람도 센다. 실제로 센 수이고 쌓여 간다). 아직 없거나 받기 전이면 바로 물을 수 있다고만 적는다 */
 export function DiscipleTalks({ who }: { who: DiscipleId }) {
   const n = useOnline()?.talks?.[who] ?? 0;
   return (

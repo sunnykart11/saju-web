@@ -83,9 +83,10 @@ describe("11차 개정(첫 화면의 숫자를 쌓이는 수로)", () => {
     const page = fs.readFileSync("src/app/privacy/page.tsx", "utf8").replace(/\s+/g, " ");
     assert.match(page, /이 처리방침은 \{R11\.effectiveDate\}부터 적용됩니다/);
     assert.match(page, /\{R11\.effectiveDate\} 7차 개정.*\{R10\.effectiveDate\} 6차 개정/);
-    assert.match(page, /첫 화면에 지금까지 다녀간 사람 수를 보여 주기 위해/);
+    assert.match(page, /첫 화면에 지금까지 다녀간 사람 수와 제자마다 대화창에 들어온 사람 수를 보여 주기 위해/);
+    assert.match(page, /어느 제자의 대화창에 있는지와 함께 회사 서버로 보냅니다/);
     assert.match(page, /회사는 이 번호를 저장하지 않고, 몇 명인지 어림하는 값만 둡니다/);
-    assert.match(page, /제자마다 대화한 회원 수는 회원의 대화 기록이 있는지만 세어 숫자로 보여 줍니다/);
+    assert.match(page, /제자마다 보여 주는 수에는 세기 시작할 때 대화 기록이 있던 회원의 수가 들어 있습니다/);
     assert.doesNotMatch(page, /접속 중인 사람 수를 보여 주기 위해|창마다 무작위로 만든 번호/);
   });
 });

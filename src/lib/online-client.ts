@@ -1,5 +1,5 @@
 /** 첫 화면 숫자의 브라우저 쪽(lib/online.ts): 다녀갔다고 알리고, 받은 숫자를 첫 화면이 읽게 둔다 */
-import type { DiscipleId } from "@/config/disciples";
+import { isDiscipleId, type DiscipleId } from "@/config/disciples";
 import type { OnlineInfo } from "./online";
 
 /** 숫자를 다시 받는 간격(천천히 쌓이는 수라 자주 받지 않는다) */
@@ -15,6 +15,12 @@ export function onOnline(read: () => void): () => void {
 
 /** 세지 않는 화면(운영자·개발용) */
 export const countable = (pathname: string): boolean => !/^\/(admin|dev)(\/|$)/.test(pathname);
+
+/** 이 주소가 제자의 대화창이면 그 제자 */
+export function placeOf(pathname: string): DiscipleId | null {
+  const who = pathname.match(/^\/ask\/([a-z]+)\/?$/)?.[1];
+  return isDiscipleId(who) ? who : null;
+}
 
 const newId = () => Array.from({ length: 3 }, () => Math.random().toString(36).slice(2, 10).padEnd(8, "0")).join("-");
 
@@ -33,10 +39,10 @@ function visitorId(): string {
   }
 }
 
-/** 다녀갔다고 알리고 지금 숫자를 받는다. 못 받으면 앞서 받은 숫자를 둔다 */
-export async function pingOnline(): Promise<void> {
+/** 다녀갔다고 알리고 지금 숫자를 받는다. where: 지금 있는 대화창의 제자(그 제자의 "N명 대화"에 한 번 들어간다). 못 받으면 앞서 받은 숫자를 둔다 */
+export async function pingOnline(where: DiscipleId | null): Promise<void> {
   try {
-    const res = await fetch("/api/online", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ visitor: visitorId() }) });
+    const res = await fetch("/api/online", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ visitor: visitorId(), where }) });
     if (!res.ok) return;
     info = (await res.json()) as OnlineInfo;
     for (const read of readers) read();
