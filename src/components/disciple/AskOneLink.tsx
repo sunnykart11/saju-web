@@ -22,7 +22,7 @@ export const askOneLines = (question: string, gift: boolean): [string, string] =
  * 보던 사람의 생일과 질문은 이 탭의 저장소로 넘긴다(주소에 싣지 않는다).
  */
 export function AskOneLink({ birth, question }: { birth: MemberBirth; question: string }) {
-  const { me, load } = useMe();
+  const { me, load } = useMe(false, false);
   useEffect(() => queueMicrotask(() => void load()), [load]);
   const [ask, price] = askOneLines(question, me?.giftReady === true);
   return (

@@ -6,7 +6,7 @@ import type { MeInfo } from "@/app/api/member/me/route";
 import { giftQuestions, SIGNUP_GIFT } from "@/config/pouch";
 import { trackHomeStep, trackHomeView } from "@/lib/analytics-events";
 import { loadLastReport } from "@/lib/last-report";
-import { DealOffer } from "./DealOffer";
+import { DealOffer, DealStrip, useOnSale } from "./DealOffer";
 import { useMe } from "./use-me";
 
 const HomeMemberContext = createContext<{ me: MeInfo | null; failed: boolean }>({ me: null, failed: false });
@@ -37,23 +37,30 @@ export function MasterSays() {
 /**
  * 새 첫 화면의 맨 위: 가입 선물 띠 + 이름 · 내 정보 · 로그인. 남은 복주머니는 띠에만 적는다(2027-01-01 사용자 결정).
  * 처음에는 가입 전 모습으로 그리고, 회원이면 같은 높이 안에서 글만 바꾼다(아래 화면이 밀리지 않게).
+ * 24시간 할인 시간이 남은 회원에게는 빨간 띠(한정특가 + 남은 시간)로 바꿔 보여 주고, 시간이 끝나면 원래 띠로 돌아간다.
  */
 export function HomeTop() {
   const { me } = useHomeMember();
   const balance = me?.member?.balance;
   const empty = balance === 0;
+  const dealEnds = me?.member?.deal?.endsAt;
+  const onSale = useOnSale(dealEnds);
   const pill = "rounded-full border border-[#C9A35B]/60 px-3 py-1 text-[12.5px] text-[#E9D08A]";
 
   return (
     <>
-      <Link
-        href={empty ? "/pouch" : "/me"}
-        className="flex h-[34px] items-center justify-center gap-1.5 bg-[#C9A35B] text-[13.5px] font-semibold tracking-tight text-[#2B1E3F]"
-        data-testid="home-gift"
-      >
-        {empty ? "복주머니 채우러 가기" : balance ? `복주머니가 ${balance}개 있어` : `가입하면 ${giftQuestions()} · 복주머니 ${SIGNUP_GIFT}개 증정`}
-        <span aria-hidden>›</span>
-      </Link>
+      {onSale && dealEnds ? (
+        <DealStrip endsAt={dealEnds} balance={balance} />
+      ) : (
+        <Link
+          href={empty ? "/pouch" : "/me"}
+          className="flex h-[34px] items-center justify-center gap-1.5 bg-[#C9A35B] text-[13.5px] font-semibold tracking-tight text-[#2B1E3F]"
+          data-testid="home-gift"
+        >
+          {empty ? "복주머니 채우러 가기" : balance ? `복주머니가 ${balance}개 있어` : `가입하면 ${giftQuestions()} · 복주머니 ${SIGNUP_GIFT}개 증정`}
+          <span aria-hidden>›</span>
+        </Link>
+      )}
       <header className="flex h-[46px] items-center justify-between px-4">
         <span className="text-[17px] font-semibold tracking-tight text-[#E9D08A]">혜안아씨</span>
         <span className="flex items-center gap-2.5 text-[12.5px]">

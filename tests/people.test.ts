@@ -5,15 +5,15 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { POST as birthPOST } from "../src/app/api/member/birth/route.ts";
 import { POST as peoplePOST } from "../src/app/api/member/people/route.ts";
-import { PeopleSheet } from "../src/components/disciple/PeopleSheet.tsx";
-import { EMPTY_PERSON, PersonForm, personProblem } from "../src/components/disciple/PersonForm.tsx";
+import { NameSheet, PeopleSheet } from "../src/components/disciple/PeopleSheet.tsx";
+import { nameProblem, PersonForm } from "../src/components/disciple/PersonForm.tsx";
 import { CONCERN_BUTTONS } from "../src/config/intake-lines.ts";
 import { DEFAULT_BIRTH_VALUES, INPUT_STORAGE_KEY, toPreviewPayload, type BirthFormValues } from "../src/lib/birth.ts";
 import { saveChatSnapshot } from "../src/lib/chat/snapshot.ts";
 import { refusedBirth } from "../src/lib/member/birth-form.ts";
 import { safeBack } from "../src/lib/member/http.ts";
 import { birthOf, deleteMember, getMember, peopleOf, saveBirth } from "../src/lib/member/members.ts";
-import { changeSaved, dropPeople, EXTRAS_STORAGE_KEY, INTAKE_STORAGE_KEY, findPerson, markSent, MAX_PEOPLE, MY_ROW, peopleRows, readPeople, rememberPerson, startNew, startWith, valuesOf, type PersonRow } from "../src/lib/people.ts";
+import { changeSaved, dropPeople, EXTRAS_STORAGE_KEY, INTAKE_STORAGE_KEY, findPerson, isNameless, markSent, MAX_PEOPLE, MY_ROW, peopleRows, readPeople, rememberPerson, startNew, startWith, valuesOf, type PersonRow } from "../src/lib/people.ts";
 import { inputHash } from "../src/lib/prepay-cache.ts";
 import { setRedisForTest } from "../src/lib/store.ts";
 import { Browser } from "./helpers/browser.ts";
@@ -232,6 +232,30 @@ describe("사주 목록: 회원 정보", () => {
     assert.equal((await b.me()).member?.people.length, MAX_PEOPLE);
   });
 
+  it("'내 정보'에서는 고민 없이 등록한다(2027-01-01): 이름 있는 사람으로 담기고, 전체 사주를 보러 가며 고른 고민은 그 사람에 붙는다", async () => {
+    process.env.DISCIPLE_CHAT = "1";
+    const b = new Browser();
+    const { userId } = await b.login("1");
+    const minji = { id: "aaaaaaaa", name: "민지", birth: sent(MINJI, "x").birth, at: new Date(Date.now() - 1000).toISOString() };
+    const stored = async () => peopleOf((await getMember(userId))!).map((p) => [p.id, p.name, p.concern, p.named ?? false]).sort();
+    assert.deepEqual(await change(b, { add: [minji] }), { status: 200, names: ["민지"] });
+    assert.deepEqual(await stored(), [["aaaaaaaa", "민지", null, true]]);
+    // 생일이 같은 다른 사람(쌍둥이)을 등록해도 먼저 등록한 사람을 덮지 않는다
+    assert.deepEqual((await change(b, { add: [{ ...minji, id: "bbbbbbbb", name: "민서" }] })).names, ["민서", "민지"]);
+    // 고른 고민은 같은 사람에 붙고, 고민 없이 다시 등록해도 지워지지 않는다. 모르는 고민을 적어 보내면 받지 않는다
+    await change(b, { add: [{ ...minji, id: "cccccccc", concern: "돈" }] });
+    await change(b, { add: [{ ...minji, id: "dddddddd" }, { ...minji, id: "eeeeeeee", name: "로또", concern: "로또" }] });
+    assert.deepEqual(await stored(), [["aaaaaaaa", "민지", "돈", false], ["bbbbbbbb", "민서", null, true]]);
+    // 제자에게만 알려 준 생일('나')과 같은 생일을 이름을 붙여 등록하면 그 자리에 들어간다
+    const say = async (birth: unknown) => assert.equal((await birthPOST(b.request("/api/member/birth", { body: { birth } }))).status, 200);
+    const dad = sent(DAD, "x").birth;
+    await say(dad);
+    await say({ ...dad, gender: "F", year: 1970, day: 9 });
+    assert.deepEqual((await stored()).map((p) => p[1]).sort(), ["나", "민서", "민지"]);
+    await change(b, { add: [{ id: "ffffffff", name: "아빠", birth: dad, at: minji.at }] });
+    assert.deepEqual((await stored()).map((p) => [p[1], p[3]]).sort(), [["민서", true], ["민지", false], ["아빠", true]]);
+  });
+
   it("지우면 회원 정보에서 사라지고, 제자들이 보던 생일이면 그것도 지운다", async () => {
     const b = new Browser();
     const { userId } = await b.login("1");
@@ -342,16 +366,30 @@ describe("사주 목록: 화면", () => {
     assert.equal(safeBack("/me?add=1", "/"), "/", "로그인하고 돌아올 주소에는 쓰지 않는다");
   });
 
-  it("사주 등록하기: 이름과 고민, 생일을 한 장에서 받고, 빠진 것을 알려 준다", () => {
+  it("사주 등록하기: 이름과 생일·시간·성별만 한 장에서 받는다. 요즘 마음에 걸리는 것은 묻지 않는다(2027-01-01 사용자 결정)", () => {
     const html = renderToStaticMarkup(createElement(PersonForm, { accent: "#fff", save: "저장하고 전체 사주 보기", onSave: async () => null }));
-    const order = ["뭐라고 부를까?", "요즘 가장 마음에 걸리는 건?", "언제 태어났어?", ">양력<", 'aria-label="태어난 해"', "시간은 몰라", ">여자<", ">저장하고 전체 사주 보기<"].map((s) => html.indexOf(s));
+    const order = ["뭐라고 부를까?", "언제 태어났어?", ">양력<", 'aria-label="태어난 해"', 'aria-label="태어난 시"', "시간은 몰라", ">여자<", ">저장하고 전체 사주 보기<"].map((s) => html.indexOf(s));
     assert.ok(order.every((i) => i > 0), `${order}`);
     assert.deepEqual(order, [...order].sort((a, b) => a - b));
-    for (const b of CONCERN_BUTTONS) assert.ok(html.includes(`>${b.label}<`), b.label);
-    assert.match(personProblem(EMPTY_PERSON)!, /뭐라고 부를지/);
-    assert.match(personProblem({ name: " ", concern: "돈" })!, /뭐라고 부를지/);
-    assert.match(personProblem({ name: "엄마", concern: null })!, /마음에 걸리는/);
-    assert.equal(personProblem({ name: "엄마", concern: "돈" }), null);
+    assert.doesNotMatch(html, /마음에 걸리는/);
+    for (const b of CONCERN_BUTTONS) assert.ok(!html.includes(`>${b.label}<`), b.label);
+    assert.match(nameProblem(" ")!, /뭐라고 부를지/);
+    assert.equal(nameProblem("엄마"), null);
+  });
+
+  it("고민을 아직 고르지 않은 사람의 전체 사주: 고민 하나만 묻고, 누르면 바로 전체 사주로 간다. 이름을 모르는 생일이면 이름도 받는다", () => {
+    const { birth } = peopleRow(MINJI);
+    const row = (over: Partial<PersonRow>): PersonRow => ({ id: "aaaaaaaa", name: "민지", birth, concern: null, named: true, question: "", at: "", mine: false, saved: true, ...over });
+    const sheetOf = (r: PersonRow) => renderToStaticMarkup(createElement(NameSheet, { row: r, onClose: () => {} }));
+    const named = sheetOf(row({}));
+    assert.match(named, /하나만 더 알려 줘/);
+    assert.match(named, /민지 · 1993년 5월 12일/);
+    assert.doesNotMatch(named, /뭐라고 부를까/);
+    assert.deepEqual([...named.matchAll(/href="([^"]+)"[^>]*>([^<]+)</g)].map((m) => [m[1], m[2]]), CONCERN_BUTTONS.map((b) => ["/lifetime", b.label]));
+    const unnamed = sheetOf(row({ id: MY_ROW, name: "나", named: undefined }));
+    assert.match(unnamed, /두 가지만 더 알려 줘/);
+    assert.ok(unnamed.indexOf("뭐라고 부를까?") > 0 && unnamed.indexOf("뭐라고 부를까?") < unnamed.indexOf("요즘 가장 마음에 걸리는 건?"));
+    assert.deepEqual([isNameless(row({})), isNameless(row({ named: undefined })), isNameless(row({ named: undefined, concern: "돈" }))], [false, true, false]);
   });
 
   it("서버가 받지 않은 생일: 어린 나이면 나이 때문, 아니면 달력에 없는 날이라고 알린다", () => {

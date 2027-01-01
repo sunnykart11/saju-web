@@ -21,7 +21,8 @@ export const PROMO = {
 
 /**
  * 정가 변경 예약: 시각이 되면 코드가 알아서 바꾼다(그 시각에 배포하지 않아도 된다).
- * 2027-01-01 0시: 연말 특가가 끝나는 순간 정가를 19,900원으로(2026-12-30 사용자 결정). 할인이 아니라 새 정가라 34,900원 취소선을 쓰지 않는다
+ * 2027-01-01 0시: 연말 특가가 끝나는 순간 정가를 19,900원으로(2026-12-30 사용자 결정). 새 정가라 결제 직전 화면과 결제창에는 34,900원 취소선을 쓰지 않는다
+ * (첫 화면의 혜안아씨 카드에만 처음 팔던 값으로 함께 보여 준다, firstPrice — 2027-01-01 사용자 결정)
  */
 const REGULAR_PRICE_CHANGES: readonly { productId: ProductId; from: string; price: number }[] = [{ productId: "lifetime", from: "2027-01-01T00:00:00+09:00", price: 19900 }];
 
@@ -31,6 +32,9 @@ export function regularPrice(productId: string, now: Date = new Date()): number 
   if (!product) return null;
   return REGULAR_PRICE_CHANGES.reduce((price, c) => (c.productId === productId && now.getTime() >= new Date(c.from).getTime() ? c.price : price), product.price);
 }
+
+/** 이 상품을 처음 팔던 값(전체 사주는 34,900원, 2026-12-22까지 실제로 받았다). 모르는 상품이면 null */
+export const firstPrice = (productId: string): number | null => getProduct(productId)?.price ?? null;
 
 export type PriceInfo = {
   /** 지금 받는 금액(원) */

@@ -22,13 +22,18 @@ let sending: Promise<Person[] | null> | null = null;
  */
 export const sendPeople = (): Promise<Person[] | null> => (sending ??= movePeople().finally(() => (sending = null)));
 
-/** 지금 로그인한 회원 정보. load()를 불러야 읽는다(처음 한 번, 로그인·충전 뒤에 다시) */
-export function useMe(withLog = false) {
+/**
+ * 지금 로그인한 회원 정보. load()를 불러야 읽는다(처음 한 번, 로그인·충전 뒤에 다시).
+ * shop: 24시간 할인을 보여 주는 화면인가(첫 화면·내 정보·충전·대화창). 할인이 열린 적 없는 회원이면 서버가 이때부터 연다.
+ * 할인을 보여 주지 않는 화면(결제 직전 화면)은 false로 불러, 손님이 보지도 못한 채 시간이 흐르지 않게 한다
+ */
+export function useMe(withLog = false, shop = true) {
   const [me, setMe] = useState<MeInfo | null>(null);
   const [failed, setFailed] = useState(false);
   const load = useCallback(async (): Promise<MeInfo | null> => {
     try {
-      const res = await fetch(`/api/member/me${withLog ? "?log=1" : ""}`, { cache: "no-store" });
+      const query = [shop ? "deal=1" : "", withLog ? "log=1" : ""].filter(Boolean).join("&");
+      const res = await fetch(`/api/member/me${query ? `?${query}` : ""}`, { cache: "no-store" });
       if (!res.ok) throw new Error(String(res.status));
       const info = (await res.json()) as MeInfo;
       const deal = info.member?.deal;
@@ -41,6 +46,6 @@ export function useMe(withLog = false) {
       setFailed(true);
       return null;
     }
-  }, [withLog]);
+  }, [withLog, shop]);
   return { me, failed, load };
 }

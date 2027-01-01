@@ -44,6 +44,9 @@ const FAIL: Record<string, string> = {
   busy: "너무 자주 눌렀어. 1분 뒤에 다시 해 줘.",
   none: "이 주소로 가입한 적이 없어. 지금은 새로 가입을 받지 않아.",
 };
+/** 제자가 AI라는 안내 */
+export const AI_NOTICE = "제자들은 AI야. 답은 재미와 참고로만 봐 줘.";
+
 const failText = (reason?: string) => FAIL[reason ?? ""] ?? "잠깐 문제가 생겼어. 조금 뒤에 다시 눌러 줘.";
 
 /** 가입·로그인: 필수 동의 → 카카오 또는 이메일 인증번호. 처음이면 가입, 다시 오면 로그인이다(손님은 구분하지 않아도 된다) */
@@ -218,6 +221,10 @@ export function LoginPanel({ methods, back, accent, beforeKakao, resume = false,
           ))}
         </div>
       </div>
+      {/* 제자가 AI라는 안내는 가입하는 자리에서 한다(2027-01-01 사용자 결정: 첫 화면과 대화창에서는 뺐다. 회원 약관 제2조·제10조에도 있다) */}
+      <p className="text-center text-[11.5px] text-white/50" data-testid="ai-notice">
+        {AI_NOTICE}
+      </p>
 
       {notice ? <p className="text-center text-[13px] text-red-300" role="alert">{notice}</p> : null}
 

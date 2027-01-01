@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { MeInfo } from "@/app/api/member/me/route";
 import { DISCIPLES } from "@/config/disciples";
-import type { Concern } from "@/lib/birth";
 import { browserStore } from "@/lib/chat/device";
 import { dropKept, keep } from "@/lib/disciple/keep";
 import { BIRTH_FAIL, birthText, refusedBirth } from "@/lib/member/birth-form";
@@ -42,23 +41,21 @@ export function MeScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [resume, setResume] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  /** 생일을 고치는 사람 / 지울지 한 번 더 묻는 사람 / 전체 사주를 보려면 이름과 고민을 더 받아야 하는 사람 */
+  /** 생일을 고치는 사람 / 지울지 한 번 더 묻는 사람 / 전체 사주를 보려면 고민(이름을 모르면 이름도)을 더 받아야 하는 사람 */
   const [editing, setEditing] = useState<PersonRow | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [naming, setNaming] = useState<PersonRow | null>(null);
   /** 사주를 등록하는 중. full: 첫 화면의 혜안아씨 카드에서 와서, 등록하면 그 사람의 전체 사주로 이어 간다 */
   const [adding, setAdding] = useState<{ full: boolean } | null>(null);
-  /** 막 가입해서 첫 화면으로 가는 중 / 막 가입했지만 선물을 못 받아 이 화면에 있음(할인 창은 여기서 띄운다) */
+  /** 막 가입해서 첫 화면으로 가는 중 */
   const [moving, setMoving] = useState(false);
-  const [stayed, setStayed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [left, setLeft] = useState<{ unlinked: boolean } | null>(null);
 
-  /** 막 가입했다: 받은 복주머니로 바로 물을 수 있게 첫 화면으로 보낸다. 선물을 못 받았으면 까닭이 적힌 이 화면에 둔다 */
+  /** 막 가입했다: 받은 복주머니로 바로 물을 수 있게 첫 화면으로 보낸다. 선물을 못 받았으면 까닭이 적힌 이 화면에 둔다(할인 창도 여기서 뜬다) */
   function welcome(info: MeInfo | null) {
     if (info?.member?.gift === "had") return router.replace("/ask");
     setMoving(false);
-    setStayed(true);
   }
 
   useEffect(() => {
@@ -118,20 +115,22 @@ export function MeScreen() {
     setEditing(null);
     return null;
   }
-  /** 사주 목록에 새 사람을 넣는다 */
-  async function register(p: { name: string; concern: Concern; birth: MemberBirth }): Promise<string | null> {
+  /** 사주 목록에 새 사람을 넣는다(이름과 생일만. 고민은 전체 사주를 보러 갈 때 고른다) */
+  async function register(p: { name: string; birth: MemberBirth }): Promise<string | null> {
     const person = { id: newPersonId(), at: new Date().toISOString(), ...p };
     const r = await post<{ people: Person[] }>("/api/member/people", { add: [person] });
     if (!r.ok || !r.people) return r.reason === "wait" ? "제자가 답하는 중이야. 답이 끝나면 다시 눌러 줘." : (BIRTH_FAIL[r.reason ?? ""] ?? FAILED);
     // 받지 못한 사람은 돌려준 목록에 없다
     if (!r.people.some((x) => personKey(x) === personKey(person))) return r.people.length >= MAX_PEOPLE ? `사주는 ${MAX_PEOPLE}명까지 등록할 수 있어. 안 보는 사람을 지우고 다시 눌러 줘.` : refusedBirth(p.birth);
-    if (adding?.full) {
-      startWith({ ...p, question: "" }, browserStore(), true);
-      router.push("/lifetime");
-      return null;
-    }
-    await load();
+    const full = adding?.full;
+    const info = await load();
     setAdding(null);
+    // 첫 화면의 혜안아씨 카드에서 왔으면 그 사람의 전체 사주로 이어 간다: 전에 고른 고민이 있으면 바로, 없으면 고민을 묻는다
+    const row = full ? peopleRows([], info?.member).find((x) => personKey(x) === personKey(person)) : undefined;
+    if (row?.concern) {
+      startWith({ ...row, concern: row.concern }, browserStore(), true);
+      router.push("/lifetime");
+    } else if (row) setNaming(row);
     return null;
   }
   async function remove(row: PersonRow) {
@@ -357,7 +356,7 @@ export function MeScreen() {
         )}
       </div>
       {naming ? <NameSheet row={naming} onClose={() => setNaming(null)} /> : null}
-      <DealOffer me={me} on={stayed} />
+      <DealOffer me={me} on={Boolean(member) && !moving && !adding && !editing && !naming} />
     </main>
   );
 }

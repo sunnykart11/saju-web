@@ -2,7 +2,7 @@ import { HERO_STILL } from "@/components/HeroStill";
 import { LivePrice, SaleCountdown } from "@/components/SaleCountdown";
 import { DISCIPLE_IDS, DISCIPLES } from "@/config/disciples";
 import { QUESTION_WON } from "@/config/pouch";
-import { priceInfo } from "@/config/pricing";
+import { firstPrice, priceInfo } from "@/config/pricing";
 import { getReportYears } from "@/lib/years";
 import { DiscipleFace } from "./DiscipleFace";
 import { DiscipleLink, HomeMember, HomeTop, LastReportLink, MasterSays } from "./HomeTop";
@@ -13,11 +13,15 @@ const SOON = ["재회운", "나의 매력 알아보기"] as const;
 
 /**
  * 새 첫 화면(2026-12-31 사용자 결정): 가입 선물 띠 → 제자 셋(질문 하나에 복주머니 1개, 값을 숫자로) → 스승 혜안아씨의 전체 사주(따로 결제) → 오픈 준비 중.
+ * 제자가 AI라는 안내는 이 화면에서 빼고 가입 창의 동의 칸 아래로 옮겼다(2027-01-01 사용자 결정, LoginPanel).
  * 제자 셋이 폰 첫 화면 안에 다 보이게 한다. 해와 가격은 now(손님이 들어온 시각)로 정한다.
  * 전체 사주 카드를 누르면 등록한 사람들의 사주 목록이 뜬다(PeopleSheet).
  */
 export function HomeScreen({ now }: { now: Date }) {
   const price = priceInfo("lifetime", now);
+  // 처음 팔던 값이 지금보다 비싸면 줄을 그어 함께 보여 준다(2027-01-01 사용자 결정)
+  const first = firstPrice("lifetime");
+  const was = price && first && first > price.amount ? first : null;
   const h2 = "mt-5 text-[15px] font-semibold tracking-tight";
   return (
     <HomeMember>
@@ -54,7 +58,6 @@ export function HomeScreen({ now }: { now: Date }) {
                 );
               })}
             </ul>
-            <p className="mt-2 text-center text-[11.5px] text-white/50">제자들은 AI야. 답은 재미와 참고로만 봐 줘.</p>
 
             <h2 className={h2}>스승에게 전부 맡기기</h2>
             <MasterLink className="pressable mt-2.5 block overflow-hidden rounded-[18px] border border-[#C9A35B]/50" style={{ background: "linear-gradient(120deg,#43305f,#2f2146)" }}>
@@ -67,10 +70,17 @@ export function HomeScreen({ now }: { now: Date }) {
                     <MasterSays />
                   </span>
                   <span className="mt-1.5 block text-[12.5px] leading-normal break-keep text-white/75">평생 흐름과 {getReportYears(now).main}년 열두 달까지 리포트 한 권으로</span>
-                  <span className="mt-2.5 flex items-center justify-between">
-                    <b className="text-[16px] font-semibold text-[#E9D08A]" data-testid="home-price">
-                      {price ? <LivePrice price={price} start={now.getTime()} /> : null}
-                    </b>
+                  <span className="mt-2 flex items-end justify-between">
+                    <span className="leading-tight">
+                      {was ? (
+                        <s className="block text-[12.5px] text-white/50" data-testid="home-was">
+                          {was.toLocaleString("ko-KR")}원
+                        </s>
+                      ) : null}
+                      <b className="text-[17px] font-semibold text-[#E9D08A]" data-testid="home-price">
+                        {price ? <LivePrice price={price} start={now.getTime()} /> : null}
+                      </b>
+                    </span>
                     <span className="rounded-[10px] bg-[#C9A35B] px-3 py-2 text-[13px] font-semibold text-[#2B1E3F]">물어보기</span>
                   </span>
                 </span>

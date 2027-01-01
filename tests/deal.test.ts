@@ -5,14 +5,15 @@ import { createElement } from "react";
 import { NextResponse } from "next/server";
 import { renderToStaticMarkup } from "react-dom/server";
 import { POST as orderPOST } from "../src/app/api/pouch/order/route.ts";
-import { DealPopup } from "../src/components/disciple/DealOffer.tsx";
+import { DealPopup, DealStrip, seenThisVisit } from "../src/components/disciple/DealOffer.tsx";
 import { PackCard } from "../src/components/disciple/PouchScreen.tsx";
 import { DEAL_PACK, DEAL_PERCENT, getPouchPack, POUCH_DEAL, pouchRefundAmount } from "../src/config/pouch.ts";
-import { dealOf, packFor } from "../src/lib/member/deal.ts";
+import { takeLock } from "../src/lib/lock.ts";
+import { dealOf, openDeal, packFor } from "../src/lib/member/deal.ts";
 import { giveSignupGift } from "../src/lib/member/gift.ts";
 import { finishLogin } from "../src/lib/member/login.ts";
 import { deleteMember, getMember, type Member } from "../src/lib/member/members.ts";
-import { pouchBalance } from "../src/lib/member/pouch.ts";
+import { memberLock, pouchBalance } from "../src/lib/member/pouch.ts";
 import { createPouchOrder } from "../src/lib/pay/orders.ts";
 import { creditPouchOrder } from "../src/lib/pay/pouch-orders.ts";
 import { getOrder, setRedisForTest, updateOrderStatus } from "../src/lib/store.ts";
@@ -104,17 +105,51 @@ describe("가입 뒤 24시간 복주머니 할인", () => {
     assert.equal(packFor(m, "p100", at(0)), undefined);
   });
 
-  it("이 기능이 생기기 전에 가입한 회원과, 선물을 받고 탈퇴했다가 다시 온 사람에게는 열리지 않는다", async () => {
+  it("이 할인이 생기기 전에 가입한 회원도 다시 들어오면 그때부터 24시간이 열린다(2027-01-01 저녁 사용자 결정). 할인을 보여 주지 않는 화면이 부른 것으로는 열리지 않는다", async () => {
     const old = new Browser("2.2.2.2");
-    await old.login("77");
-    assert.equal((await old.me()).member?.deal, null);
+    const member = await old.login("77");
+    assert.equal((await old.me()).member?.deal, null, "결제 직전 화면처럼 할인을 보여 주지 않는 화면");
     assert.equal((await order(old, { pack: "p11" })).amount, 9900);
+    const deal = (await old.me("?deal=1")).member!.deal!;
+    assert.ok(deal.left > DAY - 60_000 && deal.left <= DAY);
+    assert.equal((await order(old, { pack: "p11", shown: 7900 })).amount, 7900);
+    // 다시 들어와도 늘어나지 않고, 24시간이 지나면 끝나서 다시 열리지 않는다
+    await age(member, 23 * HOUR);
+    const left = (await old.me("?deal=1&log=1")).member!.deal!.left;
+    assert.ok(left > 0.9 * HOUR && left <= HOUR, `${left}`);
+    await age(member, DAY);
+    assert.equal((await old.me("?deal=1")).member?.deal, null);
+    assert.equal((await order(old, { pack: "p11" })).amount, 9900);
+  });
 
+  it("선물을 받고 탈퇴했다가 다시 가입한 사람에게는 다시 들어와도 열리지 않는다", async () => {
     const b = new Browser();
     const { member } = await join(b, "1");
     await deleteMember((await getMember(member.userId))!);
-    assert.equal((await join(b, "1")).created, true);
-    assert.equal((await b.me()).member?.deal, null);
+    const again = await join(b, "1");
+    assert.equal(again.created, true);
+    assert.equal((await b.me("?deal=1")).member?.deal, null);
+    assert.equal((await getMember(again.member.userId))?.dealSkip, "rejoin");
+    assert.equal((await order(b, { pack: "p11" })).amount, 9900);
+  });
+
+  it("답을 받는 중이면 이번에는 열지 않고 다음에 연다. 그사이 탈퇴한 회원의 기록을 다시 만들지 않는다", async () => {
+    const b = new Browser();
+    const member = await b.login("5");
+    const release = (await takeLock(memberLock(member.userId), 30))!;
+    assert.equal((await b.me("?deal=1")).member?.deal, null);
+    await release();
+    assert.ok((await b.me("?deal=1")).member?.deal);
+    const gone = await new Browser().login("6");
+    await deleteMember(gone);
+    assert.equal(dealOf(await openDeal(gone)), null);
+    assert.deepEqual(await mem.keys(`member:${gone.userId}`), []);
+    process.env.DISCIPLE_CHAT = "0";
+    const closed = new Browser();
+    await closed.login("7");
+    assert.equal((await closed.me("?deal=1")).member?.deal, null, "상담소를 꺼 두면 열지 않는다");
+    delete process.env.DISCIPLE_CHAT;
+    assert.ok((await closed.me("?deal=1")).member?.deal);
   });
 
   it("같은 폰의 새 계정은 선물은 못 받아도 할인은 받는다. 미룬 선물을 다음 날 받아도 할인 시각은 그대로다", async () => {
@@ -168,7 +203,8 @@ describe("24시간 할인: 화면", () => {
     const at = ['aria-label="붉은 복주머니"', "<s>9,900원</s>", ">7,900원<", "이벤트 종료까지", 'href="/pouch"'].map((s) => html.indexOf(s));
     assert.ok(at.every((i) => i > 0), `${at}`);
     assert.deepEqual(at, [...at].sort((a, b) => a - b));
-    assert.match(plain(html), /24시간 한정 복주머니 10개 \+ 1개 .*20% 7,900원 이벤트 종료까지 (24:00:00|23:59:59) 7,900원에 11개 받기/);
+    assert.match(plain(html), /24시간 한정 특가 복주머니 10개 \+ 1개 .*20% 7,900원 이벤트 종료까지 (24:00:00|23:59:59) 7,900원에 11개 받기/);
+    assert.doesNotMatch(html, /새로 가입한/, "전에 가입한 회원에게도 뜬다");
   });
 
   it("시간이 다 되면 '이벤트 종료'이고 사러 가는 버튼이 없다", () => {
@@ -189,11 +225,40 @@ describe("24시간 할인: 화면", () => {
     assert.match(plain(card(990, null, getPouchPack("p1")!)), /복주머니 1개 1개에 990원 990원 $/);
   });
 
-  it("창은 첫 화면에서 바로, 대화창에서는 답을 다 들은 뒤에만, 내 정보에서는 선물을 못 받은 새 회원에게만 띄운다. 충전 화면에는 없다", () => {
+  it("창은 첫 화면과 내 정보에서 바로(적는 중이 아닐 때), 대화창에서는 답을 다 들은 뒤에만 띄운다. 충전 화면에는 없다", () => {
     const src = (f: string) => fs.readFileSync(`src/components/disciple/${f}.tsx`, "utf8");
     assert.match(src("HomeTop"), /<DealOffer me=\{me\} \/>/);
     assert.match(src("AskScreen"), /<DealOffer me=\{me\} on=\{heardAll && canAsk && !sheet && !input\.trim\(\)\} delay=\{DEAL_AFTER_MS\} \/>/);
-    assert.match(src("MeScreen"), /<DealOffer me=\{me\} on=\{stayed\} \/>/);
+    assert.match(src("MeScreen"), /<DealOffer me=\{me\} on=\{Boolean\(member\) && !moving && !adding && !editing && !naming\} \/>/);
     assert.doesNotMatch(src("PouchScreen"), /<DealOffer/);
+    // 할인을 보여 주는 화면만 할인을 열어 달라고 부른다. 결제 직전 화면의 작은 링크는 부르지 않는다
+    assert.match(fs.readFileSync("src/components/disciple/use-me.ts", "utf8"), /const query = \[shop \? "deal=1" : "", withLog \? "log=1" : ""\]/);
+    assert.match(src("AskOneLink"), /useMe\(false, false\)/);
+  });
+
+  it("창은 들어올 때마다 한 번: 같은 방문에는 다시 띄우지 않고, 30분 넘게 쉬었다 오면 새 방문이다", () => {
+    const end = "2027-01-02T10:00:00.000Z";
+    const now = Date.parse("2027-01-01T12:00:00Z");
+    assert.equal(seenThisVisit(end, now, null), false);
+    assert.equal(seenThisVisit(end, now, { end, at: now - 29 * 60_000 }), true);
+    assert.equal(seenThisVisit("2027-01-02T10:00:04.000Z", now, { end, at: now }), true, "같은 할인도 읽을 때마다 몇 초는 다르다");
+    assert.equal(seenThisVisit(end, now, { end, at: now - 31 * 60_000 }), false);
+    assert.equal(seenThisVisit("2027-01-02T11:00:00.000Z", now, { end, at: now }), false, "다른 회원의 할인");
+  });
+
+  it("첫 화면 맨 위 띠: 할인 시간이 남은 회원에게는 빨간 띠에 '한정특가 복주머니 채우러 가기'가 흐르고 남은 시간이 줄어든다. 누르면 충전 화면", () => {
+    const strip = (balance?: number) => renderToStaticMarkup(createElement(DealStrip, { endsAt: new Date(Date.now() + 5 * HOUR).toISOString(), balance })).replaceAll("<!-- -->", "");
+    const html = strip(2);
+    assert.match(html, /^<a [^>]*href="\/pouch"/);
+    assert.match(html, /bg-\[#D92D34\]/);
+    assert.equal((html.match(/한정특가 복주머니 채우러 가기 · 10개 \+ 1개 7,900원 · 지금 2개 있어/g) ?? []).length, 3, "흐르는 글 두 벌과 읽어 주는 글");
+    assert.match(html, /role="timer"[^>]*>(05:00:00|04:59:59)</);
+    assert.doesNotMatch(strip(0), /지금/);
+    assert.doesNotMatch(strip(), /지금/);
+    // 할인 시간이 남았을 때만 이 띠이고, 끝나면 원래 띠로 돌아간다. 움직임 줄이기 설정이면 글이 멈춘다
+    assert.match(fs.readFileSync("src/components/disciple/HomeTop.tsx", "utf8"), /const onSale = useOnSale\(dealEnds\);[\s\S]*\{onSale && dealEnds \? \(\s*<DealStrip endsAt=\{dealEnds\} balance=\{balance\} \/>/);
+    const css = fs.readFileSync("src/app/globals.css", "utf8").replaceAll("\r\n", "\n");
+    assert.match(css, /\.deal-marquee \{\n  animation: review-marquee 13s linear infinite;/);
+    assert.match(css, /prefers-reduced-motion: reduce\) \{\n  \.screen-enter,\n  \.fade-up,\n  \.review-marquee,\n  \.deal-marquee \{\n    animation: none;/);
   });
 });

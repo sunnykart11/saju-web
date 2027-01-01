@@ -1,7 +1,8 @@
 /**
  * 사주 목록(2026-12-31): 혜안아씨 전체 사주를 보려고 등록한 사람들. 첫 화면의 카드를 누르면 이 목록이 뜬다.
  *  - 이 기기(브라우저 저장소, 7일): 이름·생일·고민과 혜안아씨에게 한 질문. 가입하지 않은 손님은 혜안아씨가 하나씩 물어 여기에 적는다
- *  - 회원 정보(member:{userId}의 p:{id}): 이름·생일·고민만. 회원은 '내 정보'의 사주 목록에서 직접 등록한다(2027-01-01 사용자 결정).
+ *  - 회원 정보(member:{userId}의 p:{id}): 이름·생일·고민만. 회원은 '내 정보'의 사주 목록에서 이름과 생일만 적어 직접 등록하고,
+ *    고민은 전체 사주를 보러 갈 때 한 번 고른다(2027-01-01 사용자 결정).
  *    가입하기 전에 이 기기에 적어 둔 사람은 로그인한 뒤 화면을 열면 옮겨 담는다(use-me.ts). 질문은 서버로 보내지 않는다
  * 고른 사람은 이 탭의 저장소로 넘긴다(주소에 이름이나 생일을 넣지 않는다).
  */
@@ -14,8 +15,10 @@ export type Person = {
   id: string;
   name: string;
   birth: MemberBirth;
-  /** 없으면 제자에게만 알려 준 생일이라 이름과 고민을 아직 모른다 */
+  /** 없으면 아직 전체 사주를 보러 간 적이 없다(보러 갈 때 묻는다) */
   concern: Concern | null;
+  /** 이름을 받아 등록한 사람('내 정보'에서는 고민 없이 등록한다, 2027-01-01). 고민도 이 표시도 없으면 제자에게만 알려 준 생일이라 이름을 모른다 */
+  named?: true;
   /** 등록하거나 마지막으로 본 시각 */
   at: string;
 };
@@ -32,8 +35,10 @@ type Who = Pick<Person, "name" | "birth">;
 export const personKey = (p: Who): string => `${p.name}|${birthText(p.birth)}`;
 const samePerson = (a: Who & { id: string }, b: Who & { id: string }): boolean => a.id === b.id || personKey(a) === personKey(b);
 export const newPersonId = (now = new Date()): string => `${now.getTime().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+/** 이름을 모르는 생일인가(제자에게만 알려 준 생일) */
+export const isNameless = (p: Pick<Person, "concern" | "named">): boolean => !p.concern && !p.named;
 /** 이름을 모르는 생일을 부르는 말. 처음 것은 '나', 그 뒤에 알려 준 것은 남의 것이다 */
-export const nameless = (list: { concern: Concern | null }[]): string => (list.some((p) => !p.concern) ? "이름 없는 사람" : "나");
+export const nameless = (list: Pick<Person, "concern" | "named">[]): string => (list.some(isNameless) ? "이름 없는 사람" : "나");
 
 /** 입력 화면의 값 → 생일 정보 */
 export const birthIn = (v: BirthFormValues): MemberBirth => ({
@@ -135,7 +140,7 @@ export type PersonRow = Person & {
 export const MY_ROW = "me";
 
 /** 회원 정보의 이 사람이 이 기기의 그 사람인가. 이름을 모르던 생일은 생일이 같으면 그 사람이다 */
-const isHere = (p: Person, d: SavedPerson): boolean => samePerson(p, d) || (!p.concern && birthText(p.birth) === birthText(d.birth));
+const isHere = (p: Person, d: SavedPerson): boolean => samePerson(p, d) || (isNameless(p) && birthText(p.birth) === birthText(d.birth));
 
 /** 이 기기와 회원 정보의 목록을 합친다(최근에 본 사람부터). 제자들이 보는 생일이 목록에 없으면 이름 없이 맨 위에 둔다 */
 export function peopleRows(device: SavedPerson[], member?: { birth: MemberBirth | null; people: Person[] } | null): PersonRow[] {

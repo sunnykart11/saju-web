@@ -6,7 +6,7 @@ import { DISCIPLE_IDS } from "@/config/disciples";
 import { MEMBER_TERMS } from "@/config/member-terms";
 import { CONCERNS } from "../birth";
 import { parseBirthInput } from "../birth-input";
-import { MAX_PEOPLE, MY_ROW, nameless, newPersonId, personKey, type Person } from "../people";
+import { isNameless, MAX_PEOPLE, MY_ROW, nameless, newPersonId, personKey, type Person } from "../people";
 import { computeChart, type ComputeInput } from "../saju/compute";
 import { getRedis } from "../store";
 import { MIN_AGE } from "./birth-form";
@@ -41,8 +41,10 @@ export type Member = {
   giftAt?: string;
   /** 같은 폰에서, 또는 같은 사람이 탈퇴하기 전에 선물을 받아 이 회원에게는 주지 않는다 */
   giftSkip?: "device";
-  /** 24시간 복주머니 할인이 시작된 시각(가입한 때). 없으면 할인을 받지 않는 회원이다(member/deal.ts) */
+  /** 24시간 복주머니 할인이 시작된 시각(가입한 때, 그 전에 가입한 회원은 다시 들어온 때). member/deal.ts */
   dealAt?: string;
+  /** 할인을 열지 않는 회원(선물을 받고 탈퇴했다 다시 가입) */
+  dealSkip?: string;
   /** 그 할인으로 산 시각 */
   dealBoughtAt?: string;
   /** 생일 정보(암호화) */
@@ -125,11 +127,12 @@ export const peopleOf = (m: Member): Person[] =>
 export function parsePerson(raw: unknown, now = new Date()): Person | null {
   const p = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const name = typeof p.name === "string" ? p.name.trim().slice(0, 20) : "";
-  const concern = CONCERNS.find((c) => c === p.concern);
+  // 고민은 '내 정보'에서 등록할 때는 받지 않는다(전체 사주를 보러 갈 때 묻는다). 적어 보냈는데 모르는 고민이면 받지 않는다
+  const concern = p.concern == null ? null : CONCERNS.find((c) => c === p.concern);
   const birth = parseMemberBirth(p.birth, now);
-  if (typeof p.id !== "string" || !/^[a-z0-9]{8,24}$/.test(p.id) || !name || !concern || !birth.ok) return null;
+  if (typeof p.id !== "string" || !/^[a-z0-9]{8,24}$/.test(p.id) || !name || concern === undefined || !birth.ok) return null;
   const at = typeof p.at === "string" && Date.parse(p.at) <= now.getTime() ? new Date(p.at) : now;
-  return { id: p.id, name, birth: birth.birth, concern, at: at.toISOString() };
+  return { id: p.id, name, birth: birth.birth, concern, ...(concern ? {} : { named: true as const }), at: at.toISOString() };
 }
 
 const sealPerson = ({ id, ...p }: Person) => ({ [`p:${id}`]: seal(p) });
@@ -154,9 +157,11 @@ export async function changePeople(userId: string, add: Person[], remove?: strin
   const fields: Record<string, string> = {};
   for (const p of add) {
     // 이름을 모르던 생일이면 이제 이름을 붙인다
-    const known = list.find((x) => personKey(x) === personKey(p)) ?? list.find((x) => x.id === p.id) ?? list.find((x) => !x.concern && sameBirth(x.birth, p.birth));
+    const known = list.find((x) => personKey(x) === personKey(p)) ?? list.find((x) => x.id === p.id) ?? list.find((x) => isNameless(x) && sameBirth(x.birth, p.birth));
     if (!known && list.length >= MAX_PEOPLE) continue;
-    const next = { ...p, id: known?.id ?? p.id };
+    // 고민 없이 다시 등록해도 전에 고른 고민은 그대로 둔다
+    const concern = p.concern ?? known?.concern ?? null;
+    const next: Person = { id: known?.id ?? p.id, name: p.name, birth: p.birth, concern, ...(concern ? {} : { named: true }), at: p.at };
     list = [next, ...list.filter((x) => x.id !== next.id)];
     Object.assign(fields, sealPerson(next));
   }

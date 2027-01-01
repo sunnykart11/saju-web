@@ -5,9 +5,10 @@ import Link from "next/link";
 import { trackHomeStep } from "@/lib/analytics-events";
 import { browserStore } from "@/lib/chat/device";
 import { birthText } from "@/lib/member/birth-form";
-import { changeSaved, peopleRows, readPeople, rememberPerson, startNew, startWith, valuesOf, type PersonRow, type SavedPerson } from "@/lib/people";
+import { CONCERN_BUTTONS } from "@/config/intake-lines";
+import { changeSaved, isNameless, peopleRows, readPeople, rememberPerson, startNew, startWith, valuesOf, type PersonRow, type SavedPerson } from "@/lib/people";
 import { useHomeMember } from "./HomeTop";
-import { EMPTY_PERSON, PersonFields, personProblem } from "./PersonForm";
+import { NameField, nameProblem } from "./PersonForm";
 import { Sheet } from "./Sheet";
 
 /** 혜안아씨 전체 사주가 열리는 주소 */
@@ -80,7 +81,7 @@ type SheetProps = { rows: PersonRow[]; member: boolean; /** 이 기기의 목록
 
 /** 사주 목록: 등록한 사람을 고르면 결제 직전 화면으로(회원은 물어 둔 질문이 없으면 질문부터), 새로운 사람이면 등록하러 */
 export function PeopleSheet({ rows, member, onChange, onClose }: SheetProps) {
-  /** 이름과 고민을 아직 모르는 사람(제자에게만 생일을 알려 준 나)을 골랐다 */
+  /** 고민을 아직 고르지 않은 사람('내 정보'에서 등록했거나, 제자에게만 생일을 알려 준 나)을 골랐다 */
   const [naming, setNaming] = useState<PersonRow | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   if (naming) return <NameSheet row={naming} onClose={onClose} />;
@@ -157,40 +158,53 @@ export function PeopleSheet({ rows, member, onChange, onClose }: SheetProps) {
   );
 }
 
-/** 회원이 제자에게 알려 준 생일로 전체 사주를 볼 때: 리포트에 쓸 이름과 고민만 마저 받는다(나머지 동의는 가입할 때 받았다) */
+/**
+ * 회원이 고민을 아직 고르지 않은 사람의 전체 사주를 볼 때: 리포트가 무엇을 중심으로 풀지(고민)만 마저 받는다. 고르면 바로 넘어간다.
+ * 제자에게만 알려 준 생일이라 이름을 모르면 이름도 받는다(나머지 동의는 가입할 때 받았다)
+ */
 export function NameSheet({ row, onClose }: { row: PersonRow; onClose: () => void }) {
-  const [who, setWho] = useState(EMPTY_PERSON);
+  const known = !isNameless(row);
+  const [name, setName] = useState(known ? row.name : "");
   const [notice, setNotice] = useState<string | null>(null);
   return (
-    <Sheet title="두 가지만 더 알려 줘" sub={birthText(row.birth)} label="이름과 고민" testId="person-name" onClose={onClose}>
+    <Sheet title={known ? "하나만 더 알려 줘" : "두 가지만 더 알려 줘"} sub={known ? `${row.name} · ${birthText(row.birth)}` : birthText(row.birth)} label={known ? "고민" : "이름과 고민"} testId="person-name" onClose={onClose}>
       <div className="space-y-4">
-        <PersonFields
-          value={who}
-          accent={GOLD}
-          onChange={(next) => {
-            setNotice(null);
-            setWho(next);
-          }}
-        />
+        {known ? null : (
+          <NameField
+            value={name}
+            onChange={(next) => {
+              setNotice(null);
+              setName(next);
+            }}
+          />
+        )}
+        <div>
+          <p className="text-[13.5px] text-white/80">요즘 가장 마음에 걸리는 건?</p>
+          <div className="mt-1.5 grid grid-cols-3 gap-2">
+            {CONCERN_BUTTONS.map((b) => (
+              <Link
+                key={b.value}
+                href={READING}
+                className="pressable rounded-xl border border-[#C9A35B]/55 px-1 py-3 text-center text-[13.5px] font-semibold break-keep text-[#F7EFDC]"
+                data-testid="person-go"
+                onClick={(e) => {
+                  const missing = nameProblem(name);
+                  if (missing) {
+                    e.preventDefault();
+                    return setNotice(missing);
+                  }
+                  const person = { name: name.trim(), birth: row.birth, concern: b.value, question: "" };
+                  rememberPerson(browserStore(), valuesOf(person));
+                  startWith(person, browserStore(), true);
+                }}
+              >
+                {b.label}
+              </Link>
+            ))}
+          </div>
+        </div>
         {notice ? <p className="text-[13px] text-red-300" role="alert">{notice}</p> : null}
-        <Link
-          href={READING}
-          className="pressable block rounded-xl py-3.5 text-center text-[15px] font-semibold text-[#2B1E3F]"
-          style={{ background: GOLD }}
-          data-testid="person-go"
-          onClick={(e) => {
-            const missing = personProblem(who);
-            if (missing) {
-              e.preventDefault();
-              return setNotice(missing);
-            }
-            const person = { name: who.name.trim(), birth: row.birth, concern: who.concern!, question: "" };
-            rememberPerson(browserStore(), valuesOf(person));
-            startWith(person, browserStore(), true);
-          }}
-        >
-          내 사주 보기
-        </Link>
+        <p className="text-center text-[12px] leading-relaxed break-keep text-white/55">누르면 바로 넘어가. 리포트가 이걸 중심으로 풀어 줘.</p>
       </div>
     </Sheet>
   );

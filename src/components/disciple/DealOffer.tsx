@@ -10,30 +10,38 @@ import { PouchArt } from "./PouchArt";
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 
-/** 이번 방문(탭)에 창을 띄운 할인이 끝나는 시각. 저장소를 못 쓰면 화면을 새로 열 때까지만 기억한다 */
+/**
+ * 이번 방문에 창을 띄운 할인(끝나는 시각)과 이 사이트를 마지막으로 본 시각. 저장소를 못 쓰면 화면을 새로 열 때까지만 기억한다.
+ * 한 방문: 탭을 새로 열었거나, 같은 탭이라도 30분 넘게 쉬었다 돌아왔으면 새 방문이다(들어올 때마다 한 번씩 띄운다, 2027-01-01 사용자 결정)
+ */
 const KEY = "saju-web:deal-seen";
-let shown = "";
-/** 이 할인의 창을 이번 방문에 이미 봤는가. 로그아웃하고 새로 가입하면 끝나는 시각이 달라 다시 보인다(같은 할인도 읽을 때마다 몇 초는 다르다) */
-function seen(endsAt: string): boolean {
-  let end = shown;
+const VISIT_GAP_MS = 30 * 60_000;
+type Seen = { end: string; at: number };
+let shown: Seen | null = null;
+function lastSeen(): Seen | null {
   try {
-    end = sessionStorage.getItem(KEY) ?? end;
+    const saved = JSON.parse(sessionStorage.getItem(KEY) ?? "null") as Seen | null;
+    return saved && typeof saved.end === "string" && typeof saved.at === "number" ? saved : shown;
   } catch {
-    // 위의 변수로 본다
+    return shown;
   }
-  return Math.abs(Date.parse(end) - Date.parse(endsAt)) < 10_000;
 }
-function markSeen(endsAt: string): void {
-  shown = endsAt;
+/** 이 할인의 창을 이번 방문에 이미 봤는가. 로그아웃하고 새로 가입하면 끝나는 시각이 달라 다시 보인다(같은 할인도 읽을 때마다 몇 초는 다르다) */
+export function seenThisVisit(endsAt: string, now: number, last = lastSeen()): boolean {
+  return last !== null && Math.abs(Date.parse(last.end) - Date.parse(endsAt)) < 10_000 && now - last.at < VISIT_GAP_MS;
+}
+/** 창을 띄웠거나, 본 뒤에도 사이트를 계속 보고 있다 */
+function markSeen(endsAt: string, now: number): void {
+  shown = { end: endsAt, at: now };
   try {
-    sessionStorage.setItem(KEY, endsAt);
+    sessionStorage.setItem(KEY, JSON.stringify(shown));
   } catch {
     // 위의 변수로만 기억한다
   }
 }
 
 /**
- * 가입 뒤 24시간 할인 창을 한 방문에 한 번 띄운다(2027-01-01 사용자 결정). 할인 중인 회원이 아니거나 그 값에 이미 샀으면 아무것도 하지 않는다.
+ * 24시간 할인 창을 한 방문에 한 번 띄운다(2027-01-01 사용자 결정). 할인 중인 회원이 아니거나 그 값에 이미 샀으면 아무것도 하지 않는다.
  * on: 지금 띄워도 되는가(대화창은 답이 다 나온 뒤에만) · delay: 그 뒤로 기다리는 시간(ms). 글을 쓰는 중이면 다 쓸 때까지 더 기다린다.
  */
 export function DealOffer({ me, on = true, delay = 0 }: { me: MeInfo | null; on?: boolean; delay?: number }) {
@@ -42,10 +50,12 @@ export function DealOffer({ me, on = true, delay = 0 }: { me: MeInfo | null; on?
   const endsAt = deal && !deal.bought ? deal.endsAt : undefined;
 
   useEffect(() => {
-    if (!on || !endsAt || seen(endsAt)) return;
+    if (!on || !endsAt) return;
+    // 이미 본 방문이면 보고 있다는 것만 적는다(화면을 옮겨 다니는 동안에는 새 방문이 되지 않게)
+    if (seenThisVisit(endsAt, Date.now())) return markSeen(endsAt, Date.now());
     let timer = setTimeout(function show() {
       if (document.activeElement?.matches("input,textarea,select")) return void (timer = setTimeout(show, 1000));
-      markSeen(endsAt);
+      markSeen(endsAt, Date.now());
       setOpen(true);
       trackDeal("deal_view");
     }, delay);
@@ -67,6 +77,38 @@ export function useOnSale(endsAt: string | undefined): boolean {
 function useDealLeft(endsAt: string): number {
   const [start] = useState(() => Date.now());
   return Math.max(0, Date.parse(endsAt) - useSaleNow(endsAt, start));
+}
+
+/** 남은 시간만(첫 화면 맨 위 띠). 끝나면 띠가 원래대로 돌아가므로 0일 때의 글은 없다 */
+function DealTime({ endsAt }: { endsAt: string }) {
+  return (
+    <b role="timer" className="font-bold tabular-nums">
+      {leftText(useDealLeft(endsAt))}
+    </b>
+  );
+}
+
+/**
+ * 첫 화면 맨 위 띠(할인 시간이 남은 회원, 2027-01-01 사용자 결정): 빨간 바탕에 글이 왼쪽으로 계속 흐르고 오른쪽에 남은 시간이 줄어든다.
+ * 같은 글을 두 번 이어 붙여 절반만큼 가면 처음과 같은 모습이다. 움직임 줄이기 설정이면 멈춘 글로 보인다(globals.css .deal-marquee)
+ */
+export function DealStrip({ endsAt, balance }: { endsAt: string; balance?: number }) {
+  const text = `한정특가 복주머니 채우러 가기 · 10개 + 1개 ${won(POUCH_DEAL.price)}${balance ? ` · 지금 ${balance}개 있어` : ""}`;
+  return (
+    <Link href="/pouch" className="relative flex h-[34px] items-center overflow-hidden bg-[#D92D34] text-[13.5px] font-bold tracking-tight text-white" aria-label={text} data-testid="home-deal">
+      <span className="deal-marquee flex shrink-0 whitespace-nowrap" aria-hidden>
+        {[0, 1].map((i) => (
+          <span key={i} className="pr-8 pl-4">
+            {text}
+          </span>
+        ))}
+      </span>
+      <span className="absolute inset-y-0 right-0 flex items-center gap-1 bg-[#A3151B] pr-3 pl-2.5 text-[13px] shadow-[-10px_0_10px_#D92D34]">
+        <DealTime endsAt={endsAt} />
+        <span aria-hidden>›</span>
+      </span>
+    </Link>
+  );
 }
 
 /** 충전 화면의 묶음 아래에 적는 남은 시간 */
@@ -101,7 +143,7 @@ export function DealPopup({ endsAt, onClose }: { endsAt: string; onClose: () => 
           닫기
         </button>
         <div className="my-auto">
-          <p className="mx-auto w-fit rounded-full border border-[#E9D08A]/60 px-3.5 py-1 text-[13px] font-semibold text-[#E9D08A]">새로 가입한 너에게만 {POUCH_DEAL.hours}시간 한정</p>
+          <p className="mx-auto w-fit rounded-full border border-[#E9D08A]/60 px-3.5 py-1 text-[13px] font-semibold text-[#E9D08A]">{POUCH_DEAL.hours}시간 한정 특가</p>
           <h2 className="mt-3 font-serif text-[27px] leading-tight font-bold tracking-tight">복주머니 10개 + 1개</h2>
           {/* 낮은 화면에서도 받기 버튼까지 한눈에 보이게 그림이 화면 높이에 맞춰 줄고 늘어난다 */}
           <PouchArt className="mx-auto mt-2 h-auto w-[150px] supports-[height:1dvh]:w-[clamp(100px,calc(100dvh-450px),230px)]" />

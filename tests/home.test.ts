@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import RefundPage from "../src/app/refund/page.tsx";
 import { DiscipleBust } from "../src/components/disciple/DiscipleFace.tsx";
 import { HomeScreen } from "../src/components/disciple/HomeScreen.tsx";
+import { AI_NOTICE, LoginPanel } from "../src/components/disciple/LoginPanel.tsx";
 import { SiteFooter } from "../src/components/SiteFooter.tsx";
 import { DISCIPLE_IDS, DISCIPLES } from "../src/config/disciples.ts";
 import { homeKind } from "../src/lib/home.ts";
@@ -74,10 +75,14 @@ describe("새 첫 화면", () => {
     for (const f of ["AskScreen", "HomeScreen", "HomeTop", "AskOneLink"]) assert.doesNotMatch(fs.readFileSync(`src/components/disciple/${f}.tsx`, "utf8"), /[">`].*990원/, `${f}에 값을 직접 적지 않는다`);
   });
 
-  it("홍련은 첫 화면에서 욕하지 않고, 제자가 AI임을 적는다", () => {
+  it("홍련은 첫 화면에서 욕하지 않는다. 제자가 AI라는 안내는 첫 화면이 아니라 가입 창의 동의 칸 아래에 적는다(2027-01-01 사용자 결정)", () => {
     assert.match(html, /욕 주의/);
     assert.doesNotMatch(html, /존나|개뿔|지랄|미친|씨발|새끼/);
-    assert.match(html, /제자들은 AI야/);
+    assert.doesNotMatch(html, /제자들은 AI|AI야/);
+    const join = renderToStaticMarkup(createElement(LoginPanel, { methods: { kakao: true, email: true }, back: "/me", accent: "#C9A35B", onDone() {} }));
+    assert.equal(AI_NOTICE, "제자들은 AI야. 답은 재미와 참고로만 봐 줘.");
+    const at = ["개인정보", AI_NOTICE, "카카오로 시작하기"].map((s) => join.indexOf(s));
+    assert.ok(at.every((i) => i > 0) && at[0] < at[1] && at[1] < at[2], `${at}`);
   });
 
   it("제자 그림: 첫 화면에는 얼굴만, 대화창 맨 위에는 상반신까지. 대화창에는 AI라는 줄을 적지 않는다(2027-01-01 사용자 결정)", () => {
@@ -107,6 +112,8 @@ describe("새 첫 화면", () => {
     // 마지막 하루에는 혜안아씨 카드 아래에 카운트다운, 자정부터는 없다
     assert.match(home("2026-12-31T21:31:19+09:00"), /data-testid="sale-strip"[\s\S]*오늘 밤 12시 지나면 19,900원으로 올라[\s\S]*02:28:41/);
     assert.doesNotMatch(home("2027-01-01T00:00:00+09:00"), /sale-strip|올라/);
+    // 처음 팔던 값(34,900원)에 줄을 긋고 그 아래에 지금 값을 적는다(2027-01-01 사용자 결정)
+    assert.match(home("2027-01-02T12:00:00+09:00"), /<s [^>]*>34,900원<\/s><b [^>]*>19,900원<\/b>/);
     for (const [when, year] of [["2026-12-31T23:59:59+09:00", 2027], ["2027-01-01T00:00:00+09:00", 2027], ["2027-06-30T12:00:00+09:00", 2027], ["2027-07-01T00:00:00+09:00", 2028]] as const) assert.match(home(when).replaceAll("<!-- -->", ""), new RegExp(`평생 흐름과 ${year}년 열두 달까지`), when);
     assert.doesNotMatch(html, /올해|내년|작년/);
   });

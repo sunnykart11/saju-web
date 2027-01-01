@@ -317,9 +317,31 @@ describe("제자 상담: 지시문", () => {
     for (const id of DISCIPLE_IDS) for (const [question, word] of [["나 이직해도 돼?", /방|집|나가|계약|살림|월/], ["걔한테 연락 올까?", /집|찾아온 사람/], ["공부가 잘됐던 해는?", /공부|책|펼쳐/]] as const) {
       const lines = askPrompt({ who: id, age: 33, question, topics: [], history: [] }).split("\n");
       const last = lines[lines.findIndex((l) => l.startsWith("[본보기]")) + 10];
-      assert.match(last, /볼래\?|드릴까요\?|주랴\?/, `${id} ${last}`);
+      assert.match(last, /줄까\?|드릴까요\?|주랴\?/, `${id} ${last}`);
       assert.match(last, word, `${id} ${last}`);
     }
+  });
+
+  it("v19(2027-01-01): 마지막 줄은 다음에 막힐 현실 문제를 봐 주겠다고 권하고, 이어서 물을 질문 3개는 손님이 실제로 물을 질문이다. 적어 보라는 조언은 본보기에도 없다", () => {
+    for (const id of DISCIPLE_IDS) for (const question of ["나 이직해도 돼?", "걔한테 연락 올까?", "공부가 잘됐던 해는?"]) {
+      const p = askPrompt({ who: id, age: 33, question, topics: [], history: [] });
+      const lines = p.split("\n");
+      const start = lines.findIndex((l) => l.startsWith("[본보기]"));
+      const sample = lines.slice(start + 1, start + 15);
+      assert.equal(sample[10], "---", "본보기도 답 → 구분선 → 질문 3개 모양이다");
+      for (const q of sample.slice(11)) assert.match(q, /^.{5,25}\?$/, q);
+      assert.equal(lines[start + 15], "");
+      assert.doesNotMatch(sample.join("\n"), /들려|적어|적거라|정리해|메모|버릇/, id);
+      assert.doesNotMatch(p, /마지막 줄이 고를 것|못 하신 말|말하지 못한 마음/);
+    }
+    assert.match(SYSTEM, /바로 다음에 막힐 것 하나를 짚고, 그것도 봐 주겠다고 권하는 한 문장이다/);
+    assert.match(SYSTEM, /종이나 메모장에 적어 보라, 정리해 보라, 목록을 만들어 보라는 말은 어느 줄에서도 하지 않는다/);
+    const format = askPrompt({ who: "daon", ...base }).split("\n").at(-1)!;
+    assert.match(format, /^손님이 너에게 이어서 물을 질문 3개/);
+    assert.match(format, /첫 번째는 마지막 줄에서 네가 봐 주겠다고 한 것을 손님이 제 말로 묻는 질문이고/);
+    assert.match(format, /'~들려 줘', '~알려 줘', '~말해 줘'처럼 이야기를 청하는 말과 네 말을 그대로 옮긴 말은 쓰지 않는다/);
+    // 이어 물을 때: 앞에서 권한 것과 같은 종류의 할 일과 질문을 되풀이하지 않게 한다
+    assert.match(askPrompt({ who: "daon", ...base, history: [{ question: "q", answer: "a" }] }), /앞에서 권한 것과 같은 종류의 할 일\(값을 알아보라, 세 군데 가 보라처럼\)도 다시 권하지 않고/);
   });
 });
 

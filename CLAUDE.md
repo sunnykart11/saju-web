@@ -47,7 +47,7 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 | `rl:chatday:{ip}:{YYYYMMDD}` | 무료 대화 같은 IP 하루 호출 수(10회 — 2026-12-25 1턴 전환 뒤 대화 10번, INCR). 서울 날짜. 기기당 하루 1번은 브라우저 저장소(Redis 아님) | 2일 | `chat/limits.ts` |
 | `chat:spend:{YYYY-MM-DD}` | 무료 대화와 제자의 첫 답 미리 듣기(가입 전)의 하루 AI 비용 합계(마이크로달러, INCRBY). 상한 `FREE_CHAT_DAILY_USD`(기본 10) | 2일 | `chat/limits.ts` |
 | `chat:alert:{YYYY-MM-DD}:{80|100}` | 무료 대화 하루 상한 80%·100% 운영자 알림 메일을 하루 한 번씩만 보내기(SET NX) | 2일 | `chat/limits.ts` |
-| `member:{userId}` | 회원 기록(해시: 가입 방법·가입 시각·선물 시각·24시간 할인이 시작된 시각과 그 값에 산 시각(2027-01-01)·암호화한 카카오 회원번호나 이메일·암호화한 생일 정보(제자들이 보는 것)·사주 목록 `p:{id}`(등록한 사람마다 한 칸, 이름·생일·고민을 암호화, 20명까지, 2026-12-31)). 로그에 남기지 않는다 | 탈퇴까지 | `member/members.ts` |
+| `member:{userId}` | 회원 기록(해시: 가입 방법·가입 시각·선물 시각·24시간 할인이 시작된 시각과 그 값에 산 시각, 할인을 열지 않는 사람이라는 표시(2027-01-01)·암호화한 카카오 회원번호나 이메일·암호화한 생일 정보(제자들이 보는 것)·사주 목록 `p:{id}`(등록한 사람마다 한 칸, 이름·생일·고민을 암호화, 20명까지, 2026-12-31)). 로그에 남기지 않는다 | 탈퇴까지 | `member/members.ts` |
 | `member:key:{kakao\|email}:{hmac}` | 카카오 회원번호·이메일(HMAC) → userId | 탈퇴까지 | `member/members.ts` |
 | `session:{sha256(토큰)}` | 로그인 상태 → userId. 토큰 원문은 손님 쿠키(httpOnly·Secure·SameSite=Lax)에만 있다 | 90일 | `member/session.ts` |
 | `login:code:{hmac(이메일)}` / `…:try` | 이메일 인증번호(HMAC)와 보낸 시각 / 틀린 횟수(INCR, 5번까지) | 10분 | `member/email-code.ts` |

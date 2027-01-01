@@ -2,7 +2,7 @@ import { discipleMode } from "@/config/disciples";
 import { settleAsk } from "@/lib/disciple/ask";
 import { previewOpen } from "@/lib/disciple/preview";
 import { json } from "@/lib/member/api";
-import { dealOf, type DealInfo } from "@/lib/member/deal";
+import { dealOf, openDeal, type DealInfo } from "@/lib/member/deal";
 import { emailConfigured } from "@/lib/member/email-code";
 import { giftReady, giveSignupGift, type GiftResult } from "@/lib/member/gift";
 import { kakaoConfigured } from "@/lib/member/kakao";
@@ -37,7 +37,10 @@ export type MeInfo = {
   };
 };
 
-/** 지금 로그인한 회원과 잔액(?log=1이면 오간 기록도). 미뤄 둔 가입 선물이 있으면 이때 준다 */
+/**
+ * 지금 로그인한 회원과 잔액(?log=1이면 오간 기록도). 미뤄 둔 가입 선물이 있으면 이때 준다.
+ * ?deal=1: 할인을 보여 주는 화면(첫 화면·내 정보·충전·대화창)이 부른 것이다. 할인이 열린 적 없는 회원이면 이때부터 24시간을 연다
+ */
 export async function GET(request: Request) {
   const open = discipleMode() !== "off";
   const member = await readMember(request);
@@ -49,7 +52,9 @@ export async function GET(request: Request) {
   }
   let gift: GiftResult = member.giftAt ? "had" : (member.giftSkip ?? "later");
   if (gift === "later" && open) gift = await giveSignupGift({ member, deviceId, ip: clientIp(request) });
-  const withLog = new URL(request.url).searchParams.get("log") === "1";
+  const query = new URL(request.url).searchParams;
+  const withLog = query.get("log") === "1";
+  const dealer = open && query.get("deal") === "1" ? await openDeal(member) : member;
   // 답이 끊긴 질문의 복주머니를 먼저 돌려놓는다
   if (withLog) await settleAsk(member.userId);
   const [balance, log] = await Promise.all([pouchBalance(member.userId), withLog ? pouchLog(member.userId) : undefined]);
@@ -59,7 +64,7 @@ export async function GET(request: Request) {
     email: emailConfigured(),
     giftReady: false,
     preview: false,
-    member: { via: member.via, label: contactLabel(member), balance, birth: birthOf(member), people: peopleOf(member), gift: gift === "given" ? "had" : gift, deal: open ? dealOf(member) : null, ...(log ? { log } : {}) },
+    member: { via: member.via, label: contactLabel(member), balance, birth: birthOf(member), people: peopleOf(member), gift: gift === "given" ? "had" : gift, deal: open ? dealOf(dealer) : null, ...(log ? { log } : {}) },
   } satisfies MeInfo);
   if (gift === "given") setDeviceCookie(res, deviceId);
   return res;
