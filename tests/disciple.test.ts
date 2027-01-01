@@ -29,7 +29,6 @@ import { MemoryRedis } from "./helpers/memory-redis.ts";
 
 const BIRTH: MemberBirth = { gender: "F", calendar: "solar", year: 1993, month: 5, day: 12, isLeapMonth: false, hour: 14, minute: 20 };
 const at = (s: string) => new Date(`${s}+09:00`);
-const factsAt = (now: string, question: string, birth = BIRTH) => readingFacts({ birth, question, topics: topicsOf(question), now: at(now) }).text;
 const lineOf = (text: string, label: string) => text.split("\n").find((l) => l.startsWith(`- ${label}`)) ?? "";
 
 describe("제자 상담: 질문 읽기", () => {
@@ -164,96 +163,81 @@ describe("제자 상담: 질문 읽기", () => {
   });
 });
 
-describe("제자 상담: 풀이 재료", () => {
-  it("해가 바뀌는 순간 '볼 해'와 달이 바뀐다. 해는 숫자로만 적는다", () => {
-    const dec = factsAt("2026-12-31T23:59", "나 이직해도 돼?");
-    const jan = factsAt("2027-01-01T00:00", "나 이직해도 돼?");
-    assert.match(lineOf(dec, "지금"), /2026년 12월 31일 목요일, 이 달은 0일 남음\. 손님이 말하는 올해는 2026년, 내년은 2027년, 작년은 2025년/);
-    assert.match(lineOf(jan, "지금"), /2027년 1월 1일 금요일\. 손님이 말하는 올해는 2027년, 내년은 2028년, 작년은 2026년/);
-    // 석 달도 안 남은 해보다 다음 해를 본다
-    assert.match(lineOf(dec, "볼 해"), /^- 볼 해: 2027년 정미년/);
-    assert.match(lineOf(jan, "볼 해"), /^- 볼 해: 2027년 정미년/);
-    // 올해·내년이라고 콕 집으면 그해를 본다
-    assert.match(lineOf(factsAt("2026-12-31T23:59", "내년에 이직해도 돼?"), "볼 해"), /2027년/);
-    assert.match(lineOf(factsAt("2027-01-01T00:00", "내년에 이직해도 돼?"), "볼 해"), /2028년/);
-    for (const t of [dec, jan]) for (const l of t.split("\n").slice(2)) assert.doesNotMatch(l, /올해|내년|작년/, l);
+describe("제자 상담: 손님 사주(v20, 계산값만 주고 풀이는 AI가 한다)", () => {
+  const facts = (now: string, question: string, birth = BIRTH) => readingFacts({ birth, question, topics: topicsOf(question), now: at(now) });
+  const asked = (text: string) => lineOf(text, "이번에 손님이 묻는 해").slice("- 이번에 손님이 묻는 해: ".length);
+
+  it("여덟 글자와 십신, 강약·도움·부담 오행, 십신 수, 신살, 대운을 그대로 주고, 미리 풀어 놓은 말(타고난 힘·성격·약점·뜻)은 주지 않는다", () => {
+    const text = facts("2027-01-01T00:00", "걔한테 연락 올까?").text;
+    assert.equal(lineOf(text, "여덟 글자"), "- 여덟 글자(괄호는 십신): 연주 계유(비견·편인), 월주 정사(편재·정재), 일주 계사(나·정재), 시주 기미(편관·편관)");
+    assert.equal(lineOf(text, "일간"), "- 일간 계수, 신약. 도움이 되는 오행 금·수, 부담이 되는 오행 화·목·토");
+    assert.equal(lineOf(text, "십신 수"), "- 십신 수: 비겁 1, 식상 0, 재성 3, 관성 2, 인성 1");
+    assert.match(lineOf(text, "대운"), /28살부터 경신\(정인\) 좋은 때\(지금\)/);
+    assert.doesNotMatch(text, /타고난 힘|성격|약점|버릇|뜻\(|undefined|NaN|\[object/);
+    const noHour = facts("2027-01-01T00:00", "걔한테 연락 올까?", { ...BIRTH, hour: null, minute: null }).text;
+    assert.match(lineOf(noHour, "여덟 글자"), /시주는 모름/);
+    assert.match(lineOf(noHour, "십신 수"), /시주를 모르고 센 것/);
+    assert.equal(facts("2027-01-01T00:00", "걔한테 연락 올까?").age, 33);
   });
 
-  it("언제 물어도 지난 달은 말하지 않고, 지난 해와 앞으로 올 해가 겹치지 않는다", () => {
+  it("오늘과 손님이 말하는 올해·내년·작년을 물은 때로 적고, 해와 달은 겹치지 않게 지금부터 내년 끝까지 준다", () => {
+    for (const [now, line] of [
+      ["2026-12-31T23:59", "2026년 12월 31일 목요일. 손님이 말하는 올해는 2026년(병오년), 내년은 2027년(정미년), 작년은 2025년(을사년)"],
+      ["2027-01-01T00:00", "2027년 1월 1일 금요일. 손님이 말하는 올해는 2027년(정미년), 내년은 2028년(무신년), 작년은 2026년(병오년)"],
+    ] as const) assert.equal(lineOf(facts(now, "나 이직해도 돼?").text, "오늘"), `- 오늘: ${line}`);
     for (const now of ["2026-12-31T23:59", "2027-01-01T00:00", "2027-06-30T12:00", "2027-07-01T12:00", "2027-11-28T12:00", "2028-02-29T12:00"]) {
       const today = seoulDate(at(now));
-      const text = factsAt(now, "나 언제 이직하면 좋아?");
-      for (const label of ["앞으로 잘 풀리는 달", "앞으로 조심할 달", "앞으로 물은 일이 생기기 쉬운 달"]) {
-        const line = lineOf(text, label);
-        let year = 0;
-        for (const m of line.matchAll(/(?:(\d{4})년 )?(\d{1,2})월\(/g)) {
-          if (m[1]) year = Number(m[1]);
-          assert.ok(year * 12 + Number(m[2]) >= today.year * 12 + today.month, `${now} ${line}`);
-          assert.ok(year * 12 + Number(m[2]) <= today.year * 12 + today.month + 12, `${now} ${line}`);
-        }
-        assert.ok(/월\(/.test(line) || line.includes("뚜렷한 달 없음"), `${now} ${line}`);
-      }
-      const years = (label: string) => [...lineOf(text, label).matchAll(/(\d{4})년 [가-힣]{2}년/g)].map((m) => Number(m[1]));
-      assert.ok(years("지나온 해").every((y) => y < today.year), now);
-      assert.ok(years("지금 해부터").every((y) => y >= today.year), now);
-      assert.equal(years("지나온 해").length, 10, now);
+      const text = facts(now, "나 언제 이직하면 좋아?").text;
+      const yearsIn = (label: string) => [...lineOf(text, label).matchAll(/(\d{4})년 [가-힣]{2}\(/g)].map((m) => Number(m[1]));
+      assert.ok(yearsIn("지나온 해").every((y) => y < today.year) && yearsIn("지나온 해").length === 10, now);
+      assert.deepEqual(yearsIn("올해부터"), Array.from({ length: 5 }, (_, i) => today.year + i), now);
+      let year = 0;
+      const months = [...lineOf(text, "앞으로 올 달").matchAll(/(?:(\d{4})년 )?(\d{1,2})월\(/g)].map((m) => (m[1] ? (year = Number(m[1])) : year) * 12 + Number(m[2]));
+      // 며칠 남지 않은 달은 빼고, 내년 12월까지 빠짐없이
+      const from = today.year * 12 + today.month + (now.startsWith("2026-12-31") || now.startsWith("2027-06-30") || now.startsWith("2027-11-28") || now.startsWith("2028-02-29") ? 1 : 0);
+      assert.deepEqual(months, Array.from({ length: (today.year + 1) * 12 + 12 - from + 1 }, (_, i) => from + i), now);
+      assert.match(lineOf(text, "물은 일이 움직이기 쉬운 달"), /월\(|뚜렷한 달 없음/, now);
     }
   });
 
-  it("먼 앞날과 태어나기 전을 물어도 멈추지 않는다", () => {
-    assert.match(lineOf(factsAt("2027-01-01T00:00", "2040년에 부자 될까?"), "볼 해"), /2040년 경신년\(마흔일곱 살\)/);
-    assert.equal(lineOf(factsAt("2027-01-01T00:00", "1980년은 어땠어?"), "볼 해"), "");
-    assert.match(lineOf(factsAt("2027-01-01T00:00", "작년에 왜 그렇게 힘들었어?"), "볼 해"), /2026년 병오년\(서른세 살\) 정재·편재, 힘들었던 해/);
-    assert.match(lineOf(factsAt("2027-01-01T00:00", "2025년에 만난 사람이랑 다시 될까?"), "볼 해"), /2027년/);
-    assert.deepEqual([14, 20, 21, 39, 40, 103].map(ageKo), ["열네 살", "스무 살", "스물한 살", "서른아홉 살", "마흔 살", "103살"]);
-  });
-
-  it("올해·내년·내후년을 콕 집어 물으면 그해의 달만 말한다", () => {
-    for (const [q, year] of [["올해 이직해도 돼?", 2027], ["내년에 이직해도 돼?", 2028], ["내후년에 이직해도 돼?", 2029]] as const) {
-      const text = factsAt("2027-01-01T00:00", q);
-      assert.match(lineOf(text, "볼 해"), new RegExp(`${year}년`), q);
-      for (const label of ["앞으로 잘 풀리는 달", "앞으로 조심할 달"]) assert.deepEqual([...new Set(lineOf(text, label).match(/\d{4}년/g))], [`${year}년`], `${q} ${label}`);
-    }
-  });
-
-  it("해를 대지 않고 이어 물으면 방금까지 이야기하던 해를 본다", () => {
+  it("물은 해: 콕 집은 해와 방금까지 이야기하던 해만 적는다. 먼 해를 물으면 그해를 표에 더한다", () => {
+    assert.equal(asked(facts("2026-12-31T23:59", "나 이직해도 돼?").text), "");
+    assert.equal(asked(facts("2026-12-31T23:59", "내년에 이직해도 돼?").text), "2027년");
+    assert.equal(asked(facts("2027-01-01T00:00", "내년에 이직해도 돼?").text), "2028년");
+    assert.match(lineOf(facts("2027-01-01T00:00", "2040년에 부자 될까?").text, "올해부터"), /2040년 경신\(/);
+    assert.equal(asked(facts("2027-01-01T00:00", "1980년은 어땠어?").text), "1980년");
+    assert.doesNotMatch(facts("2027-01-01T00:00", "1980년은 어땠어?").text, /1980년 /);
     const now = at("2027-03-10T12:00");
     const year = (question: string, before: [string, string][], topics: Concern[] = ["일"], when = now) =>
-      lineOf(readingFacts({ birth: BIRTH, question, topics, now: when, before: before.map(([q, paid]) => ({ question: q, paid: at(paid).toISOString(), topics: ["일"] })) }).text, "볼 해").slice(7, 12);
-    assert.equal(year("그럼 뭐부터 해?", []), "2027년");
+      asked(readingFacts({ birth: BIRTH, question, topics, now: when, before: before.map(([q, paid]) => ({ question: q, paid: at(paid).toISOString(), topics: ["일"] })) }).text);
+    assert.equal(year("그럼 뭐부터 해?", []), "");
     assert.equal(year("그럼 뭐부터 해?", [["내년에 이직해도 돼?", "2027-03-10T11:50"]]), "2028년");
     assert.equal(year("그럼 뭐부터 해?", [["내년에 이직해도 돼?", "2027-03-10T11:50"], ["면접은 자신 있는데", "2027-03-10T11:55"]]), "2028년");
     // 지금을 묻거나, 다른 해를 대거나, 하루가 지났거나, 지난 해를 이야기했으면 잇지 않는다
-    assert.equal(year("지금은 뭐부터 해?", [["내년에 이직해도 돼?", "2027-03-10T11:50"]]), "2027년");
+    assert.equal(year("지금은 뭐부터 해?", [["내년에 이직해도 돼?", "2027-03-10T11:50"]]), "");
     assert.equal(year("2029년은 어때?", [["내년에 이직해도 돼?", "2027-03-10T11:50"]]), "2029년");
-    assert.equal(year("그럼 뭐부터 해?", [["내년에 이직해도 돼?", "2027-03-08T11:50"]]), "2027년");
-    assert.equal(year("그럼 뭐부터 해?", [["작년에 왜 그렇게 힘들었어?", "2027-03-10T11:50"]]), "2027년");
+    assert.equal(year("그럼 뭐부터 해?", [["내년에 이직해도 돼?", "2027-03-08T11:50"]]), "");
+    assert.equal(year("그럼 뭐부터 해?", [["작년에 왜 그렇게 힘들었어?", "2027-03-10T11:50"]]), "");
     // 다른 고민으로 옮겨 가면 앞에서 댄 해는 따라가지 않는다
-    assert.equal(year("연애운은 어때?", [["내년에 이직해도 돼?", "2027-03-10T11:50"]], ["사랑"]), "2027년");
-    // 연말에 '올해'를 물었어도 이어 묻는 말은 다음 해를 본다
-    assert.equal(year("그럼 뭐부터 해?", [["올해 이직해도 돼?", "2026-12-31T20:50"]], ["일"], at("2026-12-31T21:00")), "2027년");
+    assert.equal(year("연애운은 어때?", [["내년에 이직해도 돼?", "2027-03-10T11:50"]], ["사랑"]), "");
     // '내년'은 물어본 때로 센다: 새해가 되어도 이야기하던 해는 그대로다
-    assert.match(lineOf(readingFacts({ birth: BIRTH, question: "그럼 뭐부터 해?", topics: ["일"], now: at("2027-01-01T00:10"), before: [{ question: "내년에 이직해도 돼?", paid: at("2026-12-31T23:50").toISOString() }] }).text, "볼 해"), /2027년/);
+    assert.equal(year("그럼 뭐부터 해?", [["내년에 이직해도 돼?", "2026-12-31T23:50"]], ["일"], at("2027-01-01T00:10")), "2027년");
   });
 
-  it("고민이 둘이면 일이 생기기 쉬운 달을 따로 적는다", () => {
-    const line = (topics: Concern[]) => lineOf(readingFacts({ birth: BIRTH, question: "걔한테 연락 올까?", topics, now: at("2027-01-01T00:00") }).text, "앞으로 물은 일이 생기기 쉬운 달");
+  it("고민이 둘이면 일이 움직이기 쉬운 달을 따로 적고, 성별에 따라 인연의 달이 다르다. 이름이나 연락처는 들어가지 않는다", () => {
+    const line = (topics: Concern[], birth = BIRTH) => lineOf(readingFacts({ birth, question: "걔한테 연락 올까?", topics, now: at("2027-01-01T00:00") }).text, "물은 일이 움직이기 쉬운 달");
     assert.match(line(["일", "사랑"]), /달: 일 2027년 .* \| 연애 2027년 /);
     assert.match(line(["사랑"]), /달: 2027년 /);
-  });
-
-  it("성별에 따라 사랑의 뜻풀이가 다르고, 이름이나 연락처는 들어가지 않는다", () => {
-    const woman = factsAt("2027-01-01T00:00", "새 인연은 언제 와?");
-    const man = factsAt("2027-01-01T00:00", "새 인연은 언제 와?", { ...BIRTH, gender: "M" });
-    assert.match(woman, /정관 = 정식으로 만나는 남자/);
-    assert.match(man, /정재 = 오래 갈 여자/);
-    assert.doesNotMatch(woman + man, /undefined|NaN|\[object/);
+    assert.notEqual(line(["사랑"]), line(["사랑"], { ...BIRTH, gender: "M" }));
+    assert.deepEqual([14, 20, 21, 39, 40, 103].map(ageKo), ["열네 살", "스무 살", "스물한 살", "서른아홉 살", "마흔 살", "103살"]);
   });
 });
 
-describe("제자 상담: 지시문", () => {
+describe("제자 상담: 지시문(v20, 2027-01-01 사용자 결정: 챗봇과 대화하듯 자연스럽게)", () => {
   const base = { age: 33, question: "나 이직해도 돼?", topics: topicsOf("나 이직해도 돼?"), history: [] };
-  it("제자마다 자기 말투와 본보기만 받는다", () => {
+  const talk = (n: number, paid?: string) => Array.from({ length: n }, (_, i) => ({ question: `물음${i}.`, answer: `결론${i}.\n풀이${i}.\n권함${i}.`, ...(paid ? { paid } : {}) }));
+
+  it("제자마다 자기 됨됨이와 말투만 받는다", () => {
     for (const id of DISCIPLE_IDS) {
       const p = askPrompt({ who: id, ...base });
       assert.match(p, new RegExp(`\\[맡은 사람\\] ${DISCIPLES[id].name}`));
@@ -262,44 +246,48 @@ describe("제자 상담: 지시문", () => {
     }
   });
 
-  it("만 19세 미만에게는 규칙과 본보기 어디에도 욕이 없다", () => {
-    const swears = /존나|개뿔|개소리|개판|지랄|뻘짓|꼴값|처먹|처보|쪽팔|빡쳐|미친|염병|호구|욕쟁이|욕부터/;
-    for (const question of ["나 이직해도 돼?", "걔한테 연락 올까?", "공부가 잘됐던 해는?"]) {
-      for (const n of [0, 1]) {
-        const history = Array.from({ length: n }, () => ({ question: "q", answer: "a" }));
-        const p = (age: number) => askPrompt({ who: "hong", age, question, topics: [], history });
-        assert.doesNotMatch(p(18), swears);
-        assert.match(p(19), swears);
-      }
+  it("줄마다 할 말을 정하지 않고 본보기 답도 보여 주지 않는다: 8~10마디로 물은 말에 먼저 답한다. 사주 이야기는 질문마다 다른 것을 쓰고 되풀이하지 않는다", () => {
+    const whole = SYSTEM + askPrompt({ who: "hong", ...base });
+    assert.doesNotMatch(whole, /본보기|^\s*\d\) |모두 10줄|결론부터/m);
+    assert.match(SYSTEM, /물은 것부터 바로 답한다\. 그다음에 할 말은 정해져 있지 않다/);
+    assert.match(SYSTEM, /말풍선은 8~10개이고 한 줄이 말풍선 하나다/);
+    assert.match(SYSTEM, /질문마다 보는 곳이 달라야 하고, 이 대화에서 이미 말한 것은 다시 꺼내지 않는다\. 기운이 약하다, 세다 같은 타고난 성향은 정말 이 질문의 답일 때만 꺼낸다/);
+    assert.match(SYSTEM, /적어 보라, 정리해 보라는 말은 하지 않는다/);
+    assert.match(SYSTEM, /마지막 말풍선에서는 손님이 네 말대로 해 보려 할 때 바로 다음에 막힐 현실적인 문제 하나를 짚고, 그것도 봐 주겠다고 가볍게 권한다/);
+    const format = askPrompt({ who: "daon", ...base }).split("\n").at(-1)!;
+    assert.match(format, /^손님이 이어서 물을 질문 3개/);
+    assert.match(format, /첫 번째는 마지막 말풍선에서 네가 봐 주겠다고 한 것을 손님 말로 묻는 질문이고/);
+    assert.match(format, /'~들려 줘', '~알려 줘'처럼 이야기를 청하는 말은 쓰지 않는다/);
+  });
+
+  it("만 19세 미만에게는 규칙과 말투 예 어디에도 욕이 없다", () => {
+    const swears = /존나|개같|개뿔|개소리|개판|지랄|뻘짓|꼴값|쪽팔|빡치|미친|염병|호구|환장|욕쟁이/;
+    for (const n of [0, 1]) {
+      const p = (age: number) => askPrompt({ who: "hong", age, question: "나 이직해도 돼?", topics: [], history: talk(n) });
+      assert.doesNotMatch(p(18), swears);
+      assert.match(p(19), swears);
     }
   });
 
-  it("질문 꼴에 맞는 본보기를 주고, 이어 물으면 다른 본보기로 바꾼다", () => {
-    const sample = (question: string, turns = 0) => /\[본보기\] (\d{4})년/.exec(askPrompt({ who: "daon", age: 30, question, topics: [], history: Array.from({ length: turns }, () => ({ question: "q", answer: "a" })) }))?.[1];
-    assert.equal(sample("나 이직해도 돼?"), "2019");
-    assert.equal(sample("걔한테 연락 올까?"), "2021");
-    assert.equal(sample("금전운이 좋았던 해는?"), "2022");
-    assert.equal(sample("그 이야기 들려 줘", 1), "2021");
-    assert.equal(sample("금전운이 좋았던 해는?", 1), "2022");
-  });
-
-  it("이어 물으면 하던 고민을 알려 주고, 다른 고민이 섞였을 때만 어느 쪽인지 가리게 한다", () => {
+  it("이어 물으면 하던 고민을 알려 주고, 다른 고민이 섞였을 때만 어느 쪽인지 가리게 한다. 앞 답의 사주 이야기와 할 일은 다시 쓰지 않게 한다", () => {
     const field = (question: string, topics: Concern[], was?: Concern[]) => /\[고민 분야\] (.*)/.exec(askPrompt({ who: "hong", age: 33, question, topics, history: was ? [{ question: "q", answer: "a", topics: was }] : [] }))?.[1];
     assert.equal(field("나 이직해도 돼?", ["일"]), "일");
     assert.equal(field("그 버릇 들려 줘", ["일"], ["일"]), "일");
     assert.equal(field("연애운은?", ["사랑"], ["일"]), "연애");
     assert.equal(field("올해 운세 어때?", [], ["일"]), "따로 정하지 않음");
     for (const topics of [["가족", "일"], ["일", "가족"]] as Concern[][]) assert.match(field("엄마가 반대하면?", topics, ["일"])!, /^일\. 이번 말에는 다른 고민\(가족\)이 섞였을 수 있다/);
-    assert.match(askPrompt({ who: "hong", ...base, history: [{ question: "q", answer: "a" }] }), /손님이 다른 고민을 제 입으로 새로 꺼냈을 때만 그 고민으로 옮겨 간다/);
+    const p = askPrompt({ who: "hong", ...base, history: talk(1) });
+    assert.match(p, /손님이 다른 고민을 제 입으로 새로 꺼냈을 때만 옮겨 간다/);
+    assert.match(p, /앞 답에서 이미 꺼낸 사주 이야기와 할 일은 다시 쓰지 않고/);
     assert.doesNotMatch(askPrompt({ who: "hong", ...base }), /하던 이야기/);
   });
 
-  it("앞 대화는 열 번까지 주고, 마지막 셋 앞은 결론 한 줄만 준다", () => {
-    const history = Array.from({ length: 12 }, (_, i) => ({ question: `물음${i}.`, answer: `결론${i}.\n풀이${i}.\n권함${i}.` }));
-    const p = askPrompt({ who: "daon", ...base, history });
-    assert.ok(!p.includes("물음1.") && p.includes("물음2."));
-    assert.ok(p.includes("나: 결론8.\n") && !p.includes("풀이8."));
-    assert.ok(p.includes("나: 결론9.\n풀이9.\n권함9.\n손님: 물음10."));
+  it("앞 대화는 열 번까지 주고, 마지막 셋 앞은 첫마디만 준다. 물은 날을 붙여 해가 바뀌어도 '내년'이 언제인지 알 수 있다", () => {
+    const p = askPrompt({ who: "daon", ...base, history: talk(12, "2026-12-31T14:30:00.000Z") });
+    assert.ok(!p.includes("물음1.") && p.includes("손님(12월 31일): 물음2.\n너: 결론2.\n손님(12월 31일): 물음3."));
+    assert.ok(!p.includes("풀이8."));
+    assert.ok(p.includes("너: 결론9.\n풀이9.\n권함9.\n손님(12월 31일): 물음10."));
+    assert.ok(askPrompt({ who: "daon", ...base, history: talk(1) }).includes("손님: 물음0."));
   });
 
   it("지시문 어디에도 ' / '로 이은 말이 없다(AI가 그 모양을 따라 한 말풍선에 몰아 쓰지 않게). ' / '로 저장된 답도 줄로 나눠 준다", () => {
@@ -310,38 +298,7 @@ describe("제자 상담: 지시문", () => {
       assert.doesNotMatch(whole, /\s\/\s/);
     }
     const p = askPrompt({ who: "hong", ...base, history });
-    assert.ok(p.includes("나: 결론1.\n손님: 물음2.\n나: 결론2.\n풀이2.\n권함2.\n손님: 물음3."));
-  });
-
-  it("마지막 줄의 본보기는 손님이 물은 일(집·공부)을 벗어나지 않는다", () => {
-    for (const id of DISCIPLE_IDS) for (const [question, word] of [["나 이직해도 돼?", /방|집|나가|계약|살림|월/], ["걔한테 연락 올까?", /집|찾아온 사람/], ["공부가 잘됐던 해는?", /공부|책|펼쳐/]] as const) {
-      const lines = askPrompt({ who: id, age: 33, question, topics: [], history: [] }).split("\n");
-      const last = lines[lines.findIndex((l) => l.startsWith("[본보기]")) + 10];
-      assert.match(last, /줄까\?|드릴까요\?|주랴\?/, `${id} ${last}`);
-      assert.match(last, word, `${id} ${last}`);
-    }
-  });
-
-  it("v19(2027-01-01): 마지막 줄은 다음에 막힐 현실 문제를 봐 주겠다고 권하고, 이어서 물을 질문 3개는 손님이 실제로 물을 질문이다. 적어 보라는 조언은 본보기에도 없다", () => {
-    for (const id of DISCIPLE_IDS) for (const question of ["나 이직해도 돼?", "걔한테 연락 올까?", "공부가 잘됐던 해는?"]) {
-      const p = askPrompt({ who: id, age: 33, question, topics: [], history: [] });
-      const lines = p.split("\n");
-      const start = lines.findIndex((l) => l.startsWith("[본보기]"));
-      const sample = lines.slice(start + 1, start + 15);
-      assert.equal(sample[10], "---", "본보기도 답 → 구분선 → 질문 3개 모양이다");
-      for (const q of sample.slice(11)) assert.match(q, /^.{5,25}\?$/, q);
-      assert.equal(lines[start + 15], "");
-      assert.doesNotMatch(sample.join("\n"), /들려|적어|적거라|정리해|메모|버릇/, id);
-      assert.doesNotMatch(p, /마지막 줄이 고를 것|못 하신 말|말하지 못한 마음/);
-    }
-    assert.match(SYSTEM, /바로 다음에 막힐 것 하나를 짚고, 그것도 봐 주겠다고 권하는 한 문장이다/);
-    assert.match(SYSTEM, /종이나 메모장에 적어 보라, 정리해 보라, 목록을 만들어 보라는 말은 어느 줄에서도 하지 않는다/);
-    const format = askPrompt({ who: "daon", ...base }).split("\n").at(-1)!;
-    assert.match(format, /^손님이 너에게 이어서 물을 질문 3개/);
-    assert.match(format, /첫 번째는 마지막 줄에서 네가 봐 주겠다고 한 것을 손님이 제 말로 묻는 질문이고/);
-    assert.match(format, /'~들려 줘', '~알려 줘', '~말해 줘'처럼 이야기를 청하는 말과 네 말을 그대로 옮긴 말은 쓰지 않는다/);
-    // 이어 물을 때: 앞에서 권한 것과 같은 종류의 할 일과 질문을 되풀이하지 않게 한다
-    assert.match(askPrompt({ who: "daon", ...base, history: [{ question: "q", answer: "a" }] }), /앞에서 권한 것과 같은 종류의 할 일\(값을 알아보라, 세 군데 가 보라처럼\)도 다시 권하지 않고/);
+    assert.ok(p.includes("너: 결론1.\n손님: 물음2.\n너: 결론2.\n풀이2.\n권함2.\n손님: 물음3."));
   });
 });
 
@@ -602,7 +559,7 @@ describe("제자에게 묻기", () => {
     await (await ask(b, { who: "daon", question: "걔한테 연락 올까?" })).text();
     await (await ask(b, { question: "그 얘기 들려 줘" })).text();
     assert.ok(!calls[1].user.includes("홍련만 아는 말") && !calls[1].user.includes("앞서 나눈 말"));
-    assert.ok(calls[2].user.includes("홍련만 아는 말") && calls[2].user.includes("손님: 나 이직해도 돼?") && !calls[2].user.includes("걔한테 연락"));
+    assert.ok(calls[2].user.includes("홍련만 아는 말") && /손님\(\d+월 \d+일\): 나 이직해도 돼\?/.test(calls[2].user) && !calls[2].user.includes("걔한테 연락"));
   });
 
   it("이직을 묻고 권한 말을 이어 누르면 끝까지 이직 이야기로 답한다", async () => {
