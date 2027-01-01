@@ -140,6 +140,32 @@ export async function refundPouchOrder(orderId: string, reasonCode: string, opts
   return done ?? { ok: false, reason: "busy" };
 }
 
+/**
+ * 토스 상점관리자에서 이미 취소된 복주머니 주문: 남은 복주머니를 거두고 환불한 주문으로 적는다(2027-01-01 사용자 결정). 돈은 토스가 돌려줬으니 취소를 부르지 않는다.
+ * 쓴 것은 거둘 수 없어 남은 만큼만 거둔다. 우리 쪽 환불이 진행 중이면 그 길이 끝내므로 두고 본다
+ */
+export async function reclaimPouches(orderId: string, now = new Date()): Promise<boolean> {
+  const first = await getOrder(orderId);
+  if (!first?.pouch || first.status === "refunded") return false;
+  const { userId } = first.pouch;
+  const done = await withLock(memberLock(userId), 60, () =>
+    withLock(lockKey(orderId), 60, async () => {
+      const order = (await getOrder(orderId))!;
+      if (order.status === "refunded" || order.refunding) return false;
+      const given = Boolean(await getRedis().get(doneKey(orderId)));
+      const n = given ? Math.min(lotsLeft(await pouchLog(userId)).get(orderId) ?? 0, await pouchBalance(userId)) : 0;
+      const at = now.toISOString();
+      const tx = getRedisOnce().multi().set(orderKey(orderId), { ...order, status: "refunded", refundAmount: order.amount, refundedAt: at, refundReason: "TOSS_CONSOLE" } satisfies OrderRecord);
+      if (n > 0) tx.decrby(pouchKey(userId), n).rpush(pouchLogKey(userId), { at, kind: "refund", n: -n, orderId } satisfies PouchLog);
+      await tx.exec();
+      console.log("pouch reclaimed", orderId, n);
+      await opsMail(orderId, `[토스 취소 반영] 주문 ${orderId}`, [`토스 상점관리자에서 취소된 복주머니 결제입니다.`, `남은 복주머니 ${n}개를 거두고 환불한 주문으로 바꿨습니다.`], "reclaimed");
+      return true;
+    }),
+  );
+  return done ?? false;
+}
+
 const refundEntry = (o: OrderRecord): PouchLog => ({ at: o.refunding!.at, kind: "refund", n: -o.refunding!.n, orderId: o.orderId });
 
 /** 안 쓴 복주머니를 거두고, 같은 묶음에서 주문에 표시를 남긴다. 저장소의 답을 못 받으면 멈추고, 거뒀는지는 주문에 남은 표시가 알려 준다(감시 작업이 이어서 한다) */

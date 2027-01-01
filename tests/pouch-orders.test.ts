@@ -4,6 +4,7 @@ import type { Client } from "@upstash/qstash";
 import { GET as adminGET, POST as adminPOST } from "../src/app/api/admin/pouch/route.ts";
 import { POST as deletePOST } from "../src/app/api/member/delete/route.ts";
 import { POST as confirmPOST } from "../src/app/api/pay/confirm/route.ts";
+import { POST as webhookPOST } from "../src/app/api/pay/webhook/route.ts";
 import { POST as orderPOST } from "../src/app/api/pouch/order/route.ts";
 
 import { getPouchPack } from "../src/config/pouch.ts";
@@ -237,6 +238,91 @@ describe("복주머니 사기와 환불", () => {
     assert.equal(cancels.length, 1);
     // 운영자가 전액을 돌려줄 때(미성년자 결제 취소)
     assert.deepEqual(await refundPouchOrder(b, "ERROR", { full: true }), { ok: true, amount: 990 });
+  });
+
+  describe("토스 상점관리자에서 직접 취소하면(2027-01-01 사용자 결정)", () => {
+    const payment = (orderId: string, state: string): TossPayment => ({ orderId, totalAmount: 4800, state });
+    const soon = (min = 20) => Date.parse(BOUGHT) + min * 60_000;
+
+    it("10분마다 도는 점검이 남은 복주머니를 거두고 환불한 주문으로 적는다. 토스에 취소를 다시 부르지 않고, 한 번만 거둔다", async () => {
+      await gift();
+      const id = await buy("p5");
+      await use(3); // 선물 1 + 산 것 2
+      found = payment(id, "DONE");
+      assert.equal((await runWatchdog(soon())).cancelled, 0);
+      assert.equal(await balance(), 3);
+      found = payment(id, "CANCELED");
+      const r = await runWatchdog(soon());
+      assert.deepEqual([r.cancelled, r.requeued], [1, 0]);
+      assert.equal(await balance(), 0);
+      assert.deepEqual(await kinds(), ["gift1", "buy5", "use-1", "use-1", "use-1", "refund-3"]);
+      const o = await getOrder(id);
+      assert.deepEqual([o?.status, o?.refundAmount, o?.refundReason], ["refunded", 4800, "TOSS_CONSOLE"]);
+      assert.equal((await pouchOrderRows())[0].state, "refunded");
+      assert.equal((await runWatchdog(soon())).cancelled, 0);
+      assert.equal(cancels.length, 0);
+      assert.equal(await balance(), 0);
+    });
+
+    it("다른 주문의 결제면 건드리지 않고, 일부만 취소한 것은 거두지 않고 운영자에게 한 번만 알린다", async () => {
+      const id = await buy("p5");
+      found = payment("p_other", "CANCELED");
+      assert.equal((await runWatchdog(soon())).cancelled, 0);
+      found = payment(id, "PARTIAL_CANCELED");
+      const before = console.error;
+      const alerts: string[] = [];
+      console.error = (...a: unknown[]) => void alerts.push(a.join(" "));
+      try {
+        assert.equal((await runWatchdog(soon())).cancelled, 1);
+        assert.equal((await runWatchdog(soon())).cancelled, 0);
+      } finally {
+        console.error = before;
+      }
+      assert.equal(alerts.filter((a) => a.includes("OPS_ALERT partial")).length, 1);
+      assert.deepEqual([await balance(), (await getOrder(id))?.status], [5, "credited"]);
+    });
+
+    it("산 지 사흘이 지난 결제는 한 시간에 한 번만 물어보고, 한 달이 지나면 묻지 않는다. 토스가 답하지 않아도 다른 일은 계속한다", async () => {
+      const id = await buy("p5");
+      let asks = 0;
+      const ask = (min: number) => {
+        asks = 0;
+        payDeps.find = async () => (asks++, payment(id, "DONE"));
+        return runWatchdog(soon(min));
+      };
+      for (const [min, want] of [[20, 1], [2 * 1440, 1], [5 * 1440 + 30, 0], [5 * 1440 + 60 - 30, 0], [5 * 1440 + 60, 1], [32 * 1440, 0]] as const) {
+        // 정각을 지난 첫 번째 점검만(BOUGHT는 12:00)
+        await ask(min);
+        assert.equal(asks, want, `${min}분 뒤`);
+      }
+      payDeps.find = async () => {
+        throw new Error("toss find 500");
+      };
+      assert.equal((await runWatchdog(soon())).cancelled, 0);
+      assert.equal(await balance(), 5);
+    });
+
+    it("웹훅을 등록했으면 바로 반영한다. 웹훅의 글은 믿지 않고 토스에 다시 물어본다", async () => {
+      const id = await buy("p5");
+      const hook = (data: unknown, eventType = "PAYMENT_STATUS_CHANGED") =>
+        webhookPOST(new Request("https://www.hyeanassi.kr/api/pay/webhook", { method: "POST", headers: { "x-forwarded-for": "8.8.8.8" }, body: JSON.stringify({ eventType, data }) })).then((r) => r.status);
+      let asks = 0;
+      payDeps.find = async () => (asks++, payment(id, "DONE"));
+      // 승인 알림, 다른 이벤트, 모르는 주문은 토스에 묻지도 않는다
+      assert.deepEqual([await hook({ orderId: id, status: "DONE" }), await hook({ orderId: id, status: "CANCELED" }, "CANCEL_STATUS_CHANGED"), await hook({ orderId: "../x", status: "CANCELED" })], [200, 200, 200]);
+      assert.equal(asks, 0);
+      // 취소됐다고 거짓으로 보내도 토스에서 살아 있으면 그대로다
+      assert.equal(await hook({ orderId: id, status: "CANCELED" }), 200);
+      assert.deepEqual([asks, await balance()], [1, 5]);
+      payDeps.find = async () => payment(id, "CANCELED");
+      assert.equal(await hook({ orderId: id, status: "CANCELED" }), 200);
+      assert.deepEqual([await balance(), (await getOrder(id))?.status], [0, "refunded"]);
+      payDeps.find = async () => {
+        throw new Error("toss find 500");
+      };
+      const other = await buy("p3");
+      assert.equal(await hook({ orderId: other, status: "CANCELED" }), 500, "나중에 다시 보내 달라고 한다");
+    });
   });
 
   it("신청 기한은 산 날 다음 날부터 7일째까지(서울 날짜)", () => {

@@ -5,6 +5,7 @@ import type { ComputeInput } from "../src/lib/saju/compute.ts";
 import { confirmOrder, createPendingOrder, newOrderId, payDeps, refundOrder } from "../src/lib/pay/orders.ts";
 import { findPayment, type TossPayment, type TossResult } from "../src/lib/pay/toss.ts";
 import { releaseHeldOrder } from "../src/lib/jobs/hold.ts";
+import { handleGenerate } from "../src/lib/jobs/handlers.ts";
 import { runWatchdog } from "../src/lib/jobs/watchdog.ts";
 import { allowPerMinute } from "../src/lib/rate-limit.ts";
 import { setQstashForTest } from "../src/lib/queue.ts";
@@ -318,6 +319,40 @@ describe("토스 결제: 주문 → 승인 → 환불", () => {
     const rel = await releaseHeldOrder(order.orderId);
     assert.equal(rel.ok, false);
     assert.equal((await getOrder(order.orderId))?.status, "refunded");
+  });
+});
+
+describe("토스 상점관리자에서 직접 취소한 리포트 결제(2027-01-01)", () => {
+  it("환불한 주문으로 바뀌어 리포트 화면이 닫히고, 남은 생성·발송도 하지 않는다. 우리가 토스에 취소를 다시 부르지는 않는다", async () => {
+    const mem = new MemoryRedis();
+    setRedisForTest(mem as never);
+    process.env.PAYLOAD_ENCRYPTION_KEY = "0".repeat(64);
+    const real = { ...payDeps };
+    const published: string[] = [];
+    setQstashForTest({ publishJSON: async (o: { url: string }) => (published.push(o.url), { messageId: "m" }) } as unknown as Client);
+    const cancels: unknown[] = [];
+    let state = "DONE";
+    const { order } = await createPendingOrder({ productId: "lifetime", input, now: new Date("2027-01-05T12:00:00+09:00") });
+    payDeps.confirm = async () => ({ ok: true, approvedAt: "2027-01-05T12:01:00+09:00" });
+    payDeps.cancel = async (a) => (cancels.push(a), { ok: true });
+    payDeps.find = async () => ({ orderId: order.orderId, totalAmount: 19900, state });
+    try {
+      assert.equal((await confirmOrder({ orderId: order.orderId, paymentKey: "pk_r", amount: 19900 })).ok, true);
+      const now = Date.parse("2027-01-05T12:10:00+09:00");
+      assert.equal((await runWatchdog(now)).cancelled, 0);
+      assert.equal((await getOrder(order.orderId))?.status, "paid");
+      state = "CANCELED";
+      assert.equal((await runWatchdog(now)).cancelled, 1);
+      const o = await getOrder(order.orderId);
+      assert.deepEqual([o?.status, o?.refundAmount, o?.refundReason], ["refunded", 19900, "TOSS_CONSOLE"]);
+      assert.equal((await runWatchdog(now)).cancelled, 0);
+      assert.equal(cancels.length, 0);
+      assert.deepEqual(await handleGenerate(order.orderId), { ok: true, skipped: true });
+    } finally {
+      Object.assign(payDeps, real);
+      setRedisForTest(null);
+      setQstashForTest(null);
+    }
   });
 });
 

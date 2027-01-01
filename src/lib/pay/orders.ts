@@ -15,7 +15,7 @@ import { computeChart, type ComputeInput } from "../saju/compute";
 import { devNowOverride } from "../now";
 import { createViewToken, getJob, getOrder, initReport, markOrderFailed, saveJob, saveOrder, updateOrderStatus, type OrderRecord } from "../store";
 import { getReportYears } from "../years";
-import { creditPouchOrder, refundPouchOrder } from "./pouch-orders";
+import { creditPouchOrder, reclaimPouches, refundPouchOrder } from "./pouch-orders";
 import { cancelReasonText, payDeps, type TossPayment, type TossResult } from "./toss";
 
 export { payDeps };
@@ -225,6 +225,29 @@ export async function givePouches(orderId: string): Promise<boolean> {
   if (r !== "gone") return true;
   await refundPouchOrder(orderId, "MEMBER_GONE", { full: true });
   return false;
+}
+
+/**
+ * 토스 상점관리자에서 직접 취소한 결제를 우리 주문에도 반영한다(2027-01-01). 감시 작업과 웹훅이 부른다. 웹훅의 글은 믿지 않고 토스에 다시 물어본 것만 본다.
+ * 전액 취소면 복주머니는 남은 만큼 거두고, 리포트는 환불한 주문으로 바꾼다(리포트 화면이 "환불된 주문이야."가 되고 남은 생성·발송도 멈춘다).
+ * 일부만 취소한 것은 몇 개를 거둘지 정할 수 없어 운영자에게 한 번 알리기만 한다. 무엇이든 바꿨으면 true
+ */
+export async function syncCancelled(orderId: string, now = new Date()): Promise<boolean> {
+  const order = await getOrder(orderId);
+  if (!order?.paymentKey || order.status === "refunded" || order.refunding) return false;
+  const p = await payDeps.find(order.paymentKey);
+  if (!p || p.orderId !== orderId) return false;
+  if (p.state === "PARTIAL_CANCELED" && !order.partialAt) {
+    await updateOrderStatus(orderId, { partialAt: now.toISOString() });
+    await opsMail(orderId, `[토스 일부 취소] 주문 ${orderId}`, [`토스 상점관리자에서 일부만 취소된 결제입니다. 복주머니나 리포트는 그대로 두었습니다.`, order.pouch ? "복주머니를 거두려면 /admin/pouch에서 정리해 주세요." : "필요하면 토스에서 전액을 취소해 주세요."], "partial");
+    return true;
+  }
+  if (p.state !== "CANCELED") return false;
+  if (order.pouch) return reclaimPouches(orderId, now);
+  await updateOrderStatus(orderId, { status: "refunded", refundAmount: order.amount, refundedAt: now.toISOString(), refundReason: "TOSS_CONSOLE" });
+  console.log("order refunded (toss console)", orderId);
+  await opsMail(orderId, `[토스 취소 반영] 주문 ${orderId}`, ["토스 상점관리자에서 취소된 리포트 결제입니다. 환불한 주문으로 바꿨습니다(리포트 화면에는 환불된 주문이라고 나옵니다)."], "reclaimed");
+  return true;
 }
 
 export type RefundResult = { ok: true; already?: boolean } | { ok: false; reason: "not_found" | "no_payment" | "toss"; code?: string };

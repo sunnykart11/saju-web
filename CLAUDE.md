@@ -65,6 +65,7 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 | `lock:ask:{userId}` | 한 회원의 질문·생일과 사주 목록 고치기·환불·탈퇴를 한 번에 하나만(SET NX, 끝나면 지움) | 2분 | `disciple/ask.ts`, `api/member/birth`, `api/member/people`, `pay/pouch-orders.ts` |
 | `rl:login:` / `rl:ask:` `{ip}:{YYYYMMDDHHmm}` | 로그인·가입(분당 20회)·제자 질문과 생일·사주 목록 고치기(분당 10회) 요청 제한 | 2분 | `rate-limit.ts` |
 | `rl:loginday:` / `rl:gift:` `{ip}:{YYYYMMDD}` | 같은 IP 하루 인증 메일 수(20통)·가입 선물 수(10개). 서울 날짜 | 2일 | `member/email-code.ts`, `member/gift.ts` |
+| `rl:hook:{ip}:{YYYYMMDDHHmm}` | 토스 웹훅 요청 제한(분당 60회, 2027-01-01) | 2분 | `rate-limit.ts` |
 
 ## 작업 방식
 

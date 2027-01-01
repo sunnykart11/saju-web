@@ -55,6 +55,7 @@ export const payDeps = { confirm: confirmPayment, cancel: cancelPayment, find: f
 
 /** 환불 사유 코드 → 토스 취소 사유(고객 정보 없음) */
 const REASON_TEXT: Record<string, string> = {
+  TOSS_CONSOLE: "토스 상점관리자에서 취소",
   GENERATION_FAILED: "리포트 생성 실패",
   HELD_TIMEOUT: "24시간 내 발송 불가",
   CUSTOMER_REQUEST: "고객 요청",

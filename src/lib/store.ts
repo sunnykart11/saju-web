@@ -74,6 +74,8 @@ export type OrderRecord = {
   refunding?: { n: number; amount: number; key: string; at: string; reason: string };
   /** 실제로 돌려준 금액(복주머니는 쓴 만큼 빼고 돌려준다) */
   refundAmount?: number;
+  /** 토스 상점관리자에서 일부만 취소한 것을 운영자에게 알린 시각(한 번만 알린다) */
+  partialAt?: string;
 };
 
 export type JobPayload = {
@@ -161,7 +163,7 @@ export async function getOrder(orderId: string): Promise<OrderRecord | null> {
 
 export async function updateOrderStatus(
   orderId: string,
-  patch: Partial<Pick<OrderRecord, "status" | "releasedAt" | "mailRetryAt" | "sentAt" | "failReason" | "heldReason" | "heldAt" | "heldReminderAt" | "refundNeededAt" | "watchdogAt" | "paymentKey" | "confirming" | "approvedAt" | "refundedAt" | "refundReason" | "yearRoles">>,
+  patch: Partial<Pick<OrderRecord, "status" | "releasedAt" | "mailRetryAt" | "sentAt" | "failReason" | "heldReason" | "heldAt" | "heldReminderAt" | "refundNeededAt" | "watchdogAt" | "paymentKey" | "confirming" | "approvedAt" | "refundedAt" | "refundReason" | "refundAmount" | "partialAt" | "yearRoles">>,
 ): Promise<OrderRecord | null> {
   const order = await getOrder(orderId);
   if (!order) return null;
@@ -205,6 +207,17 @@ export async function listOpenOrderIds(): Promise<string[]> {
     });
   }
   return open;
+}
+
+/** since(ms) 뒤에 결제돼 환불되지 않은 주문(토스에서 취소됐는지 점검용) */
+export async function listPaidOrders(since: number): Promise<OrderRecord[]> {
+  const ids = await listOrderIds();
+  const paid: OrderRecord[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const orders = await getRedis().mget<(OrderRecord | null)[]>(...ids.slice(i, i + 100).map(orderKey));
+    for (const o of orders) if (o?.paymentKey && !o.refunding && o.status !== "refunded" && Date.parse(o.approvedAt ?? o.createdAt) >= since) paid.push(o);
+  }
+  return paid;
 }
 
 export async function saveJob(payload: JobPayload, ttlSeconds = JOB_TTL_SECONDS): Promise<void> {

@@ -1,10 +1,18 @@
-import { givePouches, recoverPayment } from "../pay/orders";
+import { givePouches, recoverPayment, syncCancelled } from "../pay/orders";
 import { refundPouchOrder } from "../pay/pouch-orders";
 import { enqueueGenerate, enqueueSend } from "../queue";
-import { getOrder, getOrderEmail, getReport, listOpenOrderIds, markOrderFailed, markWatchdogAttempted, updateOrderStatus, WATCHDOG_AGE_MS, type OrderRecord } from "../store";
+import { getOrder, getOrderEmail, getReport, listOpenOrderIds, listPaidOrders, markOrderFailed, markWatchdogAttempted, updateOrderStatus, WATCHDOG_AGE_MS, type OrderRecord } from "../store";
 import { notifyGenerationFailed } from "./hold";
 
-type WatchdogResult = { checked: number; requeued: number; failed: number; skipped: number };
+type WatchdogResult = { checked: number; requeued: number; failed: number; skipped: number; /** 토스에서 취소된 것을 반영한 주문 수 */ cancelled: number };
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+/** 토스에서 취소됐는지 이만큼 지난 결제까지 본다. 사흘이 지난 것은 한 시간에 한 번만 물어본다 */
+const CANCEL_WATCH_MS = 31 * DAY_MS;
+const CANCEL_FRESH_MS = 3 * DAY_MS;
+/** 이 작업은 10분마다 돈다 */
+const RUN_MS = 10 * 60 * 1000;
 
 /** 승인을 요청하고 이만큼 지나도 결과를 모르면 토스에 물어본다. 승인 요청 하나는 1분을 넘기지 않는다 */
 const CONFIRM_STUCK_MS = 5 * 60 * 1000;
@@ -15,7 +23,7 @@ const CONFIRM_STUCK_MS = 5 * 60 * 1000;
  * 결제 승인의 답을 못 받은 주문(confirming)은 정말 결제됐는지 찾아본다.
  */
 export async function runWatchdog(nowMs = Date.now()): Promise<WatchdogResult> {
-  const result: WatchdogResult = { checked: 0, requeued: 0, failed: 0, skipped: 0 };
+  const result: WatchdogResult = { checked: 0, requeued: 0, failed: 0, skipped: 0, cancelled: 0 };
   for (const orderId of await listOpenOrderIds()) {
     const order = await getOrder(orderId);
     if (order?.status === "pending" && order.confirming) {
@@ -65,7 +73,30 @@ export async function runWatchdog(nowMs = Date.now()): Promise<WatchdogResult> {
     result.requeued++;
     console.log("watchdog requeue", step, orderId);
   }
+  result.cancelled = await reflectCancels(nowMs);
   return result;
+}
+
+/** 토스 상점관리자에서 취소한 결제를 찾아 반영한다. 웹훅을 등록했으면 대개 그쪽이 먼저 한다 */
+async function reflectCancels(nowMs: number): Promise<number> {
+  const hourly = Math.floor(nowMs / HOUR_MS) !== Math.floor((nowMs - RUN_MS) / HOUR_MS);
+  const paidAt = (o: OrderRecord) => Date.parse(o.approvedAt ?? o.createdAt);
+  // 너무 많으면 최근 결제부터 200건까지만
+  const due = (await listPaidOrders(nowMs - CANCEL_WATCH_MS)).filter((o) => hourly || nowMs - paidAt(o) < CANCEL_FRESH_MS).sort((a, b) => paidAt(b) - paidAt(a)).slice(0, 200);
+  let changed = 0;
+  // 토스를 한꺼번에 많이 부르지 않게 다섯씩
+  for (let i = 0; i < due.length; i += 5) {
+    const done = await Promise.all(
+      due.slice(i, i + 5).map((o) =>
+        syncCancelled(o.orderId, new Date(nowMs)).catch((e) => {
+          console.error("watchdog cancel check failed", o.orderId, e instanceof Error ? e.message.slice(0, 80) : "unknown");
+          return false;
+        }),
+      ),
+    );
+    changed += done.filter(Boolean).length;
+  }
+  return changed;
 }
 
 /** 멈춘 복주머니 주문을 이어서 끝낸다. 할 일이 없으면 false. 오류가 나도 다른 주문의 점검은 계속한다 */
