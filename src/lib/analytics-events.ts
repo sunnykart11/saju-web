@@ -18,7 +18,7 @@ export const HOME_STEPS = ["home_view", "home_disciple", "home_full"] as const;
 export type HomeStepEvent = (typeof HOME_STEPS)[number];
 
 /**
- * 제자 상담소 단계(2026-12-31): 생일을 처음 알려 줌(2027-01-01) → 질문을 보냄 → 가입 전에 답의 앞부분을 다 들음(2027-01-02) → 가입 화면을 봄 → 새로 가입함 → 답을 끝까지 받음 → 충전 화면을 봄 → 복주머니를 삼.
+ * 제자 상담소 단계(2026-12-31): 생일을 처음 알려 줌(2027-01-01) → 질문을 보냄 → 가입 전에 답의 앞부분을 다 들음(2027-01-01) → 가입 화면을 봄 → 새로 가입함 → 답을 끝까지 받음 → 충전 화면을 봄 → 복주머니를 삼.
  * member_join과 pouch_buy는 일어날 때마다, 나머지는 세션당 1회 센다
  */
 export const ASK_STEPS = ["ask_birth", "ask_send", "ask_preview", "join_view", "ask_answer", "pouch_view"] as const;

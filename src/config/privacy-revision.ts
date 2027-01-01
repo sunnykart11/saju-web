@@ -77,13 +77,12 @@ export const PRIVACY_REVISION_5 = {
 } as const;
 
 /**
- * 6차 개정(2027-01-02 시행): 제자 상담소의 가입 전 미리 듣기(lib/disciple/preview.ts). 가입하지 않은 이용자가 보낸 질문에도 답을 만들어 앞부분을 먼저 보여 준다.
- * 미리 듣기는 이 시각부터 켜진다(본문은 배포한 때부터 새 문구다)
+ * 6차 개정(2027-01-01 시행, 5차와 같은 날의 두 번째 개정 — 사용자 결정으로 공지 즉시 시행): 제자 상담소의 가입 전 미리 듣기(lib/disciple/preview.ts).
+ * 가입하지 않은 이용자가 보낸 질문에도 답을 만들어 앞부분을 먼저 보여 준다. 미리 듣기와 새 문구가 한 배포로 함께 나간다
  */
 export const PRIVACY_REVISION_6 = {
   previousEndDate: "2027년 1월 1일",
-  effectiveDate: "2027년 1월 2일",
-  effectiveAt: "2027-01-02T00:00:00+09:00",
+  effectiveDate: "2027년 1월 1일",
   changes: [
     "제1조·제2조(가입 전 제자 상담): 제자 상담소에 가입하지 않은 이용자가 제자에게 질문을 보내면, 답의 앞부분을 먼저 보여 주기 위해 성별, 생년월일·출생 시각과 질문을 처리한다는 내용을 추가(이름과 연락처는 받지 않음)",
     "제3조(보유 기간): 위 정보와 그 답은 암호화해 최대 1시간 보관하고, 이용자가 가입해 나머지 답을 보면 회원의 상담 내용으로 옮긴 뒤 바로 파기한다는 내용을 추가",
@@ -92,10 +91,6 @@ export const PRIVACY_REVISION_6 = {
     "제1조·제5조·제9조(Meta 픽셀): '정보 입력 완료'에 제자에게 첫 질문을 보낸 사실이 들어간다는 것을 명시(질문과 생년월일은 보내지 않음)",
   ],
 } as const;
-
-export function privacyRevision6InEffect(now: Date): boolean {
-  return now.getTime() >= new Date(PRIVACY_REVISION_6.effectiveAt).getTime();
-}
 
 export const PRIVACY_REVISION_3 = {
   previousEndDate: "2026년 12월 23일",

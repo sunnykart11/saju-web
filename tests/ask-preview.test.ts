@@ -12,7 +12,6 @@ import { GET as kakaoCallback } from "../src/app/api/auth/kakao/callback/route.t
 import { GET as kakaoStart } from "../src/app/api/auth/kakao/start/route.ts";
 import { AskBubbles } from "../src/components/disciple/AskBubbles.tsx";
 import { PreviewCard } from "../src/components/disciple/PreviewCard.tsx";
-import { PRIVACY_REVISION_6 } from "../src/config/privacy-revision.ts";
 import type { ChatStreamArgs } from "../src/lib/chat/client.ts";
 import { chatSpendKey } from "../src/lib/chat/limits.ts";
 import { askDeps } from "../src/lib/disciple/ask.ts";
@@ -36,8 +35,8 @@ const LINES = Array.from({ length: 10 }, (_, i) => `${i + 1}번째 말풍선이�
 const NEXT = ["그 얘기 들려 줘", "8월엔 뭐 해?", "돈은 언제 모여?"];
 const GOOD = `${LINES.join("\n")}\n---\n${NEXT.join("\n")}`;
 const QUESTION = "나 이직해도 돼?";
-/** 처리방침이 바뀐 다음 날 낮 */
-const DAY = new Date("2027-01-02T12:00:00+09:00");
+/** 문을 연 날 낮 */
+const DAY = new Date("2027-01-01T15:00:00+09:00");
 
 describe("가입 전 미리 듣기", () => {
   let mem: MemoryRedis;
@@ -266,9 +265,7 @@ describe("가입 전 미리 듣기", () => {
     };
     const b = await visitor();
     assert.equal((await b.me()).preview, true);
-    mock.timers.setTime(new Date(PRIVACY_REVISION_6.effectiveAt).getTime() - 1000);
-    await no(b, "처리방침이 바뀌기 전");
-    mock.timers.setTime(DAY.getTime());
+
     process.env.ASK_PREVIEW = "0";
     await no(b, "꺼 둠");
     delete process.env.ASK_PREVIEW;

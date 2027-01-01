@@ -20,7 +20,7 @@ const ART1_ROWS: ReactNode[][] = [
   ["결제 정보", "주문번호, 결제 금액, 결제 일시, 결제 수단 종류, 승인 정보", "결제 확인, 환불, 법정 기록 보관"],
   ["자동 수집 정보", "접속 IP 주소, 접속 일시, 브라우저·기기 정보", "부정 이용 방지, 장애 대응"],
 ];
-/** 5차 개정(2027-01-01): 제자 상담소 회원 — lib/member·lib/disciple이 저장하는 것과 같아야 한다. 첫 줄은 6차 개정(2027-01-02, disciple/preview.ts) */
+/** 5차 개정(2027-01-01): 제자 상담소 회원 — lib/member·lib/disciple이 저장하는 것과 같아야 한다. 첫 줄은 6차 개정(같은 날, disciple/preview.ts) */
 const ART1_MEMBER_ROWS: ReactNode[][] = [
   ["가입 전 제자 상담 정보(선택)", "성별, 생년월일과 양력·음력 구분, 출생 시각(모르면 미입력), 제자에게 보낸 질문과 그 답", "가입하기 전에 답의 앞부분을 먼저 보여 주고, 가입하면 나머지를 이어서 보여 주기"],
   ["제자 상담소 회원 정보", "카카오 회원번호 또는 이메일 주소, 성별, 생년월일과 양력·음력 구분, 출생 시각(모르면 미입력), 가입 일시", "회원 확인과 로그인, 제자 상담 답변 작성"],
@@ -216,11 +216,11 @@ const art13New = (r1: boolean) => (
       합니다.
     </p>
     <p className="mt-2">
-      변경 이력: {R6.effectiveDate} 개정(이전 처리방침 적용 기간 {R5.effectiveDate} ~ {R6.previousEndDate})
+      변경 이력: {R6.effectiveDate} 2차 개정(이전 처리방침 적용 기간 {R5.effectiveDate} ~ {R6.previousEndDate})
     </p>
     <div className="mt-1">{CHANGE_LIST_6}</div>
     <p className="mt-2">
-      {R5.effectiveDate} 개정(이전 처리방침 적용 기간 {R4.effectiveDate} ~ {R5.previousEndDate})
+      {R5.effectiveDate} 1차 개정(이전 처리방침 적용 기간 {R4.effectiveDate} ~ {R5.previousEndDate})
     </p>
     <div className="mt-1">{CHANGE_LIST_5}</div>
     <p className="mt-2">

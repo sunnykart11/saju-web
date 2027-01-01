@@ -1,5 +1,5 @@
 /**
- * 가입 전 미리 듣기(2027-01-02부터, 사용자 결정): 가입하지 않은 손님에게 답의 앞 말풍선 3개를 먼저 들려주고, 나머지는 가입한 뒤에 이어서 들려준다.
+ * 가입 전 미리 듣기(2027-01-01, 사용자 결정): 가입하지 않은 손님에게 답의 앞 말풍선 3개를 먼저 들려주고, 나머지는 가입한 뒤에 이어서 들려준다.
  *  - 답은 한 번에 끝까지 써서 암호화해 1시간 맡아 둔다(ask:preview:{번호}). 브라우저에는 앞부분만 보낸다
  *  - 번호는 카카오로 넘어갈 때 맡기는 질문과 같은 쿠키로만 오간다(member/draft.ts). 카카오톡을 거쳐 다른 브라우저로 돌아와도 이어진다
  *  - 나머지를 들을 때 복주머니 1개를 쓴다(대개 가입 선물). 그때 생일과 대화를 회원에게 저장하고, 맡아 둔 내용은 지운다
@@ -7,7 +7,6 @@
  * 로그에는 제자와 결과만 남긴다.
  */
 import type { DiscipleId } from "@/config/disciples";
-import { privacyRevision6InEffect } from "@/config/privacy-revision";
 import { addSpend, budgetLeft } from "../chat/limits";
 import { takeLock } from "../lock";
 import { DRAFT_TTL, saveDraft, type AskDraft } from "../member/draft";
@@ -39,9 +38,9 @@ const ipKey = (ip: string, now: Date) => `rl:previewday:${ip}:${seoulDay(now).re
 const put = (id: string, v: Part | Told) => getRedis().set(previewKey(id), seal(v), { ex: DRAFT_TTL });
 const read = async (id: string): Promise<Part | Told | null> => open<Part | Told>(await getRedis().get<string>(previewKey(id)));
 
-/** 켜져 있고, 오늘 쓸 비용과 이 IP의 횟수가 남았는가. 세지 않고 보기만 한다(가입 선물을 줄 수 있는지는 giftReady가 따로 본다). ASK_PREVIEW=0이면 끈다 */
+/** 켜져 있고(ASK_PREVIEW=0이면 끈다), 오늘 쓸 비용과 이 IP의 횟수가 남았는가. 세지 않고 보기만 한다(가입 선물을 줄 수 있는지는 giftReady가 따로 본다) */
 export async function previewOpen(ip: string, now = new Date(), env = process.env): Promise<boolean> {
-  if (env.ASK_PREVIEW === "0" || !privacyRevision6InEffect(now)) return false;
+  if (env.ASK_PREVIEW === "0") return false;
   const [money, used] = await Promise.all([budgetLeft(now, env), getRedis().get<number>(ipKey(ip, now))]);
   return money && Number(used ?? 0) < PER_IP_PER_DAY;
 }
