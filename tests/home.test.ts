@@ -4,8 +4,10 @@ import { describe, it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import RefundPage from "../src/app/refund/page.tsx";
+import { DiscipleBust } from "../src/components/disciple/DiscipleFace.tsx";
 import { HomeScreen } from "../src/components/disciple/HomeScreen.tsx";
 import { SiteFooter } from "../src/components/SiteFooter.tsx";
+import { DISCIPLE_IDS, DISCIPLES } from "../src/config/disciples.ts";
 import { homeKind } from "../src/lib/home.ts";
 import { loadRetryUrl, REPORT_RETRY, saveRetryUrl } from "../src/lib/pay-retry.ts";
 
@@ -68,6 +70,27 @@ describe("새 첫 화면", () => {
     assert.match(html, /욕 주의/);
     assert.doesNotMatch(html, /존나|개뿔|지랄|미친|씨발|새끼/);
     assert.match(html, /제자들은 AI야/);
+  });
+
+  it("제자 그림: 첫 화면에는 얼굴만, 대화창 맨 위에는 상반신까지. 대화창에는 AI라는 줄을 적지 않는다(2027-01-01 사용자 결정)", () => {
+    /** webp(손실 압축) 그림의 크기 */
+    const read = (url: string) => {
+      const b = fs.readFileSync(`public${url}`);
+      assert.equal(b.toString("latin1", 8, 16), "WEBPVP8 ", url);
+      return { ratio: (b.readUInt16LE(26) & 0x3fff) / (b.readUInt16LE(28) & 0x3fff), wide: b.readUInt16LE(26) & 0x3fff, kb: b.length / 1024 };
+    };
+    for (const id of DISCIPLE_IDS) {
+      const { face, bust, name } = DISCIPLES[id];
+      assert.match(html, new RegExp(`data-who="${id}"[^>]*><img src="${face}"`), name);
+      assert.ok(!html.includes(bust), `${name}: 첫 화면에 상반신을 쓰지 않는다`);
+      const top = renderToStaticMarkup(createElement(DiscipleBust, { id }));
+      assert.ok(top.includes(`<img src="${bust}"`), name);
+      assert.doesNotMatch(top, /AI/);
+      const [f, b] = [read(face), read(bust)];
+      assert.ok(f.ratio === 1 && f.wide >= 62 * 3 && f.kb < 20, `${name} 얼굴 ${JSON.stringify(f)}`);
+      assert.ok(Math.abs(b.ratio - 16 / 9) < 0.01 && b.wide >= 343 * 2.5 && b.kb < 60, `${name} 상반신 ${JSON.stringify(b)}`);
+    }
+    assert.doesNotMatch(fs.readFileSync("src/components/disciple/AskScreen.tsx", "utf8"), /제자들은 AI/);
   });
 
   it("가격과 해는 들어온 시각으로: 자정에 14,900원 → 19,900원, 2월에도 같은 신년, 7월부터 다음 해", () => {

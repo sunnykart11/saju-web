@@ -1,7 +1,7 @@
 /**
  * 혜안아씨의 제자 셋(2026-12-31). 화면에 보이는 소개만 둔다 — 말투·지시문은 lib/disciple/prompt.ts.
  * 홍련은 첫 화면에서 욕을 쓰지 않고 '욕 주의'라고만 적는다(광고를 보고 들어오는 화면이고 미성년자도 본다).
- * 그림이 오면 image에 public/ 아래 경로만 적는다. 없으면 동그란 한자 얼굴을 쓴다.
+ * 그림(2027-01-01, 사용자가 준 전신 그림을 잘라 씀): 첫 화면과 말풍선에는 얼굴만, 대화창 맨 위에는 상반신까지만 보인다(전신은 쓰지 않는다).
  */
 export const DISCIPLE_IDS = ["hong", "daon", "baek"] as const;
 export type DiscipleId = (typeof DISCIPLE_IDS)[number];
@@ -9,10 +9,10 @@ export type DiscipleId = (typeof DISCIPLE_IDS)[number];
 export type Disciple = {
   id: DiscipleId;
   name: string;
-  hanja: string;
-  /** 동그란 얼굴의 바탕(CSS background) */
+  /** 얼굴(정사각형) */
   face: string;
-  image: string | null;
+  /** 상반신(16:9) */
+  bust: string;
   /** 말투를 알려 주는 작은 딱지 */
   chip: string;
   /** 첫 화면 한마디 */
@@ -29,9 +29,8 @@ export const DISCIPLES: Record<DiscipleId, Disciple> = {
   hong: {
     id: "hong",
     name: "홍련",
-    hanja: "紅",
-    face: "radial-gradient(circle at 35% 30%, #ff8a6b, #b3202c 70%)",
-    image: null,
+    face: "/characters/hong/face.webp",
+    bust: "/characters/hong/bust.webp",
     chip: "매운맛 반말 · 욕 주의",
     quote: "상황 탓 그만해. 니 태도부터 고쳐.",
     good: "내가 스스로 망치는 버릇",
@@ -41,9 +40,8 @@ export const DISCIPLES: Record<DiscipleId, Disciple> = {
   daon: {
     id: "daon",
     name: "다온",
-    hanja: "溫",
-    face: "radial-gradient(circle at 35% 30%, #ffe3c2, #d98f6a 75%)",
-    image: null,
+    face: "/characters/daon/face.webp",
+    bust: "/characters/daon/bust.webp",
     chip: "다정한 존댓말",
     quote: "많이 지치셨죠. 천천히 들을게요.",
     good: "내 마음과 말 꺼내는 법",
@@ -53,9 +51,8 @@ export const DISCIPLES: Record<DiscipleId, Disciple> = {
   baek: {
     id: "baek",
     name: "백운동자",
-    hanja: "雲",
-    face: "radial-gradient(circle at 35% 30%, #eef6ff, #7e9bb8 78%)",
-    image: null,
+    face: "/characters/baek/face.webp",
+    bust: "/characters/baek/bust.webp",
     chip: "산신령 말투",
     quote: "허허, 다 때가 있는 법이니라.",
     good: "움직일 때와 기다릴 때",

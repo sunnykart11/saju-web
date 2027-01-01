@@ -20,7 +20,7 @@ import type { MemberBirth } from "@/lib/member/members";
 import { peopleRows, readPeople, type PersonRow } from "@/lib/people";
 import { AskBubbles } from "./AskBubbles";
 import { BirthForm } from "./BirthForm";
-import { DiscipleFace } from "./DiscipleFace";
+import { DiscipleBust } from "./DiscipleFace";
 import { DisciplesHeader } from "./DisciplesHeader";
 import { LoginSheet } from "./LoginSheet";
 import { LOGIN_RESULT_TEXT, PAID_ELSEWHERE, takeLoginResult, takePaid, type LoginResult } from "./login-result";
@@ -246,7 +246,8 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     // 다른 사람의 생일을 들고 왔으면 앞사람과 하던 이야기의 버튼은 보이지 않는다
     const other = Boolean(typed.current && member?.birth && birthText(typed.current) !== birthText(member.birth));
     setChips(!other && last?.next.length ? last.next : d.examples);
-    follow.current = true;
+    // 처음 온 손님에게는 맨 위의 그림부터 보인다. 나눈 대화나 보내려던 질문이 있으면 그 자리로 내려간다
+    follow.current = Boolean(list.length || question || paid);
     requestAnimationFrame(() => scrollDown(false));
 
     if (member && !talk) note("지난 대화를 불러오지 못했어. 새로 묻는 건 할 수 있어.");
@@ -550,6 +551,8 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     setChips(d.examples);
     setBirth(b);
     setForm(null);
+    // 다음 할 일(질문 칸)이 보이게 내려간다
+    follow.current = true;
     return null;
   }
 
@@ -608,12 +611,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
   return (
     <main className="mx-auto min-h-dvh max-w-[375px] bg-[#2B1E3F] pb-8 text-[#F7EFDC]" style={{ overflowAnchor: "none" }} data-testid="ask" data-who={id}>
       <DisciplesHeader title={d.name} balance={balance} />
-      <section className="flex flex-col items-center px-5 pb-4 text-center">
-        <DiscipleFace id={id} size={76} />
-        <p className="mt-2 rounded-full border border-[#C9A35B]/50 px-2.5 py-0.5 text-[12px] text-[#E9D08A]">{d.chip}</p>
-        <p className="mt-1.5 text-[13px] text-white/75">잘 보는 것: {d.good}</p>
-        <p className="mt-1 text-[11.5px] text-white/50">제자들은 AI야. 답은 재미와 참고로만 봐 줘.</p>
-      </section>
+      <DiscipleBust id={id} />
 
       <div className="space-y-3 px-4">
         {more ? (
@@ -746,7 +744,14 @@ export function AskScreen({ id }: { id: DiscipleId }) {
             {birth ? (
               <p className="border-t border-white/10 pt-2.5 text-[11.5px] text-white/50">
                 {birthText(birth)}{" "}
-                <button type="button" onClick={() => setForm({ problem: null })} className="underline underline-offset-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    follow.current = true;
+                    setForm({ problem: null });
+                  }}
+                  className="underline underline-offset-2"
+                >
                   고치기
                 </button>
               </p>
