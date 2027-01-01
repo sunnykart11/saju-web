@@ -13,6 +13,7 @@ import { isCrisis } from "@/lib/chat/topics";
 import { dropKept, keep, keptFor, readKept } from "@/lib/disciple/keep";
 import { ASK_BLANK, ASK_CRISIS, ASK_THANKS, bubblesOf, readAnswer } from "@/lib/disciple/lines";
 import { isBlank, isNice } from "@/lib/disciple/question";
+import { trackMetaLeadOnce } from "@/lib/metaPixel";
 import { BIRTH_FAIL, birthText } from "@/lib/member/birth-form";
 import type { MemberBirth } from "@/lib/member/members";
 import { peopleRows, readPeople, type PersonRow } from "@/lib/people";
@@ -366,6 +367,8 @@ export function AskScreen({ id }: { id: DiscipleId }) {
       return void say(crisis ? ASK_CRISIS : talks.current > 0 && isNice(question) ? ASK_THANKS[id] : ASK_BLANK[id], crisis);
     }
     trackAskStep("ask_send");
+    // 이 제자에게 처음 묻는 사람만. 이어서 묻는 회원은 새 손님이 아니다
+    if (!talks.current) trackMetaLeadOnce("제자 상담소");
     if (me?.member) return void ask(question);
     setInput(question);
     hold(question);

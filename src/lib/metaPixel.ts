@@ -138,8 +138,10 @@ export async function trackMetaPurchaseOnce(args: { orderId: string; contentName
 const LEAD_KEY = "meta:lead";
 
 /**
- * 정보 입력 완료 Lead(2026-12-21): 입력 단계를 마치고(무료 상담 [응, 알려줘] 또는 건너뛰기) 결제 전 화면으로 넘어갈 때, 브라우저 세션당 한 번.
- * 결제가 적어 구매 전환만으로는 광고 학습이 안 되므로 그 앞 단계를 알린다. 상품명·분류만 보낸다.
+ * 정보 입력 완료 Lead: 브라우저 세션당 한 번(둘 다 해도 한 번). 상품명·분류만 보낸다.
+ *  - 전체 사주(2026-12-21): 입력 단계를 마치고(무료 상담 [응, 알려줘] 또는 건너뛰기) 결제 전 화면으로 넘어갈 때
+ *  - 제자 상담소(2027-01-01): 생일을 알려 주고 그 제자에게 첫 질문을 보낼 때. 질문 내용과 제자는 보내지 않는다
+ * 결제가 적어 구매 전환만으로는 광고 학습이 안 되므로 그 앞 단계를 알린다.
  */
 export function trackMetaLeadOnce(contentName: string): boolean {
   try {

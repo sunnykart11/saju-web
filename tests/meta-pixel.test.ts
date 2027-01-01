@@ -117,6 +117,21 @@ describe("Meta Lead(정보 입력 완료)", () => {
     const finish = src.slice(src.indexOf("function finish"), src.indexOf("const line ="));
     assert.ok(finish.includes("trackMetaLeadOnce(productTitle)"));
   });
+
+  it("제자에게 첫 질문을 보낼 때도 보낸다. 전체 사주까지 둘 다 해도 한 번, 질문과 제자는 보내지 않는다", async () => {
+    const { trackMetaLeadOnce } = await import("../src/lib/metaPixel.ts");
+    const { calls } = fakeBrowser();
+    assert.equal(trackMetaLeadOnce("제자 상담소"), true);
+    assert.equal(trackMetaLeadOnce("혜안아씨의 2027 신년운세"), false);
+    assert.deepEqual(calls, [["track", "Lead", { content_name: "제자 상담소", content_category: "saju" }]]);
+    const fs = await import("node:fs");
+    const src = fs.readFileSync("src/components/disciple/AskScreen.tsx", "utf8").replaceAll("\r\n", "\n");
+    const send = src.slice(src.indexOf("  function send("), src.indexOf("  /** 카카오로 넘어가기 직전"));
+    // 이어서 묻는 회원은 빼고, 답하지 않을 글(위기·빈말)을 거른 뒤, 가입을 권하기 전에
+    assert.match(send, /if \(!talks\.current\) trackMetaLeadOnce\("제자 상담소"\);/);
+    const order = ["isCrisis(question)", 'trackAskStep("ask_send")', "trackMetaLeadOnce", "me?.member", "openSheet()"].map((s) => send.indexOf(s));
+    assert.ok(order.every((at, i) => at >= 0 && (i === 0 || order[i - 1] < at)), order.join());
+  });
 });
 
 describe("ViewContent는 픽셀이 뜰 때까지 기다렸다 보낸다", () => {
