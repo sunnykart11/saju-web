@@ -26,13 +26,13 @@ export function DiscipleTalks({ who }: { who: DiscipleId }) {
   );
 }
 
-/** "누구한테 물어볼래?" 옆: 지금까지 사이트에 들어온 사람 수(실제로 센 수, 쌓여 간다). 앞의 초록 불은 깜빡인다. 지금 들어와 있는 수로 읽히지 않게 '누적'을 붙인다. 받기 전에는 아무것도 적지 않는다 */
+/** "누구한테 물어볼래?" 옆: "N명 접속"과 깜빡이는 초록 불(문구·모양은 2027-01-02 사용자 지정). N은 지금까지 사이트에 들어온 사람의 누적이다(지금 들어와 있는 사람 수가 아니다). 받기 전에는 아무것도 적지 않는다 */
 export function VisitCount() {
   const n = useOnline()?.visited ?? 0;
   return n > 0 ? (
     <span className="flex shrink-0 items-center gap-1 text-[12px] whitespace-nowrap text-[#A8E6C1]" data-testid="home-visited">
       <Dot blink />
-      누적 {n.toLocaleString("ko-KR")}명 접속
+      {n.toLocaleString("ko-KR")}명 접속
     </span>
   ) : null;
 }

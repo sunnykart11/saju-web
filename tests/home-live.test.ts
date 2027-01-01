@@ -163,7 +163,7 @@ describe("첫 화면의 숫자와 '인기'(2027-01-01): 실제로 센 수만", (
     assert.match(fs.readFileSync("src/app/layout.tsx", "utf8"), /<Suspense fallback=\{null\}>\s*<OnlinePing \/>/);
   });
 
-  it("화면의 숫자는 서버가 센 것뿐이다: 지어내는 수(난수)나 정해 둔 수가 없다. 쌓인 수는 '접속 중'이라고 하지 않고, 깜빡이는 불 옆에는 '누적'이라고 적는다", () => {
+  it("화면의 숫자는 서버가 센 것뿐이다: 지어내는 수(난수)나 정해 둔 수가 없다. 쌓인 수는 '접속 중'이라고 하지 않는다. 제목 옆은 깜빡이는 불과 'N명 접속'", () => {
     const show = fs.readFileSync("src/components/disciple/OnlineNow.tsx", "utf8");
     assert.doesNotMatch(show, /random|Date\.now|getHours/i);
     assert.doesNotMatch(show, /접속 중|오늘/);
@@ -171,10 +171,10 @@ describe("첫 화면의 숫자와 '인기'(2027-01-01): 실제로 센 수만", (
     assert.match(show, /\{n \? `\$\{n\.toLocaleString\("ko-KR"\)\}명 대화` : "상담 가능"\}/);
     // 한 명부터 적는다(10명부터 적었더니 배포 직후에 안 보였다)
     assert.match(show, /return n > 0 \? \(/);
-    assert.match(show, /<Dot blink \/>\s*누적 \{n\.toLocaleString\("ko-KR"\)\}명 접속/);
+    assert.match(show, /<Dot blink \/>\s*\{n\.toLocaleString\("ko-KR"\)\}명 접속\s*<\/span>/);
     const css = fs.readFileSync("src/app/globals.css", "utf8");
     assert.match(css, /\.blink-dot \{\s*animation: dot-pulse 1\.2s ease-in-out infinite;/);
-    assert.match(css, /prefers-reduced-motion: reduce\)[\s\S]*\.blink-dot \{\s*animation: none;/);
+    assert.doesNotMatch(css, /\.blink-dot \{\s*animation: none;/);
     assert.match(fs.readFileSync("src/components/disciple/HomeScreen.tsx", "utf8"), /누구한테 물어볼래\?<\/h1>\s*<VisitCount \/>/);
     assert.doesNotMatch(fs.readFileSync("src/lib/online.ts", "utf8"), /random/i);
   });
