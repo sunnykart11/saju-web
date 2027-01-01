@@ -6,8 +6,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { POST as birthPOST } from "../src/app/api/member/birth/route.ts";
 import { POST as peoplePOST } from "../src/app/api/member/people/route.ts";
 import { PeopleSheet } from "../src/components/disciple/PeopleSheet.tsx";
+import { EMPTY_PERSON, PersonForm, personProblem } from "../src/components/disciple/PersonForm.tsx";
+import { CONCERN_BUTTONS } from "../src/config/intake-lines.ts";
 import { DEFAULT_BIRTH_VALUES, INPUT_STORAGE_KEY, toPreviewPayload, type BirthFormValues } from "../src/lib/birth.ts";
 import { saveChatSnapshot } from "../src/lib/chat/snapshot.ts";
+import { refusedBirth } from "../src/lib/member/birth-form.ts";
+import { safeBack } from "../src/lib/member/http.ts";
 import { birthOf, deleteMember, getMember, peopleOf, saveBirth } from "../src/lib/member/members.ts";
 import { changeSaved, dropPeople, EXTRAS_STORAGE_KEY, INTAKE_STORAGE_KEY, findPerson, markSent, MAX_PEOPLE, MY_ROW, peopleRows, readPeople, rememberPerson, startNew, startWith, valuesOf, type PersonRow } from "../src/lib/people.ts";
 import { inputHash } from "../src/lib/prepay-cache.ts";
@@ -75,7 +79,7 @@ describe("사주 목록: 이 기기", () => {
     for (const v of [{ ...MINJI, question: "새로운 인연은 언제 와?" }, DAD, { ...DAD, name: "할머니", calendar: "lunar" as const, isLeapMonth: true, month: 4 }]) {
       rememberPerson(store, v, null, v.question, NOW);
       const [row] = peopleRows(readPeople(store, NOW.getTime()));
-      startWith({ ...row, concern: row.concern! }, store, tab);
+      startWith({ ...row, concern: row.concern! }, store, false, tab);
       const start = tab.json(INTAKE_STORAGE_KEY)!;
       assert.equal(start.step, "prepay");
       assert.equal(inputHash(toPreviewPayload(start.values, NOW)), inputHash(toPreviewPayload(v, NOW)), v.name);
@@ -87,9 +91,9 @@ describe("사주 목록: 이 기기", () => {
     const tab = new Store();
     tab.setItem(INPUT_STORAGE_KEY, JSON.stringify(DAD));
     tab.setItem(EXTRAS_STORAGE_KEY, '{"maritalStatus":"married"}');
-    startWith({ ...peopleRow(DAD), concern: "일" }, store, tab);
+    startWith({ ...peopleRow(DAD), concern: "일" }, store, false, tab);
     assert.ok(tab.getItem(EXTRAS_STORAGE_KEY));
-    startWith({ ...peopleRow(MINJI), concern: "사랑" }, store, tab);
+    startWith({ ...peopleRow(MINJI), concern: "사랑" }, store, false, tab);
     assert.equal(tab.getItem(EXTRAS_STORAGE_KEY), null);
     tab.setItem(EXTRAS_STORAGE_KEY, "{}");
     startNew(tab);
@@ -100,10 +104,23 @@ describe("사주 목록: 이 기기", () => {
   it("질문까지만 하고 나간 사람은 그때 나눈 대화의 질문으로 본다(다른 사람의 대화는 쓰지 않는다)", () => {
     const tab = new Store();
     saveChatSnapshot(store, MINJI, { msgs: [], phase: "done", examples: [], first: { question: "헤어진 사람이 연락 올까?", answer: "" }, question2: null } as never);
-    startWith({ ...peopleRow(MINJI), concern: "사랑" }, store, tab);
+    startWith({ ...peopleRow(MINJI), concern: "사랑" }, store, false, tab);
     assert.equal(tab.json(INTAKE_STORAGE_KEY)?.values.question, "헤어진 사람이 연락 올까?");
-    startWith({ ...peopleRow(DAD), concern: "일" }, store, tab);
+    startWith({ ...peopleRow(DAD), concern: "일" }, store, false, tab);
     assert.equal(tab.json(INTAKE_STORAGE_KEY)?.values.question, "");
+  });
+
+  it("회원이 고르면 무료 대화 없이 리포트가 답할 질문만 먼저 받고, 물어 둔 질문이 있으면 바로 결제 직전 화면이다(2027-01-01 사용자 결정)", () => {
+    const tab = new Store();
+    // 앞사람이 보던 결제 직전 화면이 새로고침할 때 되살아나지 않게 한다
+    tab.setItem(INPUT_STORAGE_KEY, JSON.stringify(DAD));
+    startWith({ ...peopleRow(MINJI), concern: "사랑" }, store, true, tab);
+    const ask = tab.json(INTAKE_STORAGE_KEY) as { step: string; member?: boolean; values: BirthFormValues };
+    assert.deepEqual([ask.step, ask.member, ask.values.name, ask.values.question], ["ask", true, "민지", ""]);
+    assert.equal(tab.json(INPUT_STORAGE_KEY), null);
+    rememberPerson(store, MINJI, null, "새로운 인연은 언제 와?");
+    startWith({ ...peopleRow(MINJI), concern: "사랑" }, store, true, tab);
+    assert.deepEqual([tab.json(INTAKE_STORAGE_KEY)?.step, tab.json(INTAKE_STORAGE_KEY)?.values.question], ["prepay", "새로운 인연은 언제 와?"]);
   });
 
   it("회원 정보와 합칠 때: 제자들이 보는 생일은 그 사람에 표시하고 없으면 '나', 다른 기기에서 지운 사람은 보이지 않는다", () => {
@@ -320,13 +337,35 @@ describe("사주 목록: 화면", () => {
     const html = sheet(peopleRows([], { birth, people: [] }), true);
     assert.doesNotMatch(html, />지우기</);
     assert.match(html, /내 정보/);
-    assert.deepEqual([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), ["/lifetime", "/me"], "'나'는 바로 넘어가지 않는다");
+    assert.deepEqual([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), ["/me?add=1", "/me"], "'나'는 바로 넘어가지 않고, 새로운 사람은 '내 정보'에서 등록한다");
     assert.equal(valuesOf({ name: "나", birth, concern: "돈" }).timeUnknown, true);
+    assert.equal(safeBack("/me?add=1", "/"), "/", "로그인하고 돌아올 주소에는 쓰지 않는다");
+  });
+
+  it("사주 등록하기: 이름과 고민, 생일을 한 장에서 받고, 빠진 것을 알려 준다", () => {
+    const html = renderToStaticMarkup(createElement(PersonForm, { accent: "#fff", save: "저장하고 전체 사주 보기", onSave: async () => null }));
+    const order = ["뭐라고 부를까?", "요즘 가장 마음에 걸리는 건?", "언제 태어났어?", ">양력<", 'aria-label="태어난 해"', "시간은 몰라", ">여자<", ">저장하고 전체 사주 보기<"].map((s) => html.indexOf(s));
+    assert.ok(order.every((i) => i > 0), `${order}`);
+    assert.deepEqual(order, [...order].sort((a, b) => a - b));
+    for (const b of CONCERN_BUTTONS) assert.ok(html.includes(`>${b.label}<`), b.label);
+    assert.match(personProblem(EMPTY_PERSON)!, /뭐라고 부를지/);
+    assert.match(personProblem({ name: " ", concern: "돈" })!, /뭐라고 부를지/);
+    assert.match(personProblem({ name: "엄마", concern: null })!, /마음에 걸리는/);
+    assert.equal(personProblem({ name: "엄마", concern: "돈" }), null);
+  });
+
+  it("서버가 받지 않은 생일: 어린 나이면 나이 때문, 아니면 달력에 없는 날이라고 알린다", () => {
+    const { birth } = peopleRow(MINJI);
+    const now = new Date("2027-01-01T12:00:00+09:00");
+    assert.match(refusedBirth({ ...birth, year: 2013 }, now), /만 14세/);
+    assert.match(refusedBirth({ ...birth, year: 2012 }, now), /만 14세/);
+    assert.doesNotMatch(refusedBirth({ ...birth, year: 1990, calendar: "lunar", isLeapMonth: true }, now), /만 14세/);
   });
 
   it("전체 사주 화면은 새로고침 복원보다 목록에서 고른 것을 먼저 본다", () => {
     const flow = fs.readFileSync("src/components/ProductFlow.tsx", "utf8");
     assert.ok(flow.indexOf('mid?.step === "landing" || mid?.step === "prepay"') < flow.indexOf("const last = loadLastPrepay();"));
+    assert.ok(flow.indexOf('mid?.step === "ask"') < flow.indexOf("const last = loadLastPrepay();"));
     assert.match(flow, /minMs=\{picked \? 0 : ANALYZING_MIN_MS\}/, "고른 사람은 3초 연출 없이");
     assert.match(flow, /<PrePayScreen\s+key=\{hash\}/, "사람이 바뀌면 동의·첫마디를 이어받지 않는다");
   });

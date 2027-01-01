@@ -17,6 +17,11 @@ export function chatAskOnly(name: string, concern: Concern): string {
   return `${callName(name)} 무료 상담은 하루에 한 번이라 오늘은 바로 답해 줄 수가 없어. 대신 ${CONCERN_WORD[concern]} 쪽에서 가장 궁금한 걸 적어 줘. 네 전체 풀이 맨 앞에서 답해 줄게.`;
 }
 
+/** 회원이 사주 목록에서 고른 사람의 첫 말: 무료 답 없이 리포트가 답할 질문만 받는다(2027-01-01 사용자 결정) */
+export function chatMemberAsk(name: string, concern: Concern): string {
+  return `${callName(name)} 사주는 잘 받아 뒀어. ${CONCERN_WORD[concern]} 쪽에서 가장 궁금한 걸 하나 적어 줘. 네 전체 풀이 맨 앞에서 답해 줄게.`;
+}
+
 export function chatOffTopic(concern: Concern): string {
   return `아까 고른 ${CONCERN_WORD[concern]} 얘기만 물어봐 줘. 다른 쪽까지 알고 싶으면 전체 리포트에서 다 풀어 줄게.`;
 }

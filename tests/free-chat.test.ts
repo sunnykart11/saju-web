@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { checkQuestion, isCrisis } from "../src/lib/chat/topics.ts";
-import { CHAT_HOLD, CHAT_LIMIT, CHAT_PREVIEW_CTA, chatAskOnly, chatOffTopic, chatOpening, CHAT_CRISIS, CHAT_UNAVAILABLE } from "../src/lib/chat/lines.ts";
+import { CHAT_HOLD, CHAT_LIMIT, CHAT_PREVIEW_CTA, chatAskOnly, chatMemberAsk, chatOffTopic, chatOpening, CHAT_CRISIS, CHAT_UNAVAILABLE } from "../src/lib/chat/lines.ts";
 import { CHAT_SYSTEM, cleanExamples, splitChatOutput, turnInstruction } from "../src/lib/chat/prompt.ts";
 import { CHAT_CALLS_PER_IP_PER_DAY, addSpend, budgetLeft, chatSpendKey, takeChatCall } from "../src/lib/chat/limits.ts";
 import { DEFAULT_BIRTH_VALUES, type BirthFormValues } from "../src/lib/birth.ts";
@@ -161,14 +161,29 @@ describe("무료 대화: 오늘 이미 쓴 기기는 답 없이 질문만 받는
     assert.equal(chatAskOnly("희수", "사랑"), "희수야, 무료 상담은 하루에 한 번이라 오늘은 바로 답해 줄 수가 없어. 대신 연애 쪽에서 가장 궁금한 걸 적어 줘. 네 전체 풀이 맨 앞에서 답해 줄게.");
   });
 
+  it("회원이 사주 목록에서 고른 사람: 무료 답 없이 질문만 받고(건너뛸 수 있다), 뒤로 가면 정보를 다시 묻지 않고 첫 화면이다", async () => {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { createElement } = await import("react");
+    const { IntakeSteps } = await import("../src/components/IntakeSteps.tsx");
+    const { getCharacter } = await import("../src/config/characters.ts");
+    const { getProduct } = await import("../src/config/products.ts");
+    const html = renderToStaticMarkup(createElement(IntakeSteps, { product: getProduct("lifetime")!, character: getCharacter("hyean")!, productTitle: "평생 사주", initial: MOM, startStep: "question", member: true, onSubmit: () => {}, onBack: () => {} }));
+    assert.match(html, /건너뛰고 내 사주 보기/);
+    assert.match(html, /<a[^>]*href="\/ask"[^>]*>←<\/a>/);
+    assert.equal(chatMemberAsk("엄마", "건강"), "엄마야, 사주는 잘 받아 뒀어. 건강 쪽에서 가장 궁금한 걸 하나 적어 줘. 네 전체 풀이 맨 앞에서 답해 줄게.");
+    const fs = await import("node:fs");
+    assert.match(fs.readFileSync("src/components/IntakeSteps.tsx", "utf8"), /<FreeChat[\s\S]*?member=\{member\}/);
+    assert.match(fs.readFileSync("src/components/FreeChat.tsx", "utf8"), /const \[askOnly\] = useState\(\(\) => member \|\| /, "회원이면 오늘 쓴 기기와 같이 질문만 받는다");
+  });
+
   it("새로 등록한 사람도 질문을 적을 수 있고(입력 전에는 건너뛸 수 있다), AI를 부르지 않으며 단계 집계에 넣지 않는다", async () => {
     const html = await firstLook((store) => markChatUsed(store));
     assert.match(html, /건너뛰고 내 사주 보기/);
     assert.ok(!html.includes('data-testid="chat-cta"'), "질문을 받기 전에는 결제 직전 화면으로 보내지 않는다");
     const fs = await import("node:fs");
     const chat = fs.readFileSync("src/components/FreeChat.tsx", "utf8");
-    assert.match(chat, /saved\?\.phase \?\? \(usedToday \? "ask2" : "ask1"\)/, "첫 질문부터 받아 두기만 한다");
-    assert.match(chat, /if \(!usedToday\) trackChatStep\("chat_turn2"\);/);
+    assert.match(chat, /saved\?\.phase \?\? \(askOnly \? "ask2" : "ask1"\)/, "첫 질문부터 받아 두기만 한다");
+    assert.match(chat, /if \(!askOnly\) trackChatStep\("chat_turn2"\);/);
   });
 
   it("받아 둔 질문은 사주 목록에 적어 두고, 다시 오면 그 질문과 버튼이 바로 보인다. 먼저 무료 답을 받은 사람의 대화는 그대로다", async () => {
@@ -183,7 +198,7 @@ describe("무료 대화: 오늘 이미 쓴 기기는 답 없이 질문만 받는
     const fs = await import("node:fs");
     const chat = fs.readFileSync("src/components/FreeChat.tsx", "utf8");
     assert.match(chat, /rememberPerson\(browserStore\(\), values, null, q\);/);
-    assert.match(chat, /if \(usedToday \|\| msgs\.length < 2/, "질문만 받은 장면은 저장하지 않는다");
+    assert.match(chat, /if \(askOnly \|\| msgs\.length < 2/, "질문만 받은 장면은 저장하지 않는다");
   });
 
   it("어제 쓴 기기나 오늘 대화를 저장해 둔 사람은 지금까지와 같다", async () => {

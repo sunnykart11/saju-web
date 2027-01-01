@@ -31,6 +31,8 @@ export function useMe(withLog = false) {
       const res = await fetch(`/api/member/me${withLog ? "?log=1" : ""}`, { cache: "no-store" });
       if (!res.ok) throw new Error(String(res.status));
       const info = (await res.json()) as MeInfo;
+      const deal = info.member?.deal;
+      if (deal) deal.endsAt = new Date(Date.now() + deal.left).toISOString();
       setMe(info);
       setFailed(false);
       if (info.member) void sendPeople().then((people) => people && setMe((m) => (m?.member ? { ...m, member: { ...m.member, people } } : m)));

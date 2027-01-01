@@ -11,6 +11,7 @@
 import { POUCH_REFUND_DAYS, pouchRefundAmount } from "@/config/pouch";
 import { withLock } from "../lock";
 import { seoulDay } from "../member/http";
+import { markDealBought } from "../member/deal";
 import { contactLabel, getMember } from "../member/members";
 import { addPouch, lotsLeft, memberLock, pouchBalance, pouchKey, pouchLog, pouchLogKey, type PouchLog } from "../member/pouch";
 import { randomToken } from "../member/secret";
@@ -34,6 +35,7 @@ export async function creditPouchOrder(orderId: string, now = new Date()): Promi
     if (!given) {
       const { userId, count } = order.pouch;
       if (!(await getMember(userId))) return "gone" as const;
+      if (order.pouch.deal) await markDealBought(userId, now);
       await addPouch(userId, { at: now.toISOString(), kind: "buy", n: count, orderId }, doneKey(orderId));
     }
     await updateOrderStatus(orderId, { status: "credited" });

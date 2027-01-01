@@ -1,7 +1,8 @@
 /**
  * 사주 목록(2026-12-31): 혜안아씨 전체 사주를 보려고 등록한 사람들. 첫 화면의 카드를 누르면 이 목록이 뜬다.
- *  - 이 기기(브라우저 저장소, 7일): 이름·생일·고민과 혜안아씨에게 한 질문. 가입하지 않은 손님도 쓴다
- *  - 회원 정보(member:{userId}의 p:{id}): 이름·생일·고민만. 로그인한 뒤 화면을 열면 이 기기의 것을 옮겨 담는다(use-me.ts). 질문은 서버로 보내지 않는다
+ *  - 이 기기(브라우저 저장소, 7일): 이름·생일·고민과 혜안아씨에게 한 질문. 가입하지 않은 손님은 혜안아씨가 하나씩 물어 여기에 적는다
+ *  - 회원 정보(member:{userId}의 p:{id}): 이름·생일·고민만. 회원은 '내 정보'의 사주 목록에서 직접 등록한다(2027-01-01 사용자 결정).
+ *    가입하기 전에 이 기기에 적어 둔 사람은 로그인한 뒤 화면을 열면 옮겨 담는다(use-me.ts). 질문은 서버로 보내지 않는다
  * 고른 사람은 이 탭의 저장소로 넘긴다(주소에 이름이나 생일을 넣지 않는다).
  */
 import { DEFAULT_BIRTH_VALUES, INPUT_STORAGE_KEY, type BirthFormValues, type Concern } from "./birth";
@@ -157,7 +158,7 @@ export function peopleRows(device: SavedPerson[], member?: { birth: MemberBirth 
 
 // ----- 혜안아씨 전체 사주(ProductFlow)를 어디서부터 열지(이 탭의 저장소)
 
-/** 보던 단계와 값. landing: 새로운 사람이라 처음부터 · prepay: 등록한 사람이라 바로 결제 직전 화면 */
+/** 보던 단계와 값. landing: 새로운 사람이라 처음부터 · prepay: 등록한 사람이라 바로 결제 직전 화면 · ask: 회원이 고른 사람이라 질문만 받고 결제 직전 화면 */
 export const INTAKE_STORAGE_KEY = "saju-web:intake";
 /** 결제 전 화면의 선택 항목(결혼 여부·자녀·연애·직업) */
 export const EXTRAS_STORAGE_KEY = "saju-web:extras";
@@ -185,18 +186,25 @@ export function saveJson(key: string, value: unknown, store: KV | null = tab()):
   }
 }
 
-/** 등록한 사람을 골랐다 */
-export function startWith(p: Who & { concern: Concern; question: string }, device: KV | null, store: KV | null = tab()): void {
+/**
+ * 등록한 사람을 골랐다.
+ * member: 회원에게는 혜안아씨와의 무료 대화가 없다(2027-01-01 사용자 결정). 물어 둔 질문이 없으면 리포트가 답할 질문 하나만 먼저 받는다
+ */
+export function startWith(p: Who & { concern: Concern; question: string }, device: KV | null, member = false, store: KV | null = tab()): void {
   const values = valuesOf(p);
   const chat = loadChatSnapshot(device, values);
   const before = loadJson<BirthFormValues>(INPUT_STORAGE_KEY, store);
   // 앞사람이 고른 결혼 여부·직업을 물려받지 않게 한다
   if (!before || personKey(whoIn(before)) !== personKey(p)) saveJson(EXTRAS_STORAGE_KEY, null, store);
   // 질문까지만 하고 나간 사람은 그때 나눈 대화의 질문으로 본다
-  saveJson(INTAKE_STORAGE_KEY, { values: { ...values, question: p.question || chat?.question2 || chat?.first?.question || "" }, step: "prepay" }, store);
+  const question = p.question || findPerson(device, values)?.question || chat?.question2 || chat?.first?.question || "";
+  const ask = member && !question;
+  // 앞사람이 보던 결제 직전 화면이 새로고침할 때 되살아나지 않게 한다
+  if (ask) saveJson(INPUT_STORAGE_KEY, null, store);
+  saveJson(INTAKE_STORAGE_KEY, { values: { ...values, question }, step: ask ? "ask" : "prepay", member }, store);
 }
 
-/** 새로운 사람을 등록한다 */
+/** 가입하지 않은 손님이 새로운 사람을 등록한다(혜안아씨가 처음부터 묻는다) */
 export function startNew(store: KV | null = tab()): void {
   saveJson(INPUT_STORAGE_KEY, null, store);
   saveJson(EXTRAS_STORAGE_KEY, null, store);

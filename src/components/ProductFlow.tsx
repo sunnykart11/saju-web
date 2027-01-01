@@ -92,6 +92,10 @@ export function ProductFlow({ productId, years, askOpen }: Props) {
   const [invite, setInvite] = useState<string | null>(null);
   /** 사주 목록에서 고른 사람이라 계산이 끝나는 대로 결제 직전 화면으로 간다 */
   const [picked, setPicked] = useState(false);
+  /** 회원이 사주 목록에서 골랐다: 혜안아씨가 정보를 묻는 화면과 무료 답 없이, 물어 둔 질문이 없을 때만 질문을 받는다(2027-01-01 사용자 결정) */
+  const [member, setMember] = useState(false);
+  /** 질문 화면을 고른 사람마다 새로 그린다(이 화면은 떠나도 지워지지 않아 앞사람의 값이 남아 있다) */
+  const [round, setRound] = useState(0);
   /** 사주 목록에 적어 둔 지금 사람. 뒤로 가서 고치면 새 사람을 만들지 않고 이 사람을 고친다 */
   const person = useRef<string | null>(null);
 
@@ -134,21 +138,24 @@ export function ProductFlow({ productId, years, askOpen }: Props) {
     queueMicrotask(() => {
       if (!alive) return;
       try {
-        const mid = loadJson<{ values: BirthFormValues; step: IntakeStep | "landing" | "prepay" }>(INTAKE_STORAGE_KEY);
-        if (mid?.step === "landing" || mid?.step === "prepay") {
+        const mid = loadJson<{ values: BirthFormValues; step: IntakeStep | "landing" | "prepay" | "ask"; member?: boolean }>(INTAKE_STORAGE_KEY);
+        setMember(mid?.member === true);
+        if (mid?.step === "landing" || mid?.step === "prepay" || mid?.step === "ask") {
           // 이 화면은 떠나도 지워지지 않아 앞사람 것이 남아 있을 수 있다
           person.current = null;
           setPayOrder(null);
           setError(null);
           setExtras({ ...DEFAULT_EXTRAS, ...(loadJson<ReportExtras>(EXTRAS_STORAGE_KEY) ?? {}) });
-          if (mid.step === "prepay") {
-            saveJson(INTAKE_STORAGE_KEY, { values: mid.values, step: "question" });
-            showPrepay(mid.values, true);
-          } else {
+          if (mid.step === "landing") {
             setFormValues(null);
-            setStep("landing");
+            return setStep("landing");
           }
-          return;
+          saveJson(INTAKE_STORAGE_KEY, { ...mid, step: "question" });
+          if (mid.step === "prepay") return showPrepay(mid.values, true);
+          setFormValues(mid.values);
+          setIntakeStart("question");
+          setRound((n) => n + 1);
+          return setStep("form");
         }
         const last = loadLastPrepay();
         const raw = sessionStorage.getItem(INPUT_STORAGE_KEY);
@@ -368,11 +375,13 @@ export function ProductFlow({ productId, years, askOpen }: Props) {
         {step === "form" && (
           <>
             <IntakeSteps
+              key={round}
               product={product}
               character={character}
               productTitle={productTitle}
               initial={formValues ?? DEFAULT_BIRTH_VALUES}
               startStep={intakeStart}
+              member={member}
               onProgress={(values, s) => {
                 setFormValues(values);
                 saveJson(INTAKE_STORAGE_KEY, { values, step: s });

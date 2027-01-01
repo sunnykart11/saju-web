@@ -26,7 +26,7 @@ async function Loader({ params, searchParams }: Props) {
       </div>
     );
   }
-  return <ReportView orderId={orderId} viewToken={token} />;
+  return <ReportView orderId={orderId} viewToken={token} askJoin />;
 }
 
 export default function ReportPage(props: Props) {

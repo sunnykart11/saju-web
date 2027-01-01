@@ -2,17 +2,23 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type { MeInfo } from "@/app/api/member/me/route";
 import { DISCIPLES } from "@/config/disciples";
+import type { Concern } from "@/lib/birth";
 import { browserStore } from "@/lib/chat/device";
 import { dropKept, keep } from "@/lib/disciple/keep";
-import { BIRTH_FAIL, birthText } from "@/lib/member/birth-form";
+import { BIRTH_FAIL, birthText, refusedBirth } from "@/lib/member/birth-form";
 import type { MemberBirth } from "@/lib/member/members";
 import type { PouchLog } from "@/lib/member/pouch";
-import { changeSaved, dropPeople, MY_ROW, peopleRows, type PersonRow } from "@/lib/people";
+import { changeSaved, dropPeople, MAX_PEOPLE, MY_ROW, newPersonId, peopleRows, personKey, startWith, type Person, type PersonRow } from "@/lib/people";
 import { BirthForm } from "./BirthForm";
+import { DealOffer } from "./DealOffer";
 import { DisciplesHeader } from "./DisciplesHeader";
 import { LoginPanel } from "./LoginPanel";
-import { LOGIN_RESULT_TEXT, takeLoginResult } from "./login-result";
+import { LOGIN_RESULT_TEXT, takeAdd, takeLoginResult } from "./login-result";
+import { NameSheet } from "./PeopleSheet";
+import { PersonForm } from "./PersonForm";
 import { postJson } from "./post";
 import { useMe } from "./use-me";
 
@@ -29,34 +35,53 @@ export function logText(l: PouchLog): string {
   return "환불";
 }
 
-/** 내 정보: 복주머니 잔액, 사주 목록, 오간 기록, 로그아웃, 탈퇴. 로그인하지 않았으면 가입 화면 */
+/** 내 정보: 복주머니 잔액, 사주 목록(여기서 등록한다), 오간 기록, 로그아웃, 탈퇴. 로그인하지 않았으면 가입 화면이고, 새로 가입하면 첫 화면으로 보낸다 */
 export function MeScreen() {
+  const router = useRouter();
   const { me, failed, load } = useMe(true);
   const [notice, setNotice] = useState<string | null>(null);
   const [resume, setResume] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  /** 생일을 고치는 사람 / 지울지 한 번 더 묻는 사람 */
+  /** 생일을 고치는 사람 / 지울지 한 번 더 묻는 사람 / 전체 사주를 보려면 이름과 고민을 더 받아야 하는 사람 */
   const [editing, setEditing] = useState<PersonRow | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [naming, setNaming] = useState<PersonRow | null>(null);
+  /** 사주를 등록하는 중. full: 첫 화면의 혜안아씨 카드에서 와서, 등록하면 그 사람의 전체 사주로 이어 간다 */
+  const [adding, setAdding] = useState<{ full: boolean } | null>(null);
+  /** 막 가입해서 첫 화면으로 가는 중 / 막 가입했지만 선물을 못 받아 이 화면에 있음(할인 창은 여기서 띄운다) */
+  const [moving, setMoving] = useState(false);
+  const [stayed, setStayed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [left, setLeft] = useState<{ unlinked: boolean } | null>(null);
+
+  /** 막 가입했다: 받은 복주머니로 바로 물을 수 있게 첫 화면으로 보낸다. 선물을 못 받았으면 까닭이 적힌 이 화면에 둔다 */
+  function welcome(info: MeInfo | null) {
+    if (info?.member?.gift === "had") return router.replace("/ask");
+    setMoving(false);
+    setStayed(true);
+  }
 
   useEffect(() => {
     queueMicrotask(() => {
       const result = takeLoginResult();
       setResume(result === "again");
+      setMoving(result === "new");
+      if (takeAdd()) setAdding({ full: true });
       void load().then((info) => {
+        if (result === "new") welcome(info);
         // 이미 로그인해 둔 브라우저로 돌아왔으면 더 할 일이 없다
         if (result && !info?.member) setNotice(LOGIN_RESULT_TEXT[result]);
       });
     });
+    // 들어올 때 한 번만 읽는다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
 
-  async function post(url: string, body: unknown = {}) {
-    if (busy) return {};
+  async function post<T extends object = object>(url: string, body: unknown = {}) {
+    if (busy) return {} as Partial<T> & { ok?: boolean; reason?: string };
     setBusy(true);
     setNotice(null);
-    const r = await postJson<{ unlinked: boolean }>(url, body);
+    const r = await postJson<T>(url, body);
     setBusy(false);
     return r;
   }
@@ -70,7 +95,7 @@ export function MeScreen() {
     } else setNotice(FAILED);
   }
   async function leave() {
-    const r = await post("/api/member/delete");
+    const r = await post<{ unlinked: boolean }>("/api/member/delete");
     if (r.ok) {
       dropKept();
       dropPeople(browserStore());
@@ -91,6 +116,22 @@ export function MeScreen() {
     if (row) changeSaved(browserStore(), row, birth);
     await load();
     setEditing(null);
+    return null;
+  }
+  /** 사주 목록에 새 사람을 넣는다 */
+  async function register(p: { name: string; concern: Concern; birth: MemberBirth }): Promise<string | null> {
+    const person = { id: newPersonId(), at: new Date().toISOString(), ...p };
+    const r = await post<{ people: Person[] }>("/api/member/people", { add: [person] });
+    if (!r.ok || !r.people) return r.reason === "wait" ? "제자가 답하는 중이야. 답이 끝나면 다시 눌러 줘." : (BIRTH_FAIL[r.reason ?? ""] ?? FAILED);
+    // 받지 못한 사람은 돌려준 목록에 없다
+    if (!r.people.some((x) => personKey(x) === personKey(person))) return r.people.length >= MAX_PEOPLE ? `사주는 ${MAX_PEOPLE}명까지 등록할 수 있어. 안 보는 사람을 지우고 다시 눌러 줘.` : refusedBirth(p.birth);
+    if (adding?.full) {
+      startWith({ ...p, question: "" }, browserStore(), true);
+      router.push("/lifetime");
+      return null;
+    }
+    await load();
+    setAdding(null);
     return null;
   }
   async function remove(row: PersonRow) {
@@ -128,7 +169,7 @@ export function MeScreen() {
               다시 불러오기
             </button>
           </section>
-        ) : !me ? (
+        ) : !me || moving ? (
           <p className="py-10 text-center text-[13.5px] text-white/60" role="status">불러오는 중</p>
         ) : !member ? (
           <section className={card}>
@@ -136,8 +177,28 @@ export function MeScreen() {
             <p className="mt-1 mb-4 text-[13.5px] leading-relaxed text-white/70">
               {me.open ? "복주머니 하나로 제자에게 질문 하나를 할 수 있어. 전에 가입했으면 그대로 이어져." : "새로 가입은 받지 않아. 전에 가입했으면 들어와서 남은 복주머니를 보거나 탈퇴할 수 있어."}
             </p>
-            <LoginPanel methods={me} back="/me" accent={ACCENT} resume={resume} onDone={() => { setNotice(null); void load(); }} />
+            <LoginPanel
+              methods={me}
+              back="/me"
+              accent={ACCENT}
+              resume={resume}
+              onDone={(created) => {
+                setNotice(null);
+                setMoving(created);
+                void load().then((info) => created && welcome(info));
+              }}
+            />
           </section>
+        ) : adding && me.open ? (
+          <div className="space-y-2" data-testid="me-add">
+            <div className="flex items-center justify-between px-1 text-[14.5px]">
+              <h2 className="font-semibold">사주 등록하기</h2>
+              <button type="button" onClick={() => setAdding(null)} disabled={busy} className={`text-[13px] text-white/60 ${act}`}>
+                그만두기
+              </button>
+            </div>
+            <PersonForm accent={ACCENT} save={adding.full ? "저장하고 전체 사주 보기" : "저장"} onSave={register} />
+          </div>
         ) : (
           <>
             <section className={card}>
@@ -172,10 +233,22 @@ export function MeScreen() {
                     <ul className="mt-1 divide-y divide-white/10">
                       {people.map((p) => (
                         <li key={p.id} className="py-3" data-testid="me-person">
-                          <p className="flex items-center gap-2">
+                          <div className="flex items-center gap-2">
                             <b className="min-w-0 truncate text-[14.5px] font-semibold">{p.name}</b>
                             {p.mine ? <span className="shrink-0 rounded-full bg-[#C9A35B]/20 px-2 py-0.5 text-[11px] text-[#ECCF94]">제자들이 보는 사주</span> : null}
-                          </p>
+                            {removing === p.id ? null : (
+                              <span className="ml-auto flex shrink-0 gap-3.5 pl-1 text-[12.5px] text-white/55">
+                                {me.open ? (
+                                  <button type="button" onClick={() => setEditing(p)} disabled={busy} className={act}>
+                                    고치기
+                                  </button>
+                                ) : null}
+                                <button type="button" onClick={() => setRemoving(p.id)} disabled={busy} className={act}>
+                                  지우기
+                                </button>
+                              </span>
+                            )}
+                          </div>
                           <p className="mt-0.5 text-[13px] text-white/75">{birthText(p.birth)}</p>
                           {removing === p.id ? (
                             <div className="mt-2 flex items-center justify-between gap-2 text-[13px]" role="alertdialog" aria-label="지우기 확인">
@@ -189,31 +262,47 @@ export function MeScreen() {
                                 </button>
                               </span>
                             </div>
-                          ) : (
-                            <div className="mt-1.5 flex gap-4 text-[12.5px] text-white/55">
-                              {me.open ? (
-                                <button type="button" onClick={() => setEditing(p)} disabled={busy} className={act}>
-                                  고치기
+                          ) : me.open ? (
+                            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-[13px] text-white/75">
+                              {p.concern ? (
+                                <Link href="/lifetime" onClick={() => startWith({ ...p, concern: p.concern! }, browserStore(), true)} className={`text-[#E9D08A] ${act}`}>
+                                  전체 사주 보기
+                                </Link>
+                              ) : (
+                                <button type="button" onClick={() => setNaming(p)} className={`text-[#E9D08A] ${act}`}>
+                                  전체 사주 보기
                                 </button>
-                              ) : null}
-                              <button type="button" onClick={() => setRemoving(p.id)} disabled={busy} className={act}>
-                                지우기
-                              </button>
-                              {me.open && !p.mine ? (
+                              )}
+                              {p.mine ? null : (
                                 <button type="button" onClick={() => void saveBirth(p.birth).then(setNotice)} disabled={busy} className={act}>
                                   제자들에게 이 사주로 묻기
                                 </button>
-                              ) : null}
+                              )}
                             </div>
-                          )}
+                          ) : null}
                         </li>
                       ))}
                     </ul>
-                    <p className="mt-1 text-[12px] leading-relaxed text-white/50">혜안아씨에게 등록한 사람도 여기에 모여. 생일을 바꾸면 제자들은 다음 질문부터 새 생일로 봐.</p>
+                    <p className="mt-1 text-[12px] leading-relaxed text-white/50">생일을 바꾸면 제자들은 다음 질문부터 새 생일로 봐.</p>
                   </>
                 ) : (
-                  <p className="mt-1.5 text-[13.5px] leading-relaxed text-white/80">아직 없어. 제자에게 처음 묻거나 혜안아씨에게 사주를 등록하면 여기에 모여.</p>
+                  <p className="mt-1.5 text-[13.5px] leading-relaxed break-keep text-white/80">아직 없어. 한 번 등록해 두면 전체 사주를 볼 때도, 제자에게 물을 때도 골라 쓸 수 있어.</p>
                 )}
+                {me.open ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNotice(null);
+                      setAdding({ full: false });
+                      window.scrollTo(0, 0);
+                    }}
+                    disabled={busy}
+                    className="pressable mt-3 w-full rounded-xl border border-[#C9A35B]/60 py-3 text-[14.5px] font-semibold text-[#E9D08A] disabled:opacity-50"
+                    data-testid="me-add-open"
+                  >
+                    사주 등록하기
+                  </button>
+                ) : null}
               </section>
             )}
 
@@ -267,6 +356,8 @@ export function MeScreen() {
           </>
         )}
       </div>
+      {naming ? <NameSheet row={naming} onClose={() => setNaming(null)} /> : null}
+      <DealOffer me={me} on={stayed} />
     </main>
   );
 }

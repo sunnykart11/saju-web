@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { HOUR_OPTIONS, MINUTE_OPTIONS } from "@/lib/birth";
 import { draftOf, readDraft, type BirthDraft } from "@/lib/member/birth-form";
 import type { MemberBirth } from "@/lib/member/members";
@@ -11,6 +11,11 @@ type Props = {
   accent: string;
   /** 처음부터 보여 줄 말(서버가 이 생일을 받지 않았을 때) */
   problem?: string | null;
+  /** 생일 위에 같이 받는 칸(사주 등록하기의 이름·고민)과, 그 칸에 빠진 것이 있을 때 손님에게 할 말 */
+  top?: ReactNode;
+  check?: () => string | null;
+  /** 저장 버튼의 글 */
+  save?: string;
   /** 받지 못하면 손님에게 할 말을 돌려준다. 바꾼 것 없이 눌러도 부른다(부르는 쪽이 그냥 닫는다) */
   onSubmit: (birth: MemberBirth) => Promise<string | null>;
 };
@@ -22,7 +27,7 @@ const range = (from: number, to: number) => Array.from({ length: to - from + 1 }
 const MONTHS = range(1, 12);
 
 /** 생일 정보 한 장: 달력·날짜·시간·성별. 잘못 넘어가지 않게 고르기 전에는 비워 둔다 */
-export function BirthForm({ initial, accent, problem = null, onSubmit }: Props) {
+export function BirthForm({ initial, accent, problem = null, top, check, save = "저장", onSubmit }: Props) {
   const [draft, setDraft] = useState<BirthDraft>(() => draftOf(initial));
   // 만 14세부터 쓸 수 있어 그보다 뒤에 태어난 해는 보여 주지 않는다
   const [years] = useState(() => range(1920, new Date().getFullYear() - 14).reverse());
@@ -36,6 +41,8 @@ export function BirthForm({ initial, accent, problem = null, onSubmit }: Props) 
 
   async function submit() {
     if (busy) return;
+    const missing = check?.();
+    if (missing) return setNotice(missing);
     const r = readDraft(draft);
     if ("problem" in r) return setNotice(r.problem);
     setBusy(true);
@@ -62,6 +69,11 @@ export function BirthForm({ initial, accent, problem = null, onSubmit }: Props) 
 
   return (
     <section className="space-y-2.5 rounded-2xl border border-[rgba(247,239,220,.14)] bg-[#382a50] p-4" style={{ "--accent": accent } as React.CSSProperties} aria-label="태어난 날" data-testid="birth-form">
+      {top ? (
+        <div onInput={() => setNotice(null)} onClick={() => setNotice(null)}>
+          {top}
+        </div>
+      ) : null}
       <div className="grid grid-cols-2 gap-2">
         <button type="button" {...pill(draft.calendar === "solar")} onClick={() => patch({ calendar: "solar", isLeapMonth: false })}>
           양력
@@ -100,7 +112,7 @@ export function BirthForm({ initial, accent, problem = null, onSubmit }: Props) 
       {notice ? <p className="text-[13px] leading-relaxed text-red-300" role="alert">{notice}</p> : null}
       <div className="pt-1.5">
         <button type="button" onClick={() => void submit()} disabled={busy} className="pressable w-full rounded-xl py-3.5 text-[16px] font-bold text-[#2B1E3F] disabled:opacity-50" style={{ background: SAVE }} data-testid="birth-submit">
-          {busy ? "저장하는 중" : "저장"}
+          {busy ? "저장하는 중" : save}
         </button>
       </div>
     </section>

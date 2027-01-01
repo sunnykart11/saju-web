@@ -57,6 +57,14 @@ describe("새 첫 화면", () => {
     assert.doesNotMatch(html.slice(at("재회운")), /href=/, "준비 중인 상품은 누를 수 없다");
   });
 
+  it("오른쪽 위는 '내 정보'이고 복주머니 수는 맨 위 띠에만 적는다. 만들던 리포트로 돌아가는 길은 제자들보다 위에 있다(2027-01-01 사용자 결정)", () => {
+    const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+    assert.match(header, /href="\/me"[^>]*>내 정보<\/a>/);
+    assert.doesNotMatch(header, /복주머니/);
+    const screen = fs.readFileSync("src/components/disciple/HomeScreen.tsx", "utf8");
+    assert.ok(screen.indexOf("<LastReportLink />") < screen.indexOf("<h1"));
+  });
+
   it("질문 하나의 값을 숫자로 적는다. 대화창 아래도 같은 문구이고, 값은 가격표에서 온다", () => {
     const text = html.replaceAll("<!-- -->", "");
     assert.match(text, /질문 하나에 <span[^>]*>복주머니 1개 · 990원<\/span>/);

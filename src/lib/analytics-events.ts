@@ -19,15 +19,20 @@ export type HomeStepEvent = (typeof HOME_STEPS)[number];
 
 /**
  * 제자 상담소 단계(2026-12-31): 생일을 처음 알려 줌(2027-01-01) → 질문을 보냄 → 가입 전에 답의 앞부분을 다 들음(2027-01-01) → 가입 화면을 봄 → 새로 가입함 → 답을 끝까지 받음 → 충전 화면을 봄 → 복주머니를 삼.
+ * wait_join_view(2027-01-01): 가입 화면이지만 대화창이 아니라, 전체 사주를 결제하고 리포트를 기다리는 동안 본 것.
  * member_join과 pouch_buy는 일어날 때마다, 나머지는 세션당 1회 센다
  */
-export const ASK_STEPS = ["ask_birth", "ask_send", "ask_preview", "join_view", "ask_answer", "pouch_view"] as const;
+export const ASK_STEPS = ["ask_birth", "ask_send", "ask_preview", "join_view", "wait_join_view", "ask_answer", "pouch_view"] as const;
 export type AskStepEvent = (typeof ASK_STEPS)[number];
+
+/** 가입한 때부터 24시간 복주머니 할인(2027-01-01): 할인 창을 봄 → 창에서 사러 감. 세션당 1회 */
+export const DEAL_STEPS = ["deal_view", "deal_click"] as const;
+export type DealStepEvent = (typeof DEAL_STEPS)[number];
 
 /** 결제 단계(2026-12-31): 결제 버튼을 누름 → (동의하지 않았으면) 동의 창이 뜸 → 토스 결제 시트가 뜸·못 뜸 → 시트의 [결제하기]를 누름 → 승인·실패 */
 export type PayStepEvent = "pay_click" | "agree_prompt" | "paysheet_open" | "paysheet_error" | "checkout_open" | "payment_success" | "payment_fail";
 
-export type AnalyticsEvent = "cta_click" | "form_start" | "form_submit" | "email_entered" | "prepay_ask_click" | "member_join" | "pouch_buy" | IntakeStepEvent | ChatStepEvent | HomeStepEvent | AskStepEvent | PayStepEvent;
+export type AnalyticsEvent = "cta_click" | "form_start" | "form_submit" | "email_entered" | "prepay_ask_click" | "member_join" | "pouch_buy" | IntakeStepEvent | ChatStepEvent | HomeStepEvent | AskStepEvent | DealStepEvent | PayStepEvent;
 
 const FORM_START_KEY = "va:form_start";
 const CTA_CLICK_KEY = "va:cta_click";
@@ -78,6 +83,8 @@ export async function trackHomeView(timeoutMs = 5000): Promise<void> {
 
 /** 제자 상담소 단계. 세션당 1회 */
 export const trackAskStep = (step: AskStepEvent): void => sendOncePerSession(step, `va:${step}`);
+/** 24시간 할인 창. 세션당 1회 */
+export const trackDeal = (step: DealStepEvent): void => sendOncePerSession(step, `va:${step}`);
 /** 새로 가입한 회원(로그인은 세지 않는다). 가입 방법·연락처는 보내지 않는다 */
 export const trackMemberJoin = (): void => send("member_join");
 /** 복주머니 결제 완료. 금액·개수는 보내지 않는다 */

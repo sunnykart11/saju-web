@@ -71,7 +71,7 @@ export async function createPouchOrder(args: { userId: string; pack: PouchPack; 
     viewToken: createViewToken(),
     yearRoles: getReportYears(now),
     createdAt: now.toISOString(),
-    pouch: { userId: args.userId, count: args.pack.count, back: args.back },
+    pouch: { userId: args.userId, count: args.pack.count, back: args.back, ...(args.pack.deal ? { deal: true } : {}) },
   };
   await saveOrder(order);
   return { order, orderName: orderNameOf(order) };

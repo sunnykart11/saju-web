@@ -20,6 +20,7 @@ import type { MemberBirth } from "@/lib/member/members";
 import { peopleRows, readPeople, type PersonRow } from "@/lib/people";
 import { AskBubbles } from "./AskBubbles";
 import { BirthForm } from "./BirthForm";
+import { DealOffer } from "./DealOffer";
 import { DiscipleBust } from "./DiscipleFace";
 import { DisciplesHeader } from "./DisciplesHeader";
 import { LoginSheet } from "./LoginSheet";
@@ -50,6 +51,9 @@ const RETRY_MS = 3000;
 const RETRY_MAX = 42;
 /** 가입 전에 듣던 앞부분이나 나머지를 받다가 끊겼을 때 다시 가지러 가는 횟수(여러 번 가도 복주머니는 한 번만 쓴다) */
 const PART_TRIES = 4;
+
+/** 답의 마지막 말이 다 나오고 할인 창이 뜨기까지. 마저 읽을 시간을 준다 */
+const DEAL_AFTER_MS = 5000;
 
 const rest = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 const dayOf = (at: string) => new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric" }).format(new Date(at));
@@ -117,6 +121,8 @@ export function AskScreen({ id }: { id: DiscipleId }) {
   const [left, setLeft] = useState<number | null>(null);
   /** 연결이 끊겨 저장된 답을 다시 찾는 중(다른 앱에 다녀오면 자주 끊긴다) */
   const [retrying, setRetrying] = useState(false);
+  /** 이 화면에서 답을 하나 끝까지 들었다. 여기서 막 가입한 손님의 할인 창은 그 뒤에 띄운다 */
+  const [heardAll, setHeardAll] = useState(false);
 
   const nextId = useRef(1);
   const started = useRef(false);
@@ -159,6 +165,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     talks.current++;
     // 권할 말을 못 받았어도 다른 고민의 예시를 꺼내지 않는다(하던 이야기가 끊긴다)
     setChips(next);
+    setHeardAll(true);
     trackAskStep("ask_answer");
   };
   /** 보내기를 누른 질문을 답을 다 받을 때까지 맡아 둔다(가입하거나 채우러 다녀오고, 답이 끊겨도 남게). at: 서버가 받은 시각 */
@@ -778,6 +785,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
           onClose={() => setSheet(null)}
         />
       ) : null}
+      <DealOffer me={me} on={heardAll && canAsk && !sheet && !input.trim()} delay={DEAL_AFTER_MS} />
     </main>
   );
 }

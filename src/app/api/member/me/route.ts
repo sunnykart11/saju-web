@@ -2,6 +2,7 @@ import { discipleMode } from "@/config/disciples";
 import { settleAsk } from "@/lib/disciple/ask";
 import { previewOpen } from "@/lib/disciple/preview";
 import { json } from "@/lib/member/api";
+import { dealOf, type DealInfo } from "@/lib/member/deal";
 import { emailConfigured } from "@/lib/member/email-code";
 import { giftReady, giveSignupGift, type GiftResult } from "@/lib/member/gift";
 import { kakaoConfigured } from "@/lib/member/kakao";
@@ -30,6 +31,8 @@ export type MeInfo = {
     people: Person[];
     /** had: 선물을 받음 · device: 이 폰에서 이미 나가 받지 못함 · later: 아직 못 줌 */
     gift: Exclude<GiftResult, "given">;
+    /** 가입 뒤 24시간 복주머니 할인. 받지 않는 회원이거나 끝났으면 null */
+    deal: DealInfo | null;
     log?: PouchLog[];
   };
 };
@@ -56,7 +59,7 @@ export async function GET(request: Request) {
     email: emailConfigured(),
     giftReady: false,
     preview: false,
-    member: { via: member.via, label: contactLabel(member), balance, birth: birthOf(member), people: peopleOf(member), gift: gift === "given" ? "had" : gift, ...(log ? { log } : {}) },
+    member: { via: member.via, label: contactLabel(member), balance, birth: birthOf(member), people: peopleOf(member), gift: gift === "given" ? "had" : gift, deal: open ? dealOf(member) : null, ...(log ? { log } : {}) },
   } satisfies MeInfo);
   if (gift === "given") setDeviceCookie(res, deviceId);
   return res;

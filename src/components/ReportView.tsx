@@ -11,6 +11,7 @@ import { WaitingPanel } from "./WaitingPanel";
 import { WaitingMessageCard } from "./WaitingMessageCard";
 import { ReviewForm } from "./ReviewForm";
 import { MailBox, PdfDownload } from "./report/MailBox";
+import { JoinWhileWaiting } from "./disciple/JoinWhileWaiting";
 import { InAppGuideProvider, InAppLinkGuard } from "./report/InAppGuide";
 import { saveLastReport } from "@/lib/last-report";
 import {
@@ -83,6 +84,8 @@ type Props = {
   showTimings?: boolean;
   /** /dev/report 전용: failReason 등 기술 진단 표시 */
   showDevDiagnostics?: boolean;
+  /** 손님 화면(/report): 결제하고 기다리는 동안 제자 상담소 가입을 권한다 */
+  askJoin?: boolean;
 };
 
 function formatMs(ms: number | null | undefined): string {
@@ -111,7 +114,7 @@ function loadLocal(orderId: string): ReportPollResponse | null {
   }
 }
 
-export function ReportView({ orderId, viewToken, showTimings = false, showDevDiagnostics = false }: Props) {
+export function ReportView({ orderId, viewToken, showTimings = false, showDevDiagnostics = false, askJoin = false }: Props) {
   const [data, setData] = useState<ReportPollResponse | null>(() => loadLocal(orderId));
   const [error, setError] = useState<string | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -179,6 +182,7 @@ export function ReportView({ orderId, viewToken, showTimings = false, showDevDia
     data?.reportStatus === "sent" ||
     (Boolean(data) && data!.totalJobs > 0 && data!.completedJobs >= data!.totalJobs && (data?.tocTotal == null || tocAllReady) && !data?.withheld && !failed);
   const late = !terminal && elapsedSec >= 900;
+  const waiting = !done && !failed && !late && !held;
   const product = getProduct("lifetime");
   const docTitle = data && product ? formatProductTitle(product.title, data.yearRoles) : "혜안아씨의 신년운세 · 평생사주 총운";
   const progressPct = Math.min(100, ((data?.completedJobs ?? 0) / (data?.totalJobs || 4)) * 100);
@@ -234,7 +238,7 @@ export function ReportView({ orderId, viewToken, showTimings = false, showDevDia
         </div>
       ) : null}
 
-      {!done && !failed && !late && !held && (
+      {waiting && (
         <WaitingPanel
           completedJobs={data?.completedJobs ?? 0}
           totalJobs={data?.totalJobs ?? 4}
@@ -294,6 +298,8 @@ export function ReportView({ orderId, viewToken, showTimings = false, showDevDia
           }
         />
       )}
+      {/* 결제한 손님만(초대 링크는 빼고). 처음 받은 응답으로 만드는 중인지 안 뒤에 */}
+      {askJoin && data && !data.free ? <JoinWhileWaiting orderId={orderId} waiting={waiting} /> : null}
     </div>
     </InAppGuideProvider>
   );

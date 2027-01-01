@@ -21,6 +21,8 @@ export type GiftResult = "given" | "had" | "device" | "later";
 const deviceKey = (deviceId: string) => `gift:${deviceId}`;
 /** 탈퇴한 뒤에도 남는 값이라 회원 기록의 확인값을 그대로 쓰지 않고 한 번 더 바꾼다 */
 const personKey = (m: Member) => `gift:${hmac("gift", `${m.via}:${m.keyHash}`)}`;
+/** 전에 가입해 선물을 받은 적이 있는 사람인가(탈퇴하고 다시 가입했다) */
+export const giftedBefore = async (m: Member): Promise<boolean> => Boolean(await getRedis().get(personKey(m)));
 const ipKey = (ip: string, day: string) => `rl:gift:${ip}:${day.replace(/-/g, "")}`;
 const countKey = (day: string) => `gift:count:${day}`;
 

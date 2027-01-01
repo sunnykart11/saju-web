@@ -17,7 +17,8 @@ type Props = {
   beforeKakao?: () => Promise<boolean>;
   /** 카카오톡을 거쳐 다른 브라우저로 돌아온 손님(login=again). 동의와 질문 맡기기는 떠나기 전에 마쳤으므로 한 번만 누르면 된다 */
   resume?: boolean;
-  onDone: () => void;
+  /** created: 로그인이 아니라 새로 가입했다 */
+  onDone: (created: boolean) => void;
 };
 
 /** 카카오로 넘긴다. 화면이 아니라 API라 화면 이동(router)이 아니라 브라우저가 직접 연다 */
@@ -124,7 +125,7 @@ export function LoginPanel({ methods, back, accent, beforeKakao, resume = false,
       trackMemberJoin();
       void trackMetaRegistration();
     }
-    onDone();
+    onDone(r.created === true);
   }
 
   const field = "w-full rounded-xl border border-white/20 bg-white/5 px-3.5 py-3 text-[16px] text-white outline-none placeholder:text-white/40 focus:border-[var(--accent)]";

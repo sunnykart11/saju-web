@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import type { Character } from "@/config/characters";
 import type { Product } from "@/config/products";
 import { intakeLine } from "@/config/intake-lines";
@@ -23,6 +24,8 @@ type Props = {
   initial: BirthFormValues;
   /** 새로고침 뒤 이어서 시작할 단계 */
   startStep?: IntakeStep;
+  /** 회원이 사주 목록에서 고른 사람: 정보는 이미 있어 질문만 받는다. 뒤로 가면 정보를 묻는 화면이 아니라 첫 화면이다 */
+  member?: boolean;
   /** 단계가 바뀔 때마다(이 탭에 저장해 새로고침 뒤 이어 간다) */
   onProgress?: (values: BirthFormValues, step: IntakeStep) => void;
   onSubmit: (values: BirthFormValues) => void;
@@ -43,7 +46,7 @@ export function canPassName(v: Pick<BirthFormValues, "name" | "agreeAge" | "agre
  * 한 화면 한 액션 입력: 생년월일 → 시간 → 성별 → 호칭(+필수 동의) → 질문(선택, 건너뛰기).
  * 화면마다 첫 화면과 같은 아씨 이미지 아래 말풍선이 한 어절씩 나타나고(입력칸·버튼은 바로 아래, 빈 공간 없이), 진행 점과 뒤로 버튼이 있다. 성별·'몰라'·건너뛰기는 누르면 바로 넘어간다.
  */
-export function IntakeSteps({ product, character, productTitle, initial, startStep = "birth", onProgress, onSubmit, onBack }: Props) {
+export function IntakeSteps({ product, character, productTitle, initial, startStep = "birth", member = false, onProgress, onSubmit, onBack }: Props) {
   const [values, setValues] = useState<BirthFormValues>(initial);
   const [step, setStep] = useState<IntakeStep>(startStep);
   const [notice, setNotice] = useState<string | null>(null);
@@ -79,22 +82,23 @@ export function IntakeSteps({ product, character, productTitle, initial, startSt
   const field = "w-full rounded-xl border border-white/15 bg-white/5 px-3 py-3 text-[15px] text-white outline-none focus:border-[var(--accent)]";
   const primary = "pressable w-full rounded-xl py-3.5 text-[15px] font-semibold text-[#2B1E3F] disabled:opacity-40";
   const ghost = "pressable w-full rounded-xl border border-white/20 py-3.5 text-[15px] text-white/85";
+  const arrow = { className: "pressable rounded-full px-2 py-1 text-[14px] text-white/70", "aria-label": "뒤로", children: "←" };
 
   return (
     <div className="flex min-h-dvh flex-col px-5 pt-4 pb-10" style={{ color: "#F5F0E8" }} data-testid="intake" data-step={step}>
       <header className="flex items-center gap-2">
-        <button type="button" onClick={back} className="pressable rounded-full px-2 py-1 text-[14px] text-white/70" aria-label="뒤로">
-          ←
-        </button>
+        {member ? <Link href="/ask" {...arrow} /> : <button type="button" onClick={back} {...arrow} />}
         <p className="flex-1 text-center text-[11px] tracking-wide text-white/55">{productTitle}</p>
         <span className="w-6" />
       </header>
-      {/* 진행 점: 고민(첫 화면)까지 6단계 중 몇 번째 */}
-      <div className="mt-3 flex justify-center gap-1.5" aria-label={`6단계 중 ${idx + 2}단계`}>
-        {Array.from({ length: 6 }, (_, i) => (
-          <span key={i} className="h-1.5 rounded-full transition-all" style={{ width: i === idx + 1 ? 18 : 6, background: i <= idx + 1 ? accent : "rgba(255,255,255,.2)" }} />
-        ))}
-      </div>
+      {/* 진행 점: 고민(첫 화면)까지 6단계 중 몇 번째. 질문만 받는 회원에게는 단계가 없다 */}
+      {member ? null : (
+        <div className="mt-3 flex justify-center gap-1.5" aria-label={`6단계 중 ${idx + 2}단계`}>
+          {Array.from({ length: 6 }, (_, i) => (
+            <span key={i} className="h-1.5 rounded-full transition-all" style={{ width: i === idx + 1 ? 18 : 6, background: i <= idx + 1 ? accent : "rgba(255,255,255,.2)" }} />
+          ))}
+        </div>
+      )}
 
       {/* 첫 화면과 같은 아씨 이미지 + 아씨가 말하는 말풍선(꼬리가 아씨 쪽) */}
       <HeroStill alt={character.name} className="mt-1" />
@@ -228,6 +232,7 @@ export function IntakeSteps({ product, character, productTitle, initial, startSt
             birth={toPreviewPayload(values, new Date())}
             accent={accent}
             values={values}
+            member={member}
             onFinish={(q) => finish({ ...values, question: q })}
           />
         ) : null}

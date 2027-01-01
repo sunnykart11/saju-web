@@ -159,6 +159,23 @@ describe("새 첫 화면과 생일(home_view·home_disciple·home_full·ask_birt
   });
 });
 
+describe("24시간 할인과 기다리는 동안의 가입 권유(deal_view·deal_click·wait_join_view)", () => {
+  it("세션당 한 번씩, 값 없이 Vercel에만. 창이 실제로 뜬 때와 창에서 사러 갈 때 보낸다", async () => {
+    const { trackAskStep, trackDeal } = await import("../src/lib/analytics-events.ts");
+    const sent = await eventsOf(() => {
+      for (const step of ["deal_view", "deal_view", "deal_click", "deal_click"] as const) trackDeal(step);
+      trackAskStep("wait_join_view");
+      trackAskStep("wait_join_view");
+    });
+    assert.deepEqual(sent, ["deal_view", "deal_click", "wait_join_view"].map((name) => ["event", { name, options: undefined }]));
+    const fs = await import("node:fs");
+    const src = (f: string) => fs.readFileSync(`src/components/disciple/${f}.tsx`, "utf8");
+    assert.match(src("DealOffer"), /setOpen\(true\);\s*trackDeal\("deal_view"\);/);
+    assert.match(src("DealOffer"), /<Link href="\/pouch" onClick=\{\(\) => trackDeal\("deal_click"\)\}/);
+    assert.match(src("JoinWhileWaiting"), /setMe\(info\);\s*trackAskStep\("wait_join_view"\);/);
+  });
+});
+
 describe("결제 버튼 누름(pay_click)", () => {
   it("세션당 한 번, 값 없이, 이메일·동의 확인보다 먼저", async () => {
     const { trackPayClick } = await import("../src/lib/analytics-events.ts");

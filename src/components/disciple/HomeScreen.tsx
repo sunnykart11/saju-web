@@ -5,7 +5,7 @@ import { QUESTION_WON } from "@/config/pouch";
 import { priceInfo } from "@/config/pricing";
 import { getReportYears } from "@/lib/years";
 import { DiscipleFace } from "./DiscipleFace";
-import { DiscipleLink, HomeMember, HomeTop, LastReportLink } from "./HomeTop";
+import { DiscipleLink, HomeMember, HomeTop, LastReportLink, MasterSays } from "./HomeTop";
 import { MasterLink } from "./PeopleSheet";
 
 /** 아직 만들지 않은 상품(흑백으로만 보여 준다) */
@@ -25,6 +25,7 @@ export function HomeScreen({ now }: { now: Date }) {
         <main className="w-full max-w-[375px] bg-[#2B1E3F] pb-8 text-[#F7EFDC]" data-testid="home">
           <HomeTop />
           <div className="px-4">
+            <LastReportLink />
             <h1 className="font-serif text-[21px] leading-snug font-semibold tracking-tight">누구한테 물어볼래?</h1>
             <p className="mt-0.5 text-[13px] text-white/70">
               질문 하나에 <span className="font-semibold text-[#E9D08A]">복주머니 1개 · {QUESTION_WON}</span>
@@ -62,7 +63,9 @@ export function HomeScreen({ now }: { now: Date }) {
                 <img src={HERO_STILL} alt="혜안아씨" width={112} height={150} className="w-[112px] shrink-0 object-cover" style={{ objectPosition: "50% 12%" }} />
                 <span className="min-w-0 flex-1 py-3.5 pr-3.5 pl-3">
                   <b className="block text-[16px] leading-snug font-semibold tracking-tight">혜안아씨의 전체 사주</b>
-                  <span className="mt-1.5 inline-block rounded-[10px] rounded-bl-[2px] bg-[#F7EFDC] px-2.5 py-0.5 text-[13px] font-semibold text-[#2B1E3F]">첫 질문은 무료야</span>
+                  <span className="mt-1.5 inline-block rounded-[10px] rounded-bl-[2px] bg-[#F7EFDC] px-2.5 py-0.5 text-[13px] font-semibold text-[#2B1E3F]">
+                    <MasterSays />
+                  </span>
                   <span className="mt-1.5 block text-[12.5px] leading-normal break-keep text-white/75">평생 흐름과 {getReportYears(now).main}년 열두 달까지 리포트 한 권으로</span>
                   <span className="mt-2.5 flex items-center justify-between">
                     <b className="text-[16px] font-semibold text-[#E9D08A]" data-testid="home-price">
@@ -74,7 +77,6 @@ export function HomeScreen({ now }: { now: Date }) {
               </span>
               {price ? <SaleCountdown price={price} start={now.getTime()} look="strip" /> : null}
             </MasterLink>
-            <LastReportLink />
 
             <h2 className={h2}>곧 열려</h2>
             <ul className="mt-2.5 grid grid-cols-2 gap-2.5">

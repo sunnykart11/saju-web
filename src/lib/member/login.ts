@@ -1,7 +1,8 @@
-/** 카카오·이메일 확인이 끝난 뒤 공통: 회원을 찾거나 만들고, 가입 선물을 주고, 로그인 쿠키를 심는다 */
+/** 카카오·이메일 확인이 끝난 뒤 공통: 회원을 찾거나 만들고, 새 회원이면 24시간 할인을 열고, 가입 선물을 주고, 로그인 쿠키를 심는다 */
 import type { NextResponse } from "next/server";
 import { discipleMode } from "@/config/disciples";
 import { clientIp } from "../rate-limit";
+import { startDeal } from "./deal";
 import { giveSignupGift, type GiftResult } from "./gift";
 import { findOrCreateMember, isMember, type LoginVia, type Member } from "./members";
 import { createSession, deviceIdOf, setLoginCookies } from "./session";
@@ -17,6 +18,7 @@ export async function finishLogin(args: { via: LoginVia; identity: string; conta
   const off = discipleMode() === "off";
   if (off && !(await isMember(args.via, args.identity))) return null;
   const { member, created } = await findOrCreateMember(args.via, args.identity, args.contact, now);
+  if (created) await startDeal(member, now);
   const deviceId = deviceIdOf(args.request);
   const gift = off ? "later" : await giveSignupGift({ member, deviceId, ip: clientIp(args.request), now });
   const token = await createSession(member.userId);

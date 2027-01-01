@@ -43,6 +43,9 @@ export const BIRTH_FAIL: Record<string, string> = {
   busy: "너무 자주 눌렀어. 1분 뒤에 다시 해 줘.",
 };
 
+/** 사주 목록에 넣지 못한 생일의 까닭. 서버가 따로 알려 주지 않으므로, 나이가 아슬아슬하지 않으면 달력에 없는 날(음력)로 본다 */
+export const refusedBirth = (b: MemberBirth, now = new Date()): string => BIRTH_FAIL[seoulDate(now).year - b.year > MIN_AGE + 1 ? "invalid" : "age"];
+
 const two = (n: number) => String(n).padStart(2, "0");
 /** 1993년 5월 12일(양력) 14:20 · 여자 */
 export function birthText(b: MemberBirth): string {

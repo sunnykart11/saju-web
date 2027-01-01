@@ -41,6 +41,10 @@ export type Member = {
   giftAt?: string;
   /** 같은 폰에서, 또는 같은 사람이 탈퇴하기 전에 선물을 받아 이 회원에게는 주지 않는다 */
   giftSkip?: "device";
+  /** 24시간 복주머니 할인이 시작된 시각(가입한 때). 없으면 할인을 받지 않는 회원이다(member/deal.ts) */
+  dealAt?: string;
+  /** 그 할인으로 산 시각 */
+  dealBoughtAt?: string;
   /** 생일 정보(암호화) */
   birth?: string;
   /** 사주 목록의 한 사람(암호화). 사람마다 칸이 따로라 두 기기에서 같이 넣어도 덮어쓰지 않는다 */

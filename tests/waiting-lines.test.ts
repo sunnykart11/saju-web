@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { describe, it } from "node:test";
+import { canInvite } from "../src/components/disciple/JoinWhileWaiting.tsx";
 import { WAITING_LINE_MS, WAITING_LINES } from "../src/config/waiting-lines.ts";
 
 describe("대기 화면 말풍선 문구", () => {
@@ -19,8 +20,18 @@ describe("대기 화면 말풍선 문구", () => {
     const panel = fs.readFileSync(new URL("../src/components/WaitingPanel.tsx", import.meta.url), "utf8");
     assert.match(panel, /name="writing"\s+mode="loop"/);
     assert.match(panel, /<WaitingBubble lines=\{\[\.\.\.WAITING_LINES\]\}/);
-    const block = view.slice(view.indexOf("{!done && !failed && !late && !held && ("), view.indexOf("data-waiting-message"));
-    assert.ok(block.includes("<WaitingPanel"), "말풍선은 작성 중 칸 안에만 있다");
+    assert.match(view, /const waiting = !done && !failed && !late && !held;/);
+    assert.match(view, /\{waiting && \(\s*<WaitingPanel/, "말풍선은 작성 중 칸 안에만 있다");
+  });
+
+  it("결제하고 기다리는 손님에게만 가입을 권한다(2027-01-01): 손님 화면에서만, 초대 주문은 빼고, 선물을 줄 수 있을 때만", () => {
+    const view = fs.readFileSync(new URL("../src/components/ReportView.tsx", import.meta.url), "utf8");
+    assert.match(view, /\{askJoin && data && !data\.free \? <JoinWhileWaiting orderId=\{orderId\} waiting=\{waiting\} \/> : null\}/);
+    assert.match(fs.readFileSync(new URL("../src/app/report/[orderId]/page.tsx", import.meta.url), "utf8"), /<ReportView [^>]*askJoin \/>/);
+    for (const f of ["../src/app/dev/report/page.tsx", "../src/components/ProductFlow.tsx"]) assert.doesNotMatch(fs.readFileSync(new URL(f, import.meta.url), "utf8"), /askJoin/);
+    const guest = { open: true, kakao: true, email: false, giftReady: true, preview: true, member: null };
+    assert.equal(canInvite(guest), true);
+    for (const no of [{ open: false }, { giftReady: false }, { kakao: false }, { member: {} }]) assert.equal(canInvite({ ...guest, ...no } as never), false, JSON.stringify(no));
   });
 
   it("개발 전용 미리보기(/dev/waiting)는 고객 화면과 같은 칸을 쓰고 프로덕션에서는 숨는다", () => {

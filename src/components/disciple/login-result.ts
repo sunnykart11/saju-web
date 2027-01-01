@@ -18,12 +18,16 @@ export function takeLoginResult(): LoginResult | null {
   return v as LoginResult;
 }
 
-/** 복주머니 결제를 마치고 돌아왔는가(?paid=1). 한 번 읽고 주소에서 지운다. 개수는 서버가 알려 주는 잔액으로만 말한다 */
-export function takePaid(): boolean {
-  if (new URLSearchParams(window.location.search).get("paid") !== "1") return false;
+/** 주소의 ?{name}=1을 한 번 읽고 지운다 */
+function takeFlag(name: string): boolean {
+  if (new URLSearchParams(window.location.search).get(name) !== "1") return false;
   window.history.replaceState(null, "", window.location.pathname);
   return true;
 }
+/** 복주머니 결제를 마치고 돌아왔는가(?paid=1). 개수는 서버가 알려 주는 잔액으로만 말한다 */
+export const takePaid = (): boolean => takeFlag("paid");
+/** 첫 화면의 혜안아씨 카드에서 사주를 등록하러 왔는가(?add=1) */
+export const takeAdd = (): boolean => takeFlag("add");
 
 /** 손님에게 보여 줄 말(가입·로그인에 성공했으면 없음) */
 export const LOGIN_RESULT_TEXT: Record<LoginResult, string | null> = {

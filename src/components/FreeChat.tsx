@@ -10,7 +10,7 @@ import { checkQuestion } from "@/lib/chat/topics";
 import { browserStore, chatUsedToday, markChatUsed } from "@/lib/chat/device";
 import { trackChatStep } from "@/lib/analytics-events";
 import { trackMetaAddToCartOnce } from "@/lib/metaPixel";
-import { CHAT_CRISIS, CHAT_CTA, CHAT_ERROR_MARK, CHAT_HOLD, CHAT_PREVIEW_CTA, CHAT_UNAVAILABLE, chatAskOnly, chatOffTopic, chatOpening } from "@/lib/chat/lines";
+import { CHAT_CRISIS, CHAT_CTA, CHAT_ERROR_MARK, CHAT_HOLD, CHAT_PREVIEW_CTA, CHAT_UNAVAILABLE, chatAskOnly, chatMemberAsk, chatOffTopic, chatOpening } from "@/lib/chat/lines";
 import { cleanExamples, splitChatOutput } from "@/lib/chat/prompt";
 import { askedScene, loadChatSnapshot, saveChatSnapshot, type ChatPhase } from "@/lib/chat/snapshot";
 import { findPerson, rememberPerson } from "@/lib/people";
@@ -31,6 +31,8 @@ type Props = {
   accent: string;
   /** 대화를 이 기기에 저장·복원할 때 쓰는 입력값(같은 사람·같은 고민인지) */
   values: BirthFormValues;
+  /** 회원이 사주 목록에서 고른 사람: 무료 답 없이 리포트가 답할 질문만 받는다(2027-01-01 사용자 결정) */
+  member?: boolean;
   /** 버튼 또는 건너뛰기: 리포트가 답할 질문(두 번째 질문 → 없으면 첫 질문, 답을 기다리던 중이면 방금 쓴 질문 → 없으면 이 사람이 전에 한 질문 → 빈 문자열)을 넘긴다 */
   onFinish: (question: string) => void;
 };
@@ -44,24 +46,24 @@ const MS_PER_WORD = 45;
  * 흐름: 고정 첫 말 → 질문 → AI 답(스트리밍, 끝은 되묻는 한 문장) → 손님이 두 번째 질문을 쓰면 AI를 부르지 않고
  * 고정 한마디 + '내 풀이 먼저 보기 · 무료' 버튼 → 결제 직전 화면(두 번째 질문이 리포트의 결론·답변 장이 된다).
  * 첫 답을 기다리다 건너뛰거나 답을 주지 못하면(비용 상한·한도·AI 실패) 방금 쓴 질문을 넘긴다.
- * 이 기기에서 오늘 이미 무료 대화를 했으면(새로 등록한 사람도) 답 없이 질문만 받아 같은 버튼으로 넘긴다(2026-12-31).
+ * 이 기기에서 오늘 이미 무료 대화를 했으면(새로 등록한 사람도) 답 없이 질문만 받아 같은 버튼으로 넘긴다(2026-12-31). 회원도 그렇다.
  * 고른 분야 밖 질문·위기 표현은 AI를 부르지 않고 고정 문장으로 답한다(턴으로 세지 않는다).
  */
-export function FreeChat({ name, concern, product, productTitle, birth, accent, values, onFinish }: Props) {
+export function FreeChat({ name, concern, product, productTitle, birth, accent, values, member = false, onFinish }: Props) {
   // 이 사람·이 고민으로 이 기기에서 나눈 대화가 있으면 그대로 다시 보여 준다(AI를 다시 부르지 않는다, 뒤로 가기·다시 접속)
-  const [talked] = useState(() => loadChatSnapshot(browserStore(), values));
+  const [talked] = useState(() => (member ? null : loadChatSnapshot(browserStore(), values)));
   // 대화는 마지막 한 사람 것만 남는다. 사주 목록에서 고른 사람은 전에 한 질문을 그대로 넘긴다
   const [before] = useState(() => findPerson(browserStore(), values)?.question ?? "");
   // 저장된 대화가 없고 이 기기에서 오늘 이미 무료 대화를 했으면 질문만 받는다(개발 서버에서는 세지 않는다 — 화면 확인용)
-  const [usedToday] = useState(() => !talked && process.env.NODE_ENV === "production" && chatUsedToday(browserStore()));
-  const opening = usedToday ? chatAskOnly(name, concern) : chatOpening(name, concern);
-  const [saved] = useState(() => talked ?? (usedToday && before ? askedScene(opening, before) : null));
+  const [askOnly] = useState(() => member || (!talked && process.env.NODE_ENV === "production" && chatUsedToday(browserStore())));
+  const opening = (member ? chatMemberAsk : askOnly ? chatAskOnly : chatOpening)(name, concern);
+  const [saved] = useState(() => talked ?? (askOnly && before ? askedScene(opening, before) : null));
   const [msgs, setMsgs] = useState<Msg[]>(() => saved?.msgs ?? [{ id: 1, from: "ai", text: opening }]);
   /** 끝까지 다 나온 아씨 말(앞 아씨 말이 다 나와야 다음 말을 그린다). 저장된 말은 처음부터 다 나온 것으로 */
   const [doneIds, setDoneIds] = useState<Set<number>>(() => new Set(saved ? saved.msgs.map((m) => m.id) : []));
   /** 저장본에서 가져온 말(애니메이션 없이 바로 보인다) */
   const [restoredIds] = useState<Set<number>>(() => new Set(saved ? saved.msgs.map((m) => m.id) : []));
-  const [phase, setPhase] = useState<Phase>(saved?.phase ?? (usedToday ? "ask2" : "ask1"));
+  const [phase, setPhase] = useState<Phase>(saved?.phase ?? (askOnly ? "ask2" : "ask1"));
   const [examples, setExamples] = useState<string[]>(saved?.examples ?? QUESTION_EXAMPLES[concern]);
   const [input, setInput] = useState("");
   const [first, setFirst] = useState<{ question: string; answer: string } | null>(saved?.first ?? null);
@@ -106,7 +108,7 @@ export function FreeChat({ name, concern, product, productTitle, birth, accent, 
   // 대화가 한 번이라도 오가면, 답을 기다리는 중이 아닐 때마다 이 기기에 저장한다(뒤로 가기·다시 접속 때 그대로 복원).
   // 질문만 받은 사람은 저장하지 않는다(askedScene)
   useEffect(() => {
-    if (usedToday || msgs.length < 2 || msgs.some((m) => m.streaming) || phase === "wait1") return;
+    if (askOnly || msgs.length < 2 || msgs.some((m) => m.streaming) || phase === "wait1") return;
     saveChatSnapshot(browserStore(), values, {
       msgs: msgs.map(({ id, from, text }) => ({ id, from, text })),
       phase: phase as ChatPhase,
@@ -114,7 +116,7 @@ export function FreeChat({ name, concern, product, productTitle, birth, accent, 
       first,
       question2: question2 || null,
     });
-  }, [msgs, phase, examples, first, question2, usedToday, values]);
+  }, [msgs, phase, examples, first, question2, askOnly, values]);
 
   /** 대화를 떠나 결제 직전 화면으로(두 버튼 공용): 세션당 1회 chat_cta + Meta 장바구니 담기 */
   const leaveToPrepay = (question: string) => {
@@ -151,7 +153,7 @@ export function FreeChat({ name, concern, product, productTitle, birth, accent, 
       // 버튼을 누르지 않고 나가도 사주 목록에서 다시 고르면 이 질문으로 본다
       rememberPerson(browserStore(), values, null, q);
       // 두 번째 질문을 적어 보냄(2026-12-25부터 이 뜻 — 답변은 결제 후). 무료 답을 받지 않은 사람의 첫 질문은 세지 않는다
-      if (!usedToday) trackChatStep("chat_turn2");
+      if (!askOnly) trackChatStep("chat_turn2");
       setPhase("hold");
       return;
     }

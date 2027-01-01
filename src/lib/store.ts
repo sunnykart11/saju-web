@@ -68,8 +68,8 @@ export type OrderRecord = {
   watchdogAt?: string;
   /** 초대 링크 주문이면 그 코드(0원, 결제 없음). 후기에 '초대 주문' 표시를 남기는 데 쓴다 */
   invite?: string;
-  /** 복주머니 주문이면 산 회원·개수·결제 뒤 돌아갈 화면. 있으면 리포트를 만들지 않고 복주머니를 넣어 준다(pay/pouch-orders.ts) */
-  pouch?: { userId: string; count: number; back: string };
+  /** 복주머니 주문이면 산 회원·개수·결제 뒤 돌아갈 화면(deal: 가입 뒤 24시간 할인가). 있으면 리포트를 만들지 않고 복주머니를 넣어 준다(pay/pouch-orders.ts) */
+  pouch?: { userId: string; count: number; back: string; deal?: true };
   /** 복주머니 환불을 진행 중: 거둔 개수·돌려줄 금액·멱등 키. 중간에 끊겨도 이 값으로 이어서 한다 */
   refunding?: { n: number; amount: number; key: string; at: string; reason: string };
   /** 실제로 돌려준 금액(복주머니는 쓴 만큼 빼고 돌려준다) */
