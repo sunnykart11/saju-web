@@ -19,13 +19,16 @@ export function DiscipleOnline({ who }: { who: DiscipleId }) {
   );
 }
 
-/** 제자들 위의 초록 불: 지금 사이트 전체에 있는 사람 수. 나 혼자면 적지 않는다 */
-export function TotalOnline() {
-  const n = useOnline()?.total ?? 0;
-  return n > 1 ? (
-    <span className="flex shrink-0 items-center gap-1 text-[12px] whitespace-nowrap text-[#A8E6C1]" data-testid="home-online-total">
+/** 이만큼은 다녀가야 적는다(자정 직후의 "2명이 다녀갔어"는 보여 주지 않는다) */
+const TODAY_MIN = 10;
+
+/** 제자들 위의 초록 불: 오늘 하루에 사이트를 다녀간 사람 수(실제로 센 수) */
+export function TodayVisits() {
+  const n = useOnline()?.today ?? 0;
+  return n >= TODAY_MIN ? (
+    <span className="flex shrink-0 items-center gap-1 text-[12px] whitespace-nowrap text-[#A8E6C1]" data-testid="home-today">
       <Dot />
-      {n}명 접속 중
+      오늘 하루에만 {n.toLocaleString("ko-KR")}명이 다녀갔어
     </span>
   ) : null;
 }

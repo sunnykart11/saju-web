@@ -107,6 +107,13 @@ export const PRIVACY_REVISION_7 = {
   ],
 } as const;
 
+/** 8차 개정(2027-01-01 시행, 같은 날의 네 번째 개정): 첫 화면의 "오늘 하루에만 N명이 다녀갔어". 새 기능과 새 문구가 한 배포로 함께 나간다 */
+export const PRIVACY_REVISION_8 = {
+  previousEndDate: "2027년 1월 1일",
+  effectiveDate: "2027년 1월 1일",
+  changes: ["제9조(오늘 다녀간 사람 수): 오늘 다녀간 사람 수를 세기 위해 이용자 브라우저 저장소에 무작위 번호를 보관해 접속 신호와 함께 보내며, 회사는 번호를 저장하지 않고 날짜별 사람 수를 어림하는 값만 2일 동안 보관한다는 내용을 추가"],
+} as const;
+
 export const PRIVACY_REVISION_3 = {
   previousEndDate: "2026년 12월 23일",
   effectiveDate: "2026년 12월 24일",

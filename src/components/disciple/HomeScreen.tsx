@@ -7,14 +7,14 @@ import { getReportYears } from "@/lib/years";
 import { SEED_LINES } from "@/config/seed-reviews";
 import { DiscipleFace } from "./DiscipleFace";
 import { DiscipleLink, HomeMember, HomeTop, LastReportLink, MasterSays } from "./HomeTop";
-import { DiscipleOnline, PopularSticker, TotalOnline } from "./OnlineNow";
+import { DiscipleOnline, PopularSticker, TodayVisits } from "./OnlineNow";
 import { MasterLink } from "./PeopleSheet";
 import { ReviewStrip } from "./ReviewStrip";
 import { SoonCards } from "./SoonCards";
 
 /**
  * 새 첫 화면(2026-12-31 사용자 결정): 가입 선물 띠 → 후기 줄 → 제자 셋(질문 하나에 복주머니 1개, 값을 숫자로) → 스승 혜안아씨의 전체 사주(따로 결제) → 오픈 준비 중.
- * 후기 줄·접속 중인 사람 수·'인기'는 실제 후기와 실제로 센 수만 쓴다(2027-01-01, ReviewStrip·OnlineNow).
+ * 후기 줄·접속 중인 사람 수·오늘 다녀간 수·'인기'는 실제 후기와 실제로 센 수만 쓴다(2027-01-01, ReviewStrip·OnlineNow).
  * 제자가 AI라는 안내는 이 화면에서 빼고 가입 창의 동의 칸 아래로 옮겼다(2027-01-01 사용자 결정, LoginPanel).
  * 제자 셋이 폰 첫 화면 안에 다 보이게 한다. 해와 가격은 now(손님이 들어온 시각)로 정한다.
  * 전체 사주 카드를 누르면 등록한 사람들의 사주 목록이 뜬다(PeopleSheet).
@@ -33,10 +33,11 @@ export function HomeScreen({ now }: { now: Date }) {
           <ReviewStrip first={SEED_LINES} />
           <div className="px-4">
             <LastReportLink />
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[13.5px] text-[#E9D08A]">혜안아씨의 제자들을 소개할게</p>
-              <TotalOnline />
+            {/* 폰에서는 소개말 옆에 다 들어가지 않아 바로 윗줄 오른쪽에 둔다(소개말은 제목 바로 위에 남게) */}
+            <div className="flex justify-end">
+              <TodayVisits />
             </div>
+            <p className="text-[13.5px] text-[#E9D08A]">혜안아씨의 제자들을 소개할게</p>
             <h1 className="font-serif text-[21px] leading-snug font-semibold tracking-tight">누구한테 물어볼래?</h1>
             <p className="mt-0.5 text-[13px] text-white/70">
               질문 하나에 <span className="font-semibold text-[#E9D08A]">복주머니 1개 · {QUESTION_WON}</span>

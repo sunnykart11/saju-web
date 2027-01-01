@@ -21,12 +21,14 @@ export function placeOf(pathname: string): DiscipleId | null {
   return isDiscipleId(who) ? who : null;
 }
 
+const newId = () => Array.from({ length: 3 }, () => Math.random().toString(36).slice(2, 10).padEnd(8, "0")).join("-");
+
 /** 이 창의 번호. 새로고침해도 한 사람으로 세게 창을 닫을 때까지만 적어 둔다 */
 const KEY = "saju-web:online";
 let mine: string | null = null;
 function tabId(): string {
   if (mine) return mine;
-  const made = Array.from({ length: 3 }, () => Math.random().toString(36).slice(2, 10).padEnd(8, "0")).join("-");
+  const made = newId();
   try {
     mine = sessionStorage.getItem(KEY) ?? made;
     sessionStorage.setItem(KEY, mine);
@@ -36,10 +38,24 @@ function tabId(): string {
   return mine;
 }
 
+/** 오늘 다녀간 사람을 세는 번호. 창을 닫아도 남겨 같은 사람을 두 번 세지 않는다. 적지 못하는 브라우저는 창의 번호를 쓴다 */
+const VISITOR_KEY = "saju-web:visitor";
+function visitorId(): string {
+  try {
+    const saved = localStorage.getItem(VISITOR_KEY);
+    if (saved) return saved;
+    const made = newId();
+    localStorage.setItem(VISITOR_KEY, made);
+    return made;
+  } catch {
+    return tabId();
+  }
+}
+
 /** 나 여기 있다고 알리고 지금 숫자를 받는다. 못 받으면 앞서 받은 숫자를 둔다 */
 export async function pingOnline(where: DiscipleId | null): Promise<void> {
   try {
-    const res = await fetch("/api/online", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: tabId(), where }) });
+    const res = await fetch("/api/online", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: tabId(), where, visitor: visitorId() }) });
     if (!res.ok) return;
     info = (await res.json()) as OnlineInfo;
     for (const read of readers) read();

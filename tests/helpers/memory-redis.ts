@@ -115,6 +115,8 @@ export class MemoryRedis {
       zadd: (key: string, item: { score: number; member: string }) => (jobs.push(() => this.zadd(key, item)), chain),
       zrange: (key: string, start: number, stop: number, opts?: { rev?: boolean; withScores?: boolean }) => (jobs.push(() => this.zrange(key, start, stop, opts)), chain),
       expire: (key: string, seconds: number) => (jobs.push(() => this.expire(key, seconds)), chain),
+      pfadd: (key: string, ...elements: string[]) => (jobs.push(() => this.pfadd(key, ...elements)), chain),
+      pfcount: (key: string) => (jobs.push(() => this.pfcount(key)), chain),
       exec: async () => {
         const out: unknown[] = [];
         for (const job of jobs) out.push(await job());
@@ -122,6 +124,21 @@ export class MemoryRedis {
       },
     };
     return chain;
+  }
+
+  /** HyperLogLog는 겹치지 않는 것의 수만 어림한다. 여기서는 모아 둔 것을 센다 */
+  async pfadd(key: string, ...elements: string[]): Promise<number> {
+    const e = this.map.get(key);
+    const set = e?.value instanceof Set ? (e.value as Set<string>) : new Set<string>();
+    const before = set.size;
+    for (const x of elements) set.add(x);
+    this.map.set(key, { value: set, expiresAt: e?.expiresAt ?? null });
+    return set.size > before ? 1 : 0;
+  }
+
+  async pfcount(key: string): Promise<number> {
+    const v = this.map.get(key)?.value;
+    return v instanceof Set ? v.size : 0;
   }
 
   /** 정렬 집합(점수 순): 값은 { member: score } */
