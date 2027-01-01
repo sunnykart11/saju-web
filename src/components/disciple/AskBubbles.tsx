@@ -18,6 +18,8 @@ type Props = {
   streaming?: boolean;
   /** 지난 대화: 움직임 없이 바로 */
   plain?: boolean;
+  /** 앞에서 이미 들은 말풍선 수(가입 전 미리 듣기). 움직임 없이 바로 보이고 그다음부터 나온다 */
+  heard?: number;
   /** 말풍선이 하나씩 늘 때마다(화면을 아래로 내린다) */
   onGrow?: () => void;
   /** 마지막 말까지 다 나왔을 때 */
@@ -25,9 +27,9 @@ type Props = {
 };
 
 /** 제자의 말. 한 줄을 말풍선 하나로 그리고, 앞 말이 다 나온 뒤에 다음 말이 나온다 */
-export function AskBubbles({ who, lines, streaming = false, plain = false, onGrow, onDone }: Props) {
+export function AskBubbles({ who, lines, streaming = false, plain = false, heard = 0, onGrow, onDone }: Props) {
   /** 끝까지 나온 말풍선 수 */
-  const [done, setDone] = useState(0);
+  const [done, setDone] = useState(heard);
   const calls = useRef({ onGrow, onDone });
   useEffect(() => {
     calls.current = { onGrow, onDone };
@@ -48,11 +50,11 @@ export function AskBubbles({ who, lines, streaming = false, plain = false, onGro
         <p className="text-[12px] leading-none text-white/60">{DISCIPLES[who].name}</p>
         {lines.slice(0, shown).map((line, i) => (
           <div key={i} className={`${BUBBLE} ${i === 0 ? "rounded-tl-sm" : ""}`} style={CREAM}>
-            {plain ? <p>{line}</p> : <WordReveal text={line} msPerWord={MS_PER_WORD} hold={streaming && i === lines.length - 1} reserve={false} onDone={() => setDone((n) => Math.max(n, i + 1))} />}
+            {plain || i < heard ? <p>{line}</p> : <WordReveal text={line} msPerWord={MS_PER_WORD} hold={streaming && i === lines.length - 1} reserve={false} onDone={() => setDone((n) => Math.max(n, i + 1))} />}
           </div>
         ))}
-        {!lines.length && streaming ? (
-          <div className={`${BUBBLE} rounded-tl-sm`} style={CREAM}>
+        {streaming && done >= lines.length ? (
+          <div className={`${BUBBLE} ${lines.length ? "" : "rounded-tl-sm"}`} style={CREAM}>
             <span className="inline-flex gap-1 py-1" role="status" aria-label="사주를 보는 중">
               {[0, 1, 2].map((d) => (
                 <span key={d} className="h-1.5 w-1.5 rounded-full bg-[#2B1E3F]/50" style={{ animation: `dot-pulse 1.2s ${d * 0.2}s infinite` }} />

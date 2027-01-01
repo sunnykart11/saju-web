@@ -13,7 +13,7 @@ export function Sheet({ title, sub, label, testId, onClose, children }: Props) {
             닫기
           </button>
         </div>
-        {sub ? <p className="mt-1 text-[13.5px] leading-relaxed text-white/70">{sub}</p> : null}
+        {sub ? <p className="mt-1 text-[13.5px] leading-relaxed break-keep text-white/70">{sub}</p> : null}
         <div className="mt-4">{children}</div>
       </div>
     </div>

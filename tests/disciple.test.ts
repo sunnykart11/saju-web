@@ -14,7 +14,7 @@ import type { ChatStreamArgs } from "../src/lib/chat/client.ts";
 import { askDeps } from "../src/lib/disciple/ask.ts";
 import { ageKo, readingFacts } from "../src/lib/disciple/facts.ts";
 import { carry, dropKept, keep, keptFor, readKept } from "../src/lib/disciple/keep.ts";
-import { ASK_BLANK, ASK_CRISIS, ASK_ERROR_MARK, ASK_FREE_MARK, ASK_THANKS, bubblesOf, readAnswer } from "../src/lib/disciple/lines.ts";
+import { ASK_BLANK, ASK_CRISIS, ASK_ERROR_MARK, ASK_FREE_MARK, ASK_MORE_MARK, ASK_THANKS, bubblesOf, readAnswer } from "../src/lib/disciple/lines.ts";
 import { SYSTEM, askPrompt } from "../src/lib/disciple/prompt.ts";
 import { askedYear, askKind, isBlank, isNice, threadTopics, topicsOf } from "../src/lib/disciple/question.ts";
 import { TALK_KEEP, recentTalk, saveTalk, talkKey } from "../src/lib/disciple/talk.ts";
@@ -326,9 +326,9 @@ describe("제자 상담: 지시문", () => {
 describe("제자 대화창: 받은 글과 입력칸", () => {
   it("한 줄이 말풍선 하나다. 끝 표시와 구분선은 조각만 와도 보이지 않는다", () => {
     const whole = `첫 말\n\n 둘째 말 \n셋째 말\n---\n1. 그 얘기 들려 줘\n- 8월엔 뭐 해?\n2027년엔 어때?`;
-    assert.deepEqual(readAnswer(whole), { bubbles: ["첫 말", "둘째 말", "셋째 말"], next: ["그 얘기 들려 줘", "8월엔 뭐 해?", "2027년엔 어때?"], failed: false, free: false, ended: true });
+    assert.deepEqual(readAnswer(whole), { bubbles: ["첫 말", "둘째 말", "셋째 말"], next: ["그 얘기 들려 줘", "8월엔 뭐 해?", "2027년엔 어때?"], failed: false, free: false, more: false, ended: true });
     // 어디서 끊겨 들어와도 화면에 나온 말풍선은 다 받은 답의 앞부분이다
-    for (const text of [whole, `첫 말\n둘째 말${ASK_ERROR_MARK}`, `첫 말\n둘째 말${ASK_FREE_MARK}`]) {
+    for (const text of [whole, `첫 말\n둘째 말${ASK_ERROR_MARK}`, `첫 말\n둘째 말${ASK_FREE_MARK}`, `첫 말\n둘째 말${ASK_MORE_MARK}`]) {
       const all = readAnswer(text).bubbles;
       for (let i = 1; i <= text.length; i++) {
         const { bubbles } = readAnswer(text.slice(0, i));

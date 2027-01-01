@@ -27,8 +27,7 @@ export function heldDraft(request: Request): { id: string; mine: boolean } | nul
   return isDraftId(id) ? { id, mine } : null;
 }
 
-export async function saveDraft(draft: AskDraft): Promise<string> {
-  const id = randomToken(16);
+export async function saveDraft(draft: AskDraft, id = randomToken(16)): Promise<string> {
   await getRedis().set(`ask:draft:${id}`, seal(draft), { ex: DRAFT_TTL });
   return id;
 }

@@ -70,8 +70,12 @@ describe("결제 직전 화면: 이 질문 하나만 990원", () => {
   });
 
   it("들고 간 질문은 등록한 사주가 회원에게 옮겨진 다음에 보낸다(같은 잠금을 서로 막지 않게)", () => {
-    const ask = fs.readFileSync("src/components/disciple/AskScreen.tsx", "utf8");
-    const wait = ask.indexOf("await sendPeople()");
-    assert.ok(wait > 0 && wait < ask.indexOf('fetch("/api/ask"'));
+    const screen = fs.readFileSync("src/components/disciple/AskScreen.tsx", "utf8");
+    // 가입 전에 듣던 답의 나머지를 받을 때도 같다
+    for (const [from, call] of [["async function ask(", 'sendQuestion("/api/ask"'], ["async function hearRest(", '"/api/ask/rest"']]) {
+      const start = screen.indexOf(from);
+      const wait = screen.indexOf("await sendPeople()", start);
+      assert.ok(start > 0 && wait > start && wait < screen.indexOf(call, start), call);
+    }
   });
 });

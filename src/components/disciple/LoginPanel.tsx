@@ -206,7 +206,7 @@ export function LoginPanel({ methods, back, accent, beforeKakao, resume = false,
             <div key={a.id} className="flex items-start justify-between gap-2 text-[12.5px] leading-snug text-white/70">
               <label className="flex items-start gap-2.5">
                 <input type="checkbox" className="mt-0.5" checked={agreed.includes(a.id)} onChange={() => toggle(a.id)} />
-                <span>{a.label}</span>
+                <span className="break-keep">{a.label}</span>
               </label>
               {a.href ? (
                 <a href={a.href} target="_blank" rel="noopener noreferrer" className="shrink-0 text-white/50 underline underline-offset-2">

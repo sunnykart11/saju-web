@@ -41,6 +41,22 @@ describe("2차 개정(무료 상담 국외 이전·변경 공지 방식, 공지 
   });
 });
 
+describe("6차 개정(제자 상담소의 가입 전 미리 듣기)", () => {
+  it("2027-01-02 0시부터 켜진다. 처리방침에 항목·보유 기간·국외 이전·브라우저 저장·이력이 있다", async () => {
+    const { PRIVACY_REVISION_6, privacyRevision6InEffect } = await import("../src/config/privacy-revision.ts");
+    assert.deepEqual([privacyRevision6InEffect(seoul("2027-01-01T23:59:59")), privacyRevision6InEffect(seoul("2027-01-02T00:00:00"))], [false, true]);
+    assert.equal(PRIVACY_REVISION_6.effectiveDate, "2027년 1월 2일");
+    const page = fs.readFileSync("src/app/privacy/page.tsx", "utf8").replace(/\s+/g, " ");
+    assert.match(page, /\["가입 전 제자 상담 정보\(선택\)", "성별, 생년월일과 양력·음력 구분, 출생 시각\(모르면 미입력\), 제자에게 보낸 질문과 그 답"/);
+    assert.match(page, /\["가입 전 제자 상담 정보", "답을 만든 때부터 최대 1시간/);
+    assert.match(page, /가입하기 전에 제자에게 질문을 보낼 때도 성별, 생년월일·출생 시각과 질문을 같은 방식으로 전송합니다/);
+    assert.match(page, /\{ART9_R5_LINE\}\{ART9_R6_LINE\}/);
+    assert.match(page, /이 처리방침은 \{R6\.effectiveDate\}부터 적용됩니다/);
+    const { DRAFT_TTL } = await import("../src/lib/member/draft.ts");
+    assert.equal(DRAFT_TTL, 3600, "처리방침의 1시간과 같다");
+  });
+});
+
 describe("4차 개정(Meta 장바구니 담기·무료 상담 대화 저장, 공지 즉시 시행)", () => {
   it("제1·5·9조 Meta 항목에 '전체 풀이 선택(장바구니 담기)', 제9조에 대화 내용 브라우저 저장(7일)", async () => {
     const { PRIVACY_REVISION_4 } = await import("../src/config/privacy-revision.ts");

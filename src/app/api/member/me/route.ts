@@ -1,5 +1,6 @@
 import { discipleMode } from "@/config/disciples";
 import { settleAsk } from "@/lib/disciple/ask";
+import { previewOpen } from "@/lib/disciple/preview";
 import { json } from "@/lib/member/api";
 import { emailConfigured } from "@/lib/member/email-code";
 import { giftReady, giveSignupGift, type GiftResult } from "@/lib/member/gift";
@@ -17,6 +18,8 @@ export type MeInfo = {
   email: boolean;
   /** 지금 새로 가입하면 선물을 받을 수 있는가. 이미 회원이거나, 이 폰에서 받았거나, 오늘 줄 선물이 다 나갔으면 false */
   giftReady: boolean;
+  /** 지금 가입하지 않고도 답의 앞부분을 들을 수 있는가. 이 폰에서 오늘 이미 들었는지는 화면이 안다(disciple/keep.ts) */
+  preview: boolean;
   member: null | {
     via: LoginVia;
     label: string;
@@ -37,8 +40,9 @@ export async function GET(request: Request) {
   const member = await readMember(request);
   const deviceId = deviceIdOf(request);
   if (!member) {
-    const ready = open && (await giftReady({ deviceId, ip: clientIp(request) }).catch(() => false));
-    return json({ open, kakao: kakaoConfigured(), email: emailConfigured(), giftReady: ready, member: null } satisfies MeInfo);
+    const ip = clientIp(request);
+    const [ready, room] = open ? await Promise.all([giftReady({ deviceId, ip }).catch(() => false), previewOpen(ip).catch(() => false)]) : [false, false];
+    return json({ open, kakao: kakaoConfigured(), email: emailConfigured(), giftReady: ready, preview: ready && room, member: null } satisfies MeInfo);
   }
   let gift: GiftResult = member.giftAt ? "had" : (member.giftSkip ?? "later");
   if (gift === "later" && open) gift = await giveSignupGift({ member, deviceId, ip: clientIp(request) });
@@ -51,6 +55,7 @@ export async function GET(request: Request) {
     kakao: kakaoConfigured(),
     email: emailConfigured(),
     giftReady: false,
+    preview: false,
     member: { via: member.via, label: contactLabel(member), balance, birth: birthOf(member), people: peopleOf(member), gift: gift === "given" ? "had" : gift, ...(log ? { log } : {}) },
   } satisfies MeInfo);
   if (gift === "given") setDeviceCookie(res, deviceId);

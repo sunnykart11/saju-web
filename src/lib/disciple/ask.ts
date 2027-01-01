@@ -19,6 +19,7 @@ import { readingFacts } from "./facts";
 import { ASK_ERROR_MARK, ASK_FREE_MARK } from "./lines";
 import { HISTORY_TURNS, SYSTEM, askPrompt } from "./prompt";
 import { isBlank, threadTopics } from "./question";
+import type { Push } from "./stream";
 import { birthMark, recentTalk, saveTalk, type TalkTurn } from "./talk";
 
 /** 답 하나를 만드는 모델(실제로 불러 읽어 보고 정했다). 바꾸면 답을 다시 읽어 봐야 한다 */
@@ -36,14 +37,13 @@ const BACKS_PER_DAY = 10;
 /** AI를 부르는 손잡이. 테스트에서 바꿔 끼운다 */
 export const askDeps = { stream: streamChat };
 
-type Push = (text: string) => void;
 /** birth: 손님이 이번에 새로 적은 생일(있으면 회원 정보에 저장하고 그것으로 본다) */
 export type AskInput = { userId: string; who: DiscipleId; question: string; birth?: MemberBirth; now?: Date };
 export type AskResult = "saved" | "failed" | "crisis";
 export type AskStart = { ok: false; reason: "busy" | "login" | "birth" | "blank" | "tired" | "pouch" } | { ok: true; left: number; at: string; answer: (push: Push) => Promise<AskResult> };
 
 /** 마지막으로 쓴 복주머니의 답이 저장되지 않았으면 그 제자. 질문은 한 번에 하나라 마지막 것만 보면 된다 */
-async function unanswered(userId: string, log: PouchLog[]): Promise<DiscipleId | null> {
+export async function unanswered(userId: string, log: PouchLog[]): Promise<DiscipleId | null> {
   const last = log.findLast((l) => l.kind === "use" || l.kind === "back");
   if (last?.kind !== "use" || !last.who) return null;
   const [talk] = await recentTalk(userId, last.who, 1);
@@ -97,16 +97,10 @@ export async function startAsk({ userId, who, question, birth: typed, now = new 
 async function answer({ userId, who, question, birth, now, mark, history }: Required<AskInput> & { mark: string; history: TalkTurn[] }, push: Push): Promise<AskResult> {
   let result: AskResult = "failed";
   try {
-    const topics = threadTopics(question, history);
-    const { text: context, age } = readingFacts({ birth, question, topics, now, before: history });
-    const r = await callAi({ context, user: askPrompt({ who, age, question, topics, history }) }, who, push);
-    const { answer: said, tail } = splitChatOutput(r?.text ?? "");
-    if (/자살\s*예방/.test(said) && said.includes("109") && [...said].length < 400) result = "crisis";
-    else if (r?.stopReason === "end_turn" && [...said].length >= MIN_ANSWER) {
-      // 답하는 사이 탈퇴한 회원의 대화는 다시 만들지 않는다
-      if (await getMember(userId)) await saveTalk(userId, who, { at: new Date().toISOString(), question, answer: said, next: cleanExamples(tail), paid: now.toISOString(), birth: mark, topics });
-      result = "saved";
-    }
+    const made = await writeAnswer({ who, question, birth, now, history }, push);
+    // 답하는 사이 탈퇴한 회원의 대화는 다시 만들지 않는다
+    if (made.result === "saved" && (await getMember(userId))) await saveTalk(userId, who, { at: new Date().toISOString(), question, ...made.said, paid: now.toISOString(), birth: mark });
+    result = made.result;
   } catch (e) {
     console.error("ask broken", who, e instanceof Error ? e.message.slice(0, 60) : "unknown");
   }
@@ -117,7 +111,24 @@ async function answer({ userId, who, question, birth, now, mark, history }: Requ
   return result;
 }
 
-type Said = { text: string; stopReason: string | null };
+/** AI가 손님의 마음을 알아채고 상담 전화를 안내하는 글인가 */
+export const givesHotline = (text: string): boolean => /자살\s*예방/.test(text) && text.includes("109");
+
+/** saved: 저장할 만한 답 · crisis: 상담 전화를 안내했다 · failed: 답이 못 됐다 */
+export type Written = { result: AskResult; said: Pick<TalkTurn, "answer" | "next" | "topics">; usd: number };
+
+/** 답 하나를 쓴다. 복주머니와 저장은 부른 쪽이 한다 */
+export async function writeAnswer({ who, question, birth, now, history }: Required<Omit<AskInput, "userId">> & { history: TalkTurn[] }, push: Push): Promise<Written> {
+  const topics = threadTopics(question, history);
+  const { text: context, age } = readingFacts({ birth, question, topics, now, before: history });
+  const r = await callAi({ context, user: askPrompt({ who, age, question, topics, history }) }, who, push);
+  const { answer, tail } = splitChatOutput(r?.text ?? "");
+  const size = [...answer].length;
+  const whole = r?.stopReason === "end_turn" && size >= MIN_ANSWER;
+  return { result: givesHotline(answer) && size < 400 ? "crisis" : whole ? "saved" : "failed", said: { answer, next: cleanExamples(tail), topics }, usd: r?.usd ?? 0 };
+}
+
+type Said = { text: string; stopReason: string | null; usd: number };
 
 /** AI 호출. 화면에 아직 아무 글도 보내지 않았을 때만 한 번 더 부른다(같은 말이 두 번 나가지 않게) */
 async function callAi(prompt: { context: string; user: string }, who: DiscipleId, push: Push): Promise<Said | null> {
@@ -158,5 +169,5 @@ async function mockAnswer(push: Push): Promise<Said> {
     push(chunk);
     await new Promise((ok) => setTimeout(ok, 40));
   }
-  return { text, stopReason: "end_turn" };
+  return { text, stopReason: "end_turn", usd: 0 };
 }

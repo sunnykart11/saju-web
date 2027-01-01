@@ -6,6 +6,8 @@ import { cleanExamples, splitChatOutput } from "../chat/prompt";
 export const ASK_ERROR_MARK = "\n[[ask-error]]";
 /** 상담 전화를 안내한 답이라 복주머니를 받지 않았을 때 */
 export const ASK_FREE_MARK = "\n[[ask-free]]";
+/** 가입 전 미리 듣기: 여기까지가 앞부분이고 나머지는 가입한 뒤에 들려준다(disciple/preview.ts) */
+export const ASK_MORE_MARK = "\n[[ask-more]]";
 
 /** 답 한 줄이 말풍선 하나다. 줄 대신 ' / '로 이어 온 답도 거기서 나눈다(2026-12-31 이전에 저장된 답에 있다). 글 자체는 고치지 않는다 */
 export const bubblesOf = (answer: string): string[] => answer.split(/(?:^|\s+)\/(?:\s+|$)|\n/).map((l) => l.trim()).filter(Boolean);
@@ -16,6 +18,8 @@ export type Answer = {
   next: string[];
   failed: boolean;
   free: boolean;
+  /** 앞부분을 다 들었고 나머지가 남아 있다 */
+  more: boolean;
   /** 끝까지 받았는가. 아니면 연결이 중간에 끊긴 것이라 저장된 답을 다시 읽는다 */
   ended: boolean;
 };
@@ -24,8 +28,9 @@ export type Answer = {
 export function readAnswer(raw: string): Answer {
   const failed = raw.includes(ASK_ERROR_MARK);
   const free = raw.includes(ASK_FREE_MARK);
+  const more = raw.includes(ASK_MORE_MARK);
   const { answer, tail } = splitChatOutput(raw.replace(/\n(?:\[(?:\[[\s\S]*)?|-{1,2})$/, ""));
-  return { bubbles: bubblesOf(answer), next: cleanExamples(tail), failed, free, ended: failed || free || raw.includes("\n---") };
+  return { bubbles: bubblesOf(answer), next: cleanExamples(tail), failed, free, more, ended: failed || free || more || raw.includes("\n---") };
 }
 
 /** 스스로를 해치려는 뜻이 비칠 때. 어느 제자든 자기 말투를 멈추고 같은 말을 한다 */

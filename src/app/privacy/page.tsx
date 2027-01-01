@@ -3,7 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { connection } from "next/server";
 import { Art, LegalPage, Ol, Table } from "@/components/legal/LegalPage";
 import { BUSINESS as B } from "@/config/business";
-import { PRIVACY_REVISION as R, PRIVACY_REVISION_2 as R2, PRIVACY_REVISION_3 as R3, PRIVACY_REVISION_4 as R4, PRIVACY_REVISION_5 as R5, privacyRevision2InEffect, privacyRevisionInEffect } from "@/config/privacy-revision";
+import { PRIVACY_REVISION as R, PRIVACY_REVISION_2 as R2, PRIVACY_REVISION_3 as R3, PRIVACY_REVISION_4 as R4, PRIVACY_REVISION_5 as R5, PRIVACY_REVISION_6 as R6, privacyRevision2InEffect, privacyRevisionInEffect } from "@/config/privacy-revision";
 
 export const metadata: Metadata = { title: "개인정보처리방침 · 혜안아씨" };
 
@@ -20,8 +20,9 @@ const ART1_ROWS: ReactNode[][] = [
   ["결제 정보", "주문번호, 결제 금액, 결제 일시, 결제 수단 종류, 승인 정보", "결제 확인, 환불, 법정 기록 보관"],
   ["자동 수집 정보", "접속 IP 주소, 접속 일시, 브라우저·기기 정보", "부정 이용 방지, 장애 대응"],
 ];
-/** 5차 개정(2027-01-01): 제자 상담소 회원 — lib/member·lib/disciple이 저장하는 것과 같아야 한다 */
+/** 5차 개정(2027-01-01): 제자 상담소 회원 — lib/member·lib/disciple이 저장하는 것과 같아야 한다. 첫 줄은 6차 개정(2027-01-02, disciple/preview.ts) */
 const ART1_MEMBER_ROWS: ReactNode[][] = [
+  ["가입 전 제자 상담 정보(선택)", "성별, 생년월일과 양력·음력 구분, 출생 시각(모르면 미입력), 제자에게 보낸 질문과 그 답", "가입하기 전에 답의 앞부분을 먼저 보여 주고, 가입하면 나머지를 이어서 보여 주기"],
   ["제자 상담소 회원 정보", "카카오 회원번호 또는 이메일 주소, 성별, 생년월일과 양력·음력 구분, 출생 시각(모르면 미입력), 가입 일시", "회원 확인과 로그인, 제자 상담 답변 작성"],
   ["제자 상담소 회원의 사주 목록", "회원이 혜안아씨 전체 사주를 보려고 등록하거나 제자에게 알려 준 사람의 이름 또는 호칭(적은 경우), 성별, 생년월일과 양력·음력 구분, 출생 시각(모르면 미입력), 고민 분야", "등록한 사람을 다시 입력하지 않고 고르기, 제자 상담 답변 작성"],
   ["제자 상담 내용", "제자에게 한 질문과 받은 답", "답변 작성, 지난 대화 다시 보기"],
@@ -33,7 +34,7 @@ const ART1_KAKAO_NOTE = (
 );
 /** Meta 픽셀 — 이벤트 값은 src/lib/metaPixel.ts와 같아야 한다 */
 const META_ITEMS =
-  "쿠키 식별자(_fbp), 방문한 페이지 주소(리포트 화면 제외), 상품 조회·정보 입력 완료·전체 풀이 선택(장바구니 담기)·회원가입·결제창 열기·구매 여부와 상품명·결제 금액·주문번호, 접속 IP 주소, 브라우저·기기 정보";
+  "쿠키 식별자(_fbp), 방문한 페이지 주소(리포트 화면 제외), 상품 조회·정보 입력 완료(제자에게 첫 질문 보내기 포함)·전체 풀이 선택(장바구니 담기)·회원가입·결제창 열기·구매 여부와 상품명·결제 금액·주문번호, 접속 IP 주소, 브라우저·기기 정보";
 const ART1_META_ROW: ReactNode[] = ["광고 쿠키·행태정보(자동 수집)", META_ITEMS, "광고 성과 측정, 맞춤형 광고(제9조)"];
 /** 2차 개정: 결제 전 무료 상담. 화면 하단에 있던 안내 한 줄은 2026-12-31에 없앴고, 국외 이전은 이름 화면의 필수 동의와 이 처리방침에서 알린다 */
 const ART1_CHAT_ROW: ReactNode[] = ["결제 전 무료 상담 정보(선택)", "생년월일·출생 시각·성별·고민 분야, 상담 질문", "결제 전 무료 상담(혜안아씨와의 대화) 답변 작성"];
@@ -42,11 +43,11 @@ const ART4_ROWS = (anthropic: string): ReactNode[][] => [
   ["토스페이먼츠 주식회사", "결제 처리, 결제 취소·환불"],
   ["Anthropic, PBC", anthropic],
   ["Vercel Inc.", "웹사이트 호스팅, 리포트 화면 제공, 방문 통계"],
-  ["Upstash, Inc.", "주문·리포트 임시 저장, 작업 처리, 제자 상담소 회원 정보·사주 목록·상담 내용·복주머니 기록 저장"],
+  ["Upstash, Inc.", "주문·리포트 임시 저장, 작업 처리, 가입 전 제자 상담 정보 임시 저장, 제자 상담소 회원 정보·사주 목록·상담 내용·복주머니 기록 저장"],
   ["Plus Five Five, Inc.(Resend)", "이메일 발송(리포트, 로그인 인증번호)"],
 ];
 const ART4_TABLE = <Table head={["수탁자", "위탁 업무"]} rows={ART4_ROWS("리포트 문장 작성(생성형 인공지능)")} />;
-const ART4_TABLE_R2 = <Table head={["수탁자", "위탁 업무"]} rows={ART4_ROWS("리포트 문장 작성, 결제 전 무료 상담 답변 작성, 제자 상담 답변 작성(생성형 인공지능)")} />;
+const ART4_TABLE_R2 = <Table head={["수탁자", "위탁 업무"]} rows={ART4_ROWS("리포트 문장 작성, 결제 전 무료 상담 답변 작성, 제자 상담(가입 전 포함) 답변 작성(생성형 인공지능)")} />;
 
 const ART5_HEAD = ["이전받는 자(연락처)", "국가", "이전 항목", "목적", "보유 기간"];
 const ART5_ROWS: ReactNode[][] = [
@@ -58,7 +59,7 @@ const ART5_ROWS: ReactNode[][] = [
     "받은 날부터 30일 안에 삭제, 인공지능 학습에 이용하지 않음",
   ],
   ["Vercel Inc. (privacy@vercel.com)", "미국", "접속 기록, 리포트 화면에 표시되는 내용", "웹사이트 호스팅, 방문 통계", "제3조의 기간"],
-  ["Upstash, Inc. (support@upstash.com)", "일본", "리포트 입력 정보, 이메일 주소, 작성된 리포트, 제자 상담소 회원 정보·사주 목록·상담 내용·복주머니 기록", "주문·리포트·회원 정보 저장과 작업 처리", "제3조의 기간"],
+  ["Upstash, Inc. (support@upstash.com)", "일본", "리포트 입력 정보, 이메일 주소, 작성된 리포트, 가입 전 제자 상담 정보, 제자 상담소 회원 정보·사주 목록·상담 내용·복주머니 기록", "주문·리포트·회원 정보 저장과 작업 처리", "제3조의 기간"],
   [
     "Plus Five Five, Inc.(Resend) (support@resend.com)",
     "미국",
@@ -71,7 +72,7 @@ const ART5_ANTHROPIC_ROW_2: ReactNode[] = [
   "Anthropic, PBC (privacy@anthropic.com)",
   "미국",
   "성별, 생년월일·출생 시각, 혼인·연애·자녀·직업 상태, 고민 분야, 질문, 사주 계산 결과, 무료 상담의 상담 질문과 앞선 답, 제자 상담의 질문과 그 제자와 앞서 나눈 대화(이름, 이메일 주소, 카카오 회원번호는 전송하지 않음)",
-  "리포트 문장 작성, 결제 전 무료 상담 답변 작성, 제자 상담 답변 작성",
+  "리포트 문장 작성, 결제 전 무료 상담 답변 작성, 제자 상담(가입 전 포함) 답변 작성",
   "받은 날부터 30일 안에 삭제, 인공지능 학습에 이용하지 않음",
 ];
 const ART5_META_ROW: ReactNode[] = [
@@ -116,6 +117,7 @@ const CHANGE_LIST_2 = <Ol items={[...R2.changes]} />;
 const CHANGE_LIST_3 = <Ol items={[...R3.changes]} />;
 const CHANGE_LIST_4 = <Ol items={[...R4.changes]} />;
 const CHANGE_LIST_5 = <Ol items={[...R5.changes]} />;
+const CHANGE_LIST_6 = <Ol items={[...R6.changes]} />;
 
 const REVISION_NOTICE = (
   <section className="rounded-xl border border-[#E9D08A]/40 bg-[#E9D08A]/10 px-4 py-3" aria-label="개인정보처리방침 개정 안내">
@@ -145,15 +147,15 @@ const ART9_AFTER = (
   <>
     <p>
       회사는 리포트 화면을 다시 열 때 빠르게 보여 주기 위해 이용자 기기의 브라우저 저장소에 리포트 내용을 보관할 수 있습니다. 방문 통계를 위해 Vercel Web Analytics를 사용하며,
-      쿠키 없이 방문한 페이지, 유입 경로(광고 캠페인 이름 포함), 기기 종류, 국가 정보와 이용 단계(정보 입력 시작·완료, 무료 상담 이용, 결제창 열기, 결제 성공·실패와 그 오류
-      코드, 제자에게 질문 보내기, 가입 화면 보기, 회원가입, 답 받기, 복주머니 충전 화면 보기·구매)를 익명 집계로만 처리합니다. 이름, 생년월일, 이메일, 질문 등 입력한 정보는
+      쿠키 없이 방문한 페이지, 유입 경로(광고 캠페인 이름 포함), 기기 종류, 국가 정보와 이용 단계(첫 화면 보기와 상품 고르기, 정보 입력 시작·완료, 무료 상담 이용, 결제 버튼
+      누르기와 동의 창·결제창 열기, 결제 성공·실패와 그 오류 코드, 제자에게 생일 알려 주기와 질문 보내기, 가입 전에 답의 앞부분 보기, 가입 화면 보기, 회원가입, 답 받기, 복주머니 충전 화면 보기·구매)를 익명 집계로만 처리합니다. 이름, 생년월일, 이메일, 질문 등 입력한 정보는
       보내지 않으며 개인을 식별하지 않습니다.
     </p>
     <p className="mt-2">회사는 광고 성과 측정과 맞춤형 광고를 위해 Meta Platforms, Inc.의 Meta 픽셀을 사용하며, Meta가 이 사이트에서 아래 행태정보를 수집·처리하도록 허용합니다.</p>
     <Ol
       items={[
         `수집 항목: ${META_ITEMS}`,
-        "수집 방법: 이용자가 사이트를 방문하거나 상품을 보고, 사주 정보 입력을 마치고, 전체 풀이 보기를 선택하고, 회원으로 가입하고, 결제할 때 브라우저의 쿠키와 스크립트로 자동 수집합니다. 정보 입력 완료·전체 풀이 선택·회원가입은 그 사실만 보내고 입력한 내용·대화 내용은 보내지 않습니다. 리포트 화면에서는 Meta 픽셀을 불러오지 않습니다.",
+        "수집 방법: 이용자가 사이트를 방문하거나 상품을 보고, 사주 정보 입력을 마치거나 제자에게 첫 질문을 보내고, 전체 풀이 보기를 선택하고, 회원으로 가입하고, 결제할 때 브라우저의 쿠키와 스크립트로 자동 수집합니다. 정보 입력 완료·전체 풀이 선택·회원가입은 그 사실만 보내고 입력한 내용·대화 내용은 보내지 않습니다. 리포트 화면에서는 Meta 픽셀을 불러오지 않습니다.",
         "보내지 않는 정보: 이름, 생년월일, 태어난 시각, 이메일, 질문, 사주 계산 결과와 리포트 내용",
         "이용 목적: 광고를 본 사람의 방문·구매 측정, 광고 효율 개선, Meta 서비스에서의 맞춤형 광고",
         "보유 기간: 쿠키(_fbp)는 마지막 방문 후 90일 동안 이용자 기기에 보관되고, Meta에 전송된 정보는 Meta의 데이터 보관 정책에 따라 보관·삭제됩니다.",
@@ -187,6 +189,14 @@ const ART9_R5_LINE = (
     맡아 두고, 돌아오면 바로 지웁니다.
   </p>
 );
+/** 6차 개정: 가입 전 미리 듣기(disciple/preview.ts, disciple/keep.ts) */
+const ART9_R6_LINE = (
+  <p className="mt-2">
+    가입하기 전에 제자에게 질문을 보내면 답의 앞부분을 먼저 보여 줍니다. 이를 기기마다 하루 한 번 제공하고 다시 열었을 때 이어서 보여 주기 위해 앞부분을 본 때를 이용자 브라우저 저장소에
+    보관하며, 회사 서버로 보내지 않습니다. 생년월일과 질문, 답은 암호화해 회사 서버에 최대 1시간 맡아 두고 그 번호만 쿠키로 이용자 기기에 저장합니다. 가입해 나머지를 보면 회원의 상담
+    내용으로 옮긴 뒤 바로 지우고, 보지 않으면 저절로 지워집니다.
+  </p>
+);
 /** 5차 개정: 사주 목록의 브라우저 저장(lib/people.ts, 7일). 로그인하면 질문을 뺀 것만 회원 정보로 옮긴다 */
 const ART9_PEOPLE_LINE = (
   <p className="mt-2">
@@ -202,11 +212,15 @@ const ART13_BEFORE = <p>이 처리방침은 {B.effectiveDate}부터 적용됩니
 const art13New = (r1: boolean) => (
   <>
     <p>
-      이 처리방침은 {R5.effectiveDate}부터 적용됩니다. 처리방침이 바뀌면 바뀌는 내용과 시행일을 사이트에 공지하고, 바뀌기 전과 후를 비교해 볼 수 있게
+      이 처리방침은 {R6.effectiveDate}부터 적용됩니다. 처리방침이 바뀌면 바뀌는 내용과 시행일을 사이트에 공지하고, 바뀌기 전과 후를 비교해 볼 수 있게
       합니다.
     </p>
     <p className="mt-2">
-      변경 이력: {R5.effectiveDate} 개정(이전 처리방침 적용 기간 {R4.effectiveDate} ~ {R5.previousEndDate})
+      변경 이력: {R6.effectiveDate} 개정(이전 처리방침 적용 기간 {R5.effectiveDate} ~ {R6.previousEndDate})
+    </p>
+    <div className="mt-1">{CHANGE_LIST_6}</div>
+    <p className="mt-2">
+      {R5.effectiveDate} 개정(이전 처리방침 적용 기간 {R4.effectiveDate} ~ {R5.previousEndDate})
     </p>
     <div className="mt-1">{CHANGE_LIST_5}</div>
     <p className="mt-2">
@@ -242,7 +256,7 @@ export default function PrivacyPage() {
       <Rev pick={(r1, r2) => (r1 && r2 ? null : <>{r1 ? null : REVISION_NOTICE}{r2 ? null : REVISION_NOTICE_2}</>)} />
 
       <Art n={1} title="처리하는 개인정보와 목적">
-        <p className="mb-2">회사는 리포트 작성과 발송, 제자 상담, 결제 처리에 필요한 최소한의 개인정보만 처리합니다. 제자 상담소 회원의 정보는 가입한 이용자에게서만 받습니다.</p>
+        <p className="mb-2">회사는 리포트 작성과 발송, 제자 상담, 결제 처리에 필요한 최소한의 개인정보만 처리합니다. 제자 상담소 회원의 정보는 가입한 이용자에게서만 받습니다. 가입하지 않은 이용자가 제자에게 질문을 보내면 답을 보여 주는 데 필요한 정보만 잠시 처리합니다.</p>
         <Rev pick={(r1, r2) => <Table head={ART1_HEAD} rows={[...ART1_ROWS, ...(r2 ? [ART1_CHAT_ROW] : []), ...ART1_MEMBER_ROWS, ...(r1 ? [ART1_META_ROW] : [])]} />} />
         {ART1_KAKAO_NOTE}
         <p className="mt-2">카드번호 등 결제 수단 정보는 결제대행사(토스페이먼츠)가 직접 처리하며, 회사는 이를 저장하지 않습니다.</p>
@@ -253,7 +267,7 @@ export default function PrivacyPage() {
           회사는 이용자와의 계약 이행을 위해 위 정보를 처리합니다(「개인정보 보호법」 제15조 제1항 제4호). 결제 기록 보관은 「전자상거래 등에서의 소비자보호에 관한 법률」에 따른
           의무입니다.
         </p>
-        <Rev pick={(_r1, r2) => (r2 ? <p className="mt-2">결제 전 무료 상담은 이용자가 요청한 상담을 제공하기 위해 처리합니다(「개인정보 보호법」 제15조 제1항 제4호).</p> : null)} />
+        <Rev pick={(_r1, r2) => (r2 ? <p className="mt-2">결제 전 무료 상담과 가입 전 제자 상담은 이용자가 요청한 상담을 제공하기 위해 처리합니다(「개인정보 보호법」 제15조 제1항 제4호).</p> : null)} />
       </Art>
 
       <Art n={3} title="보유 기간과 파기">
@@ -264,6 +278,7 @@ export default function PrivacyPage() {
             ["작성된 리포트", "완성일(화면 공개일)로부터 30일(열람 기간). 기간이 끝나면 자동 파기"],
             ["이메일 주소와 결제 기록", "계약 또는 청약철회 등에 관한 기록, 대금결제와 재화 등의 공급에 관한 기록 5년"],
             ["제자 상담소 회원 정보, 사주 목록, 상담 내용, 복주머니 기록", "탈퇴할 때까지(탈퇴하면 바로 파기). 사주 목록에서 지운 사람의 정보는 바로 파기. 상담 내용은 제자마다 최근 100개까지"],
+            ["가입 전 제자 상담 정보", "답을 만든 때부터 최대 1시간(자동 파기). 그 안에 가입해 나머지 답을 보면 회원 정보와 상담 내용으로 옮기고 바로 파기"],
             ["로그인 상태 / 이메일 인증번호 / 카카오 로그인 중에 맡긴 생년월일과 질문", "90일 / 10분 / 1시간"],
             ["가입 선물 확인용 기기 번호와 확인값", "선물을 준 날부터 400일(탈퇴해도 이 기간까지 보관한 뒤 자동 파기)"],
             ["소비자 불만·분쟁 처리 기록", "3년"],
@@ -296,7 +311,8 @@ export default function PrivacyPage() {
             r2 ? (
               <p className="mt-2">
                 결제 전 무료 상담을 위한 Anthropic, PBC로의 이전은 이용자가 상담 질문을 보낼 때마다 암호화된 네트워크로 전송합니다. 무료 상담을 이용하지 않아도 서비스를
-                구매·이용할 수 있습니다.
+                구매·이용할 수 있습니다. 가입하기 전에 제자에게 질문을 보낼 때도 성별, 생년월일·출생 시각과 질문을 같은 방식으로 전송합니다. 이를 원하지 않으면 &apos;내 정보&apos; 화면에서 먼저
+                가입한 뒤 질문할 수 있습니다.
               </p>
             ) : null
           }
@@ -332,7 +348,7 @@ export default function PrivacyPage() {
       </Art>
 
       <Art n={9} title="자동 수집 장치">
-        <Rev pick={(r1, r2) => (<>{r1 ? ART9_AFTER : ART9_BEFORE}{r2 ? ART9_R2_LINE : null}{ART9_R4_LINE}{ART9_PEOPLE_LINE}{ART9_R3_LINE}{ART9_R5_LINE}</>)} />
+        <Rev pick={(r1, r2) => (<>{r1 ? ART9_AFTER : ART9_BEFORE}{r2 ? ART9_R2_LINE : null}{ART9_R4_LINE}{ART9_PEOPLE_LINE}{ART9_R3_LINE}{ART9_R5_LINE}{ART9_R6_LINE}</>)} />
       </Art>
 
       <Art n={10} title="만 14세 미만 아동">

@@ -1,5 +1,5 @@
 /**
- * 무료 대화 비용·악용 막기: 같은 IP 하루 호출 수(대화 5번 = 호출 10회), 하루 전체 비용 상한, 끄기 스위치. 기기당 하루 1번은 chat/device.ts.
+ * 무료 대화 비용·악용 막기(하루 비용 상한은 제자의 첫 답 미리 듣기와 함께 쓴다, disciple/preview.ts): 같은 IP 하루 호출 수(대화 5번 = 호출 10회), 하루 전체 비용 상한, 끄기 스위치. 기기당 하루 1번은 chat/device.ts.
  * 키: `rl:chatday:{ip}:{YYYYMMDD}`(INCR, 2일), `chat:spend:{YYYY-MM-DD}`(마이크로달러 INCRBY, 2일). IP는 키에만 쓰고 로그에 남기지 않는다.
  */
 import { getRedis } from "../store";
@@ -66,10 +66,10 @@ async function alertBudget(spentUsd: number, at: Date, env: NodeJS.ProcessEnv): 
       `[무료 대화] 오늘 AI 비용이 하루 상한의 ${pct}%에 닿았어요 (${day})`,
       [
         `날짜(한국 시간): ${day}`,
-        `오늘 무료 대화 AI 비용: $${spentUsd.toFixed(3)}`,
+        `오늘 무료 대화와 제자의 첫 답 미리 듣기(가입 전)에 쓴 AI 비용: $${spentUsd.toFixed(3)}`,
         `하루 상한(FREE_CHAT_DAILY_USD): $${budget}`,
         pct === 100
-          ? "상한에 닿아 오늘 남은 시간 동안 무료 대화는 AI 없이 '지금 아씨가 잠깐 자리를 비웠어' 안내 + [내 풀이 먼저 보기 · 무료]로 결제 직전 화면에 넘어가고, 손님이 적은 질문은 리포트가 답합니다. 상한을 올리려면 Vercel 환경변수 FREE_CHAT_DAILY_USD를 바꾸고 다시 배포하세요."
+          ? "상한에 닿아 오늘 남은 시간 동안 무료 대화는 AI 없이 '지금 아씨가 잠깐 자리를 비웠어' 안내 + [내 풀이 먼저 보기 · 무료]로 결제 직전 화면에 넘어가고, 손님이 적은 질문은 리포트가 답합니다. 제자들은 미리 들려주지 않고 가입한 뒤에 답합니다. 상한을 올리려면 Vercel 환경변수 FREE_CHAT_DAILY_USD를 바꾸고 다시 배포하세요."
           : "이 속도면 오늘 상한에 닿을 수 있어요. 필요하면 Vercel 환경변수 FREE_CHAT_DAILY_USD를 올리세요.",
       ],
       `chatbudget${pct}`,

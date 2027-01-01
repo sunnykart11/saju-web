@@ -4,6 +4,7 @@
  * 전체 사주의 결제 직전 화면에서 제자에게 물으러 올 때도 여기에 담아 온다(주소에 질문이나 생일을 싣지 않는다).
  */
 import { isDiscipleId, type DiscipleId } from "@/config/disciples";
+import { seoulDay } from "../member/http";
 import type { MemberBirth } from "../member/members";
 
 const KEY = "saju-web:ask";
@@ -55,4 +56,37 @@ export function dropKept(store: KV | null = tab()): void {
   } catch {
     // 지울 것도 없다
   }
+}
+
+/**
+ * 가입 전 미리 듣기를 한 때(이 폰의 브라우저 저장소). 하루 한 번만 들려주고, 한 시간 안에 다시 오면 서버에 맡겨 둔 그 답을 이어 보여 준다.
+ * 시각이 아니라 날짜만 있으면 나머지를 마저 들었거나 다른 것을 묻겠다고 한 것이다
+ */
+const HEARD_KEY = "saju-web:ask-preview";
+const HELD_MS = 60 * 60 * 1000;
+const heardAt = (store: KV | null): string => {
+  try {
+    return store?.getItem(HEARD_KEY) ?? "";
+  } catch {
+    return "";
+  }
+};
+const setHeard = (store: KV | null, value: string): void => {
+  try {
+    store?.setItem(HEARD_KEY, value);
+  } catch {
+    // 저장소를 못 쓰면 서버가 IP로 센다
+  }
+};
+export const markHeard = (store: KV | null, now = new Date()): void => setHeard(store, now.toISOString());
+export const closeHeard = (store: KV | null, now = new Date()): void => setHeard(store, seoulDay(now));
+
+export function heardToday(store: KV | null, now = new Date()): boolean {
+  const at = Date.parse(heardAt(store));
+  return !Number.isNaN(at) && seoulDay(new Date(at)) === seoulDay(now);
+}
+/** 앞부분만 들은 답이 서버에 아직 있을 수 있는가 */
+export function heardHeld(store: KV | null, now = new Date()): boolean {
+  const at = heardAt(store);
+  return at.length > 10 && now.getTime() - Date.parse(at) < HELD_MS;
 }

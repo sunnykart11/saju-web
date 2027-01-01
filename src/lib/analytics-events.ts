@@ -18,10 +18,10 @@ export const HOME_STEPS = ["home_view", "home_disciple", "home_full"] as const;
 export type HomeStepEvent = (typeof HOME_STEPS)[number];
 
 /**
- * 제자 상담소 단계(2026-12-31): 생일을 처음 알려 줌(2027-01-01) → 질문을 보냄 → 가입 화면을 봄 → 새로 가입함 → 답을 끝까지 받음 → 충전 화면을 봄 → 복주머니를 삼.
+ * 제자 상담소 단계(2026-12-31): 생일을 처음 알려 줌(2027-01-01) → 질문을 보냄 → 가입 전에 답의 앞부분을 다 들음(2027-01-02) → 가입 화면을 봄 → 새로 가입함 → 답을 끝까지 받음 → 충전 화면을 봄 → 복주머니를 삼.
  * member_join과 pouch_buy는 일어날 때마다, 나머지는 세션당 1회 센다
  */
-export const ASK_STEPS = ["ask_birth", "ask_send", "join_view", "ask_answer", "pouch_view"] as const;
+export const ASK_STEPS = ["ask_birth", "ask_send", "ask_preview", "join_view", "ask_answer", "pouch_view"] as const;
 export type AskStepEvent = (typeof ASK_STEPS)[number];
 
 /** 결제 단계(2026-12-31): 결제 버튼을 누름 → (동의하지 않았으면) 동의 창이 뜸 → 토스 결제 시트가 뜸·못 뜸 → 시트의 [결제하기]를 누름 → 승인·실패 */
