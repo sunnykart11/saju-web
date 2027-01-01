@@ -7,8 +7,11 @@ import type { DiscipleId } from "@/config/disciples";
 /** 한 줄 후기의 글자 수 상한(제자와의 첫 상담 뒤에 받는 후기도 이만큼만 받는다) */
 export const LINE_MAX = 30;
 
-/** who: 어느 제자와 상담하고 쓴 것인가. null이면 혜안아씨 전체 사주. at: 쓴 시각(옮겨 적은 후기는 달까지만 안다: month) */
-export type StripReview = { text: string; who: DiscipleId | null } & ({ at: string } | { month: string });
+/**
+ * who: 어느 제자와 상담하고 쓴 것인가. null이면 혜안아씨 전체 사주. general: 어느 상품 이야기인지 모르는 말(이름표를 '혜안아씨'로만 단다).
+ * at: 쓴 시각(옮겨 적은 후기는 달까지만 안다: month)
+ */
+export type StripReview = { text: string; who: DiscipleId | null; general?: boolean } & ({ at: string } | { month: string });
 
 /** 긴 후기는 첫 문장만, 그것도 길면 잘라서 …을 붙인다 */
 export function lineOf(text: string): string {

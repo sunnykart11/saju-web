@@ -13,11 +13,23 @@ export const SEED_REVIEWS: readonly PublicReview[] = [
   { name: "박*현", rating: 5, month: "2026.12", text: "여기저기 사주 많이 봤는데 뻔한 소리가 별로 없어서 좋았어요. 타고난 기질이나 신살 풀이도 꽤 디테일함. 가격 대비 퀄 진짜 괜찮네요." },
 ];
 
-/** 첫 화면의 후기 줄에 흐르는 한 줄(2027-01-01): 위 후기에서 한 마디씩 글자 그대로 따왔다(30자까지) */
-export const SEED_LINES: readonly StripReview[] = [
+/** 위 후기에서 한 마디씩 글자 그대로 따왔다(30자까지) */
+const DECEMBER_LINES: readonly StripReview[] = [
   "제 성격 설명하는 부분에서 소름 돋음ㅋㅋㅋ",
   "웬만한 오프라인 사주보다 나은 듯요.",
   "올해 복기 부분에서 소름...",
   "달력 저장해두고 내년 내내 볼 듯ㅋㅋ",
   "가격 대비 퀄 진짜 괜찮네요.",
 ].map((text, i) => ({ text, who: null, month: SEED_REVIEWS[i].month }));
+
+/** 2027년 1월에 손님에게 직접 들은 말(사용자가 실제 손님 말이라고 확인, 2027-01-01). 글자는 받은 그대로 둔다 */
+const JANUARY_LINES: readonly StripReview[] = [
+  { text: "신년이라서 재미삼아 했는데 나름 잘맞는 거 같네용ㅎㅎㅎㅎ", general: true },
+  { text: "제자마다 성격 다른 거 웃긴", general: true },
+  { text: "혜안 전체풀이 도낭까울까봐 걱정했는데혜자네요" },
+  { text: "이런거안믿는데 얼추 맞는거같기도하고", general: true },
+  { text: "저렴해서 고민 생길때마다 함 해보까 시퍼욬ㅋㅋ", general: true },
+].map((r) => ({ ...r, who: null, month: "2027.01" }));
+
+/** 첫 화면의 후기 줄에 늘 흐르는 한 줄(2027-01-01) */
+export const SEED_LINES: readonly StripReview[] = [...DECEMBER_LINES, ...JANUARY_LINES];

@@ -41,7 +41,7 @@ export function ReviewStrip({ first }: { first: readonly StripReview[] }) {
             <li key={i} aria-hidden={i >= list.length} className="mr-2 shrink-0 rounded-xl bg-white/[.07] px-3 py-1 whitespace-nowrap">
               <p className="text-[13px] leading-[1.5] text-white/90">{r.text}</p>
               <p className="text-[10.5px] leading-[1.5] text-white/50">
-                {r.who ? `${DISCIPLES[r.who].name} 상담` : "혜안아씨 전체 사주"} · {agoText(r, now)}
+                {r.who ? `${DISCIPLES[r.who].name} 상담` : r.general ? "혜안아씨" : "혜안아씨 전체 사주"} · {agoText(r, now)}
               </p>
             </li>
           ))}

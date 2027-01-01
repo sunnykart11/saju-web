@@ -147,13 +147,24 @@ describe("첫 화면의 후기 줄(2027-01-01): 실제 후기만", () => {
   beforeEach(() => setRedisForTest(new MemoryRedis() as never));
   afterEach(() => setRedisForTest(null));
 
-  it("늘 흐르는 다섯 줄은 받은 후기에서 글자 그대로 따온 것이고 30자를 넘지 않는다", () => {
-    assert.equal(SEED_LINES.length, SEED_REVIEWS.length);
-    SEED_LINES.forEach((l, i) => {
+  it("늘 흐르는 줄: 12월 후기에서 글자 그대로 따온 다섯 줄과, 1월에 손님에게 들은 다섯 줄(받은 글자 그대로)", () => {
+    SEED_LINES.slice(0, SEED_REVIEWS.length).forEach((l, i) => {
       assert.ok(SEED_REVIEWS[i].text.includes(l.text), l.text);
       assert.ok([...l.text].length <= LINE_MAX, l.text);
       assert.deepEqual([l.who, agoText(l, NOW)], [null, "2026년 12월"]);
     });
+    const january = SEED_LINES.slice(SEED_REVIEWS.length);
+    assert.deepEqual(january.map((l) => l.text), [
+      "신년이라서 재미삼아 했는데 나름 잘맞는 거 같네용ㅎㅎㅎㅎ",
+      "제자마다 성격 다른 거 웃긴",
+      "혜안 전체풀이 도낭까울까봐 걱정했는데혜자네요",
+      "이런거안믿는데 얼추 맞는거같기도하고",
+      "저렴해서 고민 생길때마다 함 해보까 시퍼욬ㅋㅋ",
+    ]);
+    for (const l of january) assert.deepEqual([l.who, agoText(l, NOW)], [null, "2027년 1월"]);
+    // 전체 풀이 이야기라고 말한 것만 '전체 사주', 어느 상품인지 모르는 말은 '혜안아씨'
+    assert.deepEqual(january.map((l) => Boolean(l.general)), [true, true, false, true, true]);
+    assert.match(fs.readFileSync("src/components/disciple/ReviewStrip.tsx", "utf8"), /r\.general \? "혜안아씨" : "혜안아씨 전체 사주"/);
   });
 
   it("긴 후기는 첫 문장만, 그것도 길면 …으로 줄인다. 짧은 것은 그대로", () => {
