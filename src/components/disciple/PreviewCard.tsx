@@ -9,7 +9,6 @@ type Props = {
   /** 복주머니를 채우러 가는 주소 */
   charge: string;
   onMore: () => void;
-  onOther: () => void;
 };
 
 /** 아직 나오지 않은 말풍선의 자리. 글은 들어 있지 않다 */
@@ -28,7 +27,7 @@ export function PartGap() {
 }
 
 /** 가입하기 전에 앞부분만 들은 회원: 복주머니로 마저 듣게 한다. 없으면 채우러 가는 버튼이 뜬다(가입하지 않은 손님은 GuestPay) */
-export function PreviewCard({ balance, accent, charge, onMore, onOther }: Props) {
+export function PreviewCard({ balance, accent, charge, onMore }: Props) {
   const button = { className: "pressable block w-full rounded-xl py-3.5 text-[15.5px] font-semibold text-[#2B1E3F]", style: { background: accent }, "data-testid": "ask-more" };
   return (
     <section className="space-y-3" data-testid="ask-part">
@@ -48,9 +47,6 @@ export function PreviewCard({ balance, accent, charge, onMore, onOther }: Props)
         )}
         {balance ? <p className="mt-2.5 text-[12.5px] break-keep text-white/65">복주머니 1개를 써. 지금 {balance}개 있어.</p> : null}
       </div>
-      <button type="button" onClick={onOther} className="mx-auto block px-3 py-1 text-white/60 underline underline-offset-4">
-        <span className="text-[13px]">다른 걸 물어볼래</span>
-      </button>
     </section>
   );
 }

@@ -16,7 +16,8 @@ import { POST as confirmPOST } from "../src/app/api/pay/confirm/route.ts";
 import { POST as webhookPOST } from "../src/app/api/pay/webhook/route.ts";
 import { AskBubbles } from "../src/components/disciple/AskBubbles.tsx";
 import { GuestJoin } from "../src/components/disciple/GuestJoin.tsx";
-import { GuestPay, GuestPayPop } from "../src/components/disciple/GuestPay.tsx";
+import { GuestPay, GuestPayPop, JOIN_PERKS, JOIN_PERKS_SUB } from "../src/components/disciple/GuestPay.tsx";
+import { LoginSheet } from "../src/components/disciple/LoginSheet.tsx";
 import { PreviewCard } from "../src/components/disciple/PreviewCard.tsx";
 import type { ChatStreamArgs } from "../src/lib/chat/client.ts";
 import { chatSpendKey } from "../src/lib/chat/limits.ts";
@@ -487,27 +488,37 @@ describe("가입하지 않고 묻기: 화면", () => {
   });
 
   it("카드: 회원은 복주머니로, 가입하지 않은 손님은 질문 하나의 값을 내고 듣는다", () => {
-    const card = (balance: number) => renderToStaticMarkup(createElement(PreviewCard, { balance, accent: "#fff", charge: "/pouch?back=/ask/hong", onMore() {}, onOther() {} }));
+    const card = (balance: number) => renderToStaticMarkup(createElement(PreviewCard, { balance, accent: "#fff", charge: "/pouch?back=/ask/hong", onMore() {} }));
     assert.match(card(2), /<button[^>]*>마저 듣기<\/button>.*지금 2개 있어/);
     assert.match(card(0), /<a[^>]*href="\/pouch\?back=\/ask\/hong"[^>]*>복주머니 채우기<\/a>/);
     assert.match(card(0), /복주머니가 없어\. 채우고 오면 나머지를 바로 들려줄게\./);
     for (const n of [0, 2]) assert.doesNotMatch(card(n), /아직 남았어/, "2027-01-02 사용자 결정으로 없앤 문구");
     const look = { accent: "#fff", busy: false, onPay() {}, onLogin() {} };
-    const pay = (p: { heard: boolean; paid: boolean }) => renderToStaticMarkup(createElement(GuestPay, { ...look, ...p, onOther() {} }));
+    const pay = (p: { heard: boolean; paid: boolean }) => renderToStaticMarkup(createElement(GuestPay, { ...look, ...p }));
     assert.match(pay({ heard: true, paid: false }), /<button[^>]*data-testid="ask-pay-button">990원 결제하고 이어서 보기<\/button>/);
     assert.match(pay({ heard: false, paid: false }), />990원 결제하고 답 보기<\/button>/);
     assert.match(pay({ heard: true, paid: true }), />결제한 답 이어서 보기<\/button>/);
+    for (const html of [card(0), card(2), pay({ heard: true, paid: false }), pay({ heard: false, paid: false }), pay({ heard: true, paid: true })]) assert.doesNotMatch(html, /다른 걸 물어볼래|창을 닫으면/, "2027-01-02 사용자 결정으로 없앤 버튼과 문구");
   });
 
-  it("결제 안내는 팝업과 대화 아래 카드가 같다: 버튼 → 창을 닫으면 → 로그인 → 빨간 할인 문구(2027-01-02 사용자가 정한 문구와 차례)", () => {
+  it("결제 안내는 팝업과 대화 아래 카드가 같다: 결제 버튼 → 가입 버튼 → 빨간 할인 문구(2027-01-02 사용자가 정한 문구와 차례)", () => {
     const look = { heard: true, paid: false, accent: "#fff", busy: false, onPay() {}, onLogin() {} };
     const plain = (html: string) => html.replaceAll("<!-- -->", "").replace(/<\/?span[^>]*>/g, "").replace(/<[^>]+>/g, "|").replace(/\|+/g, "|").replace(/^\||\|$/g, "");
-    const lines = "990원 결제하고 이어서 보기|창을 닫으면 이 대화는 다시 볼 수 없어.|로그인하고 대화 보관하기|24시간 동안 복주머니 11개를 7,900원에 살 수 있어 (원래 9,900원)";
+    const lines = "990원 결제하고 이어서 보기|회원가입하고 혜택 받기|24시간 동안 복주머니 11개를 7,900원에 살 수 있어 (원래 9,900원)";
     const pop = renderToStaticMarkup(createElement(GuestPayPop, { ...look, onClose() {} }));
     assert.equal(plain(pop), `닫기|${lines}`);
     assert.match(pop, /role="dialog"/);
     assert.match(pop, /text-\[#FF6B60\]">24시간 동안/);
-    assert.equal(plain(renderToStaticMarkup(createElement(GuestPay, { ...look, onOther() {} }))), `${lines}|다른 걸 물어볼래`);
+    assert.equal(plain(renderToStaticMarkup(createElement(GuestPay, look))), lines);
+  });
+
+  it("가입 버튼을 누르면 뜨는 창: 제목이 버튼과 같고 혜택 두 가지를 한 줄씩 적는다(2027-01-02 사용자가 정한 문구)", () => {
+    const html = renderToStaticMarkup(createElement(LoginSheet, { title: JOIN_PERKS, sub: JOIN_PERKS_SUB, methods: { kakao: true, email: true }, back: "/ask/hong", accent: "#fff", onDone() {}, onClose() {} })).replaceAll("<!-- -->", "");
+    assert.match(html, /<h2[^>]*>회원가입하고 혜택 받기<\/h2>/);
+    assert.ok(html.includes(">1. 지금까지 나눈 이야기를 그대로 보관해 줄게. 언제든 재접속해서 대화를 이어나갈 수 있어.<br/>2. 회원가입 후 24시간 동안 복주머니 11개를 7,900원에 살 수 있어(원래 9,900원)</p>"), html.slice(0, 900));
+    const src = fs.readFileSync("src/components/disciple/AskScreen.tsx", "utf8").replace(/\r\n/g, "\n");
+    assert.match(src, /part\?\.pay \? JOIN_PERKS : joinHint/);
+    assert.match(src, /part\?\.pay \? JOIN_PERKS_SUB : joinHint/);
   });
 
   it("팝업은 앞부분이 다 나온 뒤 질문마다 한 번 뜬다. 다시 온 손님과 처음 온 손님의 둘째 질문이 같은 길을 지난다", () => {

@@ -1,11 +1,12 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { LoginPanel, type LoginMethods } from "./LoginPanel";
 import { Sheet } from "./Sheet";
 
 type Props = {
   title: string;
-  sub: string;
+  sub: ReactNode;
   methods: LoginMethods;
   back: string;
   accent: string;

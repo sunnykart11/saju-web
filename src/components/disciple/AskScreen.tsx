@@ -26,7 +26,7 @@ import { DiscipleBust } from "./DiscipleFace";
 import { DisciplesHeader } from "./DisciplesHeader";
 import { PaySheet, type PayOrder } from "@/components/PaySheet";
 import { GuestJoin } from "./GuestJoin";
-import { GuestPay, GuestPayPop } from "./GuestPay";
+import { GuestPay, GuestPayPop, JOIN_PERKS, JOIN_PERKS_SUB } from "./GuestPay";
 import { LoginSheet } from "./LoginSheet";
 import { LOGIN_RESULT_TEXT, PAID_ELSEWHERE, takeLoginResult, takePaid, type LoginResult } from "./login-result";
 import { PreviewCard } from "./PreviewCard";
@@ -54,7 +54,6 @@ type GuestPart = NonNullable<GuestView["part"]>;
 const ACCENT = "#C9A35B";
 const MAX = 100;
 const JOIN_TEXT = "가입하면 나눈 대화를 보관해 줄게. 전에 가입했으면 그대로 이어져.";
-const JOIN_REST_TEXT = "지금까지 나눈 이야기를 그대로 보관해 줄게. 남은 답은 복주머니 1개로 이어서 들을 수 있어. 전에 가입했으면 그대로 이어져.";
 const JOIN_KEEP_TEXT = "지금까지 나눈 이야기를 그대로 보관해 줄게. 언제든 다시 볼 수 있어. 전에 가입했으면 그대로 이어져.";
 /** 앞부분이 다 나오고 결제 팝업이 뜨기까지. 들은 데까지 읽을 시간을 준다 */
 const PAY_POP_MS = 1200;
@@ -263,7 +262,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     const joined = Boolean(member) && (result === "new" || result === "ok");
     const kept = readKept();
     const mine = kept.question?.who === id ? kept.question : null;
-    /** 조금 전에 앞부분만 들은 폰(다른 것을 묻겠다고 하지 않았다) */
+    /** 조금 전에 앞부분만 들은 폰 */
     const hearing = heardHeld(browserStore());
     // 회원: 이미 로그인해 둔 브라우저로 돌아온 손님(again)도 맡긴 질문을 꺼내고, 앞부분만 듣거나 듣다가 나간 폰이면 그 답을 찾아본다
     // 가입하지 않은 손님: 이 창에서 나누던 대화만 찾는다(창을 닫으면 다시 보이지 않는다)
@@ -679,13 +678,6 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     if (await load()) setLeft(null);
   }
 
-  /** 앞부분만 듣고 다른 것을 묻는다. 들은 말은 화면에 둔다 */
-  function askOther() {
-    closeHeard(browserStore());
-    setPart(null);
-    write("");
-  }
-
   /**
    * 연결이 끊긴 답을 서버에서 다시 찾는다. null: 답이 없다(복주머니는 서버가 돌려줬다) · lost: 끝내 연결하지 못했다.
    * 서버가 받은 시각을 알면 그 질문의 답만, 모르면 같은 질문에 새로 나온 답만 고른다(전에 같은 것을 물었던 답을 새 답처럼 보여 주지 않게)
@@ -916,9 +908,9 @@ export function AskScreen({ id }: { id: DiscipleId }) {
         ) : null}
 
         {part && ready && part.pay ? (
-          <GuestPay {...payLook} onPay={payNow} onLogin={keepTalk} onOther={askOther} />
+          <GuestPay {...payLook} onPay={payNow} onLogin={keepTalk} />
         ) : part && ready ? (
-          <PreviewCard balance={balance ?? 0} accent={ACCENT} charge={`/pouch?back=/ask/${id}`} onMore={() => void hearRest(part)} onOther={askOther} />
+          <PreviewCard balance={balance ?? 0} accent={ACCENT} charge={`/pouch?back=/ask/${id}`} onMore={() => void hearRest(part)} />
         ) : null}
 
         {asking && !birth && people.length ? (
@@ -1011,8 +1003,8 @@ export function AskScreen({ id }: { id: DiscipleId }) {
 
       {sheet && me ? (
         <LoginSheet
-          title={sheet.title ?? (sheet.resume ? "거의 다 왔어" : part ? "로그인하고 대화 보관하기" : joinHint ? "가입하면 이 답을 보관해 줄게" : "로그인하고 이어 가기")}
-          sub={sheet.notice ?? (part ? JOIN_REST_TEXT : joinHint ? JOIN_KEEP_TEXT : JOIN_TEXT)}
+          title={sheet.title ?? (sheet.resume ? "거의 다 왔어" : part?.pay ? JOIN_PERKS : joinHint ? "가입하면 이 답을 보관해 줄게" : "로그인하고 이어 가기")}
+          sub={sheet.notice ?? (part?.pay ? JOIN_PERKS_SUB : joinHint ? JOIN_KEEP_TEXT : JOIN_TEXT)}
           methods={me}
           back={`/ask/${id}`}
           accent={ACCENT}
