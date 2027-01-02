@@ -58,13 +58,13 @@ export async function kakaoUnlink(memberNumber: string, fetchImpl: typeof fetch 
 /** 테스트에서 카카오 호출을 바꿔 끼운다 */
 export const kakaoDeps = { memberNumber: kakaoMemberNumber, unlink: kakaoUnlink };
 
-/** 카카오에 다녀오는 동안 함께 보내는 값: 확인용 무작위 값·돌아갈 화면·맡겨 둔 질문 */
-export type KakaoState = { nonce: string; back: string; draft: string };
-export const packState = (s: KakaoState): string => Buffer.from(JSON.stringify([s.nonce, s.back, s.draft])).toString("base64url");
+/** 카카오에 다녀오는 동안 함께 보내는 값: 확인용 무작위 값·돌아갈 화면·맡겨 둔 질문·가입하지 않고 나눈 대화 번호 */
+export type KakaoState = { nonce: string; back: string; draft: string; guest: string };
+export const packState = (s: KakaoState): string => Buffer.from(JSON.stringify([s.nonce, s.back, s.draft, s.guest])).toString("base64url");
 export function readState(raw: string | null): KakaoState | null {
   try {
-    const [nonce, back, draft] = JSON.parse(Buffer.from(raw ?? "", "base64url").toString("utf8")) as unknown[];
-    return typeof nonce === "string" && nonce && typeof back === "string" && typeof draft === "string" ? { nonce, back, draft } : null;
+    const [nonce, back, draft, guest] = JSON.parse(Buffer.from(raw ?? "", "base64url").toString("utf8")) as unknown[];
+    return typeof nonce === "string" && nonce && typeof back === "string" && typeof draft === "string" ? { nonce, back, draft, guest: typeof guest === "string" ? guest : "" } : null;
   } catch {
     return null;
   }

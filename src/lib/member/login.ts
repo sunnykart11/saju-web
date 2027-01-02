@@ -1,6 +1,8 @@
-/** 카카오·이메일 확인이 끝난 뒤 공통: 회원을 찾거나 만들고, 새 회원이면 24시간 할인을 열고, 가입 선물을 주고, 로그인 쿠키를 심는다 */
+/** 카카오·이메일 확인이 끝난 뒤 공통: 회원을 찾거나 만들고, 새 회원이면 24시간 할인을 열고, 가입 선물을 주고, 가입하기 전에 나눈 대화를 옮기고, 로그인 쿠키를 심는다 */
 import type { NextResponse } from "next/server";
 import { discipleMode } from "@/config/disciples";
+import { adoptGuest } from "../disciple/guest";
+import { guestOf } from "../disciple/guest-cookie";
 import { clientIp } from "../rate-limit";
 import { startDeal } from "./deal";
 import { giveSignupGift, type GiftResult } from "./gift";
@@ -21,6 +23,9 @@ export async function finishLogin(args: { via: LoginVia; identity: string; conta
   if (created) await startDeal(member, now);
   const deviceId = deviceIdOf(args.request);
   const gift = off ? "later" : await giveSignupGift({ member, deviceId, ip: clientIp(args.request), now });
+  // 가입하지 않고 나눈 대화를 이 회원의 대화로 옮긴다. 실패해도 로그인은 된다(대화는 두 시간 안에 사라진다)
+  const guest = guestOf(args.request);
+  if (guest) await adoptGuest(member.userId, guest).catch((e) => console.error("guest not adopted", e instanceof Error ? e.message.slice(0, 60) : "unknown"));
   const token = await createSession(member.userId);
   console.log("member login", args.via, created ? "new" : "back", gift);
   return { member, created, gift, setCookies: (res) => setLoginCookies(res, token, deviceId) };

@@ -4,15 +4,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import Link from "next/link";
 import type { DraftInfo } from "@/app/api/ask/draft/route";
+import type { GuestInfo } from "@/app/api/ask/guest/route";
 import type { TalkInfo, TalkView } from "@/app/api/ask/talk/route";
 import { DISCIPLES, type DiscipleId } from "@/config/disciples";
 import { QUESTION_WON } from "@/config/pouch";
 import { trackAskStep } from "@/lib/analytics-events";
 import { browserStore } from "@/lib/chat/device";
 import { isCrisis } from "@/lib/chat/topics";
-import { closeHeard, dropKept, heardHeld, heardToday, keep, keptFor, markHeard, markReviewAsked, readKept, reviewAsked } from "@/lib/disciple/keep";
+import { closeHeard, dropKept, guestHere, guestOrder, heardHeld, keep, keptFor, markGuest, markHeard, markReviewAsked, readKept, reviewAsked, type Kept } from "@/lib/disciple/keep";
 import { ASK_BLANK, ASK_CRISIS, ASK_THANKS, bubblesOf, readAnswer } from "@/lib/disciple/lines";
-import type { Rest } from "@/lib/disciple/preview";
+import type { GuestView, Rest } from "@/lib/disciple/guest";
 import { isBlank, isNice } from "@/lib/disciple/question";
 import { trackMetaLeadOnce } from "@/lib/metaPixel";
 import { BIRTH_FAIL, birthText } from "@/lib/member/birth-form";
@@ -23,6 +24,9 @@ import { BirthForm } from "./BirthForm";
 import { DealOffer } from "./DealOffer";
 import { DiscipleBust } from "./DiscipleFace";
 import { DisciplesHeader } from "./DisciplesHeader";
+import { PaySheet, type PayOrder } from "@/components/PaySheet";
+import { GuestJoin } from "./GuestJoin";
+import { GuestPay } from "./GuestPay";
 import { LoginSheet } from "./LoginSheet";
 import { LOGIN_RESULT_TEXT, PAID_ELSEWHERE, takeLoginResult, takePaid, type LoginResult } from "./login-result";
 import { PreviewCard } from "./PreviewCard";
@@ -38,15 +42,21 @@ type NewMsg =
 type Msg = NewMsg & { id: number };
 /** load: 읽는 중 · open: 물을 수 있음 · wait: 답을 기다림 */
 type Phase = "load" | "open" | "wait";
-/** 가입 전에 앞부분만 들은 답. ids: 화면에 있는 질문과 답의 번호 */
-type Part = { question: string; ids: [number, number] };
-/** 답 대신 온 말: 거절(reason)이나 상담 전화 안내(kind) */
-type Fixed = { ok?: boolean; kind?: string; text?: string; reason?: string; status: number };
+/**
+ * 앞부분만 들은 답. ids: 화면에 있는 질문과 답의 번호(앞부분을 들려주지 못했으면 답은 null) · heard: 들려준 앞부분
+ * pay: 가입하지 않은 손님이라 질문 하나의 값을 내면 이어서 듣는다 · paid: 이미 결제했다
+ */
+type Part = { question: string; ids: [number, number | null]; heard?: string[]; pay?: boolean; paid?: boolean };
+/** 답 대신 온 말: 거절(reason)이나 상담 전화 안내(kind), 이미 써 둔 답(answer) */
+type Fixed = { ok?: boolean; kind?: string; text?: string; reason?: string; answer?: string; next?: string[]; at?: string; status: number };
+type GuestPart = NonNullable<GuestView["part"]>;
 
 const ACCENT = "#C9A35B";
 const MAX = 100;
-const JOIN_TEXT = "가입하면 복주머니 1개를 줄게. 이 질문에 바로 쓸 수 있어. 전에 가입했으면 그대로 이어져.";
-const JOIN_REST_TEXT = "가입하면 복주머니 1개를 줄게. 그걸로 나머지를 바로 들을 수 있어. 전에 가입했으면 그대로 이어져.";
+/** gift: 지금 가입하면 복주머니를 줄 수 있는가. 못 줄 선물은 말하지 않는다 */
+const JOIN_TEXT = (gift: boolean) => `${gift ? "가입하면 복주머니 1개를 줄게. 이 질문에 바로 쓸 수 있어." : "가입하면 복주머니로 바로 들을 수 있어."} 전에 가입했으면 그대로 이어져.`;
+const JOIN_REST_TEXT = (gift: boolean) => `${gift ? "가입하면 복주머니 1개를 줄게. 그걸로 나머지를 바로 들을 수 있어." : "가입하면 복주머니로 나머지를 들을 수 있어."} 전에 가입했으면 그대로 이어져.`;
+const JOIN_KEEP_TEXT = (gift: boolean) => `지금까지 나눈 이야기를 그대로 보관해 줄게.${gift ? " 복주머니 1개도 줄게." : ""} 전에 가입했으면 그대로 이어져.`;
 /** 연결이 끊긴 뒤 저장된 답을 찾으러 가는 간격과 횟수(서버가 답을 끝낼 2분까지) */
 const RETRY_MS = 3000;
 const RETRY_MAX = 42;
@@ -83,20 +93,31 @@ async function sendQuestion(url: string, body: object, on: { start?: (res: Respo
   }
 }
 
-/** 카카오로 넘어가기 전에 맡긴 질문(한 번만 꺼낼 수 있다)이나, 가입 전에 앞부분만 들은 답. heard: 들은 답만 찾아본다(맡긴 질문은 그대로 둔다) */
-async function takeDraft(heard = false): Promise<DraftInfo> {
+/** 카카오로 넘어가기 전에 맡긴 질문(한 번만 꺼낼 수 있다) */
+async function takeDraft(): Promise<DraftInfo> {
   try {
-    const res = await fetch(`/api/ask/draft${heard ? "?heard=1" : ""}`, { cache: "no-store" });
+    const res = await fetch("/api/ask/draft", { cache: "no-store" });
     return (await res.json()) as DraftInfo;
   } catch {
     return { draft: null, mine: false };
   }
 }
+/** 가입하지 않고 이 제자와 나눈 대화와 남은 질문 */
+async function getGuest(who: DiscipleId): Promise<GuestInfo | null> {
+  try {
+    const res = await fetch(`/api/ask/guest?who=${who}`, { cache: "no-store" });
+    return res.ok ? ((await res.json()) as GuestInfo) : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * 제자와의 대화창. 제자마다 따로이고 그 제자와 나눈 말만 보인다.
- * 생일(한 번만) → 질문 → 답의 앞부분 → 가입(복주머니 1개) → 나머지 답 → 이어 묻기. 복주머니가 없으면 채우고 돌아온다.
- * 앞부분을 먼저 들려줄 수 없으면(오늘 이미 들은 폰, 선물을 줄 수 없는 손님, 하루 비용 상한) 답을 듣기 직전에 가입한다.
+ * 생일(한 번만) → 질문 → 답 → 이어 묻기.
+ * 가입하지 않은 손님(2027-01-02 사용자 결정): 첫 답은 끝까지 무료다(폰마다 한 번). 그다음 질문부터는 앞부분을 먼저 듣고, 질문 하나의 값(990원)을 바로 내면 이어서 듣는다.
+ *   답을 들을 때마다 가입을 권한다. 가입하면 그때까지의 대화가 회원의 대화로 남고, 앞부분만 들은 답은 복주머니 1개로 마저 듣는다. 창을 닫으면 대화는 다시 보이지 않는다.
+ * 회원은 복주머니를 쓰고, 없으면 채우고 돌아온다.
  * 가입하거나 채우러 다녀와도 생일과 질문은 그대로 있고, 화면을 닫거나 연결이 끊겨도 답은 서버에 남아 다시 보인다.
  * 전체 사주의 결제 직전 화면에서 왔으면 보던 사람의 생일과 질문이 이미 들어 있다(AskOneLink).
  * 다른 화면에 다녀오면 처음부터 다시 읽는다(Fresh로 감싸 쓴다).
@@ -117,6 +138,11 @@ export function AskScreen({ id }: { id: DiscipleId }) {
   const [sheet, setSheet] = useState<{ title?: string; notice: string | null; resume?: boolean } | null>(null);
   /** 앞부분만 들은 답. 마저 듣거나 다른 것을 묻겠다고 할 때까지 다음 질문을 받지 않는다 */
   const [part, setPart] = useState<Part | null>(null);
+  /** 가입하지 않은 손님이 답을 다 봤다: 가입을 권한다 */
+  const [joinHint, setJoinHint] = useState(false);
+  /** 질문 하나를 바로 사는 결제창 */
+  const [order, setOrder] = useState<PayOrder | null>(null);
+  const [paying, setPaying] = useState(false);
   const [more, setMore] = useState(false);
   /** 답을 받는 동안의 잔액(끝나면 회원 정보를 다시 읽는다) */
   const [left, setLeft] = useState<number | null>(null);
@@ -234,9 +260,15 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     const mine = kept.question?.who === id ? kept.question : null;
     /** 조금 전에 앞부분만 들은 폰(다른 것을 묻겠다고 하지 않았다) */
     const hearing = heardHeld(browserStore());
-    // 이미 로그인해 둔 브라우저로 돌아온 손님(again)도 맡긴 질문을 꺼낸다. 앞부분만 듣거나 듣다가 나간 폰이면 그 답을 찾아본다
-    const [held, talk] = await Promise.all([member && result ? takeDraft() : hearing || mine?.sent ? takeDraft(true) : null, member ? getTalk(id) : null]);
+    // 회원: 이미 로그인해 둔 브라우저로 돌아온 손님(again)도 맡긴 질문을 꺼내고, 앞부분만 듣거나 듣다가 나간 폰이면 그 답을 찾아본다
+    // 가입하지 않은 손님: 이 창에서 나누던 대화만 찾는다(창을 닫으면 다시 보이지 않는다)
+    const seek = member ? Boolean(result) || hearing || Boolean(mine?.sent) : guestHere() || Boolean(result);
+    const [guest, drafted, talk] = await Promise.all([seek ? getGuest(id) : null, member && result ? takeDraft() : null, member ? getTalk(id) : null]);
     if (gone.current) return;
+    if (!member) return enterGuest(info.open, { result, paid }, kept, guest);
+    const waitingPart = guest?.view?.part;
+    /** 가입하기 전에 묻던 것. 없으면 카카오로 넘어가기 전에 맡긴 질문 */
+    const held = waitingPart && guest?.view ? { draft: { who: id, birth: guest.view.birth, question: waitingPart.question }, mine: guest.mine, heard: waitingPart.heard } : drafted && { ...drafted, heard: undefined };
     const list = talk?.talks ?? [];
     const last = list.at(-1);
     talks.current = list.length;
@@ -266,6 +298,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     setPeople(peopleRows(readPeople(browserStore()), member));
     setMsgs(pastMsgs(list));
     setPart(null);
+    setJoinHint(false);
     setMore(talk?.more ?? false);
     // 다른 사람의 생일을 들고 왔으면 앞사람과 하던 이야기의 버튼은 보이지 않는다
     const other = Boolean(typed.current && member?.birth && birthText(typed.current) !== birthText(member.birth));
@@ -282,7 +315,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     if (!info.open) return setPhase("open");
     if (talk?.state === "pending") return void waitForAnswer();
     if (heard) {
-      const p: Part = { question, ids: [push({ from: "me", text: question }), push({ from: "ai", lines: heard, heard: heard.length })] };
+      const p: Part = { question, heard, ids: [push({ from: "me", text: question }), push({ from: "ai", lines: heard, heard: heard.length })] };
       setPart(p);
       // 다른 브라우저에서 이어받은 답도 충전하러 다녀와서 다시 찾을 수 있게
       if (!heardHeld(browserStore())) markHeard(browserStore());
@@ -297,9 +330,46 @@ export function AskScreen({ id }: { id: DiscipleId }) {
       else if (!question && !paid) say(list.length ? d.hello.again : d.hello.ask);
     }
     setPhase("open");
-    if (member) return;
-    if (paid) openSheet(PAID_ELSEWHERE.sub, { title: PAID_ELSEWHERE.title });
-    else if (result && LOGIN_RESULT_TEXT[result]) openSheet(LOGIN_RESULT_TEXT[result], { resume: result === "again" });
+  }
+
+  /** 가입하지 않은 손님: 이 창에서 나누던 대화를 다시 보여 주고, 결제하고 돌아왔으면 답을 들려준다 */
+  async function enterGuest(open: boolean, back: { result: LoginResult | null; paid?: boolean }, kept: Kept, guest: GuestInfo | null) {
+    const view = guest?.view ?? null;
+    const list = view?.turns ?? [];
+    const last = list.at(-1);
+    const p = view?.part ?? null;
+    talks.current = list.length;
+    seen.current = last?.at ?? null;
+    typed.current = kept.birth ?? view?.birth ?? null;
+    const known = typed.current;
+    // 답을 들었거나 답이 남아 있는 질문은 입력칸에 다시 넣지 않는다
+    const wish = p || (last && kept.question?.text === last.question) ? null : keptFor(kept, id);
+    const question = wish?.text ?? "";
+    asked.current = wish?.sent ? question : "";
+    setBirth(known);
+    setForm(null);
+    setPeople(peopleRows(readPeople(browserStore()), null));
+    setMsgs(pastMsgs(list.map((t) => ({ ...t, paid: t.at }))));
+    setPart(null);
+    setMore(false);
+    setJoinHint(Boolean(last) && !p);
+    setChips(last?.next.length ? last.next : d.examples);
+    follow.current = Boolean(list.length || question || p);
+    requestAnimationFrame(() => scrollDown(false));
+    if (!open) return setPhase("open");
+    if (p?.state === "writing") return void waitForGuest(p.question);
+    if (p) {
+      const part: Part = { question: p.question, heard: p.heard, pay: true, paid: p.state === "paid", ids: [push({ from: "me", text: p.question }), p.heard ? push({ from: "ai", lines: p.heard, heard: p.heard.length }) : null] };
+      setPart(part);
+      if (part.paid) return void deliver(part);
+    } else {
+      if (question) setInput(question);
+      if (!known) say(d.hello.first);
+      else if (!question) say(list.length ? d.hello.again : d.hello.ask);
+    }
+    setPhase("open");
+    if (back.paid) openSheet(PAID_ELSEWHERE.sub, { title: PAID_ELSEWHERE.title });
+    else if (back.result && LOGIN_RESULT_TEXT[back.result]) openSheet(LOGIN_RESULT_TEXT[back.result], { resume: back.result === "again" });
   }
 
   /** 다른 창이나 조금 전 화면에서 보낸 질문에 아직 답하는 중 */
@@ -387,64 +457,181 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     if (await load()) setLeft(null);
   }
 
-  /** 가입하기 전에 답의 앞부분을 먼저 듣는다. 들려줄 수 없으면 예전처럼 가입부터 권한다 */
-  async function hearFirst(question: string) {
+  /** 가입하지 않고 묻는다. 첫 답은 끝까지 듣고, 그다음부터는 앞부분을 먼저 듣고 결제하거나 가입해서 이어 듣는다 */
+  async function askGuest(question: string) {
     setPhase("wait");
     setInput("");
+    setJoinHint(false);
+    markGuest();
     const mine = push({ from: "me", text: question });
     const answer = push({ from: "ai", lines: [], streaming: true });
     let raw = "";
-    /** 답이 오기 시작했다(다시 찾아올 번호를 쿠키로 받았다) */
-    let begun = false as boolean;
     let fixed = null as Fixed | null;
     try {
-      fixed = await sendQuestion("/api/ask/preview", { who: id, question, birth: typed.current }, {
-        start: () => void (begun = true),
-        text: (t) => patch(answer, { lines: readAnswer((raw = t)).bubbles }),
-      });
+      fixed = await sendQuestion("/api/ask/guest", { who: id, question, birth: typed.current }, { text: (t) => patch(answer, { lines: readAnswer((raw = t)).bubbles }) });
     } catch {
-      // 연결이 끊겼다: 아래에서 서버가 맡아 둔 앞부분을 다시 받는다
+      // 연결이 끊겼다: 아래에서 서버가 쓴 답을 다시 찾는다
     }
     if (gone.current || (fixed && showFixed(fixed, answer))) return;
-    const { bubbles, more, free, failed } = readAnswer(raw);
-    /** 끝까지 들은 앞부분 */
-    let first = more ? bubbles : null;
-    if (begun && !more && !free && !failed) {
-      setRetrying(true);
-      first = await findFirst();
-      if (gone.current) return;
-      setRetrying(false);
-    }
-    if (!first && !free) {
+    /** 앞부분을 들려줬거나(heard) 못 들려준 질문을 결제하면 이어서 듣게 둔다 */
+    const wait = (heard?: string[]) => {
+      if (heard) {
+        patch(answer, { lines: heard, streaming: false });
+        markHeard(browserStore());
+        asked.current = "";
+        keep({ question: null });
+      } else drop(answer);
+      setPart({ question, heard, pay: true, ids: [mine, heard ? answer : null] });
+      setPhase("open");
+    };
+    if (fixed) {
+      if (fixed.reason === "pay") return wait();
       drop(mine, answer);
       setInput(question);
       setPhase("open");
-      // 지금은 먼저 들려줄 수 없다: 들려준다는 말도 거둔다(회원 정보를 다시 읽으면 사라진다)
-      if (fixed?.reason === "join") void load();
-      return fixed && fixed.reason !== "join" ? void refused(question, fixed.reason ?? "", fixed.status) : openSheet();
+      return void refused(question, fixed.reason ?? "", fixed.status);
     }
-    patch(answer, { lines: first ?? bubbles, streaming: false, call: free });
-    if (free) write("");
-    else {
-      markHeard(browserStore());
-      setPart({ question, ids: [mine, answer] });
+    let r: { bubbles: string[]; next: string[]; more: boolean; free: boolean; failed: boolean; ended: boolean } = readAnswer(raw);
+    if (!r.ended) {
+      setRetrying(true);
+      const found = await findGuest(question);
+      if (gone.current) return;
+      setRetrying(false);
+      if (found?.part) return wait(found.part.heard);
+      r = found?.turn ? { ...r, bubbles: bubblesOf(found.turn.answer), next: found.turn.next } : { ...r, failed: true };
+    }
+    if (r.more) return wait(r.bubbles);
+    if (r.bubbles.length) patch(answer, { lines: r.bubbles, streaming: false, call: r.free });
+    else drop(answer);
+    if (r.failed) {
+      note("답이 끊겼어. 한 번만 다시 보내 줘.");
+      setInput(question);
+    } else if (r.free) {
+      write("");
+      setHeardAll(false);
+    } else {
+      answered(r.next);
+      setJoinHint(true);
     }
     setPhase("open");
+    void load();
   }
 
-  /** 연결이 끊긴 앞부분을 서버에서 다시 받는다. 서버가 아직 쓰는 중일 수 있어 몇 번 가 본다 */
-  async function findFirst(): Promise<string[] | null> {
-    for (let i = 0; i < PART_TRIES && !gone.current; i++) {
+  /** 끊긴 답을 서버가 다 쓸 때까지 찾는다. turn: 끝까지 쓴 답 · part: 앞부분만 쓴 답. 답이 못 됐거나 질문이 가지 않았으면 null */
+  async function findGuest(question: string): Promise<{ turn?: GuestView["turns"][number]; part?: GuestPart } | null> {
+    for (let i = 0; i < RETRY_MAX && !gone.current; i++) {
       await rest(i ? RETRY_MS : 800);
-      const { heard } = await takeDraft(true);
-      if (heard) return heard;
+      const g = await getGuest(id);
+      if (!g) continue;
+      const turn = g.view?.turns.at(-1);
+      if (turn?.question === question && turn.at !== seen.current) {
+        seen.current = turn.at;
+        return { turn };
+      }
+      const p = g.view?.part;
+      if (p?.question !== question) return null;
+      if (p.state !== "writing") return { part: p };
     }
     return null;
   }
 
+  /** 다시 들어왔는데 아직 답을 쓰는 중 */
+  async function waitForGuest(question: string) {
+    setPhase("wait");
+    push({ from: "me", text: question });
+    push({ from: "ai", lines: [], streaming: true });
+    await findGuest(question);
+    if (!gone.current) void enter();
+  }
+
+  /** 질문 하나를 바로 사는 결제창을 연다. 이미 결제했으면 답을 듣는다 */
+  async function pay() {
+    if (!part || paying) return;
+    if (part.paid) return void deliver(part);
+    setPaying(true);
+    const r = await postJson<PayOrder>("/api/ask/guest/order", { who: id });
+    if (gone.current) return;
+    setPaying(false);
+    if (r.ok && r.orderId && r.amount && r.orderName && r.clientKey) return setOrder({ orderId: r.orderId, amount: r.amount, orderName: r.orderName, clientKey: r.clientKey });
+    if (r.reason === "paid") return void deliver({ ...part, paid: true });
+    if (r.reason === "gone") {
+      const { question } = part;
+      setPart(null);
+      setInput(question);
+      return void note("시간이 지나서 이 질문이 지워졌어. 한 번만 다시 보내 줘.");
+    }
+    note(r.reason === "busy" ? "너무 자주 눌렀어. 1분 뒤에 다시 눌러 줘." : "결제창을 열지 못했어. 조금 뒤에 다시 눌러 줘.");
+  }
+
+  /** 결제한 질문의 답을 듣는다. 써 둔 답이면 바로 나오고, 아니면 지금 쓴다. 만들지 못하면 서버가 바로 결제를 취소한다 */
+  async function deliver(p: Part) {
+    setPhase("wait");
+    setPart(null);
+    follow.current = true;
+    const answer = p.ids[1] ?? push({ from: "ai", lines: [], streaming: true });
+    if (p.ids[1] !== null) {
+      // 나머지가 다 나올 때까지 다음 말을 그리지 않는다
+      setDone((s) => new Set([...s].filter((x) => x !== answer)));
+      patch(answer, { streaming: true });
+    }
+    let raw = "";
+    let fixed = null as Fixed | null;
+    let cut = false;
+    for (let i = 0; i < PART_TRIES && !gone.current; i++) {
+      raw = "";
+      cut = false;
+      try {
+        fixed = await sendQuestion("/api/ask/guest/answer", { who: id, orderId: guestOrder() }, { text: (t) => patch(answer, { lines: readAnswer((raw = t)).bubbles }) });
+      } catch {
+        fixed = null;
+        cut = true;
+      }
+      if (fixed?.reason !== "busy") break;
+      await rest(RETRY_MS);
+    }
+    if (gone.current) return;
+    const r = readAnswer(raw);
+    let told = fixed?.ok && fixed.answer ? { lines: bubblesOf(fixed.answer), next: fixed.next ?? [] } : !fixed && r.ended && !r.failed && !r.free ? { lines: r.bubbles, next: r.next } : null;
+    if (!told && !fixed && !r.ended) {
+      // 연결이 끊겼다: 서버는 끝까지 써서 대화에 넣는다
+      setRetrying(true);
+      const found = await findGuest(p.question);
+      if (gone.current) return;
+      setRetrying(false);
+      if (found?.turn) told = { lines: bubblesOf(found.turn.answer), next: found.turn.next };
+      else if (!found) fixed = { status: 0, reason: cut ? "lost" : "refunded" };
+    }
+    if (told) {
+      patch(answer, { lines: told.lines, streaming: false });
+      if (fixed?.at) seen.current = fixed.at;
+      closeHeard(browserStore());
+      answered(told.next);
+      setJoinHint(true);
+      setPhase("open");
+      return void load();
+    }
+    if (p.heard) patch(answer, { lines: p.heard, streaming: false });
+    else if (r.free) patch(answer, { lines: r.bubbles, streaming: false, call: true });
+    else drop(answer);
+    setPhase("open");
+    if (r.free) return void note("이 답에는 돈을 받지 않았어. 결제는 바로 취소했어.");
+    if (r.failed || fixed?.reason === "refunded") {
+      setInput(p.question);
+      return void note("답을 만들지 못해서 결제를 바로 취소했어. 돈은 나가지 않아. 질문은 아래에 넣어 뒀으니 다시 보내 줘.");
+    }
+    if (fixed?.reason === "gone") {
+      setInput(p.question);
+      return void note("이 질문의 답이 남아 있지 않아. 결제했다면 15분 안에 저절로 취소돼. 다시 보내 줘.");
+    }
+    // 결제는 됐고 답은 서버에 있다(아직 쓰는 중이거나 연결이 안 된다). 결제가 확인되지 않았으면 다시 결제할 수 있게 둔다
+    setPart({ ...p, ids: [p.ids[0], p.heard ? answer : null], paid: fixed?.reason !== "unpaid" });
+    note(fixed?.reason === "unpaid" ? "결제가 아직 확인되지 않았어. 결제했다면 조금 뒤에 아래를 다시 눌러 줘." : "결제는 됐어. 조금 뒤에 아래를 다시 누르면 답을 이어서 보여 줄게.");
+  }
+
   /** 앞부분만 들은 답을 마저 듣는다(복주머니 1개). 서버가 아직 쓰는 중이면 다 쓸 때까지 기다렸다가 준다 */
   async function hearRest(p: Part) {
-    const [mine, answer] = p.ids;
+    const mine = p.ids[0];
+    const answer = p.ids[1]!;
     setPhase("wait");
     follow.current = true;
     // 나머지가 다 나올 때까지 다음 말을 그리지 않는다
@@ -541,10 +728,8 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     // 이 제자에게 처음 묻는 사람만. 이어서 묻는 회원은 새 손님이 아니다
     if (!talks.current) trackMetaLeadOnce("제자 상담소");
     if (me?.member) return void ask(question);
-    setInput(question);
     hold(question);
-    if (canHear) return void hearFirst(question);
-    openSheet();
+    void askGuest(question);
   }
 
   /** 카카오로 넘어가기 직전: 생일과 질문을 맡긴다. 생일이 잘못됐으면 입력칸으로 돌아간다. 앞부분을 들은 답은 이미 서버가 맡아 두고 있다 */
@@ -627,8 +812,8 @@ export function AskScreen({ id }: { id: DiscipleId }) {
   const ready = phase === "open" && waiting < 0 && Boolean(me?.open);
   const asking = ready && !part && (!birth || form !== null);
   const canAsk = ready && !part && !asking;
-  /** 가입하지 않고도 답의 앞부분을 먼저 들을 수 있다(하루 한 번) */
-  const canHear = Boolean(me?.preview) && !heardToday(browserStore());
+  /** 가입하지 않아도 이번 답은 끝까지 무료다(폰마다 한 번) */
+  const freeAsk = Boolean(me?.preview);
 
   useEffect(() => {
     scrollDown();
@@ -703,7 +888,11 @@ export function AskScreen({ id }: { id: DiscipleId }) {
           </section>
         ) : null}
 
-        {part && ready ? <PreviewCard balance={balance} gift={Boolean(me?.giftReady)} accent={ACCENT} charge={`/pouch?back=/ask/${id}`} onMore={() => (me?.member ? void hearRest(part) : openSheet())} onOther={askOther} /> : null}
+        {part && ready && part.pay ? (
+          <GuestPay heard={Boolean(part.heard)} paid={Boolean(part.paid)} accent={ACCENT} busy={paying} onPay={() => void pay()} onLogin={() => openSheet()} onOther={askOther} />
+        ) : part && ready ? (
+          <PreviewCard balance={balance ?? 0} accent={ACCENT} charge={`/pouch?back=/ask/${id}`} onMore={() => void hearRest(part)} onOther={askOther} />
+        ) : null}
 
         {asking && !birth && people.length ? (
           <section className={card} data-testid="ask-people">
@@ -722,6 +911,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
           <BirthForm key={form?.problem ?? "birth"} initial={birth} accent={ACCENT} problem={form?.problem} onSubmit={saveBirth} />
         ) : null}
 
+        {joinHint && canAsk && !me?.member ? <GuestJoin accent={ACCENT} onJoin={() => openSheet()} /> : null}
         {review && canAsk ? <TalkReview who={id} accent={ACCENT} onWriting={(on) => setReview(on ? "writing" : "show")} onClose={() => setReview(null)} /> : null}
 
         {canAsk ? (
@@ -749,7 +939,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
             </div>
             <div className="flex justify-between gap-3 text-[11.5px] text-white/50">
               {balance === undefined ? (
-                <span>{canHear ? "답의 앞부분은 가입하지 않아도 들려줄게." : "가입하면 주는 복주머니 1개로 바로 답을 들을 수 있어."}</span>
+                <span>{freeAsk ? "첫 답은 가입하지 않아도 끝까지 무료야." : `가입하지 않으면 질문 하나에 ${QUESTION_WON}이야.`}</span>
               ) : balance > 0 ? (
                 <span>질문 하나에 복주머니 1개 · {QUESTION_WON}</span>
               ) : (
@@ -764,7 +954,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
                 {input.length}/{MAX}
               </span>
             </div>
-            {canHear ? (
+            {me && !me.member ? (
               <p className="text-[11.5px] leading-relaxed break-keep text-white/50">
                 보내면 생일과 질문이 답을 쓰는 AI 회사(미국)로 가. 이름은 보내지 않아.{" "}
                 <Link href="/privacy" className="underline underline-offset-2">
@@ -794,8 +984,8 @@ export function AskScreen({ id }: { id: DiscipleId }) {
 
       {sheet && me ? (
         <LoginSheet
-          title={sheet.title ?? (sheet.resume ? "거의 다 왔어" : part ? "가입하면 이어서 들려줄게" : "가입하면 바로 답해 줄게")}
-          sub={sheet.notice ?? (part ? JOIN_REST_TEXT : JOIN_TEXT)}
+          title={sheet.title ?? (sheet.resume ? "거의 다 왔어" : part ? "가입하면 이어서 들려줄게" : joinHint ? "가입하면 이 답을 보관해 줄게" : "가입하면 바로 답해 줄게")}
+          sub={sheet.notice ?? (part ? JOIN_REST_TEXT : joinHint ? JOIN_KEEP_TEXT : JOIN_TEXT)(me.giftReady)}
           methods={me}
           back={`/ask/${id}`}
           accent={ACCENT}
@@ -809,6 +999,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
           onClose={() => setSheet(null)}
         />
       ) : null}
+      {order ? <PaySheet order={order} accent={ACCENT} retryUrl={`/ask/${id}`} onClose={() => setOrder(null)} /> : null}
       <DealOffer me={me} on={heardAll && canAsk && !sheet && !input.trim() && review !== "writing"} delay={DEAL_AFTER_MS} />
     </main>
   );

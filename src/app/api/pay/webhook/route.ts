@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { eventType?: unknown; data?: { orderId?: unknown; status?: unknown } } | null;
   const { orderId, status } = body?.data ?? {};
   const cancelled = body?.eventType === "PAYMENT_STATUS_CHANGED" && status !== "DONE";
-  if (!cancelled || typeof orderId !== "string" || !/^[op]_[A-Za-z0-9_-]{10,40}$/.test(orderId)) return NextResponse.json({ ok: true });
+  if (!cancelled || typeof orderId !== "string" || !/^[opq]_[A-Za-z0-9_-]{10,40}$/.test(orderId)) return NextResponse.json({ ok: true });
   try {
     await syncCancelled(orderId);
     return NextResponse.json({ ok: true });

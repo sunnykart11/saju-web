@@ -127,9 +127,9 @@ describe("Meta Lead(정보 입력 완료)", () => {
     const fs = await import("node:fs");
     const src = fs.readFileSync("src/components/disciple/AskScreen.tsx", "utf8").replaceAll("\r\n", "\n");
     const send = src.slice(src.indexOf("  function send("), src.indexOf("  /** 카카오로 넘어가기 직전"));
-    // 이어서 묻는 회원은 빼고, 답하지 않을 글(위기·빈말)을 거른 뒤, 가입을 권하기 전에
+    // 이어서 묻는 회원은 빼고, 답하지 않을 글(위기·빈말)을 거른 뒤, 답을 받기 전에
     assert.match(send, /if \(!talks\.current\) trackMetaLeadOnce\("제자 상담소"\);/);
-    const order = ["isCrisis(question)", 'trackAskStep("ask_send")', "trackMetaLeadOnce", "me?.member", "openSheet()"].map((s) => send.indexOf(s));
+    const order = ["isCrisis(question)", 'trackAskStep("ask_send")', "trackMetaLeadOnce", "me?.member", "askGuest(question)"].map((s) => send.indexOf(s));
     assert.ok(order.every((at, i) => at >= 0 && (i === 0 || order[i - 1] < at)), order.join());
   });
 });

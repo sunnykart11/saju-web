@@ -72,7 +72,7 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 
 | 접두어 | 용도 | TTL | 출처 |
 | --- | --- | --- | --- |
-| `order:{orderId}` | 주문 기록(상태·금액·yearRoles·결제 키·승인 시각·held/환불 시각·초대 코드·승인 결과를 아직 모르는 결제 표시 `confirming`. 복주머니 주문이면 회원 번호·개수·환불 금액, 주문번호가 `p_`로 시작). 미결제(pending) 주문은 24시간 뒤 자동 삭제, 결제되면 TTL 없음 | 미결제 24시간 / 결제 후 법정 보존 | PRD 7-2 |
+| `order:{orderId}` | 주문 기록(상태·금액·yearRoles·결제 키·승인 시각·held/환불 시각·초대 코드·승인 결과를 아직 모르는 결제 표시 `confirming`. 복주머니 주문이면 회원 번호·개수·환불 금액, 주문번호가 `p_`로 시작. 가입하지 않은 손님이 질문 하나를 산 주문이면 대화 번호와 제자, 주문번호가 `q_`로 시작, 2027-01-02). 미결제(pending) 주문은 24시간 뒤 자동 삭제, 결제되면 TTL 없음 | 미결제 24시간 / 결제 후 법정 보존 | PRD 7-2 |
 | `order:{orderId}:email` | 결제 뒤 받은 리포트 PDF 이메일과 받은 시각(2026-12-24, 주문 기록과 따로 둬 동시 쓰기에 지워지지 않게). 로그에 남기지 않는다 | 없음(주문 기록과 같이 법정 보존) | `store.ts` |
 | `job:{orderId}` | 암호화한 사주 입력값 | 72시간 | PRD 7-2 |
 | `report:{orderId}` | 리포트(차트·AI JSON·핵심 값·진행률·생성 시각) | 72시간 / 발송 후 30일 | PRD 7-2, `store.ts` |
@@ -81,7 +81,7 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 | `lock:confirm:{orderId}` | 결제 승인 중복 실행 방지(SET NX, 끝나면 지움) | 90초 | `pay/orders.ts` |
 | `lock:mail:{orderId}` | 리포트 메일 동시 발송 방지(SET NX, 보낸 뒤·실패 뒤 지움) | 10분 | `jobs/handlers.ts` |
 | `metric:{YYYY-MM-DD}` | 전환 카운터(해시, 필드 `{이벤트}:{mode}`, HINCRBY). 첫 화면에서 누른 제자(`home_click:{hong\|daon\|baek}`)도 여기서 세어 최근 7일에 가장 많이 누른 제자에게 '인기'를 붙인다(2027-01-01). 개인정보 없음 | 400일 | `metrics.ts`, `online.ts` |
-| `visit:all` | 첫 화면의 "N명 접속"(HyperLogLog, 지금까지의 누적). 브라우저에 저장해 둔 무작위 번호를 PFADD해 사람 수만 어림하고, 번호는 남지 않는다. 날짜별로 세던 `visit:{YYYY-MM-DD}`(2027-01-01 밤까지)는 여기로 옮긴 뒤 이틀 안에 저절로 지워지고, 접속 중인 사람을 세던 `online`은 더 만들지 않는다(2027-01-01) | 없음 | `online.ts` |
+| `visit:{YYYY-MM-DD}` | 첫 화면의 "N명 접속"(HyperLogLog, 서울 날짜. 자정마다 새로 센다). 브라우저에 저장해 둔 무작위 번호를 PFADD해 사람 수만 어림하고, 번호는 남지 않는다(2027-01-02). 지금까지를 세던 `visit:all`(2027-01-02까지)은 더 쓰지 않는다 | 2일 | `online.ts` |
 | `visit:all:{hong\|daon\|baek}` | 제자 카드의 "N명 대화"에 들어가는, 그 제자의 대화창에 들어온 사람(HyperLogLog, 지금까지의 누적. 가입하지 않은 사람도 센다). 번호는 남지 않는다(2027-01-01) | 없음 | `online.ts` |
 | `visit:base` | 위 수를 세기 전에 그 제자와 대화한 회원 수(해시 `hong`·`daon`·`baek`, 처음 한 번만 적고 바꾸지 않는다). "N명 대화" = 이 값 + 위 값(2027-01-01) | 없음 | `online.ts` |
 | `invite:used:{code}` | 초대 링크 코드 사용 횟수(INCR). 코드와 최대 횟수는 환경변수 `INVITE_CODES`(예 `mom:1,friends:10`) | 없음 | `invite.ts` |
@@ -92,7 +92,7 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 | `rl:email:` / `rl:pdf:` `{ip}:{YYYYMMDDHHmm}` | 결제 뒤 이메일 저장(분당 10회)·웹 PDF 받기(3회) 요청 제한 | 2분 | `rate-limit.ts` |
 | `rl:chat:{ip}:{YYYYMMDDHHmm}` | 무료 대화 분당 요청 제한(6회) | 2분 | `rate-limit.ts` |
 | `rl:chatday:{ip}:{YYYYMMDD}` | 무료 대화 같은 IP 하루 호출 수(10회 — 2026-12-25 1턴 전환 뒤 대화 10번, INCR). 서울 날짜. 기기당 하루 1번은 브라우저 저장소(Redis 아님) | 2일 | `chat/limits.ts` |
-| `chat:spend:{YYYY-MM-DD}` | 무료 대화와 제자의 첫 답 미리 듣기(가입 전)의 하루 AI 비용 합계(마이크로달러, INCRBY). 상한 `FREE_CHAT_DAILY_USD`(기본 10) | 2일 | `chat/limits.ts` |
+| `chat:spend:{YYYY-MM-DD}` | 무료 대화와, 가입하지 않은 손님에게 무료로 들려주는 제자의 답(첫 답·앞부분)의 하루 AI 비용 합계(마이크로달러, INCRBY). 상한 `FREE_CHAT_DAILY_USD`(기본 10) | 2일 | `chat/limits.ts` |
 | `chat:alert:{YYYY-MM-DD}:{80|100}` | 무료 대화 하루 상한 80%·100% 운영자 알림 메일을 하루 한 번씩만 보내기(SET NX) | 2일 | `chat/limits.ts` |
 | `member:{userId}` | 회원 기록(해시: 가입 방법·가입 시각·선물 시각·24시간 할인이 시작된 시각과 그 값에 산 시각, 할인을 열지 않는 사람이라는 표시(2027-01-01)·암호화한 카카오 회원번호나 이메일·암호화한 생일 정보(제자들이 보는 것)·사주 목록 `p:{id}`(등록한 사람마다 한 칸, 이름·생일·고민을 암호화, 20명까지, 2026-12-31)). 로그에 남기지 않는다 | 탈퇴까지 | `member/members.ts` |
 | `member:key:{kakao\|email}:{hmac}` | 카카오 회원번호·이메일(HMAC) → userId | 탈퇴까지 | `member/members.ts` |
@@ -100,8 +100,9 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 | `login:code:{hmac(이메일)}` / `…:try` | 이메일 인증번호(HMAC)와 보낸 시각 / 틀린 횟수(INCR, 5번까지) | 10분 | `member/email-code.ts` |
 | `login:mail:{YYYY-MM-DD}` | 하루 인증 메일 수(INCR). 상한 `LOGIN_MAIL_DAILY`(기본 70), 넘으면 그날 새로 가입하는 사람은 카카오만, 이미 가입한 사람은 20통 더 | 2일 | `member/email-code.ts` |
 | `ask:draft:{id}` | 카카오로 넘어가기 직전의 제자·생일·질문(암호화). 한 번 읽으면 지운다 | 1시간 | `member/draft.ts` |
-| `ask:preview:{id}` | 가입 전에 앞 말풍선 3개만 들려준 답: 제자·생일·질문·답 전체(암호화). 번호는 `ask:draft:`와 같은 쿠키(`saju_draft`)로만 오간다. 가입해서 마저 들으면 내용을 지우고 들려줬다는 표시(복주머니 기록의 시각)만 남긴다 | 1시간 | `disciple/preview.ts` |
-| `rl:previewday:{ip}:{YYYYMMDD}` | 같은 IP 하루 미리 듣기 수(10번, INCR). 서울 날짜. 기기당 하루 1번은 브라우저 저장소(Redis 아님) | 2일 | `disciple/preview.ts` |
+| `ask:guest:{id}:{hong\|daon\|baek}` | 가입하지 않은 손님이 그 제자와 나눈 대화와, 앞부분만 들려준 질문(생일·질문·답·산 주문번호, 암호화). 번호는 쿠키(`saju_guest`, 창을 닫으면 사라짐)로만 오간다. 가입하면 회원의 대화로 옮긴다(2027-01-02) | 마지막으로 묻거나 결제한 뒤 2시간 | `disciple/guest.ts` |
+| `ask:free:{기기 id}` | 가입하지 않은 폰이 첫 답을 무료로 끝까지 들었다는 표시(SET NX, 2027-01-02) | 400일 | `disciple/guest.ts` |
+| `rl:previewday:{ip}:{YYYYMMDD}` | 같은 IP에서 하루에 무료로 들려준 답 수(가입하지 않은 손님의 첫 답과 앞부분, 30번, INCR). 서울 날짜 | 2일 | `disciple/guest.ts` |
 | `pouch:{userId}` | 복주머니 잔액(INCRBY·DECR) | 탈퇴까지 | `member/pouch.ts` |
 | `pouch:{userId}:log` | 복주머니 받은·산·쓴·돌려준·환불 기록(RPUSH). 구매는 `order:`에도 법정 보존 | 탈퇴까지 | `member/pouch.ts` |
 | `pouch:done:{orderId}` | 같은 복주머니 주문을 두 번 지급하지 않기 | 없음 | `pay/pouch-orders.ts` |
@@ -109,7 +110,7 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 | `gift:{기기 id}` / `gift:{hmac(회원 확인값)}` | 같은 폰 / 같은 사람(탈퇴하고 다시 가입해도)의 가입 선물 한 번 | 400일 | `member/gift.ts` |
 | `gift:count:{YYYY-MM-DD}` | 하루에 나간 가입 선물 수(INCR). 상한 `GIFT_DAILY_MAX`(기본 500), 넘으면 다음 날 준다 | 2일 | `member/gift.ts` |
 | `talk:{userId}:{hong\|daon\|baek}` | 그 제자와 나눈 질문과 답, 하던 이야기의 고민 분야만(암호화), 최근 100개. 답을 만들 때 이 키 하나만 읽는다. 첫 화면의 "N명 대화"를 세기 시작할 때 제자마다 이 키가 몇 개인지 한 번 세어 `visit:base`에 적는다(2027-01-01) | 탈퇴까지 | `disciple/talk.ts` |
-| `lock:ask:{userId}` | 한 회원의 질문·생일과 사주 목록 고치기·환불·탈퇴를 한 번에 하나만(SET NX, 끝나면 지움) | 2분 | `disciple/ask.ts`, `api/member/birth`, `api/member/people`, `pay/pouch-orders.ts` |
+| `lock:ask:{userId}` | 한 회원(가입하지 않은 손님은 `g_{대화 번호}`)의 질문·생일과 사주 목록 고치기·환불·탈퇴를 한 번에 하나만(SET NX, 끝나면 지움) | 2분 | `disciple/ask.ts`, `disciple/guest.ts`, `api/member/birth`, `api/member/people`, `pay/pouch-orders.ts` |
 | `rl:hook:{ip}:{YYYYMMDDHHmm}` | 토스 웹훅 요청 제한(분당 60회, 2027-01-01) | 2분 | `rate-limit.ts` |
 | `rl:login:` / `rl:ask:` `{ip}:{YYYYMMDDHHmm}` | 로그인·가입(분당 20회)·제자 질문과 생일·사주 목록 고치기(분당 10회) 요청 제한 | 2분 | `rate-limit.ts` |
 | `rl:loginday:` / `rl:gift:` `{ip}:{YYYYMMDD}` | 같은 IP 하루 인증 메일 수(20통)·가입 선물 수(10개). 서울 날짜 | 2일 | `member/email-code.ts`, `member/gift.ts` |

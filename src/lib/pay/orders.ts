@@ -1,10 +1,12 @@
 /**
  * 주문 흐름 공용 함수: 주문 만들기(pending) → 결제 승인(paid) → 리포트 생성 시작 → (필요하면) 환불(refunded).
  * 복주머니 주문은 생성 대신 복주머니를 넣어 준다(credited, pouch-orders.ts).
+ * 가입하지 않은 손님의 질문 하나 주문은 승인까지만 하고, 답은 손님 화면이 받아 간다(answered, disciple/guest.ts).
  * 금액은 products.ts·pouch.ts가 정한다(클라이언트 금액은 믿지 않는다). 로그에는 주문번호·단계·토스 오류 코드만 남긴다.
  */
 import { randomBytes } from "node:crypto";
-import { pouchOrderName, pouchProductId, type PouchPack } from "@/config/pouch";
+import { ASK_ORDER_NAME, ASK_PRODUCT_ID, POUCH_UNIT_PRICE, pouchOrderName, pouchProductId, type PouchPack } from "@/config/pouch";
+import type { DiscipleId } from "@/config/disciples";
 import { formatProductTitle, getProduct } from "@/config/products";
 import { priceInfo } from "@/config/pricing";
 import { withLock } from "../lock";
@@ -20,21 +22,22 @@ import { cancelReasonText, payDeps, type TossPayment, type TossResult } from "./
 
 export { payDeps };
 
-/** 추측할 수 없는 주문번호(토스 규칙: 영문·숫자·-·_ 6~64자). 복주머니 주문은 p_로 시작한다 */
-export function newOrderId(kind: "o" | "p" = "o"): string {
+/** 추측할 수 없는 주문번호(토스 규칙: 영문·숫자·-·_ 6~64자). 복주머니 주문은 p_로, 질문 하나 주문은 q_로 시작한다 */
+export function newOrderId(kind: "o" | "p" | "q" = "o"): string {
   return `${kind}_${randomBytes(18).toString("base64url")}`;
 }
 
 /** 결제창·결제 완료 이벤트에 쓰는 상품명(주문의 연도 기준) */
-export const orderNameOf = (o: Pick<OrderRecord, "productId" | "yearRoles" | "pouch">): string => {
+export const orderNameOf = (o: Pick<OrderRecord, "productId" | "yearRoles" | "pouch" | "ask">): string => {
   if (o.pouch) return pouchOrderName(o.pouch.count);
+  if (o.ask) return ASK_ORDER_NAME;
   const product = getProduct(o.productId);
   return product ? formatProductTitle(product.title, o.yearRoles) : o.productId;
 };
 
 export const reportUrlOf = (o: Pick<OrderRecord, "orderId" | "viewToken">): string => `/report/${encodeURIComponent(o.orderId)}?t=${encodeURIComponent(o.viewToken)}`;
-/** 결제 뒤 갈 화면: 리포트 주문은 리포트, 복주머니 주문은 충전하러 오기 전 화면 */
-const nextUrlOf = (o: OrderRecord): string => (o.pouch ? `${o.pouch.back}?paid=1` : reportUrlOf(o));
+/** 결제 뒤 갈 화면: 리포트 주문은 리포트, 복주머니 주문은 충전하러 오기 전 화면, 질문 하나 주문은 묻던 대화창 */
+const nextUrlOf = (o: OrderRecord): string => (o.pouch ? `${o.pouch.back}?paid=1` : o.ask ? `/ask/${o.ask.who}` : reportUrlOf(o));
 
 /** 결제 전: 주문을 pending으로 만들고 입력값을 암호화해 job:에 둔다. 금액은 이 시각의 서버 가격으로 저장해 두고, 이미 만든 주문은 그 금액을 그대로 쓴다 */
 export async function createPendingOrder(args: { productId: string; input: ComputeInput; email?: string; now?: Date }): Promise<{ order: OrderRecord; orderName: string }> {
@@ -77,6 +80,24 @@ export async function createPouchOrder(args: { userId: string; pack: PouchPack; 
   return { order, orderName: orderNameOf(order) };
 }
 
+/** 가입하지 않은 손님의 질문 하나 주문(pending). 값은 질문 하나의 값(config/pouch.ts)이고, 어느 질문인지는 손님의 대화에만 적는다(disciple/guest.ts attachOrder) */
+export async function createAskOrder(args: { guest: string; who: DiscipleId; now?: Date }): Promise<{ order: OrderRecord; orderName: string }> {
+  const now = args.now ?? new Date();
+  const order: OrderRecord = {
+    orderId: newOrderId("q"),
+    productId: ASK_PRODUCT_ID,
+    amount: POUCH_UNIT_PRICE,
+    email: "",
+    status: "pending",
+    viewToken: createViewToken(),
+    yearRoles: getReportYears(now),
+    createdAt: now.toISOString(),
+    ask: { guest: args.guest, who: args.who },
+  };
+  await saveOrder(order);
+  return { order, orderName: orderNameOf(order) };
+}
+
 /**
  * 리포트 생성 시작(결제 승인 뒤·개발 시작 공용). asOf(승인 시각)로 입력값을 다시 저장하고 연도를 정한 뒤 차트를 먼저 저장해
  * 작성 중 화면이 첫마디를 바로 보여 주게 하고 generate 작업을 발행한다
@@ -93,7 +114,7 @@ export async function startOrderGeneration(orderId: string, asOf: string): Promi
 }
 
 export type ConfirmResult =
-  | { ok: true; /** 결제 뒤 갈 화면 */ reportUrl: string; orderName: string; amount: number; already?: boolean; /** 복주머니 주문 */ pouch?: boolean }
+  | { ok: true; /** 결제 뒤 갈 화면 */ reportUrl: string; orderName: string; amount: number; already?: boolean; /** 복주머니 주문 */ pouch?: boolean; /** 질문 하나 주문이면 손님의 대화 번호(쿠키로만 준다) */ guest?: string }
   /** checking: 돈이 나갔는지 아직 모른다. 화면이 다시 물어보고, 창을 닫았으면 감시 작업이 마저 확인한다 */
   | { ok: false; reason: "not_found" | "amount_mismatch" | "busy" | "refunded" | "member_gone" | "toss" | "checking"; code?: string };
 
@@ -147,7 +168,7 @@ export async function confirmOrder(args: { orderId: string; paymentKey: string; 
 const confirmLock = (orderId: string) => `lock:confirm:${orderId}`;
 /** 조회(10초)·승인(40초)·조회(10초)가 모두 늦어져도 남는 시간 */
 const CONFIRM_LOCK_SECONDS = 90;
-const doneOf = (o: OrderRecord) => ({ ok: true as const, reportUrl: nextUrlOf(o), orderName: orderNameOf(o), amount: o.amount, ...(o.pouch ? { pouch: true } : {}) });
+const doneOf = (o: OrderRecord) => ({ ok: true as const, reportUrl: nextUrlOf(o), orderName: orderNameOf(o), amount: o.amount, ...(o.pouch ? { pouch: true } : {}), ...(o.ask ? { guest: o.ask.guest } : {}) });
 
 /** 이미 처리된 주문을 다시 확인할 때(새로고침 등) */
 async function alreadyPaid(order: OrderRecord, paymentKey: string): Promise<ConfirmResult> {
@@ -185,6 +206,8 @@ async function finishPaid(order: OrderRecord, paymentKey: string, approvedAt: st
   await updateOrderStatus(order.orderId, { status: "paid", paymentKey, approvedAt, confirming: undefined });
   console.log("pay confirmed", order.orderId);
   if (order.pouch) return (await givePouches(order.orderId)) ? doneOf(order) : { ok: false, reason: "refunded" };
+  // 답은 손님 화면이 열리면 들려준다. 돌아오지 않으면 감시 작업이 취소한다
+  if (order.ask) return doneOf(order);
   // 리포트 기준 시각 = 승인 시각(개발에서 DEV_NOW가 있으면 그 시각)
   const asOf = devNowOverride(process.env)?.toISOString() ?? approvedAt;
   try {
@@ -211,7 +234,7 @@ export async function recoverPayment(orderId: string): Promise<boolean> {
     if (a.state === "refused") await updateOrderStatus(orderId, { confirming: undefined });
     if (a.state !== "paid") return false;
     await finishPaid(order, key, a.approvedAt);
-    const next = order.pouch ? "복주머니는 주문한 회원에게 넣었습니다." : "리포트를 만들기 시작했습니다. 손님이 화면을 닫았을 수 있으니, 문의가 오면 이 주문번호로 찾아 주세요.";
+    const next = order.pouch ? "복주머니는 주문한 회원에게 넣었습니다." : order.ask ? "질문 하나를 산 주문입니다. 손님 화면이 열리면 답을 들려주고, 15분 안에 열리지 않으면 저절로 취소합니다." : "리포트를 만들기 시작했습니다. 손님이 화면을 닫았을 수 있으니, 문의가 오면 이 주문번호로 찾아 주세요.";
     await opsMail(orderId, `[늦게 확인된 결제] 주문 ${orderId}`, [`주문 ${orderId}은 결제가 됐는데 토스의 응답을 늦게 확인했습니다.`, next], "latepay");
     return true;
   });
@@ -246,13 +269,18 @@ export async function syncCancelled(orderId: string, now = new Date()): Promise<
   if (order.pouch) return reclaimPouches(orderId, now);
   await updateOrderStatus(orderId, { status: "refunded", refundAmount: order.amount, refundedAt: now.toISOString(), refundReason: "TOSS_CONSOLE" });
   console.log("order refunded (toss console)", orderId);
-  await opsMail(orderId, `[토스 취소 반영] 주문 ${orderId}`, ["토스 상점관리자에서 취소된 리포트 결제입니다. 환불한 주문으로 바꿨습니다(리포트 화면에는 환불된 주문이라고 나옵니다)."], "reclaimed");
+  await opsMail(
+    orderId,
+    `[토스 취소 반영] 주문 ${orderId}`,
+    [order.ask ? "토스 상점관리자에서 취소된 질문 하나 결제입니다. 환불한 주문으로 바꿨습니다." : "토스 상점관리자에서 취소된 리포트 결제입니다. 환불한 주문으로 바꿨습니다(리포트 화면에는 환불된 주문이라고 나옵니다)."],
+    "reclaimed",
+  );
   return true;
 }
 
 export type RefundResult = { ok: true; already?: boolean } | { ok: false; reason: "not_found" | "no_payment" | "toss"; code?: string };
 
-/** 리포트 주문의 결제 취소(환불). 멱등 키 refund-{주문번호}. 취소되면 refunded로 바꾸고 운영자에게 주문번호·사유 코드만 알린다. 복주머니는 refundPouchOrder */
+/** 리포트 주문과 질문 하나 주문의 결제 취소(환불). 멱등 키 refund-{주문번호}. 취소되면 refunded로 바꾸고 운영자에게 주문번호·사유 코드만 알린다. 복주머니는 refundPouchOrder */
 export async function refundOrder(orderId: string, reasonCode: string): Promise<RefundResult> {
   const order = await getOrder(orderId);
   if (!order || order.pouch) return { ok: false, reason: "not_found" };

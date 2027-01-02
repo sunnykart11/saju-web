@@ -29,7 +29,7 @@ const beforeNow = async (): Promise<TalkCount> => (before ??= await roomBase());
 
 const ID = /^[a-z0-9-]{16,40}$/;
 
-/** 열어 둔 화면이 보내는 소식. 지금까지 다녀간 사람 수와 제자마다 그 대화창에 들어온 사람 수를 돌려준다(lib/online.ts). 누구인지 알 수 있는 것은 받지 않는다 */
+/** 열어 둔 화면이 보내는 소식. 오늘 다녀간 사람 수와 제자마다 그 대화창에 들어온 사람 수를 돌려준다(lib/online.ts). 누구인지 알 수 있는 것은 받지 않는다 */
 export async function POST(request: Request) {
   const nowMs = Date.now();
   if (!sameOrigin(request)) return refuse("origin", 403);

@@ -1,53 +1,48 @@
 /**
  * 첫 화면의 숫자와 '인기' 딱지(2027-01-01). 지어낸 숫자는 쓰지 않는다: 실제로 다녀간 사람만 세고, 어느 기기로 봐도 같은 숫자가 나온다.
- * - 다녀간 사람(지금까지): 화면을 열면 브라우저에 저장해 둔 번호를 받아(components/OnlinePing.tsx) 한 번씩만 센다.
- *   키 `visit:all`(HyperLogLog): 번호는 남지 않고 몇 명인지 어림하는 값만 남는다. 세기 전에 다녀간 사람은 따로 더한다(config/visit-base.ts)
+ * - "N명 접속": 오늘(서울 날짜) 다녀간 사람. 자정이 지나면 처음부터 다시 센다(2027-01-02 사용자 결정).
+ *   키 `visit:{날짜}`(HyperLogLog): 화면을 열면 브라우저에 저장해 둔 번호를 받아(components/OnlinePing.tsx) 한 번씩만 센다. 번호는 남지 않고 몇 명인지 어림하는 값만 남는다
  * - 제자마다 "N명 대화"(지금까지): 그 제자의 대화창에 들어온 사람. 가입하지 않은 사람도, 질문하지 않고 나간 사람도 센다(2027-01-01 밤 사용자 결정).
  *   키 `visit:all:{제자}`(HyperLogLog)에 같은 번호로 세고, 세기 전의 몫은 그때 대화 기록이 있던 회원 수를 한 번 적어 두고(`visit:base`) 더한다
  * - '인기': 최근 7일 동안 첫 화면에서 가장 많이 눌린 제자
- * 접속 중인 사람 수는 화면에서 빼면서 더 세지 않는다(2027-01-01 밤. 창마다 만든 번호는 받지 않는다)
  */
 import { DISCIPLE_IDS, isDiscipleId, type DiscipleId } from "@/config/disciples";
-import { ROOM_BASE, VISIT_BASE } from "@/config/visit-base";
+import { ROOM_BASE } from "@/config/visit-base";
 import { seoulDay } from "./member/http";
 import { metricKey } from "./metrics";
 import { getRedis } from "./store";
 
 const DAY_MS = 86_400_000;
 
-export const VISIT_KEY = "visit:all";
-export const roomKey = (who: DiscipleId): string => `${VISIT_KEY}:${who}`;
+/** 그날(서울) 다녀간 사람 */
+export const visitKey = (at: Date): string => `visit:${seoulDay(at)}`;
+const VISIT_TTL = 2 * 24 * 60 * 60;
+export const roomKey = (who: DiscipleId): string => `visit:all:${who}`;
 export const ROOM_BASE_KEY = "visit:base";
-const BASE_AT = Date.parse(`${VISIT_BASE.day}T00:00:00+09:00`);
-/** 날짜별로 세던 때의 키(그날과, 배포가 자정을 넘길 때를 생각해 다음 날). 이틀 뒤 저절로 지워지므로 그 전에 누적 쪽으로 옮긴다. 여러 번 옮겨도 값은 같다 */
-const OLD_DAY_KEYS = [0, 1].map((d) => `visit:${seoulDay(new Date(BASE_AT + d * DAY_MS))}`);
-const OLD_DAYS_UNTIL = BASE_AT + 3 * DAY_MS;
 
 export type TalkCount = Record<DiscipleId, number>;
 const perDisciple = (of: (who: DiscipleId) => number): TalkCount => Object.fromEntries(DISCIPLE_IDS.map((id) => [id, of(id)])) as TalkCount;
 
-/** visited: 지금까지 다녀간 사람, talks: 제자마다 지금까지 그 대화창에 들어온 사람, popular: '인기'를 붙일 제자 */
+/** visited: 오늘 다녀간 사람, talks: 제자마다 지금까지 그 대화창에 들어온 사람, popular: '인기'를 붙일 제자 */
 export type OnlineInfo = { visited: number; talks: TalkCount; popular: DiscipleId | null };
 
 /**
  * 다녀갔다고 적고 센다. visitor: 브라우저에 저장해 둔 번호(없으면 적지 않고 세기만 한다), where: 지금 있는 대화창의 제자.
- * visited: 지금까지 다녀간 사람, rooms: 제자마다 세기 시작한 뒤로 그 대화창에 들어온 사람
+ * visited: 오늘 다녀간 사람, rooms: 제자마다 세기 시작한 뒤로 그 대화창에 들어온 사람
  */
 export async function markVisit(visitor: string | undefined, where: DiscipleId | null, nowMs: number): Promise<{ visited: number; rooms: TalkCount }> {
+  const today = visitKey(new Date(nowMs));
   const tx = getRedis().multi();
   if (visitor) {
-    tx.pfadd(VISIT_KEY, visitor);
+    tx.pfadd(today, visitor);
+    tx.expire(today, VISIT_TTL);
     if (where) tx.pfadd(roomKey(where), visitor);
   }
-  if (nowMs < OLD_DAYS_UNTIL) {
-    tx.pfmerge(VISIT_KEY, ...OLD_DAY_KEYS);
-    for (const who of DISCIPLE_IDS) tx.pfmerge(roomKey(who), ...OLD_DAY_KEYS.map((key) => `${key}:${who}`));
-  }
-  // 세는 것은 맨 뒤에: 전체, 그다음 제자 차례
-  tx.pfcount(VISIT_KEY);
+  // 세는 것은 맨 뒤에: 오늘, 그다음 제자 차례
+  tx.pfcount(today);
   for (const who of DISCIPLE_IDS) tx.pfcount(roomKey(who));
-  const [all, ...each] = ((await tx.exec()) as unknown[]).slice(-1 - DISCIPLE_IDS.length).map(Number);
-  return { visited: all + VISIT_BASE.count, rooms: perDisciple((who) => each[DISCIPLE_IDS.indexOf(who)] ?? 0) };
+  const [visited, ...each] = ((await tx.exec()) as unknown[]).slice(-1 - DISCIPLE_IDS.length).map(Number);
+  return { visited, rooms: perDisciple((who) => each[DISCIPLE_IDS.indexOf(who)] ?? 0) };
 }
 
 /** 제자마다 대화 기록이 있는 회원 수 */

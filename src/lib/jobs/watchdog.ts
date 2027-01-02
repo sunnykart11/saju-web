@@ -1,3 +1,4 @@
+import { refundUntold } from "../disciple/guest";
 import { givePouches, recoverPayment, syncCancelled } from "../pay/orders";
 import { refundPouchOrder } from "../pay/pouch-orders";
 import { enqueueGenerate, enqueueSend } from "../queue";
@@ -20,6 +21,7 @@ const CONFIRM_STUCK_MS = 5 * 60 * 1000;
 /**
  * 10분마다 멈춘 주문의 남은 작업만 다시 발행한다(생성 또는 발송). 한 번 다시 돌린 뒤에도 멈춰 있으면 failed.
  * 복주머니 주문은 리포트를 만들지 않는다: 넣어 주다 멈췄으면 다시 넣고, 환불하다 멈췄으면 이어서 환불한다.
+ * 가입하지 않은 손님의 질문 하나 주문은 결제하고 15분이 지나도 답을 듣지 않았으면 전액 취소한다(2027-01-02).
  * 결제 승인의 답을 못 받은 주문(confirming)은 정말 결제됐는지 찾아본다.
  */
 export async function runWatchdog(nowMs = Date.now()): Promise<WatchdogResult> {
@@ -33,6 +35,13 @@ export async function runWatchdog(nowMs = Date.now()): Promise<WatchdogResult> {
     }
     if (order?.pouch) {
       if (await resumePouchOrder(order, nowMs)) result.requeued++;
+      else result.skipped++;
+      continue;
+    }
+    if (order?.ask) {
+      const stuck = order.status === "paid" && nowMs - Date.parse(order.approvedAt ?? order.createdAt) >= WATCHDOG_AGE_MS;
+      const refunded = stuck && (await refundUntold(orderId).catch((e) => (console.error("watchdog ask failed", orderId, e instanceof Error ? e.message.slice(0, 80) : "unknown"), false)));
+      if (refunded) result.requeued++;
       else result.skipped++;
       continue;
     }

@@ -292,7 +292,7 @@ describe("제자 상담소 회원", () => {
     // 남이 자기 질문을 맡기고 만든 주소를 로그인한 손님이 열었다
     const evil = new Browser("6.6.6.6");
     await write(evil, "남이 쓴 질문");
-    const state = packState({ nonce: "x", back: "/ask/hong", draft: evil.jar.get("saju_draft")! });
+    const state = packState({ nonce: "x", back: "/ask/hong", draft: evil.jar.get("saju_draft")!, guest: "" });
     me.take(await kakaoCallback(me.request(`/api/auth/kakao/callback?code=x&state=${encodeURIComponent(state)}`)));
     const got = await take(me);
     assert.deepEqual([got.draft?.question, got.mine], ["남이 쓴 질문", false]);
@@ -301,12 +301,12 @@ describe("제자 상담소 회원", () => {
   it("카카오에서 취소·오류·깨진 state로 돌아와도 멈추지 않는다", async () => {
     const b = new Browser();
     const at = async (q: string) => (await kakaoCallback(b.request(`/api/auth/kakao/callback?${q}`))).headers.get("location");
-    const state = encodeURIComponent(packState({ nonce: "n", back: "/ask/daon", draft: "" }));
+    const state = encodeURIComponent(packState({ nonce: "n", back: "/ask/daon", draft: "", guest: "" }));
     assert.equal(await at(`error=access_denied&state=${state}`), `${SITE}/ask/daon?login=cancel`);
     assert.equal(await at(`error=server_error&state=${state}`), `${SITE}/ask/daon?login=fail`);
     assert.equal(await at("code=x&state=broken"), `${SITE}/me?login=again`);
     assert.equal(readState("broken"), null);
-    assert.equal(await at(`code=x&state=${encodeURIComponent(packState({ nonce: "n", back: "https://evil.com", draft: "" }))}`), `${SITE}/me?login=again`);
+    assert.equal(await at(`code=x&state=${encodeURIComponent(packState({ nonce: "n", back: "https://evil.com", draft: "", guest: "" }))}`), `${SITE}/me?login=again`);
   });
 
   it("카카오 토큰 요청에는 시크릿을 넣고, 회원번호만 꺼내며, 오류는 번호만 남긴다", async () => {

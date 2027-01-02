@@ -27,6 +27,9 @@ export const DEAL_PACK = getPouchPack(POUCH_DEAL.pack)!;
 export const DEAL_PERCENT = Math.floor((1 - POUCH_DEAL.price / DEAL_PACK.price) * 100);
 /** 결제창·카드 전표에 보이는 상품명 */
 export const pouchOrderName = (count: number): string => `복주머니 ${count}개`;
+/** 가입하지 않은 손님이 질문 하나를 바로 사는 주문(복주머니가 아니다, 2027-01-02 사용자 결정). 값은 질문 하나의 값과 같다 */
+export const ASK_ORDER_NAME = "제자에게 질문 1개";
+export const ASK_PRODUCT_ID = "ask-1";
 /** 주문 기록의 상품 번호(리포트 상품과 겹치지 않게) */
 export const pouchProductId = (count: number): string => `pouch-${count}`;
 

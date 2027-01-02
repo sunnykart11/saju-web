@@ -50,8 +50,8 @@ export type AskStart = { ok: false; reason: "busy" | "login" | "birth" | "blank"
 export async function unanswered(userId: string, log: PouchLog[]): Promise<DiscipleId | null> {
   const last = log.findLast((l) => l.kind === "use" || l.kind === "back");
   if (last?.kind !== "use" || !last.who) return null;
-  const [talk] = await recentTalk(userId, last.who, 1);
-  return talk?.paid === last.at ? null : last.who;
+  // 가입하기 전의 대화를 옮겨 오면(disciple/guest.ts adoptGuest) 마지막 대화가 마지막으로 쓴 복주머니의 것이 아닐 수 있다
+  return (await recentTalk(userId, last.who, 20)).some((t) => t.paid === last.at) ? null : last.who;
 }
 
 /** 답이 없는 복주머니가 있는가. pending: 지금 답하는 중 · returned: 서버가 끊겨 못 준 것이라 방금 돌려줬다 */

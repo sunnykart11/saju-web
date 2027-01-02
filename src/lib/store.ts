@@ -3,6 +3,7 @@ import { decryptPayload, encryptPayload } from "./crypto";
 import type { ChartFacts, ComputeInput } from "./saju/compute";
 import type { ReportContent, ReportCore } from "./report-v2/types";
 import type { ErrorUsageCall } from "./report-v2/errors";
+import type { DiscipleId } from "@/config/disciples";
 import type { ReportYears } from "./years";
 
 /** job 키·미발송 report 키 TTL (초) — 72시간 */
@@ -25,8 +26,9 @@ export const WATCHDOG_AGE_MS = 15 * 60 * 1000;
  * refunded: 토스 결제 취소(환불)까지 끝난 주문
  * ready: 리포트가 완성돼 화면에 공개됐고 메일은 아직(이메일이 없거나 보내는 중). 메일을 보내면 sent(2026-12-24)
  * credited: 복주머니 주문에서 결제한 복주머니를 회원에게 넣어 준 상태(리포트를 만들지 않는다)
+ * answered: 질문 하나를 산 주문에서 답을 들려준 상태(2027-01-02)
  */
-export type OrderStatus = "pending" | "paid" | "generating" | "ready" | "sent" | "failed" | "held" | "refunded" | "credited";
+export type OrderStatus = "pending" | "paid" | "generating" | "ready" | "sent" | "failed" | "held" | "refunded" | "credited" | "answered";
 
 /** 고객 화면에 본문을 보여 줘도 되는 상태(완성·공개 또는 메일 발송 끝) */
 export const isReleased = (status: OrderStatus | string | undefined): boolean => status === "ready" || status === "sent";
@@ -70,6 +72,8 @@ export type OrderRecord = {
   invite?: string;
   /** 복주머니 주문이면 산 회원·개수·결제 뒤 돌아갈 화면(deal: 가입 뒤 24시간 할인가). 있으면 리포트를 만들지 않고 복주머니를 넣어 준다(pay/pouch-orders.ts) */
   pouch?: { userId: string; count: number; back: string; deal?: true };
+  /** 가입하지 않은 손님이 질문 하나를 산 주문이면 대화 번호와 제자. 답은 손님 화면이 받아 간다(disciple/guest.ts, 2027-01-02). 질문과 생일은 적지 않는다 */
+  ask?: { guest: string; who: DiscipleId };
   /** 복주머니 환불을 진행 중: 거둔 개수·돌려줄 금액·멱등 키. 중간에 끊겨도 이 값으로 이어서 한다 */
   refunding?: { n: number; amount: number; key: string; at: string; reason: string };
   /** 실제로 돌려준 금액(복주머니는 쓴 만큼 빼고 돌려준다) */

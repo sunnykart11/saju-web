@@ -109,7 +109,7 @@ describe("복주머니 사기와 환불", () => {
     const { order } = await createPouchOrder({ userId: member.userId, pack: getPouchPack("p11")!, back: "/ask/hong", now: at(BOUGHT) });
     // 결제 앱이 로그인하지 않은 다른 브라우저로 돌아와도 주문에 적힌 회원에게 들어간다
     const res = await confirmPOST(new Browser("9.9.9.9").request("/api/pay/confirm", { body: { orderId: order.orderId, paymentKey: "pk", amount: 9900 } }));
-    assert.deepEqual(await res.json(), { ok: true, reportUrl: "/ask/hong?paid=1", orderName: "복주머니 11개", amount: 9900, already: false, pouch: true });
+    assert.deepEqual(await res.json(), { ok: true, reportUrl: "/ask/hong?paid=1", orderName: "복주머니 11개", amount: 9900, already: false, pouch: true, guest: false });
     assert.equal(await balance(), 11);
     assert.deepEqual(await kinds(), ["buy11"]);
     assert.equal((await getOrder(order.orderId))?.status, "credited");

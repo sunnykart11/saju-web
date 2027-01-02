@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Art, LegalPage, Ol, Table } from "@/components/legal/LegalPage";
 import { BUSINESS as B } from "@/config/business";
 import { discipleMode } from "@/config/disciples";
+import { QUESTION_WON } from "@/config/pouch";
 
 export const metadata: Metadata = { title: "환불 규정 · 혜안아씨" };
 
@@ -20,6 +21,12 @@ export default function RefundPage() {
             회원 약관
           </Link>{" "}
           제7조를 따릅니다.
+        </p>
+      ) : null}
+      {discipleMode() === "open" ? (
+        <p>
+          제자 상담소에서 회원으로 가입하지 않고 질문 하나의 값({QUESTION_WON})을 결제한 경우, 답을 화면에 보여 드린 뒤에는 이미 제공된 디지털콘텐츠여서 환불하지 않습니다(「전자상거래 등에서의 소비자보호에
+          관한 법률」 제17조 제2항 제5호). 답을 만들지 못했거나 결제하고 답을 보지 못한 경우에는 이용자가 신청하지 않아도 결제를 전액 취소합니다.
         </p>
       ) : null}
 

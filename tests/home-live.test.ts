@@ -9,11 +9,11 @@ import { GET as REPORT_GET } from "../src/app/api/report/[orderId]/route.ts";
 import { GET as REVIEWS_GET } from "../src/app/api/reviews/route.ts";
 import { ReviewStrip } from "../src/components/disciple/ReviewStrip.tsx";
 import { SEED_LINES, SEED_REVIEWS } from "../src/config/seed-reviews.ts";
-import { ROOM_BASE, VISIT_BASE } from "../src/config/visit-base.ts";
+import { ROOM_BASE } from "../src/config/visit-base.ts";
 import { talkKey } from "../src/lib/disciple/talk.ts";
 import { checkLastReport, isPaidReport, loadLastReport, rememberReport } from "../src/lib/last-report.ts";
 import { metricKey } from "../src/lib/metrics.ts";
-import { markVisit, popularDisciple, ROOM_BASE_KEY, roomBase, roomKey, talkCounts, VISIT_KEY, type TalkCount } from "../src/lib/online.ts";
+import { markVisit, popularDisciple, ROOM_BASE_KEY, roomBase, roomKey, talkCounts, visitKey, type TalkCount } from "../src/lib/online.ts";
 import { countable, countHomeClick, pingOnline, placeOf } from "../src/lib/online-client.ts";
 import { agoText, LINE_MAX, lineOf, shuffled } from "../src/lib/review-strip.ts";
 import { deleteMemberReview, publicReviews, saveLineReview, saveReview, setReviewStatus } from "../src/lib/reviews.ts";
@@ -48,18 +48,19 @@ describe("첫 화면의 숫자와 '인기'(2027-01-01): 실제로 센 수만", (
   });
   afterEach(() => setRedisForTest(null));
 
-  it("다녀간 사람은 지금까지를 센다: 같은 브라우저는 몇 번을 열어도, 다른 날 다시 와도 한 번. 번호가 없으면 세지 않는다. 세기 전에 다녀간 사람을 늘 더한다", async () => {
-    const base = VISIT_BASE.count;
+  it("N명 접속: 오늘(서울) 다녀간 사람. 같은 브라우저는 몇 번을 열어도 한 번이고, 자정이 지나면 처음부터 다시 센다. 번호가 없으면 세지 않는다", async () => {
     const visited = async (id: string | undefined, at: number) => (await markVisit(id, null, at)).visited;
-    assert.equal(await visited(visitor(1), NOW), base + 1);
-    assert.equal(await visited(visitor(1), NOW + MIN), base + 1, "다시 열었다");
-    assert.equal(await visited(visitor(2), NOW + 2 * MIN), base + 2);
-    assert.equal(await visited(undefined, NOW + 3 * MIN), base + 2, "번호를 보내지 않는 화면은 세지 않는다");
-    const later = NOW + 40 * DAY;
-    assert.equal(await visited(visitor(1), later), base + 2, "다른 날 다시 와도 한 번");
-    assert.equal(await visited(visitor(3), later), base + 3, "날이 바뀌어도 이어서 쌓인다");
-    assert.equal(await mem.ttl(VISIT_KEY), -1, "지우지 않는다");
-    assert.deepEqual((await mem.keys("*")).sort(), [VISIT_KEY, roomKey("baek"), roomKey("daon"), roomKey("hong")], "적어 두는 것은 몇 명인지 어림하는 값뿐이다");
+    assert.equal(await visited(undefined, NOW), 0);
+    assert.equal(await visited(visitor(1), NOW), 1);
+    assert.equal(await visited(visitor(1), NOW + MIN), 1, "다시 열었다");
+    assert.equal(await visited(visitor(2), NOW + 2 * MIN), 2);
+    assert.equal(await visited(undefined, NOW + 3 * MIN), 2, "번호를 보내지 않는 화면은 세지 않는다");
+    assert.equal(await visited(visitor(3), Date.parse("2027-01-01T23:59:59+09:00")), 3);
+    assert.equal(await visited(visitor(1), Date.parse("2027-01-02T00:00:00+09:00")), 1, "자정이 지나면 처음부터");
+    assert.equal(visitKey(new Date(NOW)), "visit:2027-01-01");
+    const ttl = await mem.ttl(visitKey(new Date(NOW)));
+    assert.ok(ttl > 0 && ttl <= 2 * 24 * 60 * 60, `${ttl}`);
+    assert.deepEqual((await mem.keys("visit:all*")), [], "지금까지를 세던 키는 더 만들지 않는다");
   });
 
   it("제자마다 대화창에 들어온 사람: 가입하지 않아도, 질문하지 않아도 센다. 같은 브라우저는 제자마다 한 번이고, 첫 화면만 본 사람은 넣지 않는다", async () => {
@@ -73,21 +74,6 @@ describe("첫 화면의 숫자와 '인기'(2027-01-01): 실제로 센 수만", (
     assert.deepEqual(await rooms(visitor(4), "baek", NOW + 40 * DAY), { hong: 2, daon: 1, baek: 1 }, "날이 바뀌어도 이어서 쌓인다");
     assert.equal(roomKey("hong"), "visit:all:hong");
     assert.equal(await mem.ttl(roomKey("hong")), -1, "지우지 않는다");
-  });
-
-  it("날짜별로 세던 때(2027-01-01과 다음 날)의 값은 지워지기 전에 누적으로 옮긴다(제자별로 세던 값도). 사흘이 지나면 더 옮기지 않는다", async () => {
-    assert.equal(VISIT_BASE.day, "2027-01-01");
-    await mem.pfadd("visit:2027-01-01", visitor(1), visitor(2), visitor(3));
-    await mem.pfadd("visit:2027-01-02", visitor(3), visitor(4));
-    await mem.pfadd("visit:2027-01-01:hong", visitor(2), visitor(3));
-    const first = await markVisit(visitor(1), null, Date.parse("2027-01-03T23:59:00+09:00"));
-    assert.equal(first.visited, VISIT_BASE.count + 4, "두 날에 센 네 명(한 명은 이틀 다 왔다)");
-    assert.deepEqual(first.rooms, { hong: 2, daon: 0, baek: 0 });
-    await mem.del("visit:2027-01-01", "visit:2027-01-02", "visit:2027-01-01:hong");
-    assert.equal((await markVisit(visitor(5), null, Date.parse("2027-01-04T00:00:01+09:00"))).visited, VISIT_BASE.count + 5, "옮겨 둔 것은 남는다");
-    await mem.pfadd("visit:2027-01-01", visitor(9));
-    const last = await markVisit(undefined, null, Date.parse("2027-01-04T00:00:02+09:00"));
-    assert.deepEqual([last.visited, last.rooms.hong], [VISIT_BASE.count + 5, 2], "그 뒤로는 옮기지 않는다");
   });
 
   it("세기 전의 몫: 처음 한 번 그때 대화 기록이 있는 회원 수를 적어 두고, 그 뒤에 회원이 늘어도 바꾸지 않는다(들어온 사람으로 이미 센다)", async () => {
@@ -144,7 +130,7 @@ describe("첫 화면의 숫자와 '인기'(2027-01-01): 실제로 센 수만", (
     // 세기 전에 홍련과 대화한 회원이 한 명 있었다
     await mem.rpush("talk:u_1:hong", "x");
     const before: TalkCount = { hong: Math.max(1, ROOM_BASE.hong), daon: ROOM_BASE.daon, baek: ROOM_BASE.baek };
-    const seen = (daon = 0) => ({ visited: VISIT_BASE.count + 1, talks: { ...before, daon: before.daon + daon }, popular: null });
+    const seen = (daon = 0) => ({ visited: 1, talks: { ...before, daon: before.daon + daon }, popular: null });
     assert.deepEqual(await (await call({ visitor: visitor(1), where: null })).json(), seen());
     assert.deepEqual(await (await call({ visitor: visitor(1), where: "daon" })).json(), seen(1), "가입하지 않은 사람이 다온의 대화창에 들어왔다");
     // 전에 열어 둔 화면이 함께 보내던 창 번호는 읽지 않는다. 모르는 곳은 어느 제자에도 넣지 않는다

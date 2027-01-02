@@ -61,6 +61,8 @@ const REASON_TEXT: Record<string, string> = {
   CUSTOMER_REQUEST: "고객 요청",
   MEMBER_GONE: "탈퇴한 회원의 주문",
   NO_DEPOSIT: "가상계좌는 받지 않음",
+  NO_ANSWER: "질문의 답을 만들지 못함",
+  CRISIS: "상담 전화를 안내한 질문",
   ERROR: "내용 오류",
 };
 export const cancelReasonText = (code: string): string => REASON_TEXT[code] ?? code.slice(0, 50);

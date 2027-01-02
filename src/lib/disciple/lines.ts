@@ -6,7 +6,7 @@ import { cleanExamples, splitChatOutput } from "../chat/prompt";
 export const ASK_ERROR_MARK = "\n[[ask-error]]";
 /** 상담 전화를 안내한 답이라 복주머니를 받지 않았을 때 */
 export const ASK_FREE_MARK = "\n[[ask-free]]";
-/** 가입 전 미리 듣기: 여기까지가 앞부분이고 나머지는 가입한 뒤에 들려준다(disciple/preview.ts) */
+/** 가입하지 않은 손님의 둘째 질문부터: 여기까지가 앞부분이고 나머지는 결제하거나 가입한 뒤에 들려준다(disciple/guest.ts) */
 export const ASK_MORE_MARK = "\n[[ask-more]]";
 
 /** 답 한 줄이 말풍선 하나다. 줄 대신 ' / '로 이어 온 답도 거기서 나눈다(2026-12-31 이전에 저장된 답에 있다). 글 자체는 고치지 않는다 */

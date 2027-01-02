@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Art, LegalPage, Ol } from "@/components/legal/LegalPage";
 import { BUSINESS as B } from "@/config/business";
+import { QUESTION_WON } from "@/config/pouch";
 
 export const metadata: Metadata = { title: "이용약관 · 혜안아씨" };
 
@@ -38,6 +39,7 @@ export default function TermsPage() {
             "회사는 평생사주 총운과 신년운세를 담은 개인 맞춤 리포트를 작성해, 사이트 화면과 이용자가 입력한 이메일(리포트 PDF·일정 파일 첨부, 열람 링크 포함)로 제공합니다.",
             "리포트는 결제 완료 후 보통 몇 분 안에, 늦어도 24시간 안에 제공합니다. 품질 확인이 필요한 경우 제공이 늦어질 수 있으며, 24시간을 넘기면 환불 규정에 따라 전액 환불합니다.",
             "리포트 화면은 발송일로부터 30일간 열람할 수 있고, 그 뒤에는 파기되어 다시 열람할 수 없습니다. 이용자는 이메일에 첨부된 파일로 리포트를 보관할 수 있습니다.",
+            `제자 상담소에서 회원으로 가입하지 않은 이용자는 제자에게 한 질문 하나의 값(${QUESTION_WON}, 부가세 포함)을 바로 결제해 그 질문의 답을 볼 수 있습니다. 답은 결제 즉시 화면으로 제공하며, 창을 닫으면 다시 볼 수 없습니다. 회원으로 가입하면 그때까지의 대화를 회원의 상담 내용으로 보관합니다.`,
           ]}
         />
       </Art>
@@ -45,6 +47,7 @@ export default function TermsPage() {
         <Ol
           items={[
             "리포트의 문장은 회사의 사주 계산 결과를 바탕으로 생성형 인공지능이 작성합니다. 회사는 이 사실을 결제 전 화면과 리포트에 표시합니다.",
+            "제자 상담소의 답도 생성형 인공지능이 작성합니다.",
             "리포트 작성을 위해 입력 정보 중 일부가 인공지능 서비스 제공자에게 전송됩니다. 자세한 내용은 개인정보처리방침에서 안내합니다.",
           ]}
         />

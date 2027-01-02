@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { trackPaymentFail, trackPaymentSuccess, trackPouchBuy } from "@/lib/analytics-events";
+import { trackAskPay, trackPaymentFail, trackPaymentSuccess, trackPouchBuy } from "@/lib/analytics-events";
+import { markGuest } from "@/lib/disciple/keep";
 import { trackMetaPurchaseOnce } from "@/lib/metaPixel";
+import { loadRetryUrl } from "@/lib/pay-retry";
 import { loadLastPrepay, savePrepay, trackOnce } from "@/lib/prepay-cache";
 
 const MESSAGE: Record<string, string> = {
@@ -21,7 +23,7 @@ const UNSURE = ["busy", "checking", "server"];
 const RETRY_MS = 4000;
 const RETRIES = 10;
 
-type ConfirmReply = { ok?: boolean; reportUrl?: string; orderName?: string; amount?: number; reason?: string; code?: string | null; already?: boolean; pouch?: boolean };
+type ConfirmReply = { ok?: boolean; reportUrl?: string; orderName?: string; amount?: number; reason?: string; code?: string | null; already?: boolean; pouch?: boolean; /** 가입하지 않은 손님이 산 질문 하나 */ guest?: boolean };
 type PaySuccessParams = { paymentKey: string; orderId: string; amount: number };
 const PAY_SUCCESS_KEY = "pay:success";
 
@@ -48,8 +50,8 @@ export function PaySuccess() {
   const [error, setError] = useState<string | null>(null);
   /** 결과를 아직 모른다. slow: 여러 번 물어봐도 몰라서 손님이 다시 누르게 한다 */
   const [unsure, setUnsure] = useState<"no" | "asking" | "slow">("no");
-  /** 복주머니 주문(p_로 시작)이면 오류 화면에서 충전 화면으로 돌려보낸다 */
-  const [isPouch, setIsPouch] = useState(false);
+  /** 오류 화면에서 돌아갈 곳: 복주머니 주문(p_)은 충전 화면, 질문 하나 주문(q_)은 묻던 대화창 */
+  const [back, setBack] = useState({ href: "/lifetime", text: "처음 화면으로" });
   const started = useRef(false);
   const askAgain = useRef<() => void>(() => undefined);
 
@@ -80,7 +82,8 @@ export function PaySuccess() {
       }
     };
     const run = async (retried: boolean) => {
-      setIsPouch(orderId.startsWith("p_"));
+      if (orderId.startsWith("p_")) setBack({ href: "/pouch", text: "충전 화면으로" });
+      else if (orderId.startsWith("q_")) setBack({ href: loadRetryUrl(), text: "대화창으로" });
       let data = await confirm();
       for (let i = 0; i < RETRIES && !data.ok && UNSURE.includes(data.reason ?? ""); i++) {
         setUnsure("asking");
@@ -92,12 +95,15 @@ export function PaySuccess() {
         // 새로고침 등으로 이미 승인된 주문을 다시 확인한 경우는 세지 않는다(이 화면이 답을 못 받아 다시 물어본 것은 센다)
         if (!data.already || retried) {
           if (data.pouch) trackPouchBuy();
+          else if (data.guest) trackAskPay();
           else trackPaymentSuccess();
           // Meta Purchase: 서버가 확인한 결제 금액, 주문번호로 중복 제거. 픽셀이 준비될 때까지(최대 5초) 리포트로 넘어가지 않는다
           await trackMetaPurchaseOnce({ orderId, contentName: data.orderName ?? "", value: typeof data.amount === "number" ? data.amount : amount });
         }
-        // 복주머니를 산 것은 리포트의 결제 전 화면과 상관없다(보던 풀이를 그대로 남겨 둔다)
-        const last = data.pouch ? null : loadLastPrepay();
+        // 이 창에서 답을 이어 보게 표시해 둔다. 결제 앱이 다른 브라우저로 돌아왔어도 쿠키는 서버가 방금 심었다
+        if (data.guest) markGuest(orderId);
+        // 복주머니나 질문 하나를 산 것은 리포트의 결제 전 화면과 상관없다(보던 풀이를 그대로 남겨 둔다)
+        const last = data.pouch || data.guest ? null : loadLastPrepay();
         if (last) {
           trackOnce(last.hash, "pay_complete", last.firstWords?.mode ?? "code");
           // 결제를 마쳤으니 첫 화면에서 결제 전 화면으로 되돌아가지 않게 한다
@@ -126,7 +132,7 @@ export function PaySuccess() {
       {error ? (
         <>
           <p className="text-[14px] text-white/80" role="alert">{error}</p>
-          <Link href={isPouch ? "/pouch" : "/lifetime"} className="rounded-xl border border-white/25 px-5 py-2.5 text-[13px] text-white/80">{isPouch ? "충전 화면으로" : "처음 화면으로"}</Link>
+          <Link href={back.href} className="rounded-xl border border-white/25 px-5 py-2.5 text-[13px] text-white/80">{back.text}</Link>
         </>
       ) : unsure === "slow" ? (
         <>

@@ -76,7 +76,7 @@ export function markReviewAsked(store: KV | null): void {
 }
 
 /**
- * 가입 전 미리 듣기를 한 때(이 폰의 브라우저 저장소). 하루 한 번만 들려주고, 한 시간 안에 다시 오면 서버에 맡겨 둔 그 답을 이어 보여 준다.
+ * 가입하지 않고 앞부분만 들은 때(이 폰의 브라우저 저장소). 한 시간 안에 가입해 다시 오면 서버에 맡겨 둔 그 답을 마저 듣게 이어 보여 준다.
  * 시각이 아니라 날짜만 있으면 나머지를 마저 들었거나 다른 것을 묻겠다고 한 것이다
  */
 const HEARD_KEY = "saju-web:ask-preview";
@@ -98,12 +98,36 @@ const setHeard = (store: KV | null, value: string): void => {
 export const markHeard = (store: KV | null, now = new Date()): void => setHeard(store, now.toISOString());
 export const closeHeard = (store: KV | null, now = new Date()): void => setHeard(store, seoulDay(now));
 
-export function heardToday(store: KV | null, now = new Date()): boolean {
-  const at = Date.parse(heardAt(store));
-  return !Number.isNaN(at) && seoulDay(new Date(at)) === seoulDay(now);
-}
 /** 앞부분만 들은 답이 서버에 아직 있을 수 있는가 */
 export function heardHeld(store: KV | null, now = new Date()): boolean {
   const at = heardAt(store);
   return at.length > 10 && now.getTime() - Date.parse(at) < HELD_MS;
+}
+
+/**
+ * 가입하지 않고 제자와 이야기하는 창(창을 닫으면 사라지는 브라우저 저장소). 이 표시가 있을 때만 서버에 맡겨 둔 대화를 다시 보여 준다(2027-01-02 사용자 결정: 창을 닫으면 답을 다시 볼 수 없다).
+ * 값은 마지막으로 결제한 주문번호(없으면 "1"). 맡겨 둔 대화가 사라졌을 때 그 결제를 취소하는 데만 쓴다
+ */
+const GUEST_KEY = "saju-web:guest";
+export function markGuest(orderId = "1", store: KV | null = tab()): void {
+  try {
+    if (orderId !== "1" || !store?.getItem(GUEST_KEY)) store?.setItem(GUEST_KEY, orderId);
+  } catch {
+    // 저장소를 못 쓰면 이 화면에 있는 동안만 보인다
+  }
+}
+export function guestHere(store: KV | null = tab()): boolean {
+  try {
+    return Boolean(store?.getItem(GUEST_KEY));
+  } catch {
+    return false;
+  }
+}
+export function guestOrder(store: KV | null = tab()): string | undefined {
+  try {
+    const v = store?.getItem(GUEST_KEY);
+    return v && v !== "1" ? v : undefined;
+  } catch {
+    return undefined;
+  }
 }
