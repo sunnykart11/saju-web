@@ -25,7 +25,7 @@ export async function GET(request: Request) {
 }
 
 /**
- * 가입하지 않고 묻기. 첫 답은 끝까지 흘려보내고(text/plain), 그다음부터는 앞 말풍선 3개까지 보낸 뒤 표시(ASK_MORE_MARK)를 붙인다.
+ * 가입하지 않고 묻기. 첫 답은 끝까지 흘려보내고(text/plain), 그다음부터는 앞 말풍선 2개까지 보낸 뒤 표시(ASK_MORE_MARK)를 붙인다.
  * 앞부분도 들려줄 수 없으면 {ok:false, reason:"pay"}(질문은 맡아 둔다). 상담 전화를 안내할 때는 /api/ask와 같다.
  */
 export async function POST(request: Request) {

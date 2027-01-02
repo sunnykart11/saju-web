@@ -1,8 +1,8 @@
 /**
  * 가입하지 않은 손님과 제자의 대화(2027-01-02 사용자 결정. 가입 전 미리 듣기를 대신한다).
- *  - 첫 답은 가입하지 않아도 끝까지 무료다(폰마다 한 번). 그다음 질문부터는 답의 앞 말풍선 3개를 먼저 들려주고,
+ *  - 첫 답은 가입하지 않아도 끝까지 무료다(폰마다 한 번). 그다음 질문부터는 답의 앞 말풍선 2개를 먼저 들려주고(답이 5~6개라, 2027-01-02),
  *    나머지는 질문 하나의 값 990원을 바로 내면 들려준다(복주머니를 사는 것이 아니다, pay/orders.ts createAskOrder)
- *  - 대화는 암호화해 마지막으로 묻거나 결제한 때부터 두 시간만 맡아 둔다. 번호는 쿠키로만 오가고, 창을 닫으면 손님 화면에 다시 보이지 않는다
+ *  - 대화는 암호화해 마지막으로 묻거나 결제한 때부터 하루만 맡아 둔다(중간에 언제 가입해도 옮길 수 있게, 2027-01-02). 번호는 쿠키로만 오가고, 창을 닫으면 손님 화면에 다시 보이지 않는다
  *  - 가입하면 그때까지의 대화를 회원의 대화로 옮긴다(adoptGuest). 앞부분만 들은 답은 복주머니 하나로 마저 듣는다(tellRest)
  *  - 무료로 들려주는 것(첫 답과 앞부분)은 같은 IP 하루 30번까지이고, 무료 대화와 같은 하루 비용 상한에 넣는다. 넘으면 앞부분 없이 결제한 뒤에 답을 쓴다
  *  - 결제한 답을 만들지 못하면 바로 전액 취소한다. 결제하고 돌아오지 않은 주문은 감시 작업이 15분 뒤 취소한다(refundUntold)
@@ -24,9 +24,9 @@ import { HISTORY_TURNS } from "./prompt";
 import type { Push } from "./stream";
 import { birthMark, recentTalk, saveTalk, type TalkTurn } from "./talk";
 
-export const GUEST_TTL = 2 * 60 * 60;
-/** 먼저 들려주는 말풍선 수(결론·근거·손님 이야기) */
-const HEARD = 3;
+export const GUEST_TTL = 24 * 60 * 60;
+/** 먼저 들려주는 말풍선 수. 답이 5~6개라 둘이면 셋 중 하나쯤이다 */
+const HEARD = 2;
 const PER_IP_PER_DAY = 30;
 const TWO_DAYS = 2 * 24 * 60 * 60;
 /** 이만큼 지나도 다 쓰지 못했으면 서버가 끊긴 것이다(AI를 두 번 부르는 시간보다 길다) */
@@ -64,6 +64,7 @@ async function freeOpen(ip: string, now: Date, env = process.env): Promise<boole
 /** 이 폰에서 이미 무료로 들었거나 가입 선물을 받았는가(가입했던 폰이면 로그인하면 된다) */
 async function freeUsed(deviceId: string): Promise<boolean> {
   const [free, gift] = await getRedis().mget<(string | null)[]>(freeKey(deviceId), `gift:${deviceId}`);
+  if (free) await getRedis().expire(freeKey(deviceId), DEVICE_TTL);
   return Boolean(free || gift);
 }
 /** 지금 가입하지 않고 첫 답을 끝까지 들을 수 있는가(화면이 안내 문구를 고른다) */
@@ -280,7 +281,7 @@ export async function refundUntold(orderId: string): Promise<boolean> {
 
 /** at: 쓴 복주머니 기록의 시각(대화의 paid와 같다) */
 export type Rest = { ok: true; answer: string; next: string[]; left: number; at: string };
-/** gone: 마저 들려줄 답이 없다(두 시간이 지났거나, 답을 끝맺지 못했다) */
+/** gone: 마저 들려줄 답이 없다(하루가 지났거나, 답을 끝맺지 못했다) */
 export type RestResult = Rest | { ok: false; reason: "gone" | "login" | "busy" | "pouch" };
 
 /** 앞부분만 들은 손님이 가입했다: 복주머니 하나를 쓰고 나머지를 들려준다. 여러 번 불러도 한 번만 쓴다. mine: 이 브라우저에서 물은 질문인가 */
@@ -318,7 +319,7 @@ export async function tellRest({ userId, who, id, mine }: { userId: string; who:
     const paid = now.toISOString();
     await saveTalk(userId, who, { at: paid, question: part.question, ...part.said, paid, birth: birthMark(room.birth) });
     if (bought) await updateOrderStatus(order!.orderId, { status: "answered" });
-    // 대화는 이미 저장했다. 표시를 못 남겨도 답은 들려준다(맡아 둔 것은 두 시간 안에 사라진다)
+    // 대화는 이미 저장했다. 표시를 못 남겨도 답은 들려준다(맡아 둔 것은 하루 안에 사라진다)
     await writeRoom(id, who, { birth: room.birth, turns: room.turns, told: paid }).catch(() => undefined);
     return { ok: true, answer: part.said.answer, next: part.said.next, left, at: paid };
   } finally {

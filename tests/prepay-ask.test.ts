@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AskOneLink, askOneLines } from "../src/components/disciple/AskOneLink.tsx";
 import { PrePayScreen } from "../src/components/PrePayScreen.tsx";
 import { getCharacter } from "../src/config/characters.ts";
-import { giftQuestions, POUCH_UNIT_PRICE, QUESTION_WON } from "../src/config/pouch.ts";
+import { POUCH_UNIT_PRICE, QUESTION_WON } from "../src/config/pouch.ts";
 import { priceInfo } from "../src/config/pricing.ts";
 import { PRODUCTS } from "../src/config/products.ts";
 import { DEFAULT_EXTRAS } from "../src/lib/birth.ts";
@@ -43,13 +43,12 @@ function screen(props: { askBirth?: MemberBirth | null; invited?: boolean; quest
 }
 
 describe("결제 직전 화면: 이 질문 하나만 990원", () => {
-  it("값과 선물은 가격표에서 읽고, '첫 질문 무료'는 지금 가입하면 받을 때만 적는다", () => {
+  it("값은 가격표에서 읽고, '첫 질문은 무료'는 이 폰이 정말 무료로 들을 수 있을 때만 적는다", () => {
     assert.equal(QUESTION_WON, `${POUCH_UNIT_PRICE.toLocaleString("ko-KR")}원`);
-    assert.deepEqual(askOneLines(QUESTION, true), ["이 질문 하나만 먼저 물어볼래?", "제자에게 질문 1개 990원 · 가입하면 첫 질문 무료"]);
+    assert.deepEqual(askOneLines(QUESTION, true), ["이 질문 하나만 먼저 물어볼래?", "제자에게 질문 1개 990원 · 첫 질문은 무료"]);
     assert.deepEqual(askOneLines(QUESTION, false), ["이 질문 하나만 먼저 물어볼래?", "제자에게 질문 1개 990원"]);
     assert.equal(askOneLines("", true)[0], "궁금한 것 하나만 먼저 물어볼래?");
-    assert.deepEqual([giftQuestions(1), giftQuestions(2)], ["첫 질문 무료", "질문 2개 무료"]);
-    // 선물을 줄 수 있는지 아직 모르면 무료라고 하지 않는다
+    // 들을 수 있는지 아직 모르면 무료라고 하지 않는다
     assert.doesNotMatch(renderToStaticMarkup(createElement(AskOneLink, { birth: BIRTH, question: QUESTION })), /무료/);
   });
 

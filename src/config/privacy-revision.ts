@@ -146,6 +146,16 @@ export const PRIVACY_REVISION_12 = {
   ],
 } as const;
 
+/** 13차 개정(2027-01-02 시행, 12차와 같은 날의 두 번째 개정): 가입 선물을 없애고, 가입하지 않은 이용자의 대화를 중간에 언제 가입해도 옮길 수 있게 하루까지 맡아 둔다 */
+export const PRIVACY_REVISION_13 = {
+  previousEndDate: "2027년 1월 2일",
+  effectiveDate: "2027년 1월 2일",
+  changes: [
+    "제1조(이용 확인 정보)·제3조: 가입 선물을 없애, 기기 번호와 확인값을 첫 무료 답과 24시간 할인을 한 번씩만 제공하는 데 이용한다는 내용으로 변경",
+    "제3조·제9조(가입 전 제자 상담 정보): 이용자가 대화 중 언제 가입해도 대화를 옮길 수 있게 보관 기간을 마지막 질문이나 결제 뒤 최대 24시간으로 변경",
+  ],
+} as const;
+
 export const PRIVACY_REVISION_3 = {
   previousEndDate: "2026년 12월 23일",
   effectiveDate: "2026년 12월 24일",

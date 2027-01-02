@@ -2,7 +2,7 @@
  * 24시간 복주머니 할인(2027-01-01 사용자 결정): 11개를 7,900원에 판다(config/pouch.ts POUCH_DEAL).
  *  - 새로 가입하면 가입한 때부터 24시간
  *  - 이 할인이 생기기 전에 가입한 회원은 다시 들어온 때부터 24시간(같은 날 저녁 사용자 결정)
- *  - 선물을 받고 탈퇴했다가 다시 가입한 사람에게는 열리지 않는다(탈퇴와 가입을 되풀이해 늘 할인가로 사지 못하게)
+ *  - 탈퇴했다가 다시 가입한 사람에게는 열리지 않는다(탈퇴와 가입을 되풀이해 늘 할인가로 사지 못하게)
  * 시간은 서버가 재고, 주문을 만들 때의 값으로 결제한다.
  */
 import { getPouchPack, POUCH_DEAL, type PouchPack } from "@/config/pouch";
@@ -23,7 +23,7 @@ export type DealInfo = {
   endsAt?: string;
 };
 
-/** 막 가입한 회원에게 할인을 연다. 선물을 받고 탈퇴했다 다시 온 사람이면 열지 않는다고 적어 둔다. 가입 선물을 주면 선물을 받은 사람으로 남으므로 그 전에 부른다 */
+/** 막 가입한 회원에게 할인을 연다. 탈퇴했다 다시 온 사람이면 열지 않는다고 적어 둔다. 가입한 사람이라는 표시를 남기기 전에 부른다(gift.ts markJoined) */
 export async function startDeal(m: Member, now: Date): Promise<void> {
   await getRedis().hset(`member:${m.userId}`, (await giftedBefore(m)) ? { dealSkip: "rejoin" } : { dealAt: now.toISOString() });
 }

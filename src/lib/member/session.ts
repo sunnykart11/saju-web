@@ -37,7 +37,7 @@ export async function endSession(request: Request, res: NextResponse): Promise<v
   res.cookies.set(SESSION_COOKIE, "", cookie(0));
 }
 
-/** 이 폰의 번호(가입 선물을 한 번만 주는 데만 쓴다). 없으면 새로 만든다 */
+/** 이 폰의 번호(무료 첫 답을 한 번만 들려주는 데 쓴다). 없으면 새로 만든다 */
 export function deviceIdOf(request: Request): string {
   const id = cookieOf(request, DEVICE_COOKIE);
   return id && /^[A-Za-z0-9_-]{16,40}$/.test(id) ? id : randomToken(16);

@@ -24,14 +24,14 @@ describe("대기 화면 말풍선 문구", () => {
     assert.match(view, /\{waiting && \(\s*<WaitingPanel/, "말풍선은 작성 중 칸 안에만 있다");
   });
 
-  it("결제하고 기다리는 손님에게만 가입을 권한다(2027-01-01): 손님 화면에서만, 초대 주문은 빼고, 선물을 줄 수 있을 때만", () => {
+  it("결제하고 기다리는 손님에게만 가입을 권한다(2027-01-01): 손님 화면에서만, 초대 주문은 빼고. 선물을 없앤 뒤로 대화 보관과 할인을 권한다", () => {
     const view = fs.readFileSync(new URL("../src/components/ReportView.tsx", import.meta.url), "utf8");
     assert.match(view, /\{askJoin && data && !data\.free \? <JoinWhileWaiting orderId=\{orderId\} waiting=\{waiting\} \/> : null\}/);
     assert.match(fs.readFileSync(new URL("../src/app/report/[orderId]/page.tsx", import.meta.url), "utf8"), /<ReportView [^>]*askJoin \/>/);
     for (const f of ["../src/app/dev/report/page.tsx", "../src/components/ProductFlow.tsx"]) assert.doesNotMatch(fs.readFileSync(new URL(f, import.meta.url), "utf8"), /askJoin/);
-    const guest = { open: true, kakao: true, email: false, giftReady: true, preview: true, member: null };
+    const guest = { open: true, kakao: true, email: false, preview: true, member: null };
     assert.equal(canInvite(guest), true);
-    for (const no of [{ open: false }, { giftReady: false }, { kakao: false }, { member: {} }]) assert.equal(canInvite({ ...guest, ...no } as never), false, JSON.stringify(no));
+    for (const no of [{ open: false }, { kakao: false }, { member: {} }]) assert.equal(canInvite({ ...guest, ...no } as never), false, JSON.stringify(no));
   });
 
   it("개발 전용 미리보기(/dev/waiting)는 고객 화면과 같은 칸을 쓰고 프로덕션에서는 숨는다", () => {

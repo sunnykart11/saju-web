@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { MeInfo } from "@/app/api/member/me/route";
+import { DEAL_TEXT } from "@/config/pouch";
 import { trackAskStep } from "@/lib/analytics-events";
 import { LoginSheet } from "./LoginSheet";
 
@@ -27,8 +28,8 @@ const typing = (): boolean => {
   return Boolean(mail && (mail.value.trim() || mail === document.activeElement));
 };
 
-/** 가입하지 않았고, 지금 가입하면 질문 하나를 무료로 할 수 있는 손님인가 */
-export const canInvite = (me: MeInfo): boolean => me.open && !me.member && me.giftReady && (me.kakao || me.email);
+/** 가입하지 않은 손님인가. 가입 선물을 없앤 뒤로(2027-01-02) 권하는 까닭은 대화 보관과 24시간 할인이다 */
+export const canInvite = (me: MeInfo): boolean => me.open && !me.member && (me.kakao || me.email);
 
 async function readMe(): Promise<MeInfo | null> {
   try {
@@ -70,7 +71,7 @@ export function JoinWhileWaiting({ orderId, waiting }: { orderId: string; waitin
   return me ? (
     <LoginSheet
       title="기다리는 동안 하나 물어볼래?"
-      sub="회원가입하면 혜안아씨의 제자들에게 무료로 질문 하나를 할 수 있어. 리포트는 그동안에도 계속 만들어지고, 첫 화면 맨 위에서 다시 볼 수 있어."
+      sub={`회원가입하면 혜안아씨의 제자들과 나눈 이야기를 보관하고, ${DEAL_TEXT}. 리포트는 그동안에도 계속 만들어지고, 첫 화면 맨 위에서 다시 볼 수 있어.`}
       methods={me}
       back="/me"
       accent="#C9A35B"

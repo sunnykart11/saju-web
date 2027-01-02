@@ -15,15 +15,13 @@ export const POUCH_PACKS: readonly PouchPack[] = [
 ];
 /** 새로 가입한 때부터 24시간 동안만 파는 값(2027-01-01 사용자 결정). 시간은 서버가 재고(member/deal.ts) 지나면 정말 원래 값으로 돌아간다 */
 export const POUCH_DEAL = { pack: "p11", price: 7900, hours: 24 } as const;
-/** 가입 선물 */
-export const SIGNUP_GIFT = 1;
-/** 가입 선물로 할 수 있는 질문을 부르는 말(질문 하나에 복주머니 1개). 선물 개수를 바꾸면 화면도 함께 바뀐다 */
-export const giftQuestions = (n: number = SIGNUP_GIFT): string => (n === 1 ? "첫 질문 무료" : `질문 ${n}개 무료`);
 export const POUCH_REFUND_DAYS = 7;
 
 export const getPouchPack = (id: unknown): PouchPack | undefined => POUCH_PACKS.find((p) => p.id === id);
 /** 할인하는 묶음(원래 값)과 몇 퍼센트 싼지(부풀리지 않게 내림) */
 export const DEAL_PACK = getPouchPack(POUCH_DEAL.pack)!;
+/** 새로 가입하면 받는 할인을 한마디로(가입을 권하는 곳이 모두 이 말을 쓴다) */
+export const DEAL_TEXT = `${POUCH_DEAL.hours}시간 동안 복주머니 ${DEAL_PACK.count}개를 ${POUCH_DEAL.price.toLocaleString("ko-KR")}원에 살 수 있어`;
 export const DEAL_PERCENT = Math.floor((1 - POUCH_DEAL.price / DEAL_PACK.price) * 100);
 /** 결제창·카드 전표에 보이는 상품명 */
 export const pouchOrderName = (count: number): string => `복주머니 ${count}개`;

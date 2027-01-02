@@ -3,7 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { connection } from "next/server";
 import { Art, LegalPage, Ol, Table } from "@/components/legal/LegalPage";
 import { BUSINESS as B } from "@/config/business";
-import { PRIVACY_REVISION as R, PRIVACY_REVISION_2 as R2, PRIVACY_REVISION_3 as R3, PRIVACY_REVISION_4 as R4, PRIVACY_REVISION_5 as R5, PRIVACY_REVISION_6 as R6, PRIVACY_REVISION_7 as R7, PRIVACY_REVISION_8 as R8, PRIVACY_REVISION_9 as R9, PRIVACY_REVISION_10 as R10, PRIVACY_REVISION_11 as R11, PRIVACY_REVISION_12 as R12, privacyRevision2InEffect, privacyRevisionInEffect } from "@/config/privacy-revision";
+import { PRIVACY_REVISION as R, PRIVACY_REVISION_2 as R2, PRIVACY_REVISION_3 as R3, PRIVACY_REVISION_4 as R4, PRIVACY_REVISION_5 as R5, PRIVACY_REVISION_6 as R6, PRIVACY_REVISION_7 as R7, PRIVACY_REVISION_8 as R8, PRIVACY_REVISION_9 as R9, PRIVACY_REVISION_10 as R10, PRIVACY_REVISION_11 as R11, PRIVACY_REVISION_12 as R12, PRIVACY_REVISION_13 as R13, privacyRevision2InEffect, privacyRevisionInEffect } from "@/config/privacy-revision";
 
 export const metadata: Metadata = { title: "개인정보처리방침 · 혜안아씨" };
 
@@ -27,7 +27,7 @@ const ART1_MEMBER_ROWS: ReactNode[][] = [
   ["제자 상담소 회원의 사주 목록", "회원이 혜안아씨 전체 사주를 보려고 등록하거나 제자에게 알려 준 사람의 이름 또는 호칭(적은 경우), 성별, 생년월일과 양력·음력 구분, 출생 시각(모르면 미입력), 고민 분야", "등록한 사람을 다시 입력하지 않고 고르기, 제자 상담 답변 작성"],
   ["제자 상담 내용", "제자에게 한 질문과 받은 답", "답변 작성, 지난 대화 다시 보기"],
   ["복주머니 기록", "받은·산·쓴·환불한 개수와 일시", "복주머니 제공과 환불"],
-  ["가입 선물 확인 정보(자동 수집)", "기기 번호(무작위로 만든 쿠키 값), 카카오 회원번호나 이메일 주소를 원래 값으로 되돌릴 수 없게 바꾼 확인값, 접속 IP 주소", "가입 선물과 첫 무료 답을 한 번씩만 제공"],
+  ["이용 확인 정보(자동 수집)", "기기 번호(무작위로 만든 쿠키 값), 카카오 회원번호나 이메일 주소를 원래 값으로 되돌릴 수 없게 바꾼 확인값, 접속 IP 주소", "첫 무료 답과 24시간 할인을 한 번씩만 제공"],
 ];
 /** 7차 개정(2027-01-01): 후기 — lib/reviews.ts가 저장하는 것과 같아야 한다 */
 const ART1_REVIEW_ROWS: ReactNode[][] = [
@@ -129,6 +129,7 @@ const CHANGE_LIST_9 = <Ol items={[...R9.changes]} />;
 const CHANGE_LIST_10 = <Ol items={[...R10.changes]} />;
 const CHANGE_LIST_11 = <Ol items={[...R11.changes]} />;
 const CHANGE_LIST_12 = <Ol items={[...R12.changes]} />;
+const CHANGE_LIST_13 = <Ol items={[...R13.changes]} />;
 
 const REVISION_NOTICE = (
   <section className="rounded-xl border border-[#E9D08A]/40 bg-[#E9D08A]/10 px-4 py-3" aria-label="개인정보처리방침 개정 안내">
@@ -199,7 +200,7 @@ const ART9_R4_LINE = (
 /** 5차 개정: 제자 상담소의 쿠키와 브라우저 저장소(member/session.ts, components/disciple/AskScreen) */
 const ART9_R5_LINE = (
   <p className="mt-2">
-    제자 상담소는 로그인 상태를 유지하는 쿠키(90일)와 가입 선물이 겹치지 않게 하는 기기 번호 쿠키(400일)를 이용자 기기에 저장합니다. 카카오 로그인을 마치고 돌아올 때 쓰는 쿠키는 1시간
+    제자 상담소는 로그인 상태를 유지하는 쿠키(90일)와 첫 무료 답이 겹치지 않게 하는 기기 번호 쿠키(400일)를 이용자 기기에 저장합니다. 카카오 로그인을 마치고 돌아올 때 쓰는 쿠키는 1시간
     안에 사라집니다. 쿠키를 차단하면 제자 상담소에 로그인할 수 없지만, 가입이 필요 없는 다른 서비스는 그대로 이용할 수 있습니다. 가입하기 전에 적은 생년월일과 아직 답을 받지 않은
     질문은 이용자가 창을 닫을 때까지 브라우저 저장소에 보관합니다. 카카오로 시작하기를 누르면 로그인을 마친 뒤 이어서 답할 수 있게 생년월일과 질문을 암호화해 회사 서버에 최대 1시간
     맡아 두고, 돌아오면 바로 지웁니다.
@@ -209,7 +210,7 @@ const ART9_R5_LINE = (
 const ART9_R6_LINE = (
   <p className="mt-2">
     가입하지 않고 제자에게 질문하면 첫 답은 무료로 끝까지, 그 뒤로는 앞부분을 먼저 보여 줍니다. 첫 무료 답을 기기마다 한 번만 제공하기 위해 무작위 기기 번호를 쿠키로 최대 400일 저장합니다. 나누던 대화를
-    그 창에서만 다시 보여 주기 위해 창을 닫으면 지워지는 표시를 이용자 브라우저 저장소에 두고, 생년월일과 질문, 답은 암호화해 회사 서버에 마지막 질문이나 결제 뒤 최대 2시간 맡아 둡니다. 그 번호는 브라우저를
+    그 창에서만 다시 보여 주기 위해 창을 닫으면 지워지는 표시를 이용자 브라우저 저장소에 두고, 생년월일과 질문, 답은 암호화해 회사 서버에 마지막 질문이나 결제 뒤 최대 24시간 맡아 둡니다. 그 번호는 브라우저를
     닫으면 지워지는 쿠키로만 이용자 기기에 저장합니다. 가입하면 회원의 상담 내용으로 옮기고, 가입하지 않으면 저절로 지워집니다.
   </p>
 );
@@ -241,11 +242,15 @@ const ART13_BEFORE = <p>이 처리방침은 {B.effectiveDate}부터 적용됩니
 const art13New = (r1: boolean) => (
   <>
     <p>
-      이 처리방침은 {R12.effectiveDate}부터 적용됩니다. 처리방침이 바뀌면 바뀌는 내용과 시행일을 사이트에 공지하고, 바뀌기 전과 후를 비교해 볼 수 있게
+      이 처리방침은 {R13.effectiveDate}부터 적용됩니다. 처리방침이 바뀌면 바뀌는 내용과 시행일을 사이트에 공지하고, 바뀌기 전과 후를 비교해 볼 수 있게
       합니다.
     </p>
     <p className="mt-2">
-      변경 이력: {R12.effectiveDate} 개정(이전 처리방침 적용 기간 {R11.effectiveDate} ~ {R12.previousEndDate})
+      변경 이력: {R13.effectiveDate} 2차 개정(이전 처리방침 적용 기간 {R12.effectiveDate} ~ {R13.previousEndDate})
+    </p>
+    <div className="mt-1">{CHANGE_LIST_13}</div>
+    <p className="mt-2">
+      {R12.effectiveDate} 1차 개정(이전 처리방침 적용 기간 {R11.effectiveDate} ~ {R12.previousEndDate})
     </p>
     <div className="mt-1">{CHANGE_LIST_12}</div>
     <p className="mt-2">
@@ -332,9 +337,9 @@ export default function PrivacyPage() {
             ["이메일 주소와 결제 기록", "계약 또는 청약철회 등에 관한 기록, 대금결제와 재화 등의 공급에 관한 기록 5년"],
             ["제자 상담소 회원 정보, 사주 목록, 상담 내용, 복주머니 기록", "탈퇴할 때까지(탈퇴하면 바로 파기). 사주 목록에서 지운 사람의 정보는 바로 파기. 상담 내용은 제자마다 최근 100개까지"],
             ["후기", "리포트 후기는 이용자가 삭제를 요구할 때까지, 제자 상담 후기는 탈퇴하거나 삭제를 요구할 때까지(바로 파기)"],
-            ["가입 전 제자 상담 정보", "마지막으로 질문하거나 결제한 때부터 최대 2시간(자동 파기). 그 안에 가입하면 회원 정보와 상담 내용으로 옮기고 바로 파기. 결제한 주문 기록은 아래 법정 기간 동안 보관"],
+            ["가입 전 제자 상담 정보", "마지막으로 질문하거나 결제한 때부터 최대 24시간(자동 파기). 그 안에 가입하면 회원 정보와 상담 내용으로 옮기고 바로 파기. 결제한 주문 기록은 아래 법정 기간 동안 보관"],
             ["로그인 상태 / 이메일 인증번호 / 카카오 로그인 중에 맡긴 생년월일과 질문", "90일 / 10분 / 1시간"],
-            ["가입 선물 확인용 기기 번호와 확인값", "선물을 준 날부터 400일(탈퇴해도 이 기간까지 보관한 뒤 자동 파기)"],
+            ["무료 답과 할인 확인용 기기 번호와 확인값", "마지막으로 확인한 날부터 400일(탈퇴해도 이 기간까지 보관한 뒤 자동 파기)"],
             ["소비자 불만·분쟁 처리 기록", "3년"],
             ["접속 기록", "3개월(「통신비밀보호법」)"],
           ]}
@@ -385,7 +390,7 @@ export default function PrivacyPage() {
             "이용자는 회사에 개인정보 열람, 정정, 삭제, 처리정지를 요구할 수 있습니다.",
             `요구는 ${B.email}로 할 수 있으며, 회사는 본인 확인 후 10일 안에 조치합니다.`,
             "이용자가 리포트 삭제를 요구하면 30일 보관 기간 전이라도 즉시 파기합니다. 다만 법령에 따라 보관하는 결제 기록은 삭제할 수 없습니다.",
-            "제자 상담소 회원은 '내 정보' 화면에서 사주 목록을 고치거나 지울 수 있고, 언제든 탈퇴할 수 있습니다. 탈퇴하면 회원 정보와 사주 목록, 상담 내용, 제자 상담 후기를 바로 파기하고, 카카오로 가입한 회원은 카카오와의 연결도 끊습니다. 가입 선물을 다시 받지 못하게 하는 확인값은 제3조의 기간까지 보관합니다.",
+            "제자 상담소 회원은 '내 정보' 화면에서 사주 목록을 고치거나 지울 수 있고, 언제든 탈퇴할 수 있습니다. 탈퇴하면 회원 정보와 사주 목록, 상담 내용, 제자 상담 후기를 바로 파기하고, 카카오로 가입한 회원은 카카오와의 연결도 끊습니다. 24시간 할인을 다시 받지 못하게 하는 확인값은 제3조의 기간까지 보관합니다.",
           ]}
         />
       </Art>

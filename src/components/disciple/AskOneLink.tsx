@@ -2,19 +2,19 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { giftQuestions, QUESTION_WON } from "@/config/pouch";
+import { QUESTION_WON } from "@/config/pouch";
 import { trackPrepayAsk } from "@/lib/analytics-events";
 import { carry } from "@/lib/disciple/keep";
 import type { MemberBirth } from "@/lib/member/members";
 import { useMe } from "./use-me";
 
 /**
- * 버튼의 두 줄. gift: 지금 가입하면 선물을 받는가.
- * '첫 질문 무료'는 정말 받을 때만 적는다. 이미 회원이거나 이 폰에서 받았거나 오늘 선물이 다 나갔으면 값만 보인다
+ * 버튼의 두 줄. free: 이 폰이 가입하지 않고 첫 답을 무료로 들을 수 있는가.
+ * '첫 질문은 무료'는 정말 들을 수 있을 때만 적는다. 회원이거나 이 폰에서 이미 들었으면 값만 보인다
  */
-export const askOneLines = (question: string, gift: boolean): [string, string] => [
+export const askOneLines = (question: string, free: boolean): [string, string] => [
   `${question ? "이 질문" : "궁금한 것"} 하나만 먼저 물어볼래?`,
-  `제자에게 질문 1개 ${QUESTION_WON}${gift ? ` · 가입하면 ${giftQuestions()}` : ""}`,
+  `제자에게 질문 1개 ${QUESTION_WON}${free ? " · 첫 질문은 무료" : ""}`,
 ];
 
 /**
@@ -24,7 +24,7 @@ export const askOneLines = (question: string, gift: boolean): [string, string] =
 export function AskOneLink({ birth, question }: { birth: MemberBirth; question: string }) {
   const { me, load } = useMe(false, false);
   useEffect(() => queueMicrotask(() => void load()), [load]);
-  const [ask, price] = askOneLines(question, me?.giftReady === true);
+  const [ask, price] = askOneLines(question, me?.preview === true);
   return (
     <Link
       href="/ask"

@@ -47,12 +47,12 @@ describe("6차 개정(제자 상담소의 가입 전 미리 듣기)", () => {
     assert.deepEqual([PRIVACY_REVISION_5.effectiveDate, PRIVACY_REVISION_6.effectiveDate, PRIVACY_REVISION_6.previousEndDate], Array(3).fill("2027년 1월 1일"));
     const page = fs.readFileSync("src/app/privacy/page.tsx", "utf8").replace(/\s+/g, " ");
     assert.match(page, /\["가입 전 제자 상담 정보\(선택\)", "성별, 생년월일과 양력·음력 구분, 출생 시각\(모르면 미입력\), 제자에게 보낸 질문과 그 답, 질문 하나를 결제한 경우 주문번호"/);
-    assert.match(page, /\["가입 전 제자 상담 정보", "마지막으로 질문하거나 결제한 때부터 최대 2시간/);
+    assert.match(page, /\["가입 전 제자 상담 정보", "마지막으로 질문하거나 결제한 때부터 최대 24시간/);
     assert.match(page, /가입하기 전에 제자에게 질문을 보낼 때도 성별, 생년월일·출생 시각과 질문을 같은 방식으로 전송합니다/);
     assert.match(page, /\{ART9_R5_LINE\}\{ART9_R6_LINE\}/);
     assert.match(page, /\{R7\.effectiveDate\} 3차 개정.*\{R6\.effectiveDate\} 2차 개정.*\{R5\.effectiveDate\} 1차 개정/);
     const { GUEST_TTL } = await import("../src/lib/disciple/guest.ts");
-    assert.equal(GUEST_TTL, 7200, "처리방침의 2시간과 같다");
+    assert.equal(GUEST_TTL, 86400, "처리방침의 24시간과 같다");
   });
 });
 
@@ -76,16 +76,26 @@ describe("7차 개정(후기·접속자 수·결제한 리포트만 기억하기
   });
 });
 
+describe("13차 개정(가입 선물을 없앰)", () => {
+  it("같은 날 두 번째로 바뀌었다고 적는다. 가입 선물이라는 말이 표에 없고, 기기 번호와 확인값을 무엇에 쓰는지 적는다", async () => {
+    const { PRIVACY_REVISION_13 } = await import("../src/config/privacy-revision.ts");
+    assert.deepEqual([PRIVACY_REVISION_13.effectiveDate, PRIVACY_REVISION_13.previousEndDate], Array(2).fill("2027년 1월 2일"));
+    const page = fs.readFileSync("src/app/privacy/page.tsx", "utf8").replace(/\s+/g, " ");
+    assert.match(page, /이 처리방침은 \{R13\.effectiveDate\}부터 적용됩니다/);
+    assert.match(page, /\{R13\.effectiveDate\} 2차 개정.*\{R12\.effectiveDate\} 1차 개정/);
+    assert.match(page, /\["이용 확인 정보\(자동 수집\)", "[^"]*", "첫 무료 답과 24시간 할인을 한 번씩만 제공"\]/);
+    assert.doesNotMatch(page, /가입 선물/);
+  });
+});
+
 describe("12차 개정(가입하지 않은 이용자의 무료 첫 답과 질문 하나 결제)", () => {
   it("새 날짜로 바뀌었다고 적는다. 무엇을 얼마 동안 두는지와 첫 답을 기기마다 한 번만 주는 방법이 있다", async () => {
     const { PRIVACY_REVISION_12 } = await import("../src/config/privacy-revision.ts");
     assert.deepEqual([PRIVACY_REVISION_12.effectiveDate, PRIVACY_REVISION_12.previousEndDate], ["2027년 1월 2일", "2027년 1월 1일"]);
     const page = fs.readFileSync("src/app/privacy/page.tsx", "utf8").replace(/\s+/g, " ");
-    assert.match(page, /이 처리방침은 \{R12\.effectiveDate\}부터 적용됩니다/);
-    assert.match(page, /\{R12\.effectiveDate\} 개정.*\{R11\.effectiveDate\} 7차 개정/);
+    assert.match(page, /\{R12\.effectiveDate\} 1차 개정.*\{R11\.effectiveDate\} 7차 개정/);
     assert.match(page, /\["가입 전 제자 상담 정보\(선택\)", "[^"]*질문 하나를 결제한 경우 주문번호", "가입하지 않은 이용자에게 답과 결제한 답 제공/);
-    assert.match(page, /가입 선물과 첫 무료 답을 한 번씩만 제공/);
-    assert.match(page, /마지막 질문이나 결제 뒤 최대 2시간 맡아 둡니다/);
+    assert.match(page, /마지막 질문이나 결제 뒤 최대 24시간 맡아 둡니다/);
     assert.match(page, /오늘 다녀간 사람 수는 2일 뒤 지웁니다/);
   });
 });

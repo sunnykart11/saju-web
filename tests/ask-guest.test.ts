@@ -16,7 +16,7 @@ import { POST as confirmPOST } from "../src/app/api/pay/confirm/route.ts";
 import { POST as webhookPOST } from "../src/app/api/pay/webhook/route.ts";
 import { AskBubbles } from "../src/components/disciple/AskBubbles.tsx";
 import { GuestJoin } from "../src/components/disciple/GuestJoin.tsx";
-import { GuestPay } from "../src/components/disciple/GuestPay.tsx";
+import { GuestPay, GuestPayPop } from "../src/components/disciple/GuestPay.tsx";
 import { PreviewCard } from "../src/components/disciple/PreviewCard.tsx";
 import type { ChatStreamArgs } from "../src/lib/chat/client.ts";
 import { chatSpendKey } from "../src/lib/chat/limits.ts";
@@ -30,7 +30,7 @@ import { runWatchdog } from "../src/lib/jobs/watchdog.ts";
 import { kakaoDeps } from "../src/lib/member/kakao.ts";
 import { finishLogin } from "../src/lib/member/login.ts";
 import { birthOf, changeBirth, getMember, type MemberBirth } from "../src/lib/member/members.ts";
-import { pouchBalance, pouchLog, takePouch } from "../src/lib/member/pouch.ts";
+import { addPouch, pouchBalance, pouchLog, takePouch } from "../src/lib/member/pouch.ts";
 import { DEVICE_COOKIE, SESSION_COOKIE } from "../src/lib/member/session.ts";
 import { payDeps } from "../src/lib/pay/orders.ts";
 import { loadRetryUrl, saveRetryUrl } from "../src/lib/pay-retry.ts";
@@ -40,10 +40,11 @@ import { MemoryRedis } from "./helpers/memory-redis.ts";
 
 const BIRTH: MemberBirth = { gender: "F", calendar: "solar", year: 1993, month: 5, day: 12, isLeapMonth: false, hour: 14, minute: 20 };
 const OTHER: MemberBirth = { ...BIRTH, year: 1988, month: 2 };
-const LINES = Array.from({ length: 10 }, (_, i) => `${i + 1}번째 말풍선이고 답 하나가 충분히 길어 보이게 서른 자쯤 적어 둔 줄`);
+const LINES = Array.from({ length: 6 }, (_, i) => `${i + 1}번째 말풍선이고 답 하나가 충분히 길어 보이게 서른 자쯤 적어 둔 줄`);
 const NEXT = ["그 얘기 들려 줘", "8월엔 뭐 해?", "돈은 언제 모여?"];
 const GOOD = `${LINES.join("\n")}\n---\n${NEXT.join("\n")}`;
-const FIRST = LINES.slice(0, 3);
+/** 먼저 들려주는 앞부분 */
+const FIRST = LINES.slice(0, 2);
 const Q1 = "나 이직해도 돼?";
 const Q2 = "그럼 언제가 좋아?";
 const DAY = new Date("2027-01-02T15:00:00+09:00");
@@ -142,7 +143,7 @@ describe("가입하지 않고 묻기(2027-01-02)", () => {
     return b;
   }
 
-  it("첫 답은 가입하지 않아도 끝까지 들려주고, 대화로 암호화해 두 시간만 맡아 둔다. 폰마다 한 번", async () => {
+  it("첫 답은 가입하지 않아도 끝까지 들려주고, 대화로 암호화해 하루만 맡아 둔다. 폰마다 한 번", async () => {
     const b = await visitor();
     assert.equal((await b.me()).preview, true);
     const res = await ask(b);
@@ -293,12 +294,53 @@ describe("가입하지 않고 묻기(2027-01-02)", () => {
     assert.deepEqual(await reasonOf(await answer(b)), [410, "refunded"]);
   });
 
-  it("가입하면 그때까지의 대화가 남고, 앞부분만 들은 답은 가입 선물로 마저 듣는다", async () => {
+  it("시간이 지나도 결제하지 않으면 둘째 답은 앞부분까지만 듣는다. 폰 번호의 기간은 들어올 때마다 새로 센다", async () => {
+    const b = await asked();
+    const device = b.jar.get(DEVICE_COOKIE)!;
+    // 삼백 일마다 한 번씩 들어와도 무료가 다시 생기지 않는다(표시는 400일짜리다)
+    for (const day of [1, 300, 600, 900]) {
+      mock.timers.setTime(DAY.getTime() + day * 24 * 60 * MIN);
+      // 창을 닫았다 열었다: 대화 번호는 사라지고 폰 번호만 남는다
+      b.jar.delete(GUEST_COOKIE);
+      assert.equal((await b.me()).preview, false, `${day}일 뒤`);
+      assert.equal(b.jar.get(DEVICE_COOKIE), device);
+      assert.equal(await (await ask(b, { question: Q2 })).text(), FIRST.join("\n") + ASK_MORE_MARK, `${day}일 뒤`);
+      await settle();
+      assert.deepEqual(await reasonOf(await answer(b)), [404, "gone"], "결제하지 않으면 나머지를 주지 않는다");
+    }
+  });
+
+  it("여러 제자와 나눈 대화도, 중간에 언제 가입하든 모두 회원의 대화로 남는다. 가입 선물은 없다", async () => {
+    const b = await teased();
+    await buy(b);
+    await answer(b);
+    await (await ask(b, { who: "baek", question: "돈은 언제 모일까?" })).text();
+    await settle();
+    const o = (await (await b.take(await orderPOST(b.request("/api/ask/guest/order", { body: { who: "baek" } })))).json()) as { orderId: string; amount: number };
+    b.take(await confirmPOST(b.request("/api/pay/confirm", { body: { orderId: o.orderId, paymentKey: "pk-baek", amount: o.amount } })));
+    assert.equal(((await (await answer(b, { who: "baek" })).json()) as { ok: boolean }).ok, true);
+    // 반나절 넘게 창을 열어 둔 채 있다가 가입한다
+    mock.timers.setTime(DAY.getTime() + 23 * 60 * MIN);
+    const id = await join(b);
+    assert.deepEqual((await talks(b)).map((t) => [t.question, t.answer]), [[Q1, LINES.join("\n")], [Q2, LINES.join("\n")]]);
+    assert.deepEqual((await talks(b, "baek")).map((t) => t.question), ["돈은 언제 모일까?"]);
+    assert.equal(await pouchBalance(id), 0);
+    // 회원의 대화라서 하루가 지나고 다른 폰에서 로그인해도 그대로 있다
+    mock.timers.setTime(DAY.getTime() + 60 * 24 * 60 * MIN);
+    const other = new Browser("6.6.6.6");
+    await join(other);
+    assert.deepEqual((await talks(other)).map((t) => t.question), [Q1, Q2]);
+  });
+
+  it("가입하면 그때까지의 대화가 남고, 앞부분만 들은 답은 복주머니를 채워 마저 듣는다", async () => {
     const b = await teased();
     const id = await join(b);
     assert.deepEqual((await talks(b)).map((t) => t.question), [Q1]);
     assert.deepEqual(birthOf((await getMember(id))!), BIRTH);
     assert.equal(await settleAsk(id), "none", "옮긴 대화 때문에 복주머니를 돌려주지 않는다");
+    const empty = await rest(b);
+    assert.deepEqual([empty.status, empty.reason], [402, "pouch"], "가입 선물은 없다");
+    await addPouch(id, { at: new Date().toISOString(), kind: "buy", n: 1 });
     const r = await rest(b);
     assert.deepEqual([r.ok, r.answer, r.next, r.left], [true, LINES.join("\n"), NEXT, 0]);
     assert.deepEqual((await talks(b)).map((t) => t.question), [Q1, Q2]);
@@ -311,12 +353,15 @@ describe("가입하지 않고 묻기(2027-01-02)", () => {
     const b = await visitor();
     const id = await join(b);
     const now = new Date();
+    await addPouch(id, { at: now.toISOString(), kind: "buy", n: 1 });
     await takePouch(id, "hong", now);
     await saveTalk(id, "hong", { at: now.toISOString(), question: "전에 물은 것", answer: "a", next: [], paid: now.toISOString(), birth: "x" });
     await changeBirth((await getMember(id))!, OTHER, now);
     b.jar.delete(SESSION_COOKIE);
     mock.timers.setTime(DAY.getTime() + MIN);
-    // 선물을 받은 폰이라 첫 답도 앞부분까지만 들려준다
+    // 2027-01-02에 없앤 가입 선물을 받은 폰이면 첫 답도 앞부분까지만 들려준다
+    assert.equal((await b.me()).preview, true);
+    await mem.set(`gift:${b.jar.get(DEVICE_COOKIE)}`, "1");
     assert.equal((await b.me()).preview, false);
     await (await ask(b)).text();
     await settle();
@@ -325,7 +370,7 @@ describe("가입하지 않고 묻기(2027-01-02)", () => {
     await join(b);
     assert.deepEqual((await talks(b)).map((t) => t.question), ["전에 물은 것", Q1]);
     assert.equal(await settleAsk(id), "none");
-    assert.deepEqual([await pouchBalance(id), (await pouchLog(id)).map((l) => l.kind)], [0, ["gift", "use"]]);
+    assert.deepEqual([await pouchBalance(id), (await pouchLog(id)).map((l) => l.kind)], [0, ["buy", "use"]]);
     assert.deepEqual(birthOf((await getMember(id))!), OTHER, "쓰던 생일을 바꾸지 않는다");
   });
 
@@ -334,7 +379,7 @@ describe("가입하지 않고 묻기(2027-01-02)", () => {
     const o = await buy(b);
     const id = await join(b);
     const r = await rest(b);
-    assert.deepEqual([r.ok, r.answer, r.left, await pouchBalance(id)], [true, LINES.join("\n"), 1, 1]);
+    assert.deepEqual([r.ok, r.answer, r.left, await pouchBalance(id)], [true, LINES.join("\n"), 0, 0]);
     assert.equal((await getOrder(o.orderId))?.status, "answered");
   });
 
@@ -430,28 +475,47 @@ describe("가입하지 않고 묻기: 화면", () => {
     assert.deepEqual([guestHere(null), guestOrder(null)], [false, undefined]);
   });
 
-  it("앞부분만 들은 폰: 한 시간 안에 가입해 다시 오면 그 답을 찾아본다", () => {
+  it("앞부분만 들은 폰: 하루 안에 가입해 다시 오면 그 답을 찾아본다(서버가 맡아 두는 시간과 같다)", () => {
     const s = store();
-    const at = (t: string) => new Date(`2027-01-02T${t}+09:00`);
-    assert.equal(heardHeld(s, at("10:00:00")), false);
-    markHeard(s, at("10:00:00"));
-    assert.deepEqual([heardHeld(s, at("10:59:00")), heardHeld(s, at("11:01:00"))], [true, false]);
-    closeHeard(s, at("10:10:00"));
-    assert.equal(heardHeld(s, at("10:20:00")), false);
+    const after = (seconds: number) => new Date(DAY.getTime() + seconds * 1000);
+    assert.equal(heardHeld(s, DAY), false);
+    markHeard(s, DAY);
+    assert.deepEqual([heardHeld(s, after(GUEST_TTL - 60)), heardHeld(s, after(GUEST_TTL + 60))], [true, false]);
+    closeHeard(s, after(600));
+    assert.equal(heardHeld(s, after(1200)), false);
     assert.doesNotThrow(() => markHeard(null));
   });
 
   it("카드: 회원은 복주머니로, 가입하지 않은 손님은 질문 하나의 값을 내고 듣는다", () => {
     const card = (balance: number) => renderToStaticMarkup(createElement(PreviewCard, { balance, accent: "#fff", charge: "/pouch?back=/ask/hong", onMore() {}, onOther() {} }));
     assert.match(card(2), /<button[^>]*>마저 듣기<\/button>.*지금 2개 있어/);
-    assert.match(card(0), /<a[^>]*href="\/pouch\?back=\/ask\/hong"[^>]*>복주머니 채우고 마저 듣기<\/a>/);
-    const pay = (p: { heard: boolean; paid: boolean }) => renderToStaticMarkup(createElement(GuestPay, { ...p, accent: "#fff", busy: false, onPay() {}, onLogin() {}, onOther() {} }));
+    assert.match(card(0), /<a[^>]*href="\/pouch\?back=\/ask\/hong"[^>]*>복주머니 채우기<\/a>/);
+    assert.match(card(0), /복주머니가 없어\. 채우고 오면 나머지를 바로 들려줄게\./);
+    for (const n of [0, 2]) assert.doesNotMatch(card(n), /아직 남았어/, "2027-01-02 사용자 결정으로 없앤 문구");
+    const look = { accent: "#fff", busy: false, onPay() {}, onLogin() {} };
+    const pay = (p: { heard: boolean; paid: boolean }) => renderToStaticMarkup(createElement(GuestPay, { ...look, ...p, onOther() {} }));
     assert.match(pay({ heard: true, paid: false }), /<button[^>]*data-testid="ask-pay-button">990원 결제하고 이어서 보기<\/button>/);
     assert.match(pay({ heard: false, paid: false }), />990원 결제하고 답 보기<\/button>/);
     assert.match(pay({ heard: true, paid: true }), />결제한 답 이어서 보기<\/button>/);
-    // 결제하기 전에 알린다: 답을 본 뒤에는 환불되지 않고, 못 만들면 취소하고, 창을 닫으면 다시 못 본다
-    assert.match(pay({ heard: true, paid: false }), /답을 다 보여 준 뒤에는 환불되지 않고, 답을 만들지 못하면 바로 결제를 취소해 줄게\. 창을 닫으면 이 대화는 다시 볼 수 없어\./);
-    assert.match(pay({ heard: true, paid: false }), /이미 가입했으면 로그인해서 보기/);
+  });
+
+  it("결제 안내는 팝업과 대화 아래 카드가 같다: 버튼 → 창을 닫으면 → 로그인 → 빨간 할인 문구(2027-01-02 사용자가 정한 문구와 차례)", () => {
+    const look = { heard: true, paid: false, accent: "#fff", busy: false, onPay() {}, onLogin() {} };
+    const plain = (html: string) => html.replaceAll("<!-- -->", "").replace(/<\/?span[^>]*>/g, "").replace(/<[^>]+>/g, "|").replace(/\|+/g, "|").replace(/^\||\|$/g, "");
+    const lines = "990원 결제하고 이어서 보기|창을 닫으면 이 대화는 다시 볼 수 없어.|로그인하고 대화 보관하기|24시간 동안 복주머니 11개를 7,900원에 살 수 있어 (원래 9,900원)";
+    const pop = renderToStaticMarkup(createElement(GuestPayPop, { ...look, onClose() {} }));
+    assert.equal(plain(pop), `닫기|${lines}`);
+    assert.match(pop, /role="dialog"/);
+    assert.match(pop, /text-\[#FF6B60\]">24시간 동안/);
+    assert.equal(plain(renderToStaticMarkup(createElement(GuestPay, { ...look, onOther() {} }))), `${lines}|다른 걸 물어볼래`);
+  });
+
+  it("팝업은 앞부분이 다 나온 뒤 질문마다 한 번 뜬다. 다시 온 손님과 처음 온 손님의 둘째 질문이 같은 길을 지난다", () => {
+    const src = fs.readFileSync("src/components/disciple/AskScreen.tsx", "utf8").replace(/\r\n/g, "\n");
+    assert.match(src, /const toPay = part\?\.pay && !part\.paid && ready && !sheet && !order \? part\.ids\[0\] : null;/);
+    assert.match(src, /if \(toPay === null \|\| popped\.current === toPay\) return;/);
+    assert.match(src, /\{payPop && toPay !== null \? <GuestPayPop /);
+    assert.equal((src.match(/<GuestPayPop/g) ?? []).length, 1);
   });
 
   it("답 뒤의 가입 권유: 이 답이 남고 11개를 7,900원에 산다고 알린다", () => {
@@ -461,10 +525,10 @@ describe("가입하지 않고 묻기: 화면", () => {
 
   it("이미 들은 말풍선은 처음부터 다 보이고, 그다음을 기다리는 동안 점이 보인다", () => {
     const html = (p: object) => renderToStaticMarkup(createElement(AskBubbles, { who: "hong", lines: FIRST, ...p }));
-    const waiting = html({ heard: 3, streaming: true });
+    const waiting = html({ heard: FIRST.length, streaming: true });
     for (const l of FIRST) assert.ok(waiting.includes(`<p>${l}</p>`));
     assert.ok(waiting.includes("사주를 보는 중"));
-    assert.ok(!html({ heard: 3 }).includes("사주를 보는 중"));
+    assert.ok(!html({ heard: FIRST.length }).includes("사주를 보는 중"));
   });
 
   it("대화창: 가입하지 않은 손님도 바로 묻고, 답을 다 보면 가입을 권한다. 알림 문구는 가입하지 않은 손님에게만", () => {

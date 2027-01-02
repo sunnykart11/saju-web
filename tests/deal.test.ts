@@ -122,7 +122,7 @@ describe("가입 뒤 24시간 복주머니 할인", () => {
     assert.equal((await order(old, { pack: "p11" })).amount, 9900);
   });
 
-  it("선물을 받고 탈퇴했다가 다시 가입한 사람에게는 다시 들어와도 열리지 않는다", async () => {
+  it("탈퇴했다가 다시 가입한 사람에게는 다시 들어와도 열리지 않는다", async () => {
     const b = new Browser();
     const { member } = await join(b, "1");
     await deleteMember((await getMember(member.userId))!);
@@ -152,16 +152,22 @@ describe("가입 뒤 24시간 복주머니 할인", () => {
     assert.ok((await closed.me("?deal=1")).member?.deal);
   });
 
-  it("같은 폰의 새 계정은 선물은 못 받아도 할인은 받는다. 미룬 선물을 다음 날 받아도 할인 시각은 그대로다", async () => {
+  it("같은 폰의 새 계정도 할인은 받는다. 없애기 전에 미뤄 둔 선물을 나중에 받아도 할인 시각은 그대로다", async () => {
     const b = new Browser();
     await join(b, "1");
     const second = await join(b, "2");
     const me = (await b.me()).member!;
-    assert.deepEqual([me.gift, me.balance, Boolean(me.deal)], ["device", 0, true]);
+    assert.deepEqual([me.gift, me.balance, Boolean(me.deal)], ["ended", 0, true]);
     assert.ok(second.created);
 
     process.env.GIFT_DAILY_MAX = "1";
-    const late = await join(new Browser("3.3.3.3"), "3");
+    // 오늘 나갈 하나가 먼저 나가서, 없애기 전에 가입한 이 회원의 선물은 다음 날로 미뤄졌다
+    const first = new Browser("4.4.4.4");
+    await first.login("4");
+    assert.equal((await first.me()).member?.balance, 1);
+    const phone = new Browser("3.3.3.3");
+    const late = { member: await phone.login("3") };
+    await phone.me("?deal=1");
     const before = (await getMember(late.member.userId))!;
     assert.ok(before.dealAt && !before.giftAt);
     assert.equal(await giveSignupGift({ member: before, deviceId: "d".repeat(22), ip: "3.3.3.3", now: new Date(Date.now() + DAY) }), "given");
@@ -181,7 +187,7 @@ describe("가입 뒤 24시간 복주머니 할인", () => {
     assert.equal((await b.me()).member?.deal?.bought, false, "다른 묶음을 산 것은 할인을 쓴 것이 아니다");
     assert.equal((await pay("p11")).amount, 7900);
     assert.equal((await b.me()).member?.deal?.bought, true);
-    assert.equal(await pouchBalance(member.userId), 1 + 1 + 11);
+    assert.equal(await pouchBalance(member.userId), 1 + 11, "산 것만. 가입 선물은 없다");
     assert.equal((await order(b, { pack: "p11", shown: 7900 })).amount, 7900, "시간 안이면 더 살 수 있다");
     assert.deepEqual([pouchRefundAmount(7900, 11, 0), pouchRefundAmount(7900, 11, 3), pouchRefundAmount(7900, 11, 8)], [7900, 4930, 0]);
   });

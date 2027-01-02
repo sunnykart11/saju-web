@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, type ComponentProps, type ReactNo
 import Link from "next/link";
 import type { MeInfo } from "@/app/api/member/me/route";
 import type { DiscipleId } from "@/config/disciples";
-import { giftQuestions, SIGNUP_GIFT } from "@/config/pouch";
+import { DEAL_TEXT } from "@/config/pouch";
 import { trackHomeStep, trackHomeView } from "@/lib/analytics-events";
 import { countHomeClick } from "@/lib/online-client";
 import { useLastReport } from "../use-last-report";
@@ -43,7 +43,7 @@ export function MasterSays() {
 }
 
 /**
- * 새 첫 화면의 맨 위: 가입 선물 띠 + 이름 · 내 정보 · 로그인. 남은 복주머니는 띠에만 적는다(2027-01-01 사용자 결정).
+ * 새 첫 화면의 맨 위: 띠 + 이름 · 내 정보 · 로그인. 가입하지 않은 손님의 띠는 첫 답을 무료로 들을 수 있으면 그것을, 이미 들었으면 가입 할인을 알린다(가입 선물은 2027-01-02에 없앴다). 남은 복주머니는 띠에만 적는다(2027-01-01 사용자 결정).
  * 처음에는 가입 전 모습으로 그리고, 회원이면 같은 높이 안에서 글만 바꾼다(아래 화면이 밀리지 않게).
  * 24시간 할인 시간이 남은 회원에게는 빨간 띠(한정특가 + 남은 시간)로 바꿔 보여 주고, 시간이 끝나면 원래 띠로 돌아간다.
  */
@@ -53,19 +53,30 @@ export function HomeTop() {
   const empty = balance === 0;
   const dealEnds = me?.member?.deal?.endsAt;
   const onSale = useOnSale(dealEnds);
+  const strip = "flex h-[34px] items-center justify-center gap-1.5 bg-[#C9A35B] text-[13.5px] font-semibold tracking-tight text-[#2B1E3F]";
   const pill = "rounded-full border border-[#C9A35B]/60 px-3 py-1 text-[12.5px] text-[#E9D08A]";
 
   return (
     <>
       {onSale && dealEnds ? (
         <DealStrip endsAt={dealEnds} balance={balance} />
+      ) : me && !me.member && !me.preview ? (
+        // 좁은 폰(320px)에서도 한 줄에 들어가게 글자를 조금 줄인다
+        <Link href="/me" className={`${strip} whitespace-nowrap`} style={{ fontSize: "min(13.5px, 3.7vw)" }} data-testid="home-gift">
+          가입하면 {DEAL_TEXT}
+          <span aria-hidden>›</span>
+        </Link>
+      ) : !me?.member ? (
+        <p className={strip} data-testid="home-gift">
+          첫 질문은 가입 없이 무료로 답해 줄게
+        </p>
       ) : (
         <Link
           href={empty ? "/pouch" : "/me"}
-          className="flex h-[34px] items-center justify-center gap-1.5 bg-[#C9A35B] text-[13.5px] font-semibold tracking-tight text-[#2B1E3F]"
+          className={strip}
           data-testid="home-gift"
         >
-          {empty ? "복주머니 채우러 가기" : balance ? `복주머니가 ${balance}개 있어` : `가입하면 ${giftQuestions()} · 복주머니 ${SIGNUP_GIFT}개 증정`}
+          {empty ? "복주머니 채우러 가기" : `복주머니가 ${balance}개 있어`}
           <span aria-hidden>›</span>
         </Link>
       )}

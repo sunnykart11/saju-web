@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { PaySheet, type PayOrder } from "@/components/PaySheet";
 import { DISCIPLE_IDS, DISCIPLES } from "@/config/disciples";
-import { DEAL_PACK, DEAL_PERCENT, POUCH_DEAL, POUCH_PACKS, type PouchPack } from "@/config/pouch";
+import { DEAL_PACK, DEAL_PERCENT, DEAL_TEXT, POUCH_DEAL, POUCH_PACKS, type PouchPack } from "@/config/pouch";
 import { trackAskStep } from "@/lib/analytics-events";
 import { safeBack } from "@/lib/member/http";
 import { DealClock, useOnSale } from "./DealOffer";
@@ -141,8 +141,8 @@ export function PouchScreen() {
           </section>
         ) : !member ? (
           <section className={card}>
-            <h2 className="text-[17px] font-semibold">{paid ? PAID_ELSEWHERE.title : "가입하면 복주머니 1개를 줄게"}</h2>
-            <p className="mt-1 mb-4 text-[13.5px] leading-relaxed text-white/70">{paid ? PAID_ELSEWHERE.sub : "가입한 다음에 더 채울 수 있어. 전에 가입했으면 그대로 이어져."}</p>
+            <h2 className="text-[17px] font-semibold">{paid ? PAID_ELSEWHERE.title : "가입하고 복주머니 채우기"}</h2>
+            <p className="mt-1 mb-4 text-[13.5px] leading-relaxed text-white/70">{paid ? PAID_ELSEWHERE.sub : `새로 가입하면 ${DEAL_TEXT}. 전에 가입했으면 그대로 이어져.`}</p>
             <LoginPanel
               methods={me}
               back="/pouch"

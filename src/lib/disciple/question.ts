@@ -156,10 +156,10 @@ export function isNice(question: string): boolean {
 /** 화면이 보낸 질문. 글이 아니면 빈 글 */
 export const questionOf = (raw: unknown): string => (typeof raw === "string" ? raw.replace(/\s+/g, " ").trim().slice(0, 100) : "");
 
-/** 무엇이 궁금한지 알 수 없는 글(인사·웃음·한두 글자)인가. 이어 묻기에서는 '응' 한마디도 권한 이야기를 들려 달라는 말이다 */
+/** 무엇이 궁금한지 알 수 없는 글(인사·웃음·한두 글자)인가. 이어 묻기에서는 '응'·'ㄴㄴ' 한마디도 제자가 되물은 것에 한 대답이다 */
 export function isBlank(question: string, following: boolean): boolean {
   if (isNice(question)) return true;
   const core = question.replace(/[^가-힣a-zA-Z0-9]/g, "");
-  if (following) return !core && !/^[ㅇㅋ\s]+$/.test(question.replace(/ㅋ{2,}/g, "").trim());
+  if (following) return !core && !/^[ㅇㅋㄴ\s]+$/.test(question.replace(/ㅋ{2,}/g, "").trim());
   return !topicsOf(question).length && [...core].length < 4;
 }

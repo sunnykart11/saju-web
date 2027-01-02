@@ -40,11 +40,11 @@ export type Member = {
   terms: string;
   /** 가입 선물을 받은 시각 */
   giftAt?: string;
-  /** 같은 폰에서, 또는 같은 사람이 탈퇴하기 전에 선물을 받아 이 회원에게는 주지 않는다 */
-  giftSkip?: "device";
+  /** device: 같은 폰에서, 또는 같은 사람이 탈퇴하기 전에 선물을 받아 주지 않는다 · ended: 가입 선물을 없앤 뒤(2027-01-02)에 가입했다 */
+  giftSkip?: "device" | "ended";
   /** 24시간 복주머니 할인이 시작된 시각(가입한 때, 그 전에 가입한 회원은 다시 들어온 때). member/deal.ts */
   dealAt?: string;
-  /** 할인을 열지 않는 회원(선물을 받고 탈퇴했다 다시 가입) */
+  /** 할인을 열지 않는 회원(탈퇴했다 다시 가입) */
   dealSkip?: string;
   /** 그 할인으로 산 시각 */
   dealBoughtAt?: string;

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Art, LegalPage, Ol, Table } from "@/components/legal/LegalPage";
 import { BUSINESS as B } from "@/config/business";
 import { MEMBER_TERMS } from "@/config/member-terms";
-import { POUCH_PACKS, POUCH_REFUND_DAYS, POUCH_UNIT_PRICE, SIGNUP_GIFT } from "@/config/pouch";
+import { POUCH_PACKS, POUCH_REFUND_DAYS, POUCH_UNIT_PRICE } from "@/config/pouch";
 
 export const metadata: Metadata = { title: "회원 약관 · 혜안아씨", robots: { index: false, follow: true } };
 
@@ -51,7 +51,7 @@ export default function MemberTermsPage() {
           items={[
             "만 14세 이상이면 카카오 로그인 또는 이메일 인증으로 가입할 수 있습니다. 한 사람이 하나의 계정을 씁니다.",
             "회원은 '내 정보' 화면에서 언제든 탈퇴할 수 있습니다. 탈퇴하면 회원 정보, 사주 목록, 제자와 나눈 대화, 남은 복주머니가 바로 삭제되며 되돌릴 수 없습니다. 환불받을 수 있는 복주머니가 있으면 탈퇴하기 전에 환불을 신청해야 합니다.",
-            "결제 기록은 법령에 따라, 가입 선물 확인값은 선물을 다시 받지 못하게 하려고 탈퇴한 뒤에도 정해진 기간 동안 보관합니다. 자세한 내용은 개인정보처리방침에 있습니다.",
+            "결제 기록은 법령에 따라, 가입한 적이 있는지 확인하는 값은 24시간 할인을 되풀이해 받지 못하게 하려고 탈퇴한 뒤에도 정해진 기간 동안 보관합니다. 자세한 내용은 개인정보처리방침에 있습니다.",
           ]}
         />
       </Art>
@@ -71,7 +71,7 @@ export default function MemberTermsPage() {
         <div className="mt-2">
           <Ol
             items={[
-              `가입하면 복주머니 ${SIGNUP_GIFT}개를 선물로 줍니다. 한 사람에게 한 번(탈퇴한 뒤 다시 가입해도 다시 주지 않습니다), 같은 기기에서도 한 번만 줍니다. 하루에 줄 수 있는 선물이 다 나가면 다음 날 이후에 줍니다.`,
+              "가입하면 주던 선물(복주머니 1개)은 2027년 1월 2일에 끝났습니다. 그 전에 가입하고 아직 받지 못한 회원에게는 다음에 들어올 때 한 번 줍니다.",
               "복주머니에는 유효기간이 없습니다.",
               "선물로 받은 복주머니를 먼저 쓰고, 산 복주머니는 먼저 산 것부터 씁니다.",
               "복주머니는 제자에게 질문하는 데만 쓸 수 있습니다. 현금으로 바꾸거나 다른 사람에게 넘길 수 없고, 혜안아씨 전체 사주를 사는 데 쓸 수 없습니다.",
@@ -98,7 +98,7 @@ export default function MemberTermsPage() {
       <Art n={9} title="회원의 의무">
         <Ol
           items={[
-            "여러 계정을 만들어 가입 선물을 되풀이해 받거나, 자동 프로그램으로 질문하거나, 다른 사람의 계정·결제 수단을 쓰면 안 됩니다.",
+            "여러 계정을 만들어 24시간 할인이나 무료 답을 되풀이해 받거나, 자동 프로그램으로 질문하거나, 다른 사람의 계정·결제 수단을 쓰면 안 됩니다.",
             "질문에 주민등록번호, 계좌번호처럼 상담에 필요 없는 개인정보를 적지 않아야 합니다. 다른 사람의 출생 정보를 넣을 때는 그 사람의 동의를 받아야 합니다.",
             "회사는 위 내용을 어긴 계정의 이용을 제한하고 선물로 준 복주머니를 거둘 수 있습니다. 이때 산 복주머니 가운데 쓰지 않은 것은 제7조의 방법으로 환불합니다.",
           ]}

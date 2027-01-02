@@ -26,7 +26,7 @@ import { DiscipleBust } from "./DiscipleFace";
 import { DisciplesHeader } from "./DisciplesHeader";
 import { PaySheet, type PayOrder } from "@/components/PaySheet";
 import { GuestJoin } from "./GuestJoin";
-import { GuestPay } from "./GuestPay";
+import { GuestPay, GuestPayPop } from "./GuestPay";
 import { LoginSheet } from "./LoginSheet";
 import { LOGIN_RESULT_TEXT, PAID_ELSEWHERE, takeLoginResult, takePaid, type LoginResult } from "./login-result";
 import { PreviewCard } from "./PreviewCard";
@@ -53,10 +53,11 @@ type GuestPart = NonNullable<GuestView["part"]>;
 
 const ACCENT = "#C9A35B";
 const MAX = 100;
-/** gift: 지금 가입하면 복주머니를 줄 수 있는가. 못 줄 선물은 말하지 않는다 */
-const JOIN_TEXT = (gift: boolean) => `${gift ? "가입하면 복주머니 1개를 줄게. 이 질문에 바로 쓸 수 있어." : "가입하면 복주머니로 바로 들을 수 있어."} 전에 가입했으면 그대로 이어져.`;
-const JOIN_REST_TEXT = (gift: boolean) => `${gift ? "가입하면 복주머니 1개를 줄게. 그걸로 나머지를 바로 들을 수 있어." : "가입하면 복주머니로 나머지를 들을 수 있어."} 전에 가입했으면 그대로 이어져.`;
-const JOIN_KEEP_TEXT = (gift: boolean) => `지금까지 나눈 이야기를 그대로 보관해 줄게.${gift ? " 복주머니 1개도 줄게." : ""} 전에 가입했으면 그대로 이어져.`;
+const JOIN_TEXT = "가입하면 나눈 대화를 보관해 줄게. 전에 가입했으면 그대로 이어져.";
+const JOIN_REST_TEXT = "지금까지 나눈 이야기를 그대로 보관해 줄게. 남은 답은 복주머니 1개로 이어서 들을 수 있어. 전에 가입했으면 그대로 이어져.";
+const JOIN_KEEP_TEXT = "지금까지 나눈 이야기를 그대로 보관해 줄게. 언제든 다시 볼 수 있어. 전에 가입했으면 그대로 이어져.";
+/** 앞부분이 다 나오고 결제 팝업이 뜨기까지. 들은 데까지 읽을 시간을 준다 */
+const PAY_POP_MS = 1200;
 /** 연결이 끊긴 뒤 저장된 답을 찾으러 가는 간격과 횟수(서버가 답을 끝낼 2분까지) */
 const RETRY_MS = 3000;
 const RETRY_MAX = 42;
@@ -143,6 +144,8 @@ export function AskScreen({ id }: { id: DiscipleId }) {
   /** 질문 하나를 바로 사는 결제창 */
   const [order, setOrder] = useState<PayOrder | null>(null);
   const [paying, setPaying] = useState(false);
+  /** 결제 안내 팝업. 질문마다 한 번 뜬다(닫으면 같은 카드가 대화 아래에 남는다) */
+  const [payPop, setPayPop] = useState(false);
   const [more, setMore] = useState(false);
   /** 답을 받는 동안의 잔액(끝나면 회원 정보를 다시 읽는다) */
   const [left, setLeft] = useState<number | null>(null);
@@ -166,6 +169,8 @@ export function AskScreen({ id }: { id: DiscipleId }) {
   /** 가입하거나 채우러 가기 전에 보내려던 질문(브라우저 저장소를 못 쓸 때를 위해 화면에도 둔다) */
   const asked = useRef("");
   const gone = useRef(false);
+  /** 결제 팝업을 이미 띄운 질문의 번호 */
+  const popped = useRef<number | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   /** 새 말이 나올 때 아래로 따라가는가. 손님이 위로 올리면 멈춘다 */
   const follow = useRef(true);
@@ -563,6 +568,16 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     note(r.reason === "busy" ? "너무 자주 눌렀어. 1분 뒤에 다시 눌러 줘." : "결제창을 열지 못했어. 조금 뒤에 다시 눌러 줘.");
   }
 
+  /** 결제 카드와 팝업의 두 버튼 */
+  function payNow() {
+    setPayPop(false);
+    void pay();
+  }
+  function keepTalk() {
+    setPayPop(false);
+    openSheet();
+  }
+
   /** 결제한 질문의 답을 듣는다. 써 둔 답이면 바로 나오고, 아니면 지금 쓴다. 만들지 못하면 서버가 바로 결제를 취소한다 */
   async function deliver(p: Part) {
     setPhase("wait");
@@ -646,7 +661,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     }
     if (gone.current) return;
     if (r.reason === "gone") {
-      // 한 시간이 지났거나 답이 끝맺지 못했다: 같은 질문에 처음부터 답한다
+      // 하루가 지났거나 답이 끝맺지 못했다: 같은 질문에 처음부터 답한다
       closeHeard(browserStore());
       setPart(null);
       drop(mine, answer);
@@ -686,7 +701,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     return "lost";
   }
 
-  /** more: 앞부분만 들은 답을 마저 들으려던 것이다(채우러 가는 버튼은 아래 카드에 있다) */
+  /** more: 앞부분만 들은 답을 마저 들으려던 것이다(복주머니가 없다는 말과 채우러 가는 버튼은 아래 카드에 있다) */
   async function refused(question: string, reason: string, status: number, more = false) {
     const info = await load();
     if (reason === "login") {
@@ -700,8 +715,8 @@ export function AskScreen({ id }: { id: DiscipleId }) {
       setMsgs((ms) => ms.filter((m) => m.from !== "note" || !m.charge));
       const gift = info?.member?.gift;
       if (gift === "later") return void note("오늘 줄 선물이 다 나갔어. 내일 다시 오면 하나 넣어 줄게. 지금 듣고 싶으면 복주머니를 채워 줘.", !more);
-      const then = more ? "나머지를 바로 들려줄게" : "이 질문에 바로 답해 줄게";
-      return void note(gift === "device" ? `가입 선물은 전에 한 번 나가서 이번에는 없어. 복주머니를 채우고 오면 ${then}.` : `복주머니가 없어. 채우고 오면 ${then}.`, !more);
+      if (!more) note("복주머니가 없어. 채우고 오면 이 질문에 바로 답해 줄게.", true);
+      return;
     }
     if (reason === "off") return;
     if (reason === "tired") return void note("오늘은 답이 자꾸 끊겨서 여기까지만 할게. 내일 다시 물어봐 줘. 복주머니는 그대로 있어.");
@@ -819,8 +834,20 @@ export function AskScreen({ id }: { id: DiscipleId }) {
     scrollDown();
   }, [msgs, done, canAsk, asking, part, review, scrollDown]);
 
+  // 앞부분이 다 나오면 결제 팝업을 띄운다. 가입 창이나 결제창이 열려 있으면 닫힌 다음에
+  const toPay = part?.pay && !part.paid && ready && !sheet && !order ? part.ids[0] : null;
+  useEffect(() => {
+    if (toPay === null || popped.current === toPay) return;
+    const t = setTimeout(() => {
+      popped.current = toPay;
+      setPayPop(true);
+    }, PAY_POP_MS);
+    return () => clearTimeout(t);
+  }, [toPay]);
+
   const balance = left ?? me?.member?.balance;
   const card = "rounded-2xl border border-[rgba(247,239,220,.14)] bg-[#382a50] p-4";
+  const payLook = { heard: Boolean(part?.heard), paid: Boolean(part?.paid), accent: ACCENT, busy: paying };
 
   return (
     <main className="mx-auto min-h-dvh max-w-[375px] bg-[#2B1E3F] pb-8 text-[#F7EFDC]" style={{ overflowAnchor: "none" }} data-testid="ask" data-who={id}>
@@ -889,7 +916,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
         ) : null}
 
         {part && ready && part.pay ? (
-          <GuestPay heard={Boolean(part.heard)} paid={Boolean(part.paid)} accent={ACCENT} busy={paying} onPay={() => void pay()} onLogin={() => openSheet()} onOther={askOther} />
+          <GuestPay {...payLook} onPay={payNow} onLogin={keepTalk} onOther={askOther} />
         ) : part && ready ? (
           <PreviewCard balance={balance ?? 0} accent={ACCENT} charge={`/pouch?back=/ask/${id}`} onMore={() => void hearRest(part)} onOther={askOther} />
         ) : null}
@@ -984,8 +1011,8 @@ export function AskScreen({ id }: { id: DiscipleId }) {
 
       {sheet && me ? (
         <LoginSheet
-          title={sheet.title ?? (sheet.resume ? "거의 다 왔어" : part ? "가입하면 이어서 들려줄게" : joinHint ? "가입하면 이 답을 보관해 줄게" : "가입하면 바로 답해 줄게")}
-          sub={sheet.notice ?? (part ? JOIN_REST_TEXT : joinHint ? JOIN_KEEP_TEXT : JOIN_TEXT)(me.giftReady)}
+          title={sheet.title ?? (sheet.resume ? "거의 다 왔어" : part ? "로그인하고 대화 보관하기" : joinHint ? "가입하면 이 답을 보관해 줄게" : "로그인하고 이어 가기")}
+          sub={sheet.notice ?? (part ? JOIN_REST_TEXT : joinHint ? JOIN_KEEP_TEXT : JOIN_TEXT)}
           methods={me}
           back={`/ask/${id}`}
           accent={ACCENT}
@@ -999,6 +1026,7 @@ export function AskScreen({ id }: { id: DiscipleId }) {
           onClose={() => setSheet(null)}
         />
       ) : null}
+      {payPop && toPay !== null ? <GuestPayPop {...payLook} onPay={payNow} onLogin={keepTalk} onClose={() => setPayPop(false)} /> : null}
       {order ? <PaySheet order={order} accent={ACCENT} retryUrl={`/ask/${id}`} onClose={() => setOrder(null)} /> : null}
       <DealOffer me={me} on={heardAll && canAsk && !sheet && !input.trim() && review !== "writing"} delay={DEAL_AFTER_MS} />
     </main>

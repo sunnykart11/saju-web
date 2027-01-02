@@ -4,11 +4,12 @@ import { firstAnswerFree } from "@/lib/disciple/guest";
 import { json } from "@/lib/member/api";
 import { dealOf, openDeal, type DealInfo } from "@/lib/member/deal";
 import { emailConfigured } from "@/lib/member/email-code";
-import { giftReady, giveSignupGift, type GiftResult } from "@/lib/member/gift";
+import { giveSignupGift, type GiftResult } from "@/lib/member/gift";
 import { kakaoConfigured } from "@/lib/member/kakao";
 import { birthOf, contactLabel, peopleOf, type LoginVia, type MemberBirth } from "@/lib/member/members";
 import { pouchBalance, pouchLog, type PouchLog } from "@/lib/member/pouch";
-import { deviceIdOf, readMember, setDeviceCookie } from "@/lib/member/session";
+import { cookieOf } from "@/lib/member/http";
+import { DEVICE_COOKIE, deviceIdOf, readMember, setDeviceCookie } from "@/lib/member/session";
 import type { Person } from "@/lib/people";
 import { clientIp } from "@/lib/rate-limit";
 
@@ -17,8 +18,6 @@ export type MeInfo = {
   open: boolean;
   kakao: boolean;
   email: boolean;
-  /** 지금 새로 가입하면 선물을 받을 수 있는가. 이미 회원이거나, 이 폰에서 받았거나, 오늘 줄 선물이 다 나갔으면 false */
-  giftReady: boolean;
   /** 지금 가입하지 않고 첫 답을 끝까지 무료로 들을 수 있는가(이 폰에서 한 번). 아니면 질문 하나에 990원이다(disciple/guest.ts) */
   preview: boolean;
   member: null | {
@@ -29,7 +28,7 @@ export type MeInfo = {
     birth: MemberBirth | null;
     /** 사주 목록(혜안아씨 전체 사주를 보려고 등록한 사람들) */
     people: Person[];
-    /** had: 선물을 받음 · device: 이 폰에서 이미 나가 받지 못함 · later: 아직 못 줌 */
+    /** 2027-01-02에 없앤 가입 선물. had: 받음 · device: 이 폰에서 이미 나가 받지 못함 · later: 아직 못 줌(그 전에 가입한 회원) · ended: 없앤 뒤에 가입 */
     gift: Exclude<GiftResult, "given">;
     /** 가입 뒤 24시간 복주머니 할인. 받지 않는 회원이거나 끝났으면 null */
     deal: DealInfo | null;
@@ -47,8 +46,11 @@ export async function GET(request: Request) {
   const deviceId = deviceIdOf(request);
   if (!member) {
     const ip = clientIp(request);
-    const [ready, free] = open ? await Promise.all([giftReady({ deviceId, ip }).catch(() => false), firstAnswerFree(ip, deviceId).catch(() => false)]) : [false, false];
-    return json({ open, kakao: kakaoConfigured(), email: emailConfigured(), giftReady: ready, preview: free, member: null } satisfies MeInfo);
+    const free = open ? await firstAnswerFree(ip, deviceId).catch(() => false) : false;
+    const res = json({ open, kakao: kakaoConfigured(), email: emailConfigured(), preview: free, member: null } satisfies MeInfo);
+    // 무료 첫 답을 들은 폰은 들어올 때마다 기간을 새로 센다(오래 지나도 또 무료가 되지 않게)
+    if (cookieOf(request, DEVICE_COOKIE)) setDeviceCookie(res, deviceId);
+    return res;
   }
   let gift: GiftResult = member.giftAt ? "had" : (member.giftSkip ?? "later");
   if (gift === "later" && open) gift = await giveSignupGift({ member, deviceId, ip: clientIp(request) });
@@ -62,7 +64,6 @@ export async function GET(request: Request) {
     open,
     kakao: kakaoConfigured(),
     email: emailConfigured(),
-    giftReady: false,
     preview: false,
     member: { via: member.via, label: contactLabel(member), balance, birth: birthOf(member), people: peopleOf(member), gift: gift === "given" ? "had" : gift, deal: open ? dealOf(dealer) : null, ...(log ? { log } : {}) },
   } satisfies MeInfo);

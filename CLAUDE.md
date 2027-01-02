@@ -100,20 +100,20 @@ PRD 기본 3종(`order:` / `job:` / `report:`) 외에 키가 필요하면 **접�
 | `login:code:{hmac(이메일)}` / `…:try` | 이메일 인증번호(HMAC)와 보낸 시각 / 틀린 횟수(INCR, 5번까지) | 10분 | `member/email-code.ts` |
 | `login:mail:{YYYY-MM-DD}` | 하루 인증 메일 수(INCR). 상한 `LOGIN_MAIL_DAILY`(기본 70), 넘으면 그날 새로 가입하는 사람은 카카오만, 이미 가입한 사람은 20통 더 | 2일 | `member/email-code.ts` |
 | `ask:draft:{id}` | 카카오로 넘어가기 직전의 제자·생일·질문(암호화). 한 번 읽으면 지운다 | 1시간 | `member/draft.ts` |
-| `ask:guest:{id}:{hong\|daon\|baek}` | 가입하지 않은 손님이 그 제자와 나눈 대화와, 앞부분만 들려준 질문(생일·질문·답·산 주문번호, 암호화). 번호는 쿠키(`saju_guest`, 창을 닫으면 사라짐)로만 오간다. 가입하면 회원의 대화로 옮긴다(2027-01-02) | 마지막으로 묻거나 결제한 뒤 2시간 | `disciple/guest.ts` |
-| `ask:free:{기기 id}` | 가입하지 않은 폰이 첫 답을 무료로 끝까지 들었다는 표시(SET NX, 2027-01-02) | 400일 | `disciple/guest.ts` |
+| `ask:guest:{id}:{hong\|daon\|baek}` | 가입하지 않은 손님이 그 제자와 나눈 대화와, 앞부분만 들려준 질문(생일·질문·답·산 주문번호, 암호화). 번호는 쿠키(`saju_guest`, 창을 닫으면 사라짐)로만 오간다. 가입하면 회원의 대화로 옮긴다(2027-01-02) | 마지막으로 묻거나 결제한 뒤 24시간(중간에 가입하면 언제든 옮길 수 있게) | `disciple/guest.ts` |
+| `ask:free:{기기 id}` | 가입하지 않은 폰이 첫 답을 무료로 끝까지 들었다는 표시(SET NX, 들어올 때마다 기간을 새로 센다. 2027-01-02) | 400일 | `disciple/guest.ts` |
 | `rl:previewday:{ip}:{YYYYMMDD}` | 같은 IP에서 하루에 무료로 들려준 답 수(가입하지 않은 손님의 첫 답과 앞부분, 30번, INCR). 서울 날짜 | 2일 | `disciple/guest.ts` |
 | `pouch:{userId}` | 복주머니 잔액(INCRBY·DECR) | 탈퇴까지 | `member/pouch.ts` |
 | `pouch:{userId}:log` | 복주머니 받은·산·쓴·돌려준·환불 기록(RPUSH). 구매는 `order:`에도 법정 보존 | 탈퇴까지 | `member/pouch.ts` |
 | `pouch:done:{orderId}` | 같은 복주머니 주문을 두 번 지급하지 않기 | 없음 | `pay/pouch-orders.ts` |
 | `lock:pouch:{orderId}` | 복주머니 지급·환불이 동시에 두 번 돌지 않게(SET NX) | 1~2분 | `pay/pouch-orders.ts` |
-| `gift:{기기 id}` / `gift:{hmac(회원 확인값)}` | 같은 폰 / 같은 사람(탈퇴하고 다시 가입해도)의 가입 선물 한 번 | 400일 | `member/gift.ts` |
-| `gift:count:{YYYY-MM-DD}` | 하루에 나간 가입 선물 수(INCR). 상한 `GIFT_DAILY_MAX`(기본 500), 넘으면 다음 날 준다 | 2일 | `member/gift.ts` |
+| `gift:{hmac(회원 확인값)}` / `gift:{기기 id}` | 가입한 적이 있는 사람 표시(탈퇴하고 다시 가입해 24시간 할인을 또 열지 못하게) / 2027-01-02에 없앤 가입 선물을 받은 폰(가입하지 않은 손님의 무료 첫 답을 주지 않는다) | 400일 | `member/gift.ts` |
+| `gift:count:{YYYY-MM-DD}` | 2027-01-02에 없앤 가입 선물을 그 전에 가입하고 아직 못 받은 회원에게 줄 때 하루에 나간 수(INCR). 상한 `GIFT_DAILY_MAX`(기본 500), 넘으면 다음 날 준다 | 2일 | `member/gift.ts` |
 | `talk:{userId}:{hong\|daon\|baek}` | 그 제자와 나눈 질문과 답, 하던 이야기의 고민 분야만(암호화), 최근 100개. 답을 만들 때 이 키 하나만 읽는다. 첫 화면의 "N명 대화"를 세기 시작할 때 제자마다 이 키가 몇 개인지 한 번 세어 `visit:base`에 적는다(2027-01-01) | 탈퇴까지 | `disciple/talk.ts` |
 | `lock:ask:{userId}` | 한 회원(가입하지 않은 손님은 `g_{대화 번호}`)의 질문·생일과 사주 목록 고치기·환불·탈퇴를 한 번에 하나만(SET NX, 끝나면 지움) | 2분 | `disciple/ask.ts`, `disciple/guest.ts`, `api/member/birth`, `api/member/people`, `pay/pouch-orders.ts` |
 | `rl:hook:{ip}:{YYYYMMDDHHmm}` | 토스 웹훅 요청 제한(분당 60회, 2027-01-01) | 2분 | `rate-limit.ts` |
 | `rl:login:` / `rl:ask:` `{ip}:{YYYYMMDDHHmm}` | 로그인·가입(분당 20회)·제자 질문과 생일·사주 목록 고치기(분당 10회) 요청 제한 | 2분 | `rate-limit.ts` |
-| `rl:loginday:` / `rl:gift:` `{ip}:{YYYYMMDD}` | 같은 IP 하루 인증 메일 수(20통)·가입 선물 수(10개). 서울 날짜 | 2일 | `member/email-code.ts`, `member/gift.ts` |
+| `rl:loginday:` / `rl:gift:` `{ip}:{YYYYMMDD}` | 같은 IP 하루 인증 메일 수(20통)·2027-01-02에 없앤 가입 선물 가운데 아직 못 받은 회원에게 준 수(10개). 서울 날짜 | 2일 | `member/email-code.ts`, `member/gift.ts` |
 
 ## 작업 방식
 

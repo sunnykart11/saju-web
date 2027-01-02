@@ -76,11 +76,12 @@ export function markReviewAsked(store: KV | null): void {
 }
 
 /**
- * 가입하지 않고 앞부분만 들은 때(이 폰의 브라우저 저장소). 한 시간 안에 가입해 다시 오면 서버에 맡겨 둔 그 답을 마저 듣게 이어 보여 준다.
+ * 가입하지 않고 앞부분만 들은 때(이 폰의 브라우저 저장소). 하루 안에 가입해 다시 오면 서버에 맡겨 둔 그 답을 마저 듣게 이어 보여 준다.
  * 시각이 아니라 날짜만 있으면 나머지를 마저 들었거나 다른 것을 묻겠다고 한 것이다
  */
 const HEARD_KEY = "saju-web:ask-preview";
-const HELD_MS = 60 * 60 * 1000;
+/** 서버가 맡아 두는 시간과 같다(guest.ts GUEST_TTL) */
+const HELD_MS = 24 * 60 * 60 * 1000;
 const heardAt = (store: KV | null): string => {
   try {
     return store?.getItem(HEARD_KEY) ?? "";

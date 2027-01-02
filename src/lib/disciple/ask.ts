@@ -33,7 +33,7 @@ const MAX_TOKENS = 6000;
 /** 한 번 부를 때 기다리는 시간. 두 번 불러도 잠금(120초)과 라우트 시간(maxDuration) 안이다 */
 const CALL_MS = 50_000;
 const LOCK_SECONDS = 120;
-/** 이보다 짧으면 답이 아니다(보통 650~790자) */
+/** 이보다 짧으면 답이 아니다(보통 330~480자) */
 const MIN_ANSWER = 200;
 /** 답을 못 만들어 돌려주는 것은 하루에 이만큼까지(서울 날짜) */
 const BACKS_PER_DAY = 10;
@@ -173,7 +173,7 @@ async function callAi(prompt: { context: string; user: string }, who: DiscipleId
 
 /** MOCK_AI=1(개발 기본): AI를 부르지 않고 같은 모양의 가짜 답을 조금씩 흘린다 */
 async function mockAnswer(push: Push): Promise<Said> {
-  const lines = ["결론", "근거", "이 손님에게는 1", "이 손님에게는 2", "하지 말 것", "할 것", "움직일 달", "조심할 달", "나머지", "다음 질문 권하기"];
+  const lines = ["물은 것의 답", "근거", "이 손님에게는", "할 것", "맺는 말", "더 묻고 싶게 만드는 한마디"];
   const text = `${lines.map((l) => `[MOCK] ${l} 자리의 말풍선이야. 실제 답은 여기에 쉰 자에서 아흔 자쯤 들어가`).join("\n")}\n---\n[MOCK] 그 이야기 들려 줘\n[MOCK] 두 번째 질문\n[MOCK] 세 번째 질문`;
   for (const chunk of text.match(/[\s\S]{1,24}/g) ?? []) {
     push(chunk);

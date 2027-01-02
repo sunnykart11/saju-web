@@ -152,7 +152,8 @@ describe("제자 상담: 질문 읽기", () => {
   it("무엇이 궁금한지 알 수 없는 글은 가려낸다. 이어 묻기의 '응'은 받는다", () => {
     for (const q of ["안녕", "ㅋㅋㅋ", "?", "테스트", "안녕하세요"]) assert.ok(isBlank(q, false), q);
     for (const q of ["돈", "이직", "나 언제 결혼해"]) assert.ok(!isBlank(q, false), q);
-    assert.ok(!isBlank("응", true) && !isBlank("ㅇㅇ", true));
+    // 제자가 되물은 것에 한마디로 대답한 것도 받는다
+    for (const q of ["응", "ㅇㅇ", "ㄴㄴ", "아니", "내가 먼저", "3월쯤", "둘 다"]) assert.ok(!isBlank(q, true), q);
     assert.ok(isBlank("...", true));
   });
 
@@ -233,7 +234,7 @@ describe("제자 상담: 손님 사주(v20, 계산값만 주고 풀이는 AI가 
   });
 });
 
-describe("제자 상담: 지시문(v20, 2027-01-01 사용자 결정: 챗봇과 대화하듯 자연스럽게)", () => {
+describe("제자 상담: 지시문(v21, 2027-01-02 사용자 결정: 말풍선 5~6개, 마지막은 더 묻고 싶게)", () => {
   const base = { age: 33, question: "나 이직해도 돼?", topics: topicsOf("나 이직해도 돼?"), history: [] };
   const talk = (n: number, paid?: string) => Array.from({ length: n }, (_, i) => ({ question: `물음${i}.`, answer: `결론${i}.\n풀이${i}.\n권함${i}.`, ...(paid ? { paid } : {}) }));
 
@@ -246,18 +247,33 @@ describe("제자 상담: 지시문(v20, 2027-01-01 사용자 결정: 챗봇과 �
     }
   });
 
-  it("줄마다 할 말을 정하지 않고 본보기 답도 보여 주지 않는다: 8~10마디로 물은 말에 먼저 답한다. 사주 이야기는 질문마다 다른 것을 쓰고 되풀이하지 않는다", () => {
+  it("줄마다 할 말을 정하지 않고 본보기 답도 보여 주지 않는다: 5~6마디로 물은 말에 먼저 답한다. 사주 이야기는 질문마다 다른 것을 쓰고 되풀이하지 않는다", () => {
     const whole = SYSTEM + askPrompt({ who: "hong", ...base });
     assert.doesNotMatch(whole, /본보기|^\s*\d\) |모두 10줄|결론부터/m);
     assert.match(SYSTEM, /물은 것부터 바로 답한다\. 그다음에 할 말은 정해져 있지 않다/);
-    assert.match(SYSTEM, /말풍선은 8~10개이고 한 줄이 말풍선 하나다/);
+    assert.match(SYSTEM, /말풍선은 5~6개이고 한 줄이 말풍선 하나다/);
     assert.match(SYSTEM, /질문마다 보는 곳이 달라야 하고, 이 대화에서 이미 말한 것은 다시 꺼내지 않는다\. 기운이 약하다, 세다 같은 타고난 성향은 정말 이 질문의 답일 때만 꺼낸다/);
     assert.match(SYSTEM, /적어 보라, 정리해 보라는 말은 하지 않는다/);
-    assert.match(SYSTEM, /마지막 말풍선에서는 손님이 네 말대로 해 보려 할 때 바로 다음에 막힐 현실적인 문제 하나를 짚고, 그것도 봐 주겠다고 가볍게 권한다/);
+  });
+
+  it("마지막 말풍선은 사주에 있는 것을 알맹이 앞에서 멈추거나 되묻는다. 물은 것의 답을 미루거나 없는 것을 있는 척하거나 겁주지 않는다. 첫 번째 버튼은 그 말에 바로 이어진다", () => {
+    const last = SYSTEM.slice(SYSTEM.indexOf("[마지막 말풍선]"), SYSTEM.indexOf("[사주를 쓰는 법]"));
+    assert.match(last, /읽는 순간 바로 더 묻거나 대답하고 싶어져야 한다/);
+    assert.match(last, /남겨 두기: 물은 것에는 앞에서 이미 다 답했다/);
+    assert.match(last, /\[손님 사주\]에서 골라, .*알맹이 앞에서 멈춘다\. 표에 없는 것을 있는 척하지 않는다/);
+    assert.match(last, /되묻기: 손님이 한마디로 바로 대답할 수 있고/);
+    assert.match(last, /그 대답에 따라 무엇이 갈리는지 한마디 붙이되, 어느 쪽인지는 말하지 않는다/);
+    // 답마다 끝이 같은 꼴이 되지 않게 번갈아 쓴다
+    assert.match(last, /앞 답이 되묻기로 끝났을 때는 남겨 두기로, 남겨 두기로 끝났을 때는 되묻기로 바꾼다/);
+    assert.match(last, /겁을 줘서 궁금하게 만들지 않는다/);
+    assert.doesNotMatch(SYSTEM, /봐 주겠다고/);
     const format = askPrompt({ who: "daon", ...base }).split("\n").at(-1)!;
     assert.match(format, /^손님이 이어서 물을 질문 3개/);
-    assert.match(format, /첫 번째는 마지막 말풍선에서 네가 봐 주겠다고 한 것을 손님 말로 묻는 질문이고/);
+    assert.match(format, /첫 번째는 네 마지막 말풍선을 읽은 손님이 바로 보낼 말이다/);
+    assert.match(format, /이 답에서 이미 말해 준 것은 묻지 않는다/);
     assert.match(format, /'~들려 줘', '~알려 줘'처럼 이야기를 청하는 말은 쓰지 않는다/);
+    // 이어 물으면: 남겨 둔 것은 이번에 말해 주고, 되물은 것이면 그 대답을 받는다
+    assert.match(askPrompt({ who: "daon", ...base, history: talk(1) }), /남겨 둔 것이 있었으면 이번에 그것부터 말해 주고, 되물었으면 그 대답을 받아서 답한다/);
   });
 
   it("만 19세 미만에게는 규칙과 말투 예 어디에도 욕이 없다", () => {
@@ -784,6 +800,6 @@ describe("제자에게 묻기", () => {
     assert.match(text, /^\[MOCK\]/);
     assert.equal(calls.length, 0);
     const [t] = (await talkOf(b)).talks;
-    assert.deepEqual([t.answer.split("\n").length, t.next.length], [10, 3]);
+    assert.deepEqual([t.answer.split("\n").length, t.next.length], [6, 3]);
   });
 });
