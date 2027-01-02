@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   return json({ ask: member !== null && !(await memberReviewed(member.userId)) });
 }
 
-/** 제자와의 첫 상담을 마친 회원이 남기는 한 줄 후기. 실제로 그 제자의 답을 들은 회원만, 한 사람에 하나. 운영자가 확인한 뒤에만 첫 화면에 보인다 */
+/** 제자와의 첫 상담을 마친 회원이 남기는 한 줄 후기. 실제로 그 제자의 답을 들은 회원만, 한 사람에 하나. 본인이 동의했으면 바로 첫 화면에 보인다 */
 export async function POST(request: Request) {
   const r = await readPost(request, { scope: "review", max: 10 });
   if ("res" in r) return r.res;

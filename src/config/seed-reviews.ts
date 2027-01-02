@@ -1,6 +1,6 @@
 /**
  * 관리 화면을 거치지 않고 첫 화면에 바로 보이는 후기(사용자가 리포트를 받은 분들께 직접 받아 옮긴 실제 후기, 2026-12-18 사용자 확인).
- * 글은 받은 그대로 둔다. 관리 화면에서 노출로 바꾼 후기 뒤에 이 순서대로 붙는다.
+ * 글은 받은 그대로 둔다. 손님이 사이트에서 남긴 후기 뒤에 이 순서대로 붙는다.
  */
 import type { StripReview } from "@/lib/review-strip";
 import type { PublicReview } from "@/lib/reviews";

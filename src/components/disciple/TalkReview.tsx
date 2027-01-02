@@ -12,7 +12,7 @@ const FAIL: Record<string, string> = {
 
 /**
  * 제자와의 첫 상담을 다 들은 뒤 답 아래에 한 번 뜨는 후기 칸(2027-01-01 사용자 요청). 별을 누르면 한 줄 쓰는 칸이 열린다.
- * 첫 화면에는 본인이 보여 줘도 된다고 고르고 운영자가 확인한 것만 이름 없이 보인다.
+ * 본인이 보여 줘도 된다고 고르면 바로 첫 화면에 이름 없이 보인다(운영자가 숨긴 것은 내려간다).
  * onWriting: 쓰는 중인지 알린다(그동안 할인 창을 띄우지 않는다)
  */
 export function TalkReview({ who, accent, onWriting, onClose }: { who: DiscipleId; accent: string; onWriting: (on: boolean) => void; onClose: () => void }) {

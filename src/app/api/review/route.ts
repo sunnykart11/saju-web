@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   return NextResponse.json({ review: r ? { rating: r.rating, name: r.name, text: r.text, consent: r.consent, status: r.status } : null }, { headers: { "Cache-Control": "no-store" } });
 }
 
-/** 쓰기·고치기(고치면 다시 승인을 기다린다). 같은 IP에서 분당 10회까지 */
+/** 쓰기·고치기. 본인이 동의했으면 바로 사이트에 보인다. 같은 IP에서 분당 10회까지 */
 export async function POST(request: Request) {
   if (!(await allowPerMinute("review", clientIp(request), 10))) return NextResponse.json({ error: "too_many_requests" }, { status: 429 });
   let body: Record<string, unknown>;

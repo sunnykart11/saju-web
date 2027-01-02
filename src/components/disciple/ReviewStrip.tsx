@@ -9,7 +9,7 @@ const MIX_MS = 10 * 60_000;
 
 /**
  * 제자들 위로 왼쪽에서 오른쪽으로 지나가는 한 줄 후기(2027-01-01). 실제로 받은 후기만, 아래에는 어느 상담인지와 실제로 쓴 때를 적는다.
- * first: 늘 있는 후기(config/seed-reviews.ts). 관리 화면에서 노출로 바꾼 것을 받아 온 다음에 흐르기 시작한다(흐르던 줄이 갑자기 바뀌지 않게)
+ * first: 늘 있는 후기(config/seed-reviews.ts). 손님이 남긴 것을 받아 온 다음에 흐르기 시작한다(흐르던 줄이 갑자기 바뀌지 않게)
  */
 export function ReviewStrip({ first }: { first: readonly StripReview[] }) {
   const [list, setList] = useState<StripReview[]>([]);

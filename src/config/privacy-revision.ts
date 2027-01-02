@@ -156,6 +156,13 @@ export const PRIVACY_REVISION_13 = {
   ],
 } as const;
 
+/** 14차 개정(2027-01-02 시행, 12차와 같은 날의 세 번째 개정): 이용자가 보여도 된다고 동의한 후기를 회사가 먼저 확인하지 않고 바로 보인다 */
+export const PRIVACY_REVISION_14 = {
+  previousEndDate: "2027년 1월 2일",
+  effectiveDate: "2027년 1월 2일",
+  changes: ["제1조(후기): 이용자가 사이트에 보여도 된다고 동의한 후기를 회사가 먼저 확인하지 않고 바로 보이며, 회사가 나중에 숨길 수 있다는 내용으로 변경"],
+} as const;
+
 export const PRIVACY_REVISION_3 = {
   previousEndDate: "2026년 12월 23일",
   effectiveDate: "2026년 12월 24일",

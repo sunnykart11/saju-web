@@ -45,7 +45,7 @@ describe("제자와의 첫 상담 뒤 한 줄 후기(2027-01-01 사용자 요청
   };
   const good = { who: "hong", rating: 5, text: "홍련 팩폭 인정ㅋㅋ", consent: true };
 
-  it("그 제자의 답을 들은 회원만 한 번 남긴다. 이름 없이, 운영자가 확인하기 전 상태로 들어간다", async () => {
+  it("그 제자의 답을 들은 회원만 한 번, 이름 없이 남긴다", async () => {
     const [b, guest] = [new Browser("1.1.1.1"), new Browser("2.2.2.2")];
     const userId = await join(b, "77");
     assert.deepEqual([await ask(b), await ask(guest)], [true, false]);

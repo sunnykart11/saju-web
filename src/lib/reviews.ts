@@ -1,7 +1,8 @@
 /**
- * 후기 두 가지. 리포트를 받은 사람(유료·초대)이 리포트 화면에서 남기는 것(주문 1건에 1개, 다시 쓰면 고쳐지고 다시 승인을 기다린다)과,
+ * 후기 두 가지. 리포트를 받은 사람(유료·초대)이 리포트 화면에서 남기는 것(주문 1건에 1개, 다시 쓰면 고쳐진다)과,
  * 제자와의 첫 상담을 마친 회원이 대화창에서 남기는 한 줄(회원마다 1개, 이름 없이, 탈퇴하면 지운다 — 2027-01-01).
- * 관리자가 '노출'로 바꾼 것 중 본인이 노출에 동의한 것만 보인다. 첫 화면의 후기 줄에는 둘 다, 결제 직전 화면에는 리포트 후기만.
+ * 본인이 노출에 동의한 것은 쓰자마자 보이고, 운영자가 관리 화면에서 숨긴 것만 내려간다(2027-01-02 사용자 결정. 전에는 운영자가 승인한 것만 보였다).
+ * 첫 화면의 후기 줄에는 둘 다, 결제 직전 화면에는 리포트 후기만.
  * 키: `review:{orderId}` 또는 `review:d_{userId}`(JSON), `reviews:index`(정렬 집합, 점수=처음 쓴 시각). 로그에 이름·후기 글을 남기지 않는다.
  */
 import type { DiscipleId } from "@/config/disciples";
@@ -10,6 +11,7 @@ import type { OrderRecord } from "./store";
 import { getRedis } from "./store";
 export { maskName } from "./mask-name";
 
+/** pending: 손님이 쓴 그대로(바로 보인다) · approved: 운영자가 노출을 누름 · hidden: 운영자가 숨김 */
 export type ReviewStatus = "pending" | "approved" | "hidden";
 
 export type Review = {
@@ -65,11 +67,11 @@ export async function getReview(orderId: string): Promise<Review | null> {
   return getRedis().get<Review>(reviewKey(orderId));
 }
 
-/** 쓰기·고치기. 고치면 다시 승인을 기다린다(노출 중이던 것도 내려간다) */
+/** 쓰기·고치기. 바로 보인다. 운영자가 숨긴 것은 고쳐 써도 숨긴 채로 둔다 */
 export async function saveReview(order: Pick<OrderRecord, "orderId" | "invite">, input: { rating: number; name: string; text: string; consent: boolean }, now = new Date()): Promise<Review> {
   const prev = await getReview(order.orderId);
   const at = now.toISOString();
-  const review: Review = { orderId: order.orderId, ...input, status: "pending", invited: Boolean(order.invite), createdAt: prev?.createdAt ?? at, updatedAt: at };
+  const review: Review = { orderId: order.orderId, ...input, status: prev?.status === "hidden" ? "hidden" : "pending", invited: Boolean(order.invite), createdAt: prev?.createdAt ?? at, updatedAt: at };
   await getRedis().set(reviewKey(order.orderId), review);
   if (!prev) await getRedis().zadd(REVIEW_INDEX_KEY, { score: now.getTime(), member: order.orderId });
   return review;
@@ -98,9 +100,9 @@ export async function listReviews(limit = 200): Promise<Review[]> {
   const ids = (await getRedis().zrange(REVIEW_INDEX_KEY, 0, limit - 1, { rev: true })) as string[];
   return ids.length ? (await getRedis().mget<(Review | null)[]>(...ids.map(reviewKey))).filter((r): r is Review => r !== null) : [];
 }
-const visible = (r: Review) => r.status === "approved" && r.consent;
+const visible = (r: Review) => r.consent && r.status !== "hidden";
 
-/** 첫 화면의 후기 줄: 노출로 바꾼 것과 본인이 동의한 것 중 최근 30개. 이름·별점은 내보내지 않는다 */
+/** 첫 화면의 후기 줄: 본인이 동의했고 숨기지 않은 것 중 최근 30개. 이름·별점은 내보내지 않는다 */
 export async function stripReviews(): Promise<StripReview[]> {
   return (await listReviews()).filter(visible).slice(0, 30).map((r) => ({ text: lineOf(r.text), who: r.who ?? null, at: r.createdAt }));
 }
@@ -115,7 +117,7 @@ export async function setReviewStatus(orderId: string, status: ReviewStatus): Pr
   return next;
 }
 
-/** 결제 직전 화면용: 리포트 후기 중 노출 승인 + 본인 동의, 최근 것부터 최대 limit개. 주문번호는 내보내지 않는다 */
+/** 결제 직전 화면용: 리포트 후기 중 본인이 동의했고 숨기지 않은 것, 최근 것부터 최대 limit개. 주문번호는 내보내지 않는다 */
 export async function publicReviews(limit = 6): Promise<PublicReview[]> {
   const all = await listReviews();
   return all

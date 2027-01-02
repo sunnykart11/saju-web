@@ -16,7 +16,8 @@ type Budget = {
   alerted: { 80: boolean; 100: boolean };
   approxChats: number;
 };
-const STATUS_KO: Record<Review["status"], string> = { pending: "확인 대기", approved: "노출 중", hidden: "숨김" };
+/** 본인이 동의한 후기는 쓰자마자 보이고, 숨긴 것만 내려간다(lib/reviews.ts의 visible과 같아야 한다) */
+const stateOf = (r: Review) => (r.status === "hidden" ? "숨김" : r.consent ? "노출 중" : "안 보임");
 
 /** 후기 관리: 노출·숨김. 열쇠는 이 탭에만 기억한다(Vercel 환경변수 ADMIN_KEY) */
 export default function AdminReviewsPage() {
@@ -101,7 +102,7 @@ export default function AdminReviewsPage() {
       ) : null}
       <h1 className="text-lg font-semibold">후기 관리 ({reviews?.length ?? 0})</h1>
       <p className="mt-1 text-[12px] leading-relaxed text-white/55">
-        본인이 동의한 후기를 [노출]로 바꾸면 5분 안에 보여요. 첫 화면의 후기 줄에는 최근 30개가 한 줄씩, 결제 직전 화면에는 리포트 후기 최근 6개가 나와요.
+        본인이 동의한 후기는 쓰자마자 보여요. [숨김]을 누르면 10초 안에 내려가고(이미 열어 둔 화면은 새로 열어야 바뀌어요), 손님이 고쳐 써도 다시 뜨지 않아요. 첫 화면의 후기 줄에는 최근 30개가 한 줄씩, 결제 직전 화면에는 리포트 후기 최근 6개가 나와요.
       </p>
       {msg ? <p className="mt-3 text-sm text-red-300">{msg}</p> : null}
       <ul className="mt-4 space-y-3">
@@ -113,11 +114,11 @@ export default function AdminReviewsPage() {
               <span>{r.createdAt.slice(0, 10)}</span>
               {r.invited ? <span className="rounded bg-white/10 px-1.5">초대 주문</span> : null}
               {!r.consent ? <span className="rounded bg-red-500/20 px-1.5 text-red-200">노출 동의 안 함</span> : null}
-              <span className="ml-auto">{STATUS_KO[r.status]}</span>
+              <span className="ml-auto">{stateOf(r)}</span>
             </div>
             <p className="mt-2 text-[14px] leading-relaxed whitespace-pre-wrap">{r.text}</p>
             <div className="mt-3 flex gap-2">
-              <button type="button" disabled={!r.consent || r.status === "approved"} onClick={() => void setStatus(r.orderId, "approved")} className="rounded bg-[#C9A35B] px-3 py-1 text-[13px] font-semibold text-[#2B1E3F] disabled:opacity-40">
+              <button type="button" disabled={!r.consent || r.status !== "hidden"} onClick={() => void setStatus(r.orderId, "approved")} className="rounded bg-[#C9A35B] px-3 py-1 text-[13px] font-semibold text-[#2B1E3F] disabled:opacity-40">
                 노출
               </button>
               <button type="button" disabled={r.status === "hidden"} onClick={() => void setStatus(r.orderId, "hidden")} className="rounded border border-white/25 px-3 py-1 text-[13px] disabled:opacity-40">

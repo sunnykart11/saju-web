@@ -76,12 +76,24 @@ describe("7차 개정(후기·접속자 수·결제한 리포트만 기억하기
   });
 });
 
+describe("14차 개정(동의한 후기를 바로 보임)", () => {
+  it("같은 날 세 번째로 바뀌었다고 적는다. 회사가 먼저 확인한다는 말이 남아 있지 않다", async () => {
+    const { PRIVACY_REVISION_14 } = await import("../src/config/privacy-revision.ts");
+    assert.deepEqual([PRIVACY_REVISION_14.effectiveDate, PRIVACY_REVISION_14.previousEndDate], Array(2).fill("2027년 1월 2일"));
+    const page = fs.readFileSync("src/app/privacy/page.tsx", "utf8").replace(/\s+/g, " ");
+    assert.match(page, /이 처리방침은 \{R14\.effectiveDate\}부터 적용됩니다/);
+    assert.match(page, /\{R14\.effectiveDate\} 3차 개정.*\{R13\.effectiveDate\} 2차 개정/);
+    assert.match(page, /이용자가 동의한 후기는 바로 사이트에 보이기\(회사가 나중에 숨길 수 있음\)/);
+    assert.match(page, /회원이 동의한 후기는 이름 없이 바로 사이트에 보이기\(회사가 나중에 숨길 수 있음\)/);
+    assert.doesNotMatch(page, /회사가 확인한 뒤/);
+  });
+});
+
 describe("13차 개정(가입 선물을 없앰)", () => {
   it("같은 날 두 번째로 바뀌었다고 적는다. 가입 선물이라는 말이 표에 없고, 기기 번호와 확인값을 무엇에 쓰는지 적는다", async () => {
     const { PRIVACY_REVISION_13 } = await import("../src/config/privacy-revision.ts");
     assert.deepEqual([PRIVACY_REVISION_13.effectiveDate, PRIVACY_REVISION_13.previousEndDate], Array(2).fill("2027년 1월 2일"));
     const page = fs.readFileSync("src/app/privacy/page.tsx", "utf8").replace(/\s+/g, " ");
-    assert.match(page, /이 처리방침은 \{R13\.effectiveDate\}부터 적용됩니다/);
     assert.match(page, /\{R13\.effectiveDate\} 2차 개정.*\{R12\.effectiveDate\} 1차 개정/);
     assert.match(page, /\["이용 확인 정보\(자동 수집\)", "[^"]*", "첫 무료 답과 24시간 할인을 한 번씩만 제공"\]/);
     assert.doesNotMatch(page, /가입 선물/);

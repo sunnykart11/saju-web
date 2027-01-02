@@ -5,9 +5,9 @@ import { SEED_REVIEWS } from "@/config/seed-reviews";
 
 type PublicReview = { name: string; rating: number; text: string; month: string };
 
-/** 첫 화면 '먼저 받아 본 사람들': 운영자가 노출로 바꾸고 본인이 동의한 후기(최근 6개)를 가로로 왼쪽으로 흘린다(누르고 있는 동안만 멈춤). 없으면 칸을 그리지 않는다 */
+/** 첫 화면 '먼저 받아 본 사람들': 본인이 동의한 후기(최근 6개, 운영자가 숨긴 것은 빼고)를 가로로 왼쪽으로 흘린다(누르고 있는 동안만 멈춤). 없으면 칸을 그리지 않는다 */
 export function LandingReviews({ accent, className = "mt-12", title = "먼저 받아 본 사람들" }: { accent: string; className?: string; title?: string | null }) {
-  // 바로 보이는 후기로 먼저 그리고(아래 버튼이 늦게 밀려 내려가지 않게), 승인된 후기를 받아 오면 바꾼다
+  // 늘 있는 후기로 먼저 그리고(아래 버튼이 늦게 밀려 내려가지 않게), 손님이 남긴 후기를 받아 오면 바꾼다
   const [reviews, setReviews] = useState<PublicReview[]>(() => [...SEED_REVIEWS]);
   /** 손가락(또는 마우스)으로 누르고 있는 동안만 멈춘다 */
   const [paused, setPaused] = useState(false);

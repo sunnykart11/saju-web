@@ -89,20 +89,26 @@ describe("후기", () => {
     assert.equal(maskName(""), "");
   });
 
-  it("승인 + 동의한 것만 첫 화면에, 고치면 다시 확인 대기, 동의 안 한 후기는 노출 불가", async () => {
+  it("본인이 동의한 것은 쓰자마자 보인다. 숨기면 내려가고 고쳐 써도 다시 뜨지 않으며, 동의하지 않은 것은 노출할 수 없다(2027-01-02 사용자 결정)", async () => {
     const t = { rating: 5, name: "김*수", text: "정말 잘 맞았어요 신기해요", consent: true };
+    const texts = async () => (await publicReviews()).map((r) => r.text);
     await saveReview({ orderId: "o1" }, t);
-    await saveReview({ orderId: "o2", invite: "mom" }, { ...t, consent: false });
-    assert.deepEqual(await publicReviews(), []);
-    assert.ok(await setReviewStatus("o1", "approved"));
+    await saveReview({ orderId: "o2", invite: "mom" }, { ...t, text: "동의하지 않은 후기 문장이에요", consent: false });
+    assert.deepEqual(await texts(), [t.text], "운영자의 승인을 기다리지 않는다");
+    assert.deepEqual(Object.keys((await publicReviews())[0]).sort(), ["month", "name", "rating", "text"], "주문번호는 내보내지 않는다");
     assert.equal(await setReviewStatus("o2", "approved"), null);
-    const pub = await publicReviews();
-    assert.equal(pub.length, 1);
-    assert.deepEqual(Object.keys(pub[0]).sort(), ["month", "name", "rating", "text"], "주문번호는 내보내지 않는다");
     assert.equal((await getReview("o2"))?.invited, true);
     await saveReview({ orderId: "o1" }, { ...t, text: "다시 써 본 후기 문장이에요" });
-    assert.equal((await getReview("o1"))?.status, "pending");
-    assert.deepEqual(await publicReviews(), []);
+    assert.deepEqual(await texts(), ["다시 써 본 후기 문장이에요"], "고쳐 쓰면 고친 글이 바로 보인다");
+    assert.ok(await setReviewStatus("o1", "hidden"));
+    assert.deepEqual(await texts(), []);
+    await saveReview({ orderId: "o1" }, { ...t, text: "숨긴 뒤에 다시 쓴 후기예요" });
+    assert.equal((await getReview("o1"))?.status, "hidden");
+    assert.deepEqual(await texts(), [], "운영자가 숨긴 것은 고쳐 써도 다시 뜨지 않는다");
+    assert.ok(await setReviewStatus("o1", "approved"));
+    assert.deepEqual(await texts(), ["숨긴 뒤에 다시 쓴 후기예요"]);
+    await saveReview({ orderId: "o1" }, { ...t, consent: false });
+    assert.deepEqual(await texts(), [], "동의를 거두면 내려간다");
   });
 
   it("API: 보기 토큰이 맞고 발송이 끝난 주문만 쓴다, 공개 목록·관리 화면", async () => {
@@ -124,12 +130,19 @@ describe("후기", () => {
     assert.equal((await ADMIN_GET(new Request("http://x/api/admin/reviews", { headers: { "x-admin-key": "nope" } }))).status, 403);
     const list = (await (await ADMIN_GET(new Request("http://x/api/admin/reviews", { headers: { "x-admin-key": "k".repeat(20) } }))).json()) as { reviews: { orderId: string; invited: boolean }[] };
     assert.equal(list.reviews[0].invited, true);
-    assert.equal((await ADMIN_POST(json("http://x/api/admin/reviews", { orderId: order.orderId, status: "approved" }, { "x-admin-key": "k".repeat(20) }))).status, 200);
-    const pub = (await (await PUBLIC_GET(new Request("http://x/api/reviews"))).json()) as { reviews: { name: string; text: string; rating: number; month: string }[] };
-    assert.equal(pub.reviews[0].text, "생각보다 훨씬 자세했어요");
-    // 승인된 후기 뒤에 바로 보이는 후기 5개가 이 순서로 붙는다
-    assert.deepEqual(pub.reviews.slice(1).map((r) => r.name), ["강*진", "김*우", "허*연", "이*은", "박*현"]);
-    assert.ok(pub.reviews.slice(1).every((r) => r.rating === 5 && r.month === "2026.12"));
+    const shown = async () => {
+      const res = await PUBLIC_GET(new Request("http://x/api/reviews"));
+      assert.equal(res.headers.get("cache-control"), "public, s-maxage=10", "쓰면 바로 보이고 숨기면 바로 내려가게 오래 저장해 두지 않는다");
+      return ((await res.json()) as { reviews: { name: string; text: string; rating: number; month: string }[] }).reviews;
+    };
+    const pub = await shown();
+    assert.equal(pub[0].text, "생각보다 훨씬 자세했어요", "승인 없이 바로 보인다");
+    // 손님이 남긴 후기 뒤에 늘 있는 후기 5개가 이 순서로 붙는다
+    const seeds = ["강*진", "김*우", "허*연", "이*은", "박*현"];
+    assert.deepEqual(pub.slice(1).map((r) => r.name), seeds);
+    assert.ok(pub.slice(1).every((r) => r.rating === 5 && r.month === "2026.12"));
+    assert.equal((await ADMIN_POST(json("http://x/api/admin/reviews", { orderId: order.orderId, status: "hidden" }, { "x-admin-key": "k".repeat(20) }))).status, 200);
+    assert.deepEqual((await shown()).map((r) => r.name), seeds, "운영자가 숨기면 그것만 내려간다");
   });
 });
 

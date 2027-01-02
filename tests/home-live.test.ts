@@ -209,24 +209,21 @@ describe("첫 화면의 후기 줄(2027-01-01): 실제 후기만", () => {
     assert.deepEqual([...shuffled(list, 7)].sort((a, b) => a - b), list);
   });
 
-  it("관리 화면에서 노출로 바꾸고 본인이 동의한 것만 흐른다. 결제 직전 화면에는 리포트 후기만 나온다", async () => {
+  it("본인이 동의한 것은 쓰자마자 흐르고, 숨기거나 탈퇴하면 사라진다. 결제 직전 화면에는 리포트 후기만 나온다", async () => {
     const line = { rating: 5, text: "홍련 말투 너무 웃겨요", consent: true };
     assert.equal(await saveLineReview("m_1", "hong", line, new Date(NOW)), true);
     assert.equal(await saveLineReview("m_1", "daon", line, new Date(NOW)), false, "한 사람에 하나");
     assert.equal(await saveLineReview("m_2", "daon", { ...line, text: "위로가 됐어요", consent: false }, new Date(NOW + 1)), true);
     await saveReview({ orderId: "o_1" }, { rating: 5, name: "김*수", text: "생각보다 훨씬 자세했어요. 다음 해에도 볼게요!! 정말로요", consent: true }, new Date(NOW + 2));
     const strip = async () => ((await (await REVIEWS_GET(new Request("http://x/api/reviews?strip=1"))).json()) as { reviews: unknown[] }).reviews;
-    assert.deepEqual(await strip(), [], "확인하기 전에는 흐르지 않는다");
-    assert.ok(await setReviewStatus("d_m_1", "approved"));
-    assert.ok(await setReviewStatus("o_1", "approved"));
+    const fromHong = { text: "홍련 말투 너무 웃겨요", who: "hong", at: new Date(NOW).toISOString() };
+    assert.deepEqual(await strip(), [{ text: "생각보다 훨씬 자세했어요.", who: null, at: new Date(NOW + 2).toISOString() }, fromHong], "운영자의 승인을 기다리지 않는다");
     assert.equal(await setReviewStatus("d_m_2", "approved"), null, "동의하지 않은 것은 노출할 수 없다");
-    assert.deepEqual(await strip(), [
-      { text: "생각보다 훨씬 자세했어요.", who: null, at: new Date(NOW + 2).toISOString() },
-      { text: "홍련 말투 너무 웃겨요", who: "hong", at: new Date(NOW).toISOString() },
-    ]);
     assert.deepEqual((await publicReviews()).map((r) => r.name), ["김*수"]);
+    assert.ok(await setReviewStatus("o_1", "hidden"));
+    assert.deepEqual(await strip(), [fromHong], "숨기면 내려간다");
     await deleteMemberReview("m_1");
-    assert.equal((await strip()).length, 1, "탈퇴하면 첫 화면에서도 사라진다");
+    assert.deepEqual(await strip(), [], "탈퇴하면 첫 화면에서도 사라진다");
   });
 
   it("받아 오기 전에도 자리를 비워 둬 아래가 밀리지 않고, 왼쪽에서 오른쪽으로 흐른다", () => {

@@ -3,7 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { connection } from "next/server";
 import { Art, LegalPage, Ol, Table } from "@/components/legal/LegalPage";
 import { BUSINESS as B } from "@/config/business";
-import { PRIVACY_REVISION as R, PRIVACY_REVISION_2 as R2, PRIVACY_REVISION_3 as R3, PRIVACY_REVISION_4 as R4, PRIVACY_REVISION_5 as R5, PRIVACY_REVISION_6 as R6, PRIVACY_REVISION_7 as R7, PRIVACY_REVISION_8 as R8, PRIVACY_REVISION_9 as R9, PRIVACY_REVISION_10 as R10, PRIVACY_REVISION_11 as R11, PRIVACY_REVISION_12 as R12, PRIVACY_REVISION_13 as R13, privacyRevision2InEffect, privacyRevisionInEffect } from "@/config/privacy-revision";
+import { PRIVACY_REVISION as R, PRIVACY_REVISION_2 as R2, PRIVACY_REVISION_3 as R3, PRIVACY_REVISION_4 as R4, PRIVACY_REVISION_5 as R5, PRIVACY_REVISION_6 as R6, PRIVACY_REVISION_7 as R7, PRIVACY_REVISION_8 as R8, PRIVACY_REVISION_9 as R9, PRIVACY_REVISION_10 as R10, PRIVACY_REVISION_11 as R11, PRIVACY_REVISION_12 as R12, PRIVACY_REVISION_13 as R13, PRIVACY_REVISION_14 as R14, privacyRevision2InEffect, privacyRevisionInEffect } from "@/config/privacy-revision";
 
 export const metadata: Metadata = { title: "개인정보처리방침 · 혜안아씨" };
 
@@ -29,10 +29,10 @@ const ART1_MEMBER_ROWS: ReactNode[][] = [
   ["복주머니 기록", "받은·산·쓴·환불한 개수와 일시", "복주머니 제공과 환불"],
   ["이용 확인 정보(자동 수집)", "기기 번호(무작위로 만든 쿠키 값), 카카오 회원번호나 이메일 주소를 원래 값으로 되돌릴 수 없게 바꾼 확인값, 접속 IP 주소", "첫 무료 답과 24시간 할인을 한 번씩만 제공"],
 ];
-/** 7차 개정(2027-01-01): 후기 — lib/reviews.ts가 저장하는 것과 같아야 한다 */
+/** 7차 개정(2027-01-01): 후기 — lib/reviews.ts가 저장하는 것과 같아야 한다. 14차 개정부터 동의한 후기는 바로 보인다 */
 const ART1_REVIEW_ROWS: ReactNode[][] = [
-  ["리포트 후기(선택)", "별점, 이용자가 적은 보여 줄 이름, 후기 글, 사이트에 보여도 되는지", "서비스 개선. 이용자가 동의한 후기는 회사가 확인한 뒤 사이트에 보이기"],
-  ["제자 상담 후기(선택)", "별점, 한 줄 후기, 상담한 제자, 쓴 일시, 사이트에 보여도 되는지", "서비스 개선. 회원이 동의한 후기는 회사가 확인한 뒤 이름 없이 사이트에 보이기"],
+  ["리포트 후기(선택)", "별점, 이용자가 적은 보여 줄 이름, 후기 글, 사이트에 보여도 되는지", "서비스 개선. 이용자가 동의한 후기는 바로 사이트에 보이기(회사가 나중에 숨길 수 있음)"],
+  ["제자 상담 후기(선택)", "별점, 한 줄 후기, 상담한 제자, 쓴 일시, 사이트에 보여도 되는지", "서비스 개선. 회원이 동의한 후기는 이름 없이 바로 사이트에 보이기(회사가 나중에 숨길 수 있음)"],
 ];
 const ART1_KAKAO_NOTE = (
   <p className="mt-2">카카오 로그인을 이용하면 회사는 주식회사 카카오에서 회원번호만 받습니다. 이름, 이메일 주소, 전화번호, 친구 목록은 요청하지 않습니다.</p>
@@ -130,6 +130,7 @@ const CHANGE_LIST_10 = <Ol items={[...R10.changes]} />;
 const CHANGE_LIST_11 = <Ol items={[...R11.changes]} />;
 const CHANGE_LIST_12 = <Ol items={[...R12.changes]} />;
 const CHANGE_LIST_13 = <Ol items={[...R13.changes]} />;
+const CHANGE_LIST_14 = <Ol items={[...R14.changes]} />;
 
 const REVISION_NOTICE = (
   <section className="rounded-xl border border-[#E9D08A]/40 bg-[#E9D08A]/10 px-4 py-3" aria-label="개인정보처리방침 개정 안내">
@@ -242,11 +243,15 @@ const ART13_BEFORE = <p>이 처리방침은 {B.effectiveDate}부터 적용됩니
 const art13New = (r1: boolean) => (
   <>
     <p>
-      이 처리방침은 {R13.effectiveDate}부터 적용됩니다. 처리방침이 바뀌면 바뀌는 내용과 시행일을 사이트에 공지하고, 바뀌기 전과 후를 비교해 볼 수 있게
+      이 처리방침은 {R14.effectiveDate}부터 적용됩니다. 처리방침이 바뀌면 바뀌는 내용과 시행일을 사이트에 공지하고, 바뀌기 전과 후를 비교해 볼 수 있게
       합니다.
     </p>
     <p className="mt-2">
-      변경 이력: {R13.effectiveDate} 2차 개정(이전 처리방침 적용 기간 {R12.effectiveDate} ~ {R13.previousEndDate})
+      변경 이력: {R14.effectiveDate} 3차 개정(이전 처리방침 적용 기간 {R13.effectiveDate} ~ {R14.previousEndDate})
+    </p>
+    <div className="mt-1">{CHANGE_LIST_14}</div>
+    <p className="mt-2">
+      {R13.effectiveDate} 2차 개정(이전 처리방침 적용 기간 {R12.effectiveDate} ~ {R13.previousEndDate})
     </p>
     <div className="mt-1">{CHANGE_LIST_13}</div>
     <p className="mt-2">

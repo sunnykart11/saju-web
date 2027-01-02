@@ -5,8 +5,8 @@ import { useEffect, useState } from "react";
 const LIMITS = { nameMax: 12, textMin: 10, textMax: 300 };
 
 /**
- * 리포트 화면 맨 아래 '후기 남기기'(발송이 끝난 주문만). 주문 1건에 1개, 다시 쓰면 고쳐지고 다시 확인을 거친다.
- * 첫 화면에는 본인이 동의하고 운영자가 확인한 후기만 보인다.
+ * 리포트 화면 맨 아래 '후기 남기기'(발송이 끝난 주문만). 주문 1건에 1개, 다시 쓰면 고쳐진다.
+ * 본인이 동의한 후기는 바로 사이트에 보이고, 운영자가 숨긴 것만 내려간다.
  */
 export function ReviewForm({ orderId, viewToken, defaultName }: { orderId: string; viewToken: string; defaultName: string }) {
   const [rating, setRating] = useState(0);
